@@ -1,0 +1,15 @@
+{
+  "name": "devflow",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "One place that answers what needs attention across Detail-tracked repos",
+  "bin": {
+    "devflow": "./bin/devflow"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

@@ -1,0 +1,859 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+const execFileAsync = promisify(execFile);
+
+import { loadConfig, ensureDefaultConfig, validateConfig, getConfigPath } from '../lib/config.mjs';
+import { findLocalRepos, matchRepos, parseOrigin } from '../lib/discover.mjs';
+import { detailBugsList, detailBugsClose, detailReposList } from '../lib/detail.mjs';
+import { ghPrMerge, ghIssueClose, ghPrList, deriveCi, ghPrView, extractBugId } from '../lib/github.mjs';
+import { sortBugs } from '../lib/priority.mjs';
+import { createWorktree, getWorktreePath } from '../lib/worktree.mjs';
+import { buildDeployCommands, runDeploy } from '../lib/deploy.mjs';
+import { buildOverview } from '../lib/overview.mjs';
+import { loadState } from '../lib/state.mjs';
+import { collectSignals, partitionQueue } from '../lib/inflight.mjs';
+
+const VERSION = '0.1.0';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function printHelp() {
+  console.log(`devflow ${VERSION} — one place for bugs → fix → PR → merge → deploy → close
+
+Usage:
+  devflow status [--json] [--no-deploy-probe]
+  devflow bugs [--repo <owner/repo>] [--json]
+  devflow next [--json]
+  devflow worktree <bug_id> [--json] [--dry-run]
+  devflow merge <repo> <pr> [--yes] [--dry-run] [--strategy squash|merge|rebase] [--force]
+  devflow deploy <repo> [--yes] [--dry-run]
+  devflow close <bug_id> [--yes] [--dry-run] [--state resolved|dismissed]
+  devflow watch <repo> <pr> [--foreground] [--timeout 60m]
+  devflow jobs [--json]
+  devflow logs <id> [--tail] [--json]
+  devflow autofix <bug_id> [--dry-run] [--json]
+  devflow ship <repo> <pr> [--yes] [--dry-run] [--force] [--deploy] [--strategy squash|merge|rebase]
+  devflow clean [--yes] [--dry-run] [--force]
+  devflow repos [--json]
+  devflow serve [--port 4747]
+
+Options:
+  --json        machine-readable output
+  --dry-run     print what would run, don't mutate
+  --yes         skip confirmation
+  --force       override green gate (merge/ship) / prune error jobs (clean)
+  --deploy      actually deploy (ship only, otherwise hint)
+  --foreground  run watcher in foreground (watch)
+  --timeout     watcher timeout (e.g. 30m, 1h, default 60m)
+  --tail        tail logs
+
+Config: ${getConfigPath()}
+`);
+}
+
+function parseArgs(argv) {
+  const args = argv.slice(2);
+  const flags = { json: false, dryRun: false, yes: false, help: false, version: false, foreground: false, force: false, deploy: false, tail: false };
+  const positionals = [];
+  let port = 4747;
+  let repoFilter = null;
+  let strategy = null;
+  let probe = true;
+  let closeState = 'resolved';
+  let timeout = '60m';
+  let interval = null;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--json') flags.json = true;
+    else if (a === '--dry-run') flags.dryRun = true;
+    else if (a === '--yes' || a === '-y') flags.yes = true;
+    else if (a === '--help' || a === '-h') flags.help = true;
+    else if (a === '--version' || a === '-v') flags.version = true;
+    else if (a === '--no-deploy-probe') probe = false;
+    else if (a === '--foreground') flags.foreground = true;
+    else if (a === '--force') flags.force = true;
+    else if (a === '--deploy') flags.deploy = true;
+    else if (a === '--tail' || a === '--follow') flags.tail = true;
+    else if (a === '--timeout') { timeout = args[++i] || timeout; }
+    else if (a.startsWith('--timeout=')) { timeout = a.split('=')[1]; }
+    else if (a === '--interval') { interval = args[++i] || interval; }
+    else if (a.startsWith('--interval=')) { interval = a.split('=')[1]; }
+    else if (a === '--port') { port = parseInt(args[++i], 10) || 4747; }
+    else if (a.startsWith('--port=')) { port = parseInt(a.split('=')[1], 10) || 4747; }
+    else if (a === '--repo') { repoFilter = args[++i]; }
+    else if (a.startsWith('--repo=')) { repoFilter = a.split('=')[1]; }
+    else if (a === '--strategy') { strategy = args[++i]; }
+    else if (a.startsWith('--strategy=')) { strategy = a.split('=')[1]; }
+    else if (a === '--state') { closeState = args[++i]; }
+    else if (a.startsWith('--state=')) { closeState = a.split('=')[1]; }
+    else if (a.startsWith('--')) { console.error(`Unknown flag ${a}`); process.exit(1); }
+    else positionals.push(a);
+  }
+  return { flags, positionals, port, repoFilter, strategy, probe, closeState, timeout, interval };
+}
+
+async function getMatchedRepos() {
+  const config = ensureDefaultConfig();
+  const errors = validateConfig(config);
+  if (errors.length) {
+    for (const e of errors) console.error(`config: ${e}`);
+  }
+  const detailRepos = await detailReposList();
+  const localFindings = await findLocalRepos(config.scanRoots);
+  const { matched, gaps, ignored } = matchRepos(detailRepos, localFindings, config);
+  return { config, detailRepos, matched, gaps, ignored, localFindings };
+}
+
+async function cmdStatus(flags, probe) {
+  const { config, matched, gaps } = await getMatchedRepos();
+  const overview = await buildOverview(matched, config, { skipDeployProbe: !probe });
+  if (gaps.length) overview.gaps = gaps;
+  // compute green unmerged PRs for nudge
+  const greenPRs = [];
+  for (const r of overview.repos) {
+    for (const pr of (r.openPRs || [])) {
+      if (pr.ci === 'pass' && String(pr.state || 'OPEN').toUpperCase() === 'OPEN') {
+        greenPRs.push(`${r.repo}#${pr.number}`);
+      }
+    }
+  }
+  overview.greenPRs = greenPRs;
+  if (flags.json) {
+    console.log(JSON.stringify(overview, null, 2));
+  } else {
+    console.log(`Overview — ${overview.generatedAt}`);
+    console.log(`Repos: ${overview.repos.length}  Queue: ${overview.queue.length} pending bugs`);
+    if (gaps.length) {
+      console.log(`\nGaps (no local checkout):`);
+      for (const g of gaps) console.log(`  - ${g.fullName}: ${g.reason}`);
+    }
+    console.log('');
+    for (const r of overview.repos) {
+      const bugCount = r.pendingBugs.length;
+      const prCount = r.openPRs.length;
+      const deploy = r.deployConfigured ? `deploy:${config.repos[r.repo]?.deploy?.type || 'configured'}` : 'no deploy';
+      console.log(`${r.repo} — ${bugCount} bugs, ${prCount} PRs, main ${r.mainSha || '?'} → deployed ${r.deployedSha || (r.lastRun ? `last run ${r.lastRun.at}` : 'unknown')} [${deploy}]`);
+    }
+    if (overview.queue.length) {
+      console.log(`\nNext up:`);
+      for (let i = 0; i < Math.min(5, overview.queue.length); i++) {
+        const b = overview.queue[i];
+        const sec = b.isSecurityVulnerability ? ' SEC' : '';
+        console.log(`  [${b.priority || 'none'}${sec}] ${b.repo} — ${b.title} (${b.id})`);
+      }
+    }
+    if (greenPRs.length) {
+      console.log(`\n${greenPRs.length} PRs green, unmerged: ${greenPRs.join(', ')}`);
+    }
+  }
+}
+
+async function cmdBugs(flags, repoFilter) {
+  const { config, matched } = await getMatchedRepos();
+  let repos = matched;
+  if (repoFilter) repos = repos.filter(r => r.fullName === repoFilter);
+  const all = [];
+  for (const m of repos) {
+    try {
+      const bugs = await detailBugsList(m.fullName);
+      all.push(...bugs);
+    } catch (e) {
+      console.error(`bugs list failed for ${m.fullName}: ${e.message}`);
+    }
+  }
+  const sorted = sortBugs(all);
+  if (flags.json) {
+    console.log(JSON.stringify(sorted, null, 2));
+    return;
+  }
+  if (!sorted.length) {
+    console.log('No pending bugs.');
+    return;
+  }
+  // collect in-flight signals for suffixes (PR failure degrades to no PR info)
+  let signals = { prOpen: new Map(), prMerged: new Map(), worktrees: new Set(), autofix: new Set() };
+  try {
+    const withPath = repos.filter(m => m.path && fs.existsSync(m.path));
+    let flatPRs = [];
+    if (withPath.length) {
+      try {
+        const overview = await buildOverview(withPath, config, { skipDeployProbe: true });
+        for (const r of overview.repos || []) {
+          for (const pr of (r.openPRs || [])) {
+            flatPRs.push({ ...pr, repo: r.repo });
+          }
+        }
+      } catch {}
+    }
+    signals = collectSignals({ openPRs: flatPRs });
+  } catch {}
+  for (const b of sorted) {
+    const sec = b.isSecurityVulnerability ? ' SEC' : '';
+    const age = b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : '?';
+    let suffix = '';
+    if (signals.prOpen.has(b.id)) {
+      const pr = signals.prOpen.get(b.id);
+      suffix = ` [in flight: PR #${pr.number}]`;
+    } else if (signals.prMerged.has(b.id)) {
+      const pr = signals.prMerged.get(b.id);
+      suffix = ` [merged PR #${pr.number}]`;
+    } else if (signals.autofix.has(b.id)) {
+      suffix = ` [autofix]`;
+    } else if (signals.worktrees.has(b.id)) {
+      suffix = ` [worktree]`;
+    }
+    console.log(`[${b.priority || 'none'}${sec}] ${b.repo} ${b.id} — ${b.title} (${b.filePath || ''} ${age})${suffix}`);
+    if (b.linkedIssues?.length) console.log(`       issue: ${b.linkedIssues.map(li => li.url || li.issueId).join(', ')}`);
+  }
+}
+
+async function cmdNext(flags) {
+  const { config, matched } = await getMatchedRepos();
+  const withPath = matched.filter(m => m.path && fs.existsSync(m.path));
+  if (!withPath.length) {
+    const msg = 'No pending bugs in repos with a local checkout.';
+    if (flags.json) console.log(JSON.stringify({ bug: null, message: msg, skipped: [] }, null, 2));
+    else console.log(msg);
+    return;
+  }
+  let overview;
+  try {
+    overview = await buildOverview(withPath, config, { skipDeployProbe: true });
+  } catch (e) {
+    overview = { queue: [], repos: [] };
+  }
+  const sorted = overview.queue || [];
+  if (!sorted.length) {
+    const msg = 'No pending bugs in repos with a local checkout.';
+    if (flags.json) console.log(JSON.stringify({ bug: null, message: msg, skipped: [] }, null, 2));
+    else console.log(msg);
+    return;
+  }
+  const flatPRs = [];
+  for (const r of overview.repos || []) {
+    for (const pr of (r.openPRs || [])) {
+      flatPRs.push({ ...pr, repo: r.repo });
+    }
+  }
+  let signals;
+  try {
+    signals = collectSignals({ openPRs: flatPRs });
+  } catch {
+    signals = collectSignals({ openPRs: [] });
+  }
+  const { actionable, skipped } = partitionQueue(sorted, signals);
+  const skippedJson = skipped.map(s => {
+    const out = { id: s.id, repo: s.repo, reason: s.reason };
+    if (s.pr) out.pr = s.pr;
+    return out;
+  });
+
+  if (!actionable.length) {
+    const msg = skipped.length ? `Nothing actionable — ${skipped.length} bugs in flight.` : 'No pending bugs in repos with a local checkout.';
+    if (flags.json) {
+      console.log(JSON.stringify({ bug: null, message: msg, skipped: skippedJson, repo: null, path: null, issueId: null, issueUrl: null, hint: null, bugUrl: null }, null, 2));
+    } else {
+      for (const s of skipped) console.log(`skipped: ${s.id} — ${s.reason}`);
+      console.log(msg);
+    }
+    return;
+  }
+
+  const next = actionable[0];
+  const repoMeta = matched.find(m => m.fullName === next.repo);
+  const issueUrl = next.linkedIssues?.[0]?.url || null;
+  const issueId = next.linkedIssues?.[0]?.issueId || null;
+  const out = {
+    repo: next.repo,
+    path: repoMeta?.path || null,
+    bug: next,
+    issueId,
+    issueUrl,
+    bugUrl: `detail://${next.id}`,
+    hint: `devflow worktree ${next.id}`,
+    skipped: skippedJson
+  };
+  if (flags.json) console.log(JSON.stringify(out, null, 2));
+  else {
+    for (const s of skipped) console.log(`skipped: ${s.id} — ${s.reason}`);
+    console.log(`Next: [${next.priority || 'none'}${next.isSecurityVulnerability ? ' SEC' : ''}] ${next.repo} — ${next.title}`);
+    console.log(`  bug: ${next.id}`);
+    console.log(`  path: ${out.path}`);
+    console.log(`  file: ${next.filePath || '?'}`);
+    if (issueUrl) console.log(`  issue: ${issueUrl} (${issueId})`);
+    console.log(`  run: devflow worktree ${next.id}`);
+  }
+}
+
+async function cmdWorktree(bugId, flags) {
+  if (!bugId) { console.error('Usage: devflow worktree <bug_id>'); process.exit(1); }
+  const { config, matched } = await getMatchedRepos();
+  let ownerRepo = null;
+  let bug = null;
+  for (const m of matched) {
+    try {
+      const bugs = await detailBugsList(m.fullName);
+      const found = bugs.find(b => b.id === bugId);
+      if (found) { ownerRepo = m; bug = found; break; }
+    } catch {}
+  }
+  if (!ownerRepo) {
+    const detailRepos = await detailReposList();
+    for (const r of detailRepos) {
+      try {
+        const bugs = await detailBugsList(r.fullName);
+        const found = bugs.find(b => b.id === bugId);
+        if (found) {
+          console.error(`Bug ${bugId} belongs to ${r.fullName} but no local checkout found. Configure repos["${r.fullName}"].path in ${getConfigPath()}`);
+          process.exit(1);
+        }
+      } catch {}
+    }
+    console.error(`Bug ${bugId} not found in any pending bugs.`);
+    process.exit(1);
+  }
+  if (!fs.existsSync(ownerRepo.path)) {
+    console.error(`Local path for ${ownerRepo.fullName} does not exist: ${ownerRepo.path}`);
+    process.exit(1);
+  }
+  const res = await createWorktree(ownerRepo.path, ownerRepo.fullName, bugId, { dryRun: flags.dryRun });
+  if (flags.json) console.log(JSON.stringify({ bugId, repo: ownerRepo.fullName, ...res, bug }, null, 2));
+  else {
+    if (res.dryRun) {
+      if (res.resumed) {
+        console.log(res.message || `[dry-run] would resume at ${res.path} sync=${res.sync}`);
+        if (res.manual) console.log(res.manual);
+        if (res.fetchError) console.error(`fetch warning: ${res.fetchError}`);
+      } else {
+        console.log(`[dry-run] ${res.cmd}`);
+      }
+      console.log(`Branch: fix/${bugId}  Repo: ${ownerRepo.fullName}  Path: ${res.path}`);
+    } else if (res.resumed) {
+      console.log(`Resumed worktree at ${res.path}`);
+      if (res.message) console.log(res.message);
+      if (res.warning) console.error(`warning: ${res.warning}`);
+      if (res.error) console.error(res.error);
+      if (res.manual) console.log(res.manual);
+      console.log(`Branch: fix/${bugId}  Repo: ${ownerRepo.fullName}`);
+    } else {
+      console.log(`Created worktree at ${res.path}`);
+      console.log(`Branch: fix/${bugId}  Repo: ${ownerRepo.fullName}`);
+    }
+  }
+}
+
+async function greenGate(repo, prNumber, force) {
+  if (force) return { ok: true, skipped: true };
+  try {
+    const prInfo = await ghPrView(repo, prNumber);
+    const stateUpper = String(prInfo.state || '').toUpperCase();
+    if (stateUpper === 'MERGED') return { ok: true, alreadyMerged: true, state: prInfo.state };
+    if (stateUpper === 'CLOSED') return { ok: false, error: `PR #${prNumber} is already closed (${prInfo.state}).`, state: prInfo.state, retryable: false };
+    const ci = deriveCi(prInfo.statusCheckRollup);
+    if (ci !== 'pass') {
+      const failing = (prInfo.statusCheckRollup || [])
+        .filter(r => {
+          const s = (r.conclusion || r.state || '').toUpperCase();
+          return s === 'FAILURE' || s === 'FAILED' || s === 'ERROR';
+        })
+        .map(r => r.name || r.workflowName || 'unknown')
+        .filter(Boolean);
+      const pending = ci === 'pending' ? (prInfo.statusCheckRollup || [])
+        .filter(r => {
+          const s = (r.conclusion || r.state || '').toUpperCase();
+          return s === 'PENDING' || s === 'IN_PROGRESS' || s === 'QUEUED' || s === 'WAITING' || s === 'ACTION_REQUIRED';
+        })
+        .map(r => r.name || r.workflowName || 'unknown') : [];
+      const details = failing.length ? `Failing: ${failing.join(', ')}` : pending.length ? `Pending: ${pending.join(', ')}` : `CI ${ci}`;
+      return { ok: false, error: `CI is ${ci} — not green. ${details}. Use --force to override.`, ci, failing, pending, state: prInfo.state };
+    }
+    return { ok: true, ci };
+  } catch (e) {
+    // if GH fetch fails, don't block — return uncertain but allow proceed? For safety, treat as error unless forced
+    return { ok: false, error: `green gate fetch failed: ${e.message}`, fetchError: true };
+  }
+}
+
+async function cmdMerge(repo, prNumber, flags, strategy) {
+  if (!repo || !prNumber) { console.error('Usage: devflow merge <repo> <pr> [--yes] [--dry-run] [--force]'); process.exit(1); }
+  const config = ensureDefaultConfig();
+  let strat = strategy || config.repos?.[repo]?.merge || 'squash';
+  if (!['squash', 'merge', 'rebase'].includes(strat)) {
+    console.error(`Unknown merge strategy ${strat}`);
+    process.exit(1);
+  }
+  // green gate
+  const gate = await greenGate(repo, prNumber, flags.force);
+  if (!gate.ok) {
+    if (gate.alreadyMerged) {
+      console.log(`PR #${prNumber} already merged (${gate.state}).`);
+      return;
+    }
+    console.error(gate.error);
+    if (gate.failing?.length) console.error(`Failing checks: ${gate.failing.join(', ')}`);
+    if (gate.pending?.length) console.error(`Pending checks: ${gate.pending.join(', ')}`);
+    process.exit(1);
+  }
+  if (gate.alreadyMerged) {
+    console.log(`PR #${prNumber} already merged.`);
+    return;
+  }
+  if (!flags.yes && !flags.dryRun) {
+    console.error(`Merging PR #${prNumber} in ${repo} with --${strat} ... use --yes to confirm`);
+    console.log(`Run: gh pr merge ${prNumber} --repo ${repo} --${strat} --delete-branch`);
+    console.log(`Re-run with --yes to execute.`);
+    process.exit(0);
+  }
+  if (flags.dryRun) {
+    console.log(`[dry-run] gh pr merge ${prNumber} --repo ${repo} --${strat} --delete-branch`);
+    return;
+  }
+  const res = await ghPrMerge(repo, prNumber, strat);
+  console.log(res.stdout || 'Merged.');
+  if (res.stderr) console.error(res.stderr);
+}
+
+async function cmdDeploy(repo, flags) {
+  if (!repo) { console.error('Usage: devflow deploy <repo> [--yes] [--dry-run]'); process.exit(1); }
+  const config = ensureDefaultConfig();
+  const info = buildDeployCommands(repo, config);
+  if (!info) {
+    console.error(`No deploy configured for ${repo}. Add repos["${repo}"].deploy to ${getConfigPath()}`);
+    process.exit(1);
+  }
+  if (flags.dryRun) {
+    console.log(`[dry-run] ${info.sshCmd || info.cmd}`);
+    console.log(JSON.stringify(info, null, 2));
+    return;
+  }
+  if (!flags.yes) {
+    console.log(`Deploy ${repo}: ${info.sshCmd || info.cmd}`);
+    console.log('Re-run with --yes to execute.');
+    process.exit(0);
+  }
+  console.log(`Deploying ${repo} ...`);
+  const res = await runDeploy(repo, config, { stream: true });
+  if (res.stdout) console.log(res.stdout);
+  if (res.stderr) console.error(res.stderr);
+  const { saveState } = await import('../lib/state.mjs');
+  const state = loadState();
+  state.lastRun[repo] = { at: new Date().toISOString(), deployType: info.type };
+  saveState(state);
+  console.log(`Deploy finished for ${repo}`);
+}
+
+async function cmdClose(bugId, flags, closeState) {
+  if (!bugId) { console.error('Usage: devflow close <bug_id> [--yes] [--dry-run]'); process.exit(1); }
+  const { closeBugAndIssues } = await import('../lib/close.mjs');
+  if (flags.dryRun) {
+    const res = await closeBugAndIssues(bugId, closeState, { dryRun: true });
+    for (const cmd of res.commands) console.log(`[dry-run] ${cmd}`);
+    return;
+  }
+  if (!flags.yes) {
+    const preview = await closeBugAndIssues(bugId, closeState, { dryRun: true });
+    console.log(`Close ${bugId} (${closeState}) and linked issues: ${preview.issueIds.join(', ') || 'none'}`);
+    console.log('Re-run with --yes to execute.');
+    process.exit(0);
+  }
+  const result = await closeBugAndIssues(bugId, closeState);
+  if (result.detailResult?.alreadyClosed) console.log(`Detail: ${bugId} already ${closeState}`);
+  else console.log(`Detail: closed ${bugId} → ${closeState}`);
+  for (const gr of result.githubResults || []) {
+    if (gr.ok && gr.alreadyClosed) console.log(`GitHub: #${gr.iid} already closed`);
+    else if (gr.ok) console.log(`GitHub: closed #${gr.iid} in ${result.bugRepo}`);
+    else console.error(`GitHub close #${gr.iid} failed: ${gr.error}`);
+  }
+}
+
+async function cmdRepos(flags) {
+  const { config, matched, gaps, ignored, detailRepos } = await getMatchedRepos();
+  if (flags.json) {
+    console.log(JSON.stringify({ config, matched, gaps, ignored, detailRepos: detailRepos.map(r => r.fullName) }, null, 2));
+  } else {
+    console.log(`Detail repos: ${detailRepos.length}`);
+    console.log(`Matched: ${matched.length}  Gaps: ${gaps.length}  Ignored local: ${ignored.length}\n`);
+    for (const m of matched) {
+      const d = config.repos?.[m.fullName]?.deploy;
+      const dep = d ? `${d.type}${d.host ? ` host=${d.host}` : ''}${d.dir ? ` dir=${d.dir}` : ''}${d.cmd ? ` cmd=${d.cmd}` : ''}` : 'no deploy';
+      const merge = config.repos?.[m.fullName]?.merge || 'squash (default)';
+      console.log(`✔ ${m.fullName} → ${m.path} [${m.source}]  deploy: ${dep}  merge: ${merge}`);
+    }
+    if (gaps.length) {
+      console.log(`\n✘ Missing local checkout:`);
+      for (const g of gaps) console.log(`  - ${g.fullName}: ${g.reason} → set repos["${g.fullName}"].path`);
+    }
+    if (ignored.length) {
+      console.log(`\nIgnored (local origin not in Detail scope):`);
+      for (const ig of ignored.slice(0, 10)) console.log(`  - ${ig.path} → ${ig.fullName || ig.origin}`);
+      if (ignored.length > 10) console.log(`  ... and ${ignored.length - 10} more`);
+    }
+    console.log(`\nConfig: ${getConfigPath()}`);
+  }
+}
+
+async function cmdServe(port) {
+  const { createServer } = await import('../lib/server.mjs');
+  const server = createServer({ port });
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`devflow dashboard at http://127.0.0.1:${port}`);
+  });
+}
+
+async function cmdWatch(repo, pr, flags, timeout, interval) {
+  if (!repo || !pr) { console.error('Usage: devflow watch <repo> <pr> [--foreground] [--timeout 60m]'); process.exit(1); }
+  if (!repo.includes('/')) { console.error('repo must be owner/repo'); process.exit(1); }
+  if (flags.foreground) {
+    const { runWatchLoop, parseTimeout } = await import('../lib/watch.mjs');
+    const timeoutMs = parseTimeout(timeout);
+    const intervalMs = interval ? parseTimeout(interval) : 30 * 1000;
+    console.log(`Watching ${repo}#${pr} in foreground (timeout ${timeout}, interval ${intervalMs/1000}s) — Ctrl+C to stop`);
+    await runWatchLoop(repo, pr, { timeoutMs, intervalMs });
+    return;
+  }
+  // detached spawn: use lib/watch.mjs --internal-watch
+  const watchPath = path.join(__dirname, '..', 'lib', 'watch.mjs');
+  const args = [watchPath, '--internal-watch', repo, String(pr), '--timeout', timeout];
+  if (interval) args.push('--interval', interval);
+  const logDir = path.join(os.homedir(), '.cache/devflow/watch', `${repo.replace('/', '__')}__${pr}`);
+  fs.mkdirSync(logDir, { recursive: true });
+  const logPath = path.join(logDir, 'log.txt');
+  // ensure log exists
+  fs.writeFileSync(logPath, `[watch spawn ${new Date().toISOString()}] ${repo}#${pr}\n`, { flag: 'a' });
+  const outFd = fs.openSync(logPath, 'a');
+  const child = spawn(process.execPath, args, { stdio: ['ignore', outFd, outFd], detached: true });
+  child.unref();
+  try { fs.closeSync(outFd); } catch {}
+  // write initial job.json with pid
+  const jobPath = path.join(logDir, 'job.json');
+  let existing = {};
+  try { existing = JSON.parse(fs.readFileSync(jobPath, 'utf8')); } catch {}
+  const timeoutMs = (await import('../lib/watch.mjs')).parseTimeout(timeout);
+  const job = {
+    type: 'watch',
+    repo,
+    pr: String(pr),
+    pid: child.pid,
+    status: 'running',
+    startedAt: new Date().toISOString(),
+    timeoutAt: new Date(Date.now() + timeoutMs).toISOString(),
+    lastCi: existing.lastCi || null,
+    notified: existing.notified || [],
+    logPath,
+  };
+  fs.writeFileSync(jobPath, JSON.stringify(job, null, 2));
+  console.log(`Watching ${repo}#${pr} (pid ${child.pid}, log ${logPath})`);
+  console.log(`  timeout ${timeout}  —  devflow jobs / devflow logs ${repo}#${pr}`);
+  if (flags.json) console.log(JSON.stringify(job, null, 2));
+}
+
+async function cmdJobs(flags) {
+  const { listJobs } = await import('../lib/jobs.mjs');
+  const jobs = listJobs();
+  if (flags.json) {
+    console.log(JSON.stringify(jobs, null, 2));
+    return;
+  }
+  if (!jobs.length) { console.log('No jobs.'); return; }
+  console.log(`Jobs — ${jobs.length}`);
+  console.log(`TYPE     TARGET                    STATUS    AGE            PID MONITOR`);
+  for (const j of jobs) {
+    const target = j.type === 'watch' ? `${j.repo}#${j.pr}` : (j.bugId || j.repo || '?');
+    const age = j.startedAt ? `${Math.round((Date.now() - new Date(j.startedAt).getTime())/1000)}s ago` : '?';
+    const status = j.status + (j.reason ? `:${j.reason}` : '');
+    let monitorStr = '-';
+    if (j.monitor) {
+      // j.monitor.status is already display-mapped (waiting|handed-off|no-pr|lookup-failed|dead)
+      monitorStr = j.monitor.status;
+      if (j.monitor.prFound) monitorStr += `:${j.monitor.prFound}`;
+      else if (j.monitor.handedOff) monitorStr += ':handoff';
+    }
+    console.log(`${(j.type||'?').padEnd(8)} ${target.padEnd(25)} ${status.padEnd(9)} ${age.padEnd(12)} ${String(j.pid||'-').padEnd(6)} ${monitorStr}`);
+  }
+}
+
+async function cmdLogs(id, flags) {
+  if (!id) { console.error('Usage: devflow logs <id> [--tail]  (id is repo#pr or bugId)'); process.exit(1); }
+  const { getJobLog, getJob } = await import('../lib/jobs.mjs');
+  // try jobs helper first
+  const res = getJobLog(id);
+  if (!res) {
+    // also try autofix getJobWithLog directly
+    const { getJobWithLog } = await import('../lib/autofix.mjs');
+    const aj = getJobWithLog(id);
+    if (aj) {
+      if (flags.json) console.log(JSON.stringify(aj, null, 2));
+      else {
+        console.log(`Autofix ${id} — ${aj.status} pid=${aj.pid}`);
+        console.log(aj.log || '(no log)');
+      }
+      return;
+    }
+    console.error(`No job found for ${id}`);
+    process.exit(1);
+  }
+  if (flags.json) {
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+  console.log(`Job ${id} — ${res.job.type} ${res.job.status} pid=${res.job.pid}`);
+  if (res.job.logPath) console.log(`Log: ${res.job.logPath}`);
+  if (res.job.monitor) console.log(`Monitor: ${res.job.monitor.status} pid=${res.job.monitor.pid||'-'}${res.job.monitor.prFound ? ` pr=${res.job.monitor.prFound}` : ''}${res.job.monitor.handedOff ? ' handedOff' : ''}`);
+  console.log('---');
+  if (flags.tail) {
+    // simple tail: follow log file if exists
+    const logPath = res.job.logPath;
+    if (logPath && fs.existsSync(logPath)) {
+      console.log(res.log);
+      // follow with tail -f behavior using fs.watch? For CLI, just print and optionally stream
+      // Use spawn tail -f if available
+      const tail = spawn('tail', ['-f', logPath], { stdio: 'inherit' });
+      tail.on('close', () => process.exit(0));
+      process.on('SIGINT', () => { tail.kill(); process.exit(0); });
+      return;
+    }
+  }
+  console.log(res.log || '(empty)');
+}
+
+async function cmdAutofix(bugId, flags) {
+  if (!bugId) { console.error('Usage: devflow autofix <bug_id>'); process.exit(1); }
+  const { startAutofix, getJob } = await import('../lib/autofix.mjs');
+  if (flags.dryRun) {
+    const res = await startAutofix(bugId, { dryRun: true });
+    console.log(`[dry-run] autofix for ${bugId}`);
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+  const res = await startAutofix(bugId);
+  if (res.alreadyRunning) {
+    console.log(`Autofix already running for ${bugId} (pid ${res.pid})`);
+    console.log(`  log: ${res.logPath}`);
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+  console.log(`Autofix started for ${bugId} (pid ${res.pid})`);
+  console.log(`  repo: ${res.repo}`);
+  console.log(`  worktree: ${res.worktreePath}`);
+  console.log(`  log: ${res.logPath}`);
+  console.log(`  devflow jobs / devflow logs ${bugId}`);
+  if (flags.json) console.log(JSON.stringify(res, null, 2));
+}
+
+async function cmdShip(repo, pr, flags, strategy) {
+  if (!repo || !pr) { console.error('Usage: devflow ship <repo> <pr> [--yes] [--dry-run] [--force] [--deploy]'); process.exit(1); }
+  const config = ensureDefaultConfig();
+  let strat = strategy || config.repos?.[repo]?.merge || 'squash';
+  if (!['squash', 'merge', 'rebase'].includes(strat)) {
+    console.error(`Unknown merge strategy ${strat}`);
+    process.exit(1);
+  }
+  // step 1: green gate
+  const gate = await greenGate(repo, pr, flags.force);
+  if (!gate.ok) {
+    if (gate.alreadyMerged) {
+      console.log(`PR #${pr} already merged — skipping gate`);
+    } else {
+      console.error(`ship: green gate failed: ${gate.error}`);
+      if (gate.failing?.length) console.error(`Failing: ${gate.failing.join(', ')}`);
+      if (!flags.force) process.exit(1);
+      console.log('force enabled — continuing despite gate');
+    }
+  }
+
+  // step 2: merge
+  if (gate.alreadyMerged) {
+    console.log(`[ship] merge skipped — already merged`);
+  } else {
+    if (flags.dryRun) {
+      console.log(`[dry-run] gh pr merge ${pr} --repo ${repo} --${strat} --delete-branch`);
+    } else {
+      if (!flags.yes) {
+        console.log(`[ship] will merge PR #${pr} in ${repo} with --${strat}`);
+        console.log('Re-run with --yes to execute.');
+        process.exit(0);
+      }
+      console.log(`[ship] merging ${repo}#${pr} with --${strat} ...`);
+      const res = await ghPrMerge(repo, pr, strat);
+      console.log(res.stdout || 'Merged.');
+      if (res.stderr) console.error(res.stderr);
+    }
+  }
+
+  // step 3: close bug/issues
+  let bugId = null;
+  try {
+    const prInfo = await ghPrView(repo, pr);
+    bugId = extractBugId(prInfo.body);
+  } catch {}
+  if (!bugId) {
+    console.log('[ship] no bug id in PR body — skipping close step');
+  } else {
+    const { closeBugAndIssues } = await import('../lib/close.mjs');
+    if (flags.dryRun) {
+      const preview = await closeBugAndIssues(bugId, 'resolved', { dryRun: true });
+      for (const c of preview.commands) console.log(`[dry-run] ${c}`);
+    } else {
+      if (!flags.yes) {
+        const preview = await closeBugAndIssues(bugId, 'resolved', { dryRun: true });
+        console.log(`[ship] will close ${bugId} and issues: ${preview.issueIds.join(', ')||'none'}`);
+        // but for ship, if --yes not given we already exited at merge step? For merged PRs we continue.
+        // We'll do close only if --yes.
+        console.log('Re-run with --yes to execute close step.');
+      } else {
+        console.log(`[ship] closing bug ${bugId} ...`);
+        const result = await closeBugAndIssues(bugId, 'resolved');
+        if (result.detailResult?.alreadyClosed) console.log(`Detail: ${bugId} already resolved`);
+        else console.log(`Detail: closed ${bugId}`);
+        for (const gr of result.githubResults || []) {
+          if (gr.ok && gr.alreadyClosed) console.log(`GitHub: #${gr.iid} already closed`);
+          else if (gr.ok) console.log(`GitHub: closed #${gr.iid} in ${result.bugRepo}`);
+          else console.error(`GitHub close #${gr.iid} failed: ${gr.error}`);
+        }
+      }
+    }
+  }
+
+  // step 4: deploy hint or deploy
+  const deployInfo = buildDeployCommands(repo, config);
+  if (!deployInfo) {
+    console.log('[ship] no deploy configured');
+  } else if (flags.dryRun) {
+    console.log(`[dry-run] deploy: ${deployInfo.sshCmd || deployInfo.cmd}`);
+  } else if (flags.deploy) {
+    if (!flags.yes) {
+      console.log(`[ship] will deploy ${repo}: ${deployInfo.sshCmd || deployInfo.cmd}`);
+      console.log('Re-run with --yes --deploy to execute.');
+      process.exit(0);
+    }
+    console.log(`[ship] deploying ${repo} ...`);
+    const res = await runDeploy(repo, config, { stream: true });
+    if (res.stdout) console.log(res.stdout);
+    if (res.stderr) console.error(res.stderr);
+    const state = loadState();
+    state.lastRun[repo] = { at: new Date().toISOString(), deployType: deployInfo.type, ok: true };
+    const { saveState } = await import('../lib/state.mjs');
+    saveState(state);
+    console.log(`Deploy finished for ${repo}`);
+  } else {
+    console.log(`[ship] deploy hint: ${deployInfo.sshCmd || deployInfo.cmd}`);
+    console.log('Run with --deploy to actually deploy, or devflow deploy ' + repo + ' --yes');
+  }
+
+  // step 5: worktree cleanup (only if PR is merged)
+  try {
+    let prStateForCleanup = null;
+    try {
+      const info = await ghPrView(repo, pr);
+      prStateForCleanup = String(info.state || '').toUpperCase();
+    } catch {}
+    // only clean when merged
+    const isMerged = prStateForCleanup === 'MERGED';
+    const { cleanupWorktreeAfterShip } = await import('../lib/clean.mjs');
+    const { getWorktreePath: gwp } = await import('../lib/worktree.mjs');
+    if (!bugId) {
+      console.log('[ship] no bug id in PR body — skipping worktree cleanup (can\'t map PR → worktree)');
+    } else if (!isMerged) {
+      if (flags.dryRun) {
+        const wpath = gwp(repo, bugId);
+        if (fs.existsSync(wpath)) {
+          console.log(`[dry-run] cleanup: would remove worktree ${wpath} + branch fix/${bugId} if PR were merged (current state: ${prStateForCleanup || 'unknown'})`);
+        }
+      }
+      // else skip silently when not merged
+    } else {
+      if (flags.dryRun) {
+        const wpath = gwp(repo, bugId);
+        if (fs.existsSync(wpath)) {
+          console.log(`[dry-run] git worktree remove ${wpath}`);
+          console.log(`[dry-run] git -C <parent> branch -D fix/${bugId}`);
+          console.log(`[dry-run] git worktree prune`);
+        } else {
+          console.log(`[ship] worktree ${wpath} missing — skip cleanup`);
+        }
+      } else if (!flags.yes) {
+        const wpath = gwp(repo, bugId);
+        if (fs.existsSync(wpath)) {
+          console.log(`[ship] would clean worktree ${wpath} + branch fix/${bugId} (re-run with --yes to execute)`);
+        }
+      } else {
+        const res = await cleanupWorktreeAfterShip({ repo, bugId, dryRun: false });
+        if (res.kept) {
+          console.log(`[ship] ${res.message}`);
+        } else if (res.removed) {
+          console.log(`[ship] worktree cleaned`);
+        } else if (res.skipped) {
+          // missing -> silent, but log if no bug id case already handled
+          if (res.reason && res.reason.includes('no bug id')) console.log(`[ship] ${res.reason}`);
+        } else if (res.error) {
+          console.error(`[ship] worktree cleanup failed: ${res.error}`);
+        }
+      }
+    }
+  } catch (e) {
+    console.error(`[ship] worktree cleanup failed: ${e.message}`);
+  }
+  console.log('[ship] done');
+  if (flags.dryRun) console.log('(dry-run — nothing mutated)');
+}
+
+async function cmdClean(flags) {
+  const { planClean, formatPlan, executeClean } = await import('../lib/clean.mjs');
+  const plan = await planClean({ force: flags.force });
+  const { lines, wtRemove, wtKeep, jobsRemove, jobsKeep } = formatPlan(plan);
+  if (flags.json) {
+    console.log(JSON.stringify({ worktrees: plan.worktrees, jobs: plan.jobs, summary: { wtRemove, wtKeep, jobsRemove, jobsKeep } }, null, 2));
+    return;
+  }
+  for (const l of lines) console.log(l);
+  if (wtRemove === 0 && jobsRemove === 0) {
+    console.log('\nNothing to clean.');
+    return;
+  }
+  if (flags.dryRun) {
+    console.log('\n(dry-run — nothing removed)');
+    return;
+  }
+  if (!flags.yes) {
+    console.log(`\nRe-run with --yes to delete ${wtRemove} worktree(s) and ${jobsRemove} job(s).${plan.jobs.some(j=>j.decision==='keep:error') ? ' (error jobs kept; use --force to prune them)' : ''}`);
+    return;
+  }
+  const res = await executeClean(plan);
+  console.log(`\nCleaned: worktrees ${res.removedW} removed, jobs ${res.removedJ} removed.`);
+  console.log(`Remaining: worktrees ${wtKeep} kept / jobs ${jobsKeep} kept.`);
+}
+
+async function main() {
+  const { flags, positionals, port, repoFilter, strategy, probe, closeState, timeout, interval } = parseArgs(process.argv);
+  if (flags.help) { printHelp(); return; }
+  if (flags.version) { console.log(VERSION); return; }
+  const cmd = positionals[0];
+  try {
+    if (!cmd || cmd === 'status') await cmdStatus(flags, probe);
+    else if (cmd === 'bugs') await cmdBugs(flags, repoFilter);
+    else if (cmd === 'next') await cmdNext(flags);
+    else if (cmd === 'worktree') await cmdWorktree(positionals[1], flags);
+    else if (cmd === 'merge') await cmdMerge(positionals[1], positionals[2], flags, strategy);
+    else if (cmd === 'deploy') await cmdDeploy(positionals[1], flags);
+    else if (cmd === 'close') await cmdClose(positionals[1], flags, closeState);
+    else if (cmd === 'watch') await cmdWatch(positionals[1], positionals[2], flags, timeout, interval);
+    else if (cmd === 'jobs') await cmdJobs(flags);
+    else if (cmd === 'logs') await cmdLogs(positionals[1], flags);
+    else if (cmd === 'autofix') await cmdAutofix(positionals[1], flags);
+    else if (cmd === 'ship') await cmdShip(positionals[1], positionals[2], flags, strategy);
+    else if (cmd === 'clean') await cmdClean(flags);
+    else if (cmd === 'repos') await cmdRepos(flags);
+    else if (cmd === 'serve') await cmdServe(port);
+    else { console.error(`Unknown command: ${cmd}`); printHelp(); process.exit(1); }
+  } catch (e) {
+    console.error(e.message || e);
+    if (e.stderr) console.error(e.stderr.toString());
+    process.exit(1);
+  }
+}
+
+main();
