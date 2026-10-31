@@ -315,8 +315,8 @@ async function refreshAutofixRunning(){
     const jobs=data.jobs||[];
     const next=new Set();
     for(const job of jobs){
-      if(job.running) next.add(job.bugId);
-      // listJobs already normalizes pid-dead to done, so only truly alive remain
+      // server's listJobs doesn't currently send `running` — status is the source
+      if(job.status==='running') next.add(job.bugId);
     }
     // only re-render if set changed and we're on queue
     const same = next.size===autofixRunning.size && [...next].every(id=> autofixRunning.has(id));
@@ -541,7 +541,7 @@ function renderQueue(){
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0,8)} · worktree</div></div>
       <div class="row-bug"><div class="t">${esc(b.title)}${isAutofix?' <span style="display:inline-flex;align-items:center;gap:4px;vertical-align:middle;margin-left:6px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span class="mono" style="font-size:10px;color:#92400E">autofix running</span></span>':''}</div><div class="m">${esc(b.filePath||'')}: ${esc(linkedMeta)}</div></div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)} · oldest</div></div>
-      <div class="row-action" style="gap:6px;align-items:center;flex-wrap:nowrap">${hit ? `<button class="btn" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" style="padding:6px 10px;font-size:11px;line-height:14px;border-color:#111111;background:#FFFFFF;color:#111111;font-weight:600;white-space:nowrap">PR #${hit.pr.number} →</button>` : ``}<button class="btn-review" data-bug-open="${esc(b.id)}" style="white-space:nowrap;${isAutofix?'opacity:0.9':''}">${hit ? `View bug →` : `Open →`}</button></div>
+      <div class="row-action" style="gap:6px;align-items:center;flex-wrap:nowrap">${hit ? `<button class="btn" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" style="padding:6px 10px;font-size:11px;line-height:14px;border-color:#111111;background:#FFFFFF;color:#111111;font-weight:600;white-space:nowrap">PR #${hit.pr.number} →</button>` : ``}<button class="btn-review" data-bug-open="${esc(b.id)}" style="white-space:nowrap;${isAutofix?'opacity:0.45;cursor:not-allowed;background:#F3F4F6;color:#9CA3AF;border-color:#E5E7EB':''}" ${isAutofix?'disabled title="autofix running — check jobs/logs"':''}>${hit ? `View bug →` : `Open →`}</button></div>
     </div>`;
   }
   $app.innerHTML=html;
