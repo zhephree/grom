@@ -697,19 +697,24 @@ async function renderPR(){
       }
     })();
   }
-  try{ const r=await fetch(`/api/prs/${repo}/${prNum}/diff`); const text=await r.text(); document.getElementById('diffWrap').innerHTML=renderDiff(text); bindDiffToggles(); }catch(e){ document.getElementById('diffWrap').innerHTML=`<div style="padding:20px;color:#991B1B">Diff failed: ${esc(e.message)}</div>`; }
+  let _conflictedForDiff = null;
+  if(pr.mergeable==='CONFLICTING'){
+    try{ const rr=await fetch(`/api/prs/${repo}/${prNum}/conflicts`); const jj=await rr.json(); if(jj.conflicts) _conflictedForDiff=new Set(jj.conflicts); }catch{}
+  }
+  try{ const r=await fetch(`/api/prs/${repo}/${prNum}/diff`); const text=await r.text(); document.getElementById('diffWrap').innerHTML=renderDiff(text, _conflictedForDiff); bindDiffToggles(); }catch(e){ document.getElementById('diffWrap').innerHTML=`<div style="padding:20px;color:#991B1B">Diff failed: ${esc(e.message)}</div>`; }
 }
 
-function renderDiff(diffText){
+function renderDiff(diffText, conflictedSet){
   if(!diffText.trim()) return '<div style="padding:20px;color:#9CA3AF">No diff.</div>';
   const files=diffText.split(/^diff --git /m).filter(Boolean);
   let html='';
   for(let chunk of files){
     const lines=chunk.split('\n'); const header=lines[0]||''; const file=header.split(' ').pop()?.replace(/^b\//,'')||header;
+    const isConflicted = conflictedSet && conflictedSet.has(file);
     const body=lines.slice(1).join('\n');
     const adds=(body.match(/^\+[^+]/gm)||[]).length; const dels=(body.match(/^-[^-]/gm)||[]).length;
     const id='f-'+Math.random().toString(36).slice(2);
-    html+=`<div style="border-bottom:1px solid #E5E7EB"><div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:#FFFFFF;cursor:pointer" data-toggle="${id}"><div style="display:flex;gap:8px;align-items:center"><span style="color:#9CA3AF;font-size:10px">▾</span><span class="mono" style="font-size:12px;font-weight:700">${esc(file)}</span><span style="background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#6B7280">+${adds} −${dels}</span></div><span class="mono" style="font-size:11px;color:#2563EB">View on GitHub</span></div><div id="${id}" style="background:#FFFFFF"><pre style="margin:0;font-family:JetBrains Mono,monospace;font-size:11px;line-height:17px">${renderDiffLines(body)}</pre></div></div>`;
+    html+=`<div style="border-bottom:1px solid #E5E7EB;${isConflicted?'border-left:3px solid #DC2626':''}"><div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:${isConflicted?'#FEF2F2':'#FFFFFF'};cursor:pointer" data-toggle="${id}"><div style="display:flex;gap:8px;align-items:center"><span style="color:${isConflicted?'#DC2626':'#9CA3AF'};font-size:10px">${isConflicted?'⚠':'▾'}</span><span class="mono" style="font-size:12px;font-weight:700;color:${isConflicted?'#991B1B':'#111111'}">${esc(file)}${isConflicted?' <span style="background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;border-radius:999px;padding:1px 6px;font-size:10px">conflicted</span>':''}</span><span style="background:${isConflicted?'#FEE2E2':'#F3F4F6'};border:1px solid ${isConflicted?'#FECACA':'#E5E7EB'};border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:${isConflicted?'#991B1B':'#6B7280'}">+${adds} −${dels}</span></div><span class="mono" style="font-size:11px;color:#2563EB">View on GitHub</span></div><div id="${id}" style="background:#FFFFFF"><pre style="margin:0;font-family:JetBrains Mono,monospace;font-size:11px;line-height:17px">${renderDiffLines(body)}</pre></div></div>`;
   }
   return html || `<pre style="padding:20px;white-space:pre-wrap;font-family:JetBrains Mono">${esc(diffText.slice(0,8000))}</pre>`;
 }
