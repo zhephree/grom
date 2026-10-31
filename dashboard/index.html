@@ -212,6 +212,7 @@ let view='queue';
 let selectedRepo=null, selectedPR=null, selectedBugId=null;
 let configData=null, configErrors=[];
 let lastGeneratedAt=null;
+let autofixRunning = new Set();
 
 // --- history / deep-linking ---
 function prFilterStateToQuery(){
@@ -306,6 +307,23 @@ function badge(b){ const p=b.priority||'none'; const sec=b.isSecurityVulnerabili
 function ciDot(ci){ if(ci==='pass') return '#059669'; if(ci==='fail') return '#DC2626'; if(ci==='pending') return '#F59E0B'; return '#9CA3AF'; }
 
 async function fetchOverview(cached=false){ const qs=cached?'?cached=1':''; const r=await fetch('/api/overview'+qs); if(!r.ok) throw new Error('overview failed '+r.status); return r.json(); }
+async function refreshAutofixRunning(){
+  try{
+    const r=await fetch('/api/autofix');
+    if(!r.ok) return;
+    const data=await r.json();
+    const jobs=data.jobs||[];
+    const next=new Set();
+    for(const job of jobs){
+      if(job.running) next.add(job.bugId);
+      // listJobs already normalizes pid-dead to done, so only truly alive remain
+    }
+    // only re-render if set changed and we're on queue
+    const same = next.size===autofixRunning.size && [...next].every(id=> autofixRunning.has(id));
+    autofixRunning=next;
+    if(!same && view==='queue') render();
+  }catch{}
+}
 async function load(){
   const viewAtStart = view;
   const isDetailAtStart = ['bug','pr','config','repo','repos','prs'].includes(viewAtStart);
@@ -336,6 +354,8 @@ async function load(){
     if(['queue'].includes(view)) $app.innerHTML=`<div style="padding:40px;text-align:center;color:#6B7280">Failed to load overview: ${esc(e.message)}</div>`;
     else updateChrome();
   }
+  // non-blocking — don't stall overview on autofix fetch, and never write
+  refreshAutofixRunning();
 }
 function updateChrome(){
   if(!overview) return;
@@ -514,12 +534,14 @@ function renderQueue(){
     const repoShort=b.repo.split('/')[1];
     const linkedMeta = b.linkedIssues?.[0] ? `Detail bug ${b.id.slice(4,8)} · introduced in PR #${b.introducedIn?.prNumber||'—'} by ${b.introducedIn?.author||'—'}` : `Detail bug ${b.id.slice(4,8)}`;
     const hit = prByBug.get(b.id);
-    html+=`<div class="bug-row ${b.isSecurityVulnerability?'sec':''}" data-bug-row="${esc(b.id)}">
-      <div class="row-prio">${badge(b)}</div>
+    const isAutofix = autofixRunning.has(b.id);
+    const autofixHtml = isAutofix ? `<div style="display:flex;align-items:center;gap:5px;margin-top:4px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.04em;color:#6B7280">autofix</span></div>` : '';
+    html+=`<div class="bug-row ${b.isSecurityVulnerability?'sec':''}" data-bug-row="${esc(b.id)}" style="${isAutofix?'background:#FFFBEB':''}">
+      <div class="row-prio">${badge(b)}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0,8)} · worktree</div></div>
-      <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath||'')}: ${esc(linkedMeta)}</div></div>
+      <div class="row-bug"><div class="t">${esc(b.title)}${isAutofix?' <span style="display:inline-flex;align-items:center;gap:4px;vertical-align:middle;margin-left:6px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span class="mono" style="font-size:10px;color:#92400E">autofix running</span></span>':''}</div><div class="m">${esc(b.filePath||'')}: ${esc(linkedMeta)}</div></div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)} · oldest</div></div>
-      <div class="row-action" style="gap:6px;align-items:center;flex-wrap:nowrap">${hit ? `<button class="btn" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" style="padding:6px 10px;font-size:11px;line-height:14px;border-color:#111111;background:#FFFFFF;color:#111111;font-weight:600;white-space:nowrap">PR #${hit.pr.number} →</button>` : ``}<button class="btn-review" data-bug-open="${esc(b.id)}" style="white-space:nowrap">${hit ? `View bug →` : `Open →`}</button></div>
+      <div class="row-action" style="gap:6px;align-items:center;flex-wrap:nowrap">${hit ? `<button class="btn" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" style="padding:6px 10px;font-size:11px;line-height:14px;border-color:#111111;background:#FFFFFF;color:#111111;font-weight:600;white-space:nowrap">PR #${hit.pr.number} →</button>` : ``}<button class="btn-review" data-bug-open="${esc(b.id)}" style="white-space:nowrap;${isAutofix?'opacity:0.9':''}">${hit ? `View bug →` : `Open →`}</button></div>
     </div>`;
   }
   $app.innerHTML=html;
@@ -1176,7 +1198,9 @@ parseUrl();
 replaceUrl();
 render();
 load();
+refreshAutofixRunning();
 setInterval(()=>{ load(); },60000);
+setInterval(()=>{ refreshAutofixRunning(); },15000);
 setInterval(()=>{ if(lastGeneratedAt) document.getElementById('refreshedAgo').textContent=`refreshed ${Math.round((Date.now()-new Date(lastGeneratedAt))/1000)}s ago`; },1000);
 </script>
 </body>
