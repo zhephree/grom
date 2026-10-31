@@ -22,10 +22,18 @@ describe('ship dry-run chains', () => {
   });
 
   it('ship --dry-run chain includes merge + deploy hint shape', () => {
-    // Simulate what ship --dry-run would print: merge cmd + deploy hint
-    const mergeCmd = `gh pr merge 123 --repo zhephree/sideboard --squash --delete-branch`;
+    // Simulate what ship --dry-run would print: merge cmd + deploy hint (no --delete-branch by default)
+    const mergeCmd = `gh pr merge 123 --repo zhephree/sideboard --squash`;
     const deployInfo = buildDeployCommands('zhephree/sideboard', { repos: { 'zhephree/sideboard': { deploy: { type: 'ssh-pull', host: 'pi', dir: '/srv/sideboard' } } } });
     assert.ok(mergeCmd.includes('gh pr merge'));
+    assert.ok(!mergeCmd.includes('--delete-branch'), 'branches are not deleted by default');
     assert.ok(deployInfo.sshCmd.includes('ssh pi'));
+  });
+  it('gh pr merge includes --delete-branch only when requested', async () => {
+    const { ghPrMerge } = await import('../lib/github.mjs');
+    const without = await ghPrMerge('zhephree/sideboard', 123, 'squash', { dryRun: true });
+    assert.ok(!without.cmd.includes('--delete-branch'));
+    const withDel = await ghPrMerge('zhephree/sideboard', 123, 'squash', { dryRun: true, deleteBranch: true });
+    assert.ok(withDel.cmd.includes('--delete-branch'));
   });
 });
