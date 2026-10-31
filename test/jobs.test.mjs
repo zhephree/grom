@@ -58,12 +58,31 @@ describe('jobs liveness', () => {
 
   it('listJobs merges both autofix and watch dirs', async () => {
     const { listJobs } = await import('../lib/jobs.mjs');
-    const jobs = listJobs();
-    // should be array; we already have 4 autofix jobs in real cache
-    assert.ok(Array.isArray(jobs));
-    // types should include autofix at least
-    const types = new Set(jobs.map(j => j.type));
-    assert.ok(types.has('autofix'));
+    // create a fake autofix and a fake watch job so the test doesn't depend on real cache state
+    const autofixDir = path.join(os.homedir(), '.cache/devflow/autofix', '__test__autofix__777');
+    const watchDir = path.join(os.homedir(), '.cache/devflow/watch', '__test__autofixwatch__777');
+    fs.mkdirSync(autofixDir, { recursive: true });
+    fs.mkdirSync(watchDir, { recursive: true });
+    const afJobPath = path.join(autofixDir, 'job.json');
+    const afLogPath = path.join(autofixDir, 'log.txt');
+    fs.writeFileSync(afLogPath, 'test');
+    fs.writeFileSync(afJobPath, JSON.stringify({ bugId: '__test__autofix__777', repo: '__test__/autofix', pid: 999999, status: 'running', startedAt: new Date().toISOString(), logPath: afLogPath }));
+    const wJobPath = path.join(watchDir, 'job.json');
+    const wLogPath = path.join(watchDir, 'log.txt');
+    fs.writeFileSync(wLogPath, 'test');
+    fs.writeFileSync(wJobPath, JSON.stringify({ type: 'watch', repo: '__test__/watch777', pr: '777', pid: 999999, status: 'running', startedAt: new Date().toISOString(), logPath: wLogPath }));
+    try {
+      const jobs = listJobs();
+      assert.ok(Array.isArray(jobs));
+      const types = new Set(jobs.map(j => j.type));
+      assert.ok(types.has('autofix'));
+      assert.ok(types.has('watch'));
+      const foundAf = jobs.find(j => j.bugId === '__test__autofix__777');
+      assert.ok(foundAf, 'found fake autofix job');
+    } finally {
+      try { fs.rmSync(autofixDir, { recursive: true, force: true }); } catch {}
+      try { fs.rmSync(watchDir, { recursive: true, force: true }); } catch {}
+    }
   });
 
   it('getJob handles repo#pr and bugId ids', async () => {
