@@ -178,7 +178,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="filterExcludeSec"> Exclude security</label>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span>
+    <div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="filterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div>
     <div id="filterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
@@ -444,7 +444,7 @@ function renderPRsList(){
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Review</span><div id="prFilterReviewList" style="display:flex;flex-direction:column;gap:4px"></div></div>';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked bug</span>';
   h+='<select id="prFilterLinked" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px"><option value="all">All PRs</option><option value="with">With linked bug</option><option value="without">Without linked bug</option></select></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><div id="prFilterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="prFilterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div><div id="prFilterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div></div>';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span><input id="prFilterSearch" placeholder="title, repo, branch, # or bug" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px;font-family:JetBrains Mono" value="'+esc(prFilterState.search)+'"><button class="btn" id="prFilterClear" style="padding:6px 12px;margin-top:6px">Clear filters</button></div>';
   h+='</div>';
   if(!allRaw.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No open PRs</div>'; }
@@ -1050,10 +1050,9 @@ function syncFilterPanel(){
   if(list && list.children.length===0 && overview){
     const repos=[...new Set(overview.queue.map(b=>b.repo))].sort();
     for(const r of repos){
-      const id='repo-'+r.replace(/[^a-zA-Z0-9]/g,'_');
       const label=document.createElement('label');
       label.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px';
-      label.innerHTML=`<input type="checkbox" data-filter-repo="${r}" checked> ${r.split('/')[1]}`;
+      label.innerHTML=`<input type="checkbox" data-filter-repo="${r}" checked> <span style="flex:1">${r.split('/')[1]}</span> <button class="btn" data-only-repo="${r}" style="padding:1px 5px;font-size:10px">only</button>`;
       list.appendChild(label);
     }
     list.querySelectorAll('[data-filter-repo]').forEach(cb=>{
@@ -1061,18 +1060,12 @@ function syncFilterPanel(){
         const r=cb.dataset.filterRepo;
         if(cb.checked) filterState.repos.delete(r);
         else {
-          // if unchecked, we need to track excluded, but we use Set as included filter when non-empty
-          // So we need to initialize Set to all repos when first unchecked
           if(filterState.repos.size===0){
-            // start with all repos, then remove this one
             for(const rr of [...new Set(overview.queue.map(b=>b.repo))]) filterState.repos.add(rr);
           }
           filterState.repos.delete(r);
-          // if all are now included again, clear to show all
           if(filterState.repos.size=== [...new Set(overview.queue.map(b=>b.repo))].length) filterState.repos.clear();
         }
-        // Actually simpler: if any unchecked, repos Set holds checked ones
-        // Rebuild from checkboxes
         filterState.repos.clear();
         const checked=[...list.querySelectorAll('[data-filter-repo]:checked')].map(c=>c.dataset.filterRepo);
         if(checked.length && checked.length < [...new Set(overview.queue.map(b=>b.repo))].length){
@@ -1080,6 +1073,23 @@ function syncFilterPanel(){
         }
         render(); syncFilterPanel();
       });
+    });
+    list.querySelectorAll('[data-only-repo]').forEach(btn=>{
+      btn.addEventListener('click',(e)=>{
+        e.preventDefault(); e.stopPropagation();
+        const r=btn.dataset.onlyRepo;
+        filterState.repos.clear();
+        filterState.repos.add(r);
+        list.querySelectorAll('[data-filter-repo]').forEach(cb=>{
+          cb.checked = cb.dataset.filterRepo===r;
+        });
+        render(); syncFilterPanel();
+      });
+    });
+    document.getElementById('filterRepoAll')?.addEventListener('click',()=>{
+      filterState.repos.clear();
+      list.querySelectorAll('[data-filter-repo]').forEach(cb=> cb.checked=true);
+      render(); syncFilterPanel();
     });
   }
 }
@@ -1171,7 +1181,7 @@ function syncPRFilterPanel(){
       const label=document.createElement('label');
       label.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px';
       const isChecked = prFilterState.repos.size===0 || prFilterState.repos.has(r);
-      label.innerHTML=`<input type="checkbox" data-pr-filter-repo="${r}" ${isChecked?'checked':''}> ${r.split('/')[1]}`;
+      label.innerHTML=`<input type="checkbox" data-pr-filter-repo="${r}" ${isChecked?'checked':''}> <span style="flex:1">${r.split('/')[1]}</span> <button class="btn" data-only-pr-repo="${r}" style="padding:1px 5px;font-size:10px">only</button>`;
       list.appendChild(label);
     }
     list.querySelectorAll('[data-pr-filter-repo]').forEach(cb=>{
@@ -1183,6 +1193,21 @@ function syncPRFilterPanel(){
         }
         replaceUrl(); render();
       });
+    });
+    list.querySelectorAll('[data-only-pr-repo]').forEach(btn=>{
+      btn.addEventListener('click',(e)=>{
+        e.preventDefault(); e.stopPropagation();
+        const r=btn.dataset.onlyPrRepo;
+        prFilterState.repos.clear();
+        prFilterState.repos.add(r);
+        list.querySelectorAll('[data-pr-filter-repo]').forEach(cb=> cb.checked = cb.dataset.prFilterRepo===r);
+        replaceUrl(); render();
+      });
+    });
+    document.getElementById('prFilterRepoAll')?.addEventListener('click',()=>{
+      prFilterState.repos.clear();
+      list.querySelectorAll('[data-pr-filter-repo]').forEach(cb=> cb.checked=true);
+      replaceUrl(); render();
     });
   }
   // review list — dynamic from data
