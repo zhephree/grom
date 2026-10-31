@@ -393,12 +393,14 @@ function render(){
 }
 function renderPRsList(){
   if(!overview){ $app.innerHTML='<div style="padding:40px;text-align:center;color:#9CA3AF">Loading…</div>'; return; }
+  const wasSearchFocused = document.activeElement && document.activeElement.id === 'prFilterSearch';
+  const wasSearchSelection = wasSearchFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const allRaw=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path})));
   const all=getFilteredPRs();
   let h='<div style="padding:10px 28px;display:flex;align-items:center;gap:10px"><button class="btn" id="backBtn">← Queue</button><div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#6B7280" id="prFilterCount"></span><button class="btn" id="prFilterBtn" style="padding:6px 12px;border-radius:999px;background:#F9FAFB">Filter</button></div></div>';
   h+='<div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden;background:#FFFFFF">';
   h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:JetBrains Mono;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select><span class="meta">cached → live</span></div></div>';
-  h+='<div id="prFilterPanel" style="display:none;padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">';
+  h+='<div id="prFilterPanel" style="display:'+(prFilterPanelOpen?'flex':'none')+';padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">CI status</span>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pass" checked> <span style="width:8px;height:8px;border-radius:999px;background:#059669"></span> pass</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pending" checked> <span style="width:8px;height:8px;border-radius:999px;background:#F59E0B"></span> pending</label>';
@@ -434,10 +436,10 @@ function renderPRsList(){
   const sortEl=document.getElementById('prSort');
   if(sortEl){ sortEl.value=prFilterState.sort; sortEl.addEventListener('change',e=>{ prFilterState.sort=e.target.value; replaceUrl(); render(); }); }
   document.getElementById('prFilterBtn')?.addEventListener('click',()=>{
+    prFilterPanelOpen = !prFilterPanelOpen;
     const p=document.getElementById('prFilterPanel');
-    const isHidden=p.style.display==='none' || !p.style.display || p.style.display==='';
-    p.style.display=isHidden?'flex':'none';
-    if(isHidden) syncPRFilterPanel();
+    if(p) p.style.display=prFilterPanelOpen?'flex':'none';
+    if(prFilterPanelOpen) syncPRFilterPanel();
   });
   document.querySelectorAll('[data-pr-filter-ci]').forEach(cb=>{
     const v=cb.dataset.prFilterCi;
@@ -469,6 +471,10 @@ function renderPRsList(){
   document.getElementById('prFilterClear')?.addEventListener('click',resetPrFilters);
   document.getElementById('prFilterClear2')?.addEventListener('click',resetPrFilters);
   syncPRFilterPanel();
+  if(wasSearchFocused){
+    const el=document.getElementById('prFilterSearch');
+    if(el){ el.focus(); if(wasSearchSelection) try{ el.setSelectionRange(wasSearchSelection[0], wasSearchSelection[1]); }catch{} }
+  }
   $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
   $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
 }
@@ -1065,6 +1071,7 @@ document.getElementById('filterClear')?.addEventListener('click',()=>{
 });
 // --- PR filters & sorting ---
 let prFilterState = { repos: new Set(), ci: new Set(['pass','pending','fail','unknown']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
+let prFilterPanelOpen = false;
 function normalizeMergeable(v){ const s=String(v||'UNKNOWN').toUpperCase(); if(s==='CONFLICTING') return 'CONFLICTING'; if(s==='MERGEABLE') return 'MERGEABLE'; return 'UNKNOWN'; }
 function normalizeReview(v){ const s=String(v||'').toUpperCase(); if(!s) return 'NO_REVIEW'; return s; }
 function getFilteredPRs(){
