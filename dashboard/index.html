@@ -682,9 +682,15 @@ async function renderPR(){
         const el=document.getElementById('conflictBody');
         if(!el) return;
         if(j.error) el.innerHTML=`<span style="color:#991B1B">${esc(j.error)}</span>`;
-        else if(j.conflicts && j.conflicts.length) el.innerHTML=j.conflicts.map(f=> `<div style="display:flex;gap:6px;align-items:center"><span style="color:#DC2626">≠</span><span class="mono" style="font-size:11px;color:#111111">${esc(f)}</span></div>`).join('') + `<div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:6px">${j.conflicts.length} file${j.conflicts.length===1?'':'s'} with conflict markers</div>`;
-        else if(j.allChangedInBoth && j.allChangedInBoth.length) el.innerHTML=j.allChangedInBoth.map(f=> `<div class="mono" style="font-size:11px;color:#111111">${esc(f)}</div>`).join('') + `<div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:6px">changed in both — check locally</div>`;
-        else el.innerHTML=`<span style="color:#6B7280">no conflicted files parsed — try <span class="mono">git merge-tree $(git merge-base origin/${esc(pr.baseRefName)} origin/${esc(pr.headRefName)}) origin/${esc(pr.headRefName)} origin/${esc(pr.baseRefName)}</span></span>`;
+        else if(j.conflicts && j.conflicts.length) {
+          let h=j.conflicts.map(f=> `<div style="display:flex;gap:6px;align-items:center"><span style="color:#DC2626">≠</span><span class="mono" style="font-size:11px;color:#111111">${esc(f)}</span></div>`).join('') + `<div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:6px">${j.conflicts.length} file${j.conflicts.length===1?'':'s'} with conflict markers</div>`;
+          if(j.rawPreview) h+=`<div style="margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">Conflicted hunks</div><div style="max-height:320px;overflow:auto;background:#FFFFFF">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
+          el.innerHTML=h;
+        } else if(j.allChangedInBoth && j.allChangedInBoth.length) {
+          let h=j.allChangedInBoth.map(f=> `<div class="mono" style="font-size:11px;color:#111111">${esc(f)}</div>`).join('') + `<div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:6px">changed in both — check locally</div>`;
+          if(j.rawPreview) h+=`<div style="margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">Preview</div><div style="max-height:320px;overflow:auto;background:#FFFFFF">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
+          el.innerHTML=h;
+        } else el.innerHTML=`<span style="color:#6B7280">no conflicted files parsed — try <span class="mono">git merge-tree $(git merge-base origin/${esc(pr.baseRefName)} origin/${esc(pr.headRefName)}) origin/${esc(pr.headRefName)} origin/${esc(pr.baseRefName)}</span></span>`;
       }catch(e){
         const el=document.getElementById('conflictBody');
         if(el) el.innerHTML=`<span style="color:#991B1B">failed: ${esc(e.message)}</span>`;
@@ -732,6 +738,16 @@ function bindRepoBugEvents(){
   $app.querySelectorAll('[data-bug-row]').forEach(el=> el.addEventListener('click',()=>{ selectedBugId=el.dataset.bugRow; view='bug';pushUrl();render(); }));
 }
 function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function renderConflictPreview(text){
+  return text.split('\n').map(l=>{
+    const e=esc(l);
+    if(l.startsWith('<<<<<<<')) return `<div style="background:#FEE2E2;color:#991B1B;padding:1px 6px;font-weight:700">${e}</div>`;
+    if(l.startsWith('=======')) return `<div style="background:#FEF3C7;color:#92400E;padding:1px 6px;font-weight:700;text-align:center">${e}</div>`;
+    if(l.startsWith('>>>>>>>')) return `<div style="background:#DCFCE7;color:#065F46;padding:1px 6px;font-weight:700">${e}</div>`;
+    if(l.startsWith('@@')) return `<div style="background:#F3F4F6;color:#6B7280;padding:1px 6px">${e}</div>`;
+    return `<div style="padding:1px 6px;color:#374151">${e}</div>`;
+  }).join('');
+}
 function mdToHtml(md){
   if(!md) return '';
   // extract code blocks first
