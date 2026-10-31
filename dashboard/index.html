@@ -351,17 +351,36 @@ function render(){
 }
 function renderPRsList(){
   if(!overview){ $app.innerHTML='<div style="padding:40px;text-align:center;color:#9CA3AF">Loading…</div>'; return; }
-  const all=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path})));
-  let h='<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div>';
+  const allRaw=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path})));
+  const all=getFilteredPRs();
+  let h='<div style="padding:10px 28px;display:flex;align-items:center;gap:10px"><button class="btn" id="backBtn">← Queue</button><div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#6B7280" id="prFilterCount"></span><button class="btn" id="prFilterBtn" style="padding:6px 12px;border-radius:999px;background:#F9FAFB">Filter</button></div></div>';
   h+='<div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden;background:#FFFFFF">';
-  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+'</span><span class="meta">cached → live</span></div>';
-  if(!all.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No open PRs</div>'; }
+  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:JetBrains Mono;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select><span class="meta">cached → live</span></div></div>';
+  h+='<div id="prFilterPanel" style="display:none;padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">CI status</span>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pass" checked> <span style="width:8px;height:8px;border-radius:999px;background:#059669"></span> pass</label>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pending" checked> <span style="width:8px;height:8px;border-radius:999px;background:#F59E0B"></span> pending</label>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="fail" checked> <span style="width:8px;height:8px;border-radius:999px;background:#DC2626"></span> fail</label>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="unknown" checked> unknown</label></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Mergeable</span>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-merge="MERGEABLE" checked> mergeable</label>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-merge="CONFLICTING" checked> conflicting</label>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-merge="UNKNOWN" checked> unknown</label></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Review</span><div id="prFilterReviewList" style="display:flex;flex-direction:column;gap:4px"></div></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked bug</span>';
+  h+='<select id="prFilterLinked" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px"><option value="all">All PRs</option><option value="with">With linked bug</option><option value="without">Without linked bug</option></select></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><div id="prFilterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span><input id="prFilterSearch" placeholder="title, repo, branch, # or bug" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px;font-family:JetBrains Mono" value="'+esc(prFilterState.search)+'"><button class="btn" id="prFilterClear" style="padding:6px 12px;margin-top:6px">Clear filters</button></div>';
+  h+='</div>';
+  if(!allRaw.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No open PRs</div>'; }
+  else if(!all.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No PRs match filters — <button class="btn" id="prFilterClear2" style="padding:6px 12px">Clear filters</button></div>'; }
   else {
-    for(const pr of all.sort((a,b)=> new Date(b.updatedAt)-new Date(a.updatedAt))){
-      const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':'#F59E0B';
+    for(const pr of all){
+      const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
+      const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
       h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB" data-pr-row="${pr.repo}:${pr.number}">`+
         `<span class="mono" style="font-size:12px">#${pr.number}</span>`+
-        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''}</div></div>`+
+        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
         `<span style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciColor};font-weight:700">${esc(pr.ci||'unknown')}</span>`+
         `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px">Review</button></div>`;
     }
@@ -369,6 +388,45 @@ function renderPRsList(){
   h+='</div></div>';
   $app.innerHTML=h;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
+  // sync controls to state
+  const sortEl=document.getElementById('prSort');
+  if(sortEl){ sortEl.value=prFilterState.sort; sortEl.addEventListener('change',e=>{ prFilterState.sort=e.target.value; render(); }); }
+  document.getElementById('prFilterBtn')?.addEventListener('click',()=>{
+    const p=document.getElementById('prFilterPanel');
+    const isHidden=p.style.display==='none' || !p.style.display || p.style.display==='';
+    p.style.display=isHidden?'flex':'none';
+    if(isHidden) syncPRFilterPanel();
+  });
+  document.querySelectorAll('[data-pr-filter-ci]').forEach(cb=>{
+    const v=cb.dataset.prFilterCi;
+    cb.checked=prFilterState.ci.has(v);
+    cb.addEventListener('change',()=>{
+      if(cb.checked) prFilterState.ci.add(v); else prFilterState.ci.delete(v);
+      render();
+    });
+  });
+  document.querySelectorAll('[data-pr-filter-merge]').forEach(cb=>{
+    const v=cb.dataset.prFilterMerge;
+    cb.checked=prFilterState.mergeable.has(v);
+    cb.addEventListener('change',()=>{
+      if(cb.checked) prFilterState.mergeable.add(v); else prFilterState.mergeable.delete(v);
+      render();
+    });
+  });
+  const linkedEl=document.getElementById('prFilterLinked');
+  if(linkedEl){
+    linkedEl.value=prFilterState.linked;
+    linkedEl.addEventListener('change',e=>{ prFilterState.linked=e.target.value; render(); });
+  }
+  const searchEl=document.getElementById('prFilterSearch');
+  if(searchEl){ searchEl.addEventListener('input',e=>{ prFilterState.search=e.target.value; render(); }); }
+  const resetPrFilters=()=>{
+    prFilterState={ repos: new Set(), ci: new Set(['pass','pending','fail','unknown']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
+    render();
+  };
+  document.getElementById('prFilterClear')?.addEventListener('click',resetPrFilters);
+  document.getElementById('prFilterClear2')?.addEventListener('click',resetPrFilters);
+  syncPRFilterPanel();
   $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
   $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
 }
@@ -963,6 +1021,97 @@ document.getElementById('filterClear')?.addEventListener('click',()=>{
   document.querySelectorAll('[data-filter-repo]').forEach(cb=>cb.checked=true);
   render(); syncFilterPanel();
 });
+// --- PR filters & sorting ---
+let prFilterState = { repos: new Set(), ci: new Set(['pass','pending','fail','unknown']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
+function normalizeMergeable(v){ const s=String(v||'UNKNOWN').toUpperCase(); if(s==='CONFLICTING') return 'CONFLICTING'; if(s==='MERGEABLE') return 'MERGEABLE'; return 'UNKNOWN'; }
+function normalizeReview(v){ const s=String(v||'').toUpperCase(); if(!s) return 'NO_REVIEW'; return s; }
+function getFilteredPRs(){
+  if(!overview) return [];
+  let all=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path, _merge: normalizeMergeable(pr.mergeable), _review: normalizeReview(pr.reviewDecision)})));
+  // repo filter
+  if(prFilterState.repos.size) all = all.filter(pr=> prFilterState.repos.has(pr.repo));
+  // ci filter
+  if(prFilterState.ci.size && prFilterState.ci.size < 4) all = all.filter(pr=> prFilterState.ci.has(pr.ci||'unknown'));
+  // mergeable filter
+  if(prFilterState.mergeable.size && prFilterState.mergeable.size < 3) all = all.filter(pr=> prFilterState.mergeable.has(pr._merge));
+  // review filter - if set is non-empty, filter
+  if(prFilterState.review.size) all = all.filter(pr=> prFilterState.review.has(pr._review));
+  // linked filter
+  if(prFilterState.linked==='with') all = all.filter(pr=> !!pr.detailBugId);
+  else if(prFilterState.linked==='without') all = all.filter(pr=> !pr.detailBugId);
+  // search
+  if(prFilterState.search){
+    const s=prFilterState.search.toLowerCase();
+    all = all.filter(pr=> (pr.title||'').toLowerCase().includes(s) || (pr.repo||'').toLowerCase().includes(s) || (pr.headRefName||pr.branch||'').toLowerCase().includes(s) || String(pr.number).includes(s) || (pr.detailBugId||'').toLowerCase().includes(s));
+  }
+  // sort
+  if(prFilterState.sort==='repo') all.sort((a,b)=> a.repo.localeCompare(b.repo) || a.number-b.number);
+  else if(prFilterState.sort==='repo_desc') all.sort((a,b)=> b.repo.localeCompare(a.repo) || b.number-a.number);
+  else if(prFilterState.sort==='updated_asc') all.sort((a,b)=> new Date(a.updatedAt)-new Date(b.updatedAt));
+  else if(prFilterState.sort==='updated_desc') all.sort((a,b)=> new Date(b.updatedAt)-new Date(a.updatedAt));
+  else if(prFilterState.sort==='number_asc') all.sort((a,b)=> a.number-b.number);
+  else if(prFilterState.sort==='number_desc') all.sort((a,b)=> b.number-a.number);
+  else if(prFilterState.sort==='ci') { const order={pass:0,pending:1,fail:2,unknown:3}; all.sort((a,b)=> (order[a.ci||'unknown']??3)-(order[b.ci||'unknown']??3) || new Date(b.updatedAt)-new Date(a.updatedAt)); }
+  else if(prFilterState.sort==='title') all.sort((a,b)=> (a.title||'').localeCompare(b.title||''));
+  else if(prFilterState.sort==='mergeable') { const order={MERGEABLE:0,UNKNOWN:1,CONFLICTING:2}; all.sort((a,b)=> (order[a._merge]??1)-(order[b._merge]??1) || new Date(b.updatedAt)-new Date(a.updatedAt)); }
+  else all.sort((a,b)=> new Date(b.updatedAt)-new Date(a.updatedAt));
+  return all;
+}
+function syncPRFilterPanel(){
+  if(!overview) return;
+  const total=overview.repos.flatMap(r=>r.openPRs||[]).length;
+  const filtered=getFilteredPRs().length;
+  const countEl=document.getElementById('prFilterCount');
+  if(countEl) countEl.textContent = filtered===total ? `${total} PRs` : `${filtered} / ${total} shown`;
+  const list=document.getElementById('prFilterRepoList');
+  if(list && list.children.length===0){
+    const repos=[...new Set(overview.repos.map(r=>r.repo))].sort();
+    for(const r of repos){
+      const label=document.createElement('label');
+      label.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px';
+      const isChecked = prFilterState.repos.size===0 || prFilterState.repos.has(r);
+      label.innerHTML=`<input type="checkbox" data-pr-filter-repo="${r}" ${isChecked?'checked':''}> ${r.split('/')[1]}`;
+      list.appendChild(label);
+    }
+    list.querySelectorAll('[data-pr-filter-repo]').forEach(cb=>{
+      cb.addEventListener('change',()=>{
+        prFilterState.repos.clear();
+        const checked=[...list.querySelectorAll('[data-pr-filter-repo]:checked')].map(c=>c.dataset.prFilterRepo);
+        if(checked.length && checked.length < [...new Set(overview.repos.map(r=>r.repo))].length){
+          checked.forEach(r=>prFilterState.repos.add(r));
+        }
+        render();
+      });
+    });
+  }
+  // review list — dynamic from data
+  const rlist=document.getElementById('prFilterReviewList');
+  if(rlist && rlist.children.length===0){
+    const allReviews=[...new Set(overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> normalizeReview(pr.reviewDecision))))].sort();
+    if(allReviews.length===0) rlist.innerHTML='<span class="mono" style="font-size:11px;color:#9CA3AF">no reviews</span>';
+    else {
+      for(const v of allReviews){
+        const label=document.createElement('label');
+        label.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px';
+        const checked = prFilterState.review.size===0 || prFilterState.review.has(v) ? 'checked' : '';
+        label.innerHTML=`<input type="checkbox" data-pr-filter-review="${v}" ${checked}> ${v==='NO_REVIEW'?'no review':v.toLowerCase()}`;
+        rlist.appendChild(label);
+      }
+      rlist.querySelectorAll('[data-pr-filter-review]').forEach(cb=>{
+        cb.addEventListener('change',()=>{
+          // if all checked, clear set (means no filter)
+          const checked=[...rlist.querySelectorAll('[data-pr-filter-review]:checked')].map(c=>c.dataset.prFilterReview);
+          const allVals=[...new Set(overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> normalizeReview(pr.reviewDecision))))];
+          prFilterState.review.clear();
+          if(checked.length && checked.length < allVals.length) checked.forEach(v=>prFilterState.review.add(v));
+          render();
+        });
+      });
+    }
+  }
+  const linkedSel=document.getElementById('prFilterLinked');
+  if(linkedSel) linkedSel.value=prFilterState.linked;
+}
 document.getElementById('modal').addEventListener('click',e=>{ if(e.target.id==='modal') e.currentTarget.classList.remove('open'); });
 
 parseUrl();
