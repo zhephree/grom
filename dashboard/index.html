@@ -674,16 +674,66 @@ async function renderPR(){
   document.getElementById('railDeploy')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railDry')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railClose')?.addEventListener('click',()=> openCloseModal(pr.detailBugId));
-  document.getElementById('autofixConflictBtn')?.addEventListener('click', async()=>{
+  const autofixBtn=document.getElementById('autofixConflictBtn');
+  let autofixPoll=null;
+  async function refreshAutofixConflictState(){
+    if(!pr.detailBugId) return;
+    try{
+      const r=await fetch(`/api/autofix/${encodeURIComponent(pr.detailBugId)}`);
+      if(!r.ok) return;
+      const j=await r.json();
+      const btn=document.getElementById('autofixConflictBtn');
+      if(!btn) return;
+      if(j.status==='running' || j.running){
+        btn.disabled=true;
+        btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> autofixing…`;
+        if(!autofixPoll){
+          autofixPoll=setInterval(refreshAutofixConflictState, 5000);
+          // also poll PR mergeable while autofixing
+          const prPoll=setInterval(async()=>{
+            try{
+              const rr=await fetch(`/api/prs/${repo}/${prNum}`);
+              const jj=await rr.json();
+              if(jj.mergeable && jj.mergeable!=='CONFLICTING'){
+                clearInterval(prPoll); clearInterval(autofixPoll); autofixPoll=null;
+                await load(); await renderPR(); updateChrome();
+              }
+            }catch{}
+          }, 7000);
+          // stop polling after 10m
+          setTimeout(()=>{ clearInterval(autofixPoll); autofixPoll=null; clearInterval(prPoll); }, 600000);
+        }
+      } else if(j.status==='done' || j.status==='handed-off' || j.status==='no-pr'){
+        const btn2=document.getElementById('autofixConflictBtn');
+        if(btn2){
+          btn2.disabled=false;
+          btn2.innerHTML=`Autofix conflict with opencode`;
+        }
+        // job finished — refresh PR to see if it's now mergeable
+        try{
+          const rr=await fetch(`/api/prs/${repo}/${prNum}`);
+          const jj=await rr.json();
+          if(jj.mergeable!=='CONFLICTING'){
+            await load(); await renderPR(); updateChrome();
+          }
+        }catch{}
+        if(autofixPoll){ clearInterval(autofixPoll); autofixPoll=null; }
+      }
+    }catch{}
+  }
+  // on load, if there's already a running autofix for this bug, show spinner
+  refreshAutofixConflictState();
+  autofixBtn?.addEventListener('click', async()=>{
     const btn=document.getElementById('autofixConflictBtn');
-    btn.disabled=true; btn.textContent='starting…';
+    btn.disabled=true; btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> starting…`;
     try{
       const r=await fetch('/api/autofix-conflict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr: prNum, bugId: pr.detailBugId})});
       const j=await r.json();
       if(!r.ok) throw new Error(j.error||'failed');
-      btn.textContent='autofix started — check jobs/logs';
+      btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> autofixing…`;
       const el=document.getElementById('conflictBody');
       if(el) el.innerHTML+=`<div style="margin-top:8px;padding:8px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:11px">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||pr.detailBugId||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
+      refreshAutofixConflictState();
     }catch(e){
       btn.disabled=false; btn.textContent='Autofix conflict with opencode';
       alert('autofix failed: '+e.message);
