@@ -395,6 +395,8 @@ function renderPRsList(){
   if(!overview){ $app.innerHTML='<div style="padding:40px;text-align:center;color:#9CA3AF">Loading…</div>'; return; }
   const wasSearchFocused = document.activeElement && document.activeElement.id === 'prFilterSearch';
   const wasSearchSelection = wasSearchFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+  const prevScrollY = window.scrollY;
+  const prevRepoScroll = document.getElementById('prFilterRepoList')?.scrollTop ?? 0;
   const allRaw=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path})));
   const all=getFilteredPRs();
   let h='<div style="padding:10px 28px;display:flex;align-items:center;gap:10px"><button class="btn" id="backBtn">← Queue</button><div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#6B7280" id="prFilterCount"></span><button class="btn" id="prFilterBtn" style="padding:6px 12px;border-radius:999px;background:#F9FAFB">Filter</button></div></div>';
@@ -475,6 +477,13 @@ function renderPRsList(){
     const el=document.getElementById('prFilterSearch');
     if(el){ el.focus(); if(wasSearchSelection) try{ el.setSelectionRange(wasSearchSelection[0], wasSearchSelection[1]); }catch{} }
   }
+  // keep page position — repo checkbox toggles call render() which rebuilds $app and would otherwise jump to top
+  if(typeof prevScrollY==='number' && window.scrollY!==prevScrollY){
+    window.scrollTo(0, prevScrollY);
+  }
+  // also preserve the repo list's own scrollTop if it was scrolled
+  const repoList2=document.getElementById('prFilterRepoList');
+  if(repoList2) repoList2.scrollTop=prevRepoScroll;
   $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
   $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
 }
