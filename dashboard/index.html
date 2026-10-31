@@ -220,6 +220,9 @@ function prFilterStateToQuery(){
     if(typeof prFilterState==='undefined') return '';
     const p=new URLSearchParams();
     if(prFilterState.repos && prFilterState.repos.size) p.set('pr_repo', [...prFilterState.repos].join(','));
+    if(prFilterState.state && prFilterState.state.size && !(prFilterState.state.size===1 && prFilterState.state.has('OPEN'))) {
+      if(prFilterState.state.size<3) p.set('pr_state', [...prFilterState.state].join(','));
+    }
     if(prFilterState.ci && prFilterState.ci.size && prFilterState.ci.size<4) p.set('pr_ci', [...prFilterState.ci].join(','));
     if(prFilterState.mergeable && prFilterState.mergeable.size && prFilterState.mergeable.size<3) p.set('pr_mergeable', [...prFilterState.mergeable].join(','));
     if(prFilterState.review && prFilterState.review.size) p.set('pr_review', [...prFilterState.review].join(','));
@@ -236,6 +239,7 @@ function applyPrFilterFromQuery(search){
     const p=new URLSearchParams(search||location.search);
     // reset to defaults first
     prFilterState.repos=new Set();
+    prFilterState.state=new Set(['OPEN']);
     prFilterState.ci=new Set(['pass','pending','fail','unknown']);
     prFilterState.mergeable=new Set(['MERGEABLE','CONFLICTING','UNKNOWN']);
     prFilterState.review=new Set();
@@ -243,6 +247,7 @@ function applyPrFilterFromQuery(search){
     prFilterState.search='';
     prFilterState.sort='updated_desc';
     if(p.has('pr_repo')){ const v=p.get('pr_repo'); if(v) v.split(',').filter(Boolean).forEach(r=> prFilterState.repos.add(r)); }
+    if(p.has('pr_state')){ const v=p.get('pr_state'); if(v){ prFilterState.state=new Set(); v.split(',').filter(Boolean).forEach(c=> prFilterState.state.add(c.toUpperCase())); } }
     if(p.has('pr_ci')){ const v=p.get('pr_ci'); if(v){ prFilterState.ci=new Set(); v.split(',').filter(Boolean).forEach(c=> prFilterState.ci.add(c)); } }
     if(p.has('pr_mergeable')){ const v=p.get('pr_mergeable'); if(v){ prFilterState.mergeable=new Set(); v.split(',').filter(Boolean).forEach(c=> prFilterState.mergeable.add(c)); } }
     if(p.has('pr_review')){ const v=p.get('pr_review'); if(v) v.split(',').filter(Boolean).forEach(c=> prFilterState.review.add(c.toUpperCase())); }
@@ -361,14 +366,14 @@ function updateChrome(){
   if(!overview) return;
   document.getElementById('queueCount').textContent=overview.queue.length;
   document.getElementById('reposCount').textContent=overview.repos.length;
-  const totalPRs=overview.repos.reduce((a,r)=>a+(r.openPRs?.length||0),0);
+  const totalPRs=overview.repos.reduce((a,r)=>a+(r.openPRs?.filter(pr=> String(pr.state).toUpperCase()==='OPEN').length||0),0);
   document.getElementById('prsCount').textContent=totalPRs+' open';
   document.getElementById('pendingBig').textContent=overview.queue.length;
   const reposWithBugs=new Set(overview.queue.map(b=>b.repo)).size;
   document.getElementById('acrossRepos').textContent=`across ${reposWithBugs} repos`;
   const pCounts={P1:0,P2:0,P3:0,none:0}; for(const b of overview.queue) pCounts[b.priority||'none']++;
   document.getElementById('prioChips').innerHTML=`<span style="background:#DC2626;color:#FFFFFF;border-radius:999px;padding:3px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P1 ×${pCounts.P1}</span><span style="background:#111111;color:#FFFFFF;border-radius:999px;padding:3px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P2 ×${pCounts.P2}</span><span style="background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;border-radius:999px;padding:2px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P3 ×${pCounts.P3}</span>`;
-  const ciCounts={pass:0,pending:0,fail:0,unknown:0}; for(const r of overview.repos) for(const pr of r.openPRs||[]) ciCounts[pr.ci||'unknown']++;
+  const ciCounts={pass:0,pending:0,fail:0,unknown:0}; for(const r of overview.repos) for(const pr of (r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN')) ciCounts[pr.ci||'unknown']++;
   document.getElementById('prStats').innerHTML=`<span style="color:#111111">6</span><span style="font-size:12px;color:#059669">${ciCounts.pass} passing</span><span style="font-size:12px;color:#F59E0B">${ciCounts.pending} pending</span><span style="font-size:12px;color:#DC2626">${ciCounts.fail} failing</span>`;
   // pass pending fail actual counts
   document.getElementById('prStats').innerHTML=`<span style="color:#111111">${totalPRs}</span><span style="font-size:12px;color:#059669">${ciCounts.pass} passing</span><span style="font-size:12px;color:#F59E0B">${ciCounts.pending} pending</span><span style="font-size:12px;color:#DC2626">${ciCounts.fail} failing</span>`;
@@ -423,6 +428,10 @@ function renderPRsList(){
   h+='<div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden;background:#FFFFFF">';
   h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:JetBrains Mono;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select><span class="meta">cached → live</span></div></div>';
   h+='<div id="prFilterPanel" style="display:'+(prFilterPanelOpen?'flex':'none')+';padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:110px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">State</span>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="OPEN" checked> open</label>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="MERGED"> merged</label>';
+  h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="CLOSED"> closed</label></div>';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">CI status</span>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pass" checked> <span style="width:8px;height:8px;border-radius:999px;background:#059669"></span> pass</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pending" checked> <span style="width:8px;height:8px;border-radius:999px;background:#F59E0B"></span> pending</label>';
@@ -463,6 +472,14 @@ function renderPRsList(){
     if(p) p.style.display=prFilterPanelOpen?'flex':'none';
     if(prFilterPanelOpen) syncPRFilterPanel();
   });
+  document.querySelectorAll('[data-pr-filter-state]').forEach(cb=>{
+    const v=cb.dataset.prFilterState;
+    cb.checked=prFilterState.state.has(v);
+    cb.addEventListener('change',()=>{
+      if(cb.checked) prFilterState.state.add(v); else prFilterState.state.delete(v);
+      replaceUrl(); render();
+    });
+  });
   document.querySelectorAll('[data-pr-filter-ci]').forEach(cb=>{
     const v=cb.dataset.prFilterCi;
     cb.checked=prFilterState.ci.has(v);
@@ -487,7 +504,7 @@ function renderPRsList(){
   const searchEl=document.getElementById('prFilterSearch');
   if(searchEl){ searchEl.addEventListener('input',e=>{ prFilterState.search=e.target.value; replaceUrl(); render(); }); }
   const resetPrFilters=()=>{
-    prFilterState={ repos: new Set(), ci: new Set(['pass','pending','fail','unknown']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
+    prFilterState={ repos: new Set(), state: new Set(['OPEN']), ci: new Set(['pass','pending','fail','unknown']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
     replaceUrl(); render();
   };
   document.getElementById('prFilterClear')?.addEventListener('click',resetPrFilters);
@@ -1102,13 +1119,16 @@ document.getElementById('filterClear')?.addEventListener('click',()=>{
   render(); syncFilterPanel();
 });
 // --- PR filters & sorting ---
-let prFilterState = { repos: new Set(), ci: new Set(['pass','pending','fail','unknown']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
+let prFilterState = { repos: new Set(), ci: new Set(['pass','pending','fail','unknown']), state: new Set(['OPEN']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
 let prFilterPanelOpen = false;
 function normalizeMergeable(v){ const s=String(v||'UNKNOWN').toUpperCase(); if(s==='CONFLICTING') return 'CONFLICTING'; if(s==='MERGEABLE') return 'MERGEABLE'; return 'UNKNOWN'; }
 function normalizeReview(v){ const s=String(v||'').toUpperCase(); if(!s) return 'NO_REVIEW'; return s; }
+function normalizePRState(v){ return String(v||'OPEN').toUpperCase(); }
 function getFilteredPRs(){
   if(!overview) return [];
-  let all=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path, _merge: normalizeMergeable(pr.mergeable), _review: normalizeReview(pr.reviewDecision)})));
+  let all=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path, _merge: normalizeMergeable(pr.mergeable), _review: normalizeReview(pr.reviewDecision), _state: normalizePRState(pr.state)})));
+  // state filter — default to OPEN only so PR view doesn't show 100+ merged/closed
+  if(prFilterState.state.size && prFilterState.state.size < 3) all = all.filter(pr=> prFilterState.state.has(pr._state));
   // repo filter
   if(prFilterState.repos.size) all = all.filter(pr=> prFilterState.repos.has(pr.repo));
   // ci filter
