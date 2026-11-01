@@ -121,6 +121,33 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .shimmer-bar{height:2px;background:#E5E7EB;overflow:hidden;position:relative;border-radius:999px}
 .shimmer-bar::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg, transparent, #111111, transparent);animation:shimmer 1.2s ease-in-out infinite}
 .autofix-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;margin:0 18px 12px}
+/* --- config left-nav (Linear density) --- */
+.config-wrap{display:flex;min-height:60vh;align-items:stretch}
+.config-rail{width:220px;flex-shrink:0;background:#F9FAFB;border-right:1px solid #E5E7EB;position:sticky;top:0;align-self:flex-start;display:flex;flex-direction:column;padding:14px 10px;gap:2px;min-height:60vh}
+.config-rail-group{font-family:'JetBrains Mono';font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#9CA3AF;padding:8px 10px 4px}
+.config-rail-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;color:#374151;border:1px solid transparent;user-select:none}
+.config-rail-item:hover{background:#F3F4F6}
+.config-rail-item.active{background:#111111;color:#FFFFFF}
+.config-rail-item.active .rail-count{background:rgba(255,255,255,0.18);color:#FFFFFF}
+.rail-count{margin-left:auto;background:#F3F4F6;border-radius:999px;padding:1px 7px;font-family:'JetBrains Mono';font-size:11px;font-weight:600;color:#374151}
+.config-rail-footer{margin-top:auto;padding:10px 10px 4px;font-family:'JetBrains Mono';font-size:10px;color:#9CA3AF;border-top:1px solid #E5E7EB}
+.config-pane{flex:1;min-width:0;padding:16px 20px;display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.config-label{font-family:'JetBrains Mono';font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280;display:block}
+.config-input{width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:7px 9px;font-size:13px;margin-top:4px;font-family:'JetBrains Mono',monospace;background:#FFFFFF;color:#111111}
+.config-card{border:1px solid #E5E7EB;border-radius:10px;padding:10px 12px;background:#FFFFFF}
+.config-card h4{margin:0 0 8px;font-size:13px;font-weight:700;color:#111111}
+.config-repo-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid #E5E7EB;cursor:pointer;background:#FFFFFF}
+.config-repo-row:last-child{border-bottom:none}
+.config-repo-row:hover{background:#F9FAFB}
+.config-repo-row.focused{border-left:3px solid #111111;background:#F9FAFB}
+.config-global-save{position:sticky;bottom:0;background:#111111;color:#FFFFFF;border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:12px;z-index:10;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.config-advanced{border:1px solid #E5E7EB;border-radius:10px;background:#F9FAFB}
+.config-advanced summary{padding:9px 12px;cursor:pointer;font-size:12px;font-weight:600;color:#374151;list-style:none;display:flex;align-items:center;gap:8px}
+.config-advanced summary::-webkit-details-marker{display:none}
+.config-advanced summary:hover{color:#111111}
+.config-advanced[open] summary{border-bottom:1px solid #E5E7EB}
+.config-advanced-body{padding:10px 12px}
+@media(max-width:980px){.config-wrap{flex-direction:column}.config-rail{width:auto;position:static;flex-direction:row;align-items:center;overflow-x:auto;border-right:none;border-bottom:1px solid #E5E7EB;min-height:0;padding:8px}.config-rail-group,.config-rail-footer{display:none}.config-rail-item{white-space:nowrap}.config-rail-item.active{background:#111111}}
 @media(max-width:980px){.stats{flex-wrap:wrap}.stat-card.dark{width:100%} .queue-controls{flex-wrap:wrap;gap:8px} .split{flex-direction:column} .right-rail{width:auto}}
 </style>
 </head>
@@ -213,6 +240,8 @@ let overview=null;
 let view='queue';
 let selectedRepo=null, selectedPR=null, selectedBugId=null;
 let configData=null, configErrors=[];
+let configSection='scanning', configRepo=null, configDirty=false, configSnapshot=null, configReposSearch='';
+let agentPresetsCache={presets:{},placeholders:[]};
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
 let globalRepo = null;        // null = All, string "owner/repo" — only setGlobalRepo() writes this
@@ -268,7 +297,11 @@ function buildUrl(){
   else if(view==='prs'){ path='/prs'; query=prFilterStateToQuery(); }
   else if(view==='pr' && selectedRepo && selectedPR) path='/prs/'+selectedRepo+'/'+selectedPR;
   else if(view==='bug' && selectedBugId) path='/bugs/'+selectedBugId;
-  else if(view==='config') path='/config';
+  else if(view==='config'){
+    if(configSection==='repos' && configRepo) path='/config/repos/'+encodeURIComponent(configRepo);
+    else if(configSection!=='scanning') path='/config/'+configSection;
+    else path='/config';
+  }
   // ?repo= (global focus) rides along on every view; pr_repo comes from prFilterStateToQuery above
   // when focused (setter keeps prFilterState.repos in sync), so ?repo= wins on read and both stay in step
   const p=new URLSearchParams(query||'');
@@ -306,7 +339,14 @@ function parseUrl(){
   }
   if(p.startsWith('/bugs/')) { const id=p.slice('/bugs/'.length); if(id){ view='bug'; selectedBugId=decodeURIComponent(id); return; } }
   if(p.startsWith('/bug/')) { const id=p.slice('/bug/'.length); if(id){ view='bug'; selectedBugId=decodeURIComponent(id); return; } }
-  if(p==='/config') { view='config'; return; }
+  if(p==='/config' || p.startsWith('/config/')) {
+    view='config';
+    if(p==='/config'){ configSection='scanning'; configRepo=null; return; }
+    const seg=p.slice('/config/'.length);
+    if(['scanning','defaults','agent','repos'].includes(seg)){ configSection=seg; configRepo=null; return; }
+    if(seg.startsWith('repos/')){ configSection='repos'; configRepo=decodeURIComponent(seg.slice(6)); return; }
+    configSection='scanning'; configRepo=null; return;
+  }
   // fallback
   view='queue';
 }
@@ -484,7 +524,8 @@ function updateChrome(){
 }
 
 function render(){
-  if(view==='config'){ renderConfig(); updateChrome(); return; }
+  if(view==='config'){ document.getElementById('app').setAttribute('data-config-density','linear'); renderConfig(); updateChrome(); return; }
+  document.getElementById('app').removeAttribute('data-config-density');
   if(view==='repos'){ renderReposList(); updateChrome(); return; }
   if(view==='prs'){ renderPRsList(); updateChrome(); return; }
   if(view==='bug'){ renderBug(); updateChrome(); return; }
@@ -708,7 +749,7 @@ function renderRepo(){
   h+=`<h4 style="margin:8px 0;font-size:13px">Pending bugs (${r.pendingBugs.length})</h4>`;
   if(!r.pendingBugs.length) h+=`<div class="meta">No pending bugs.</div>`;
   for(const b of r.pendingBugs){ h+=`<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #E5E7EB;cursor:pointer" data-bug-row="${esc(b.id)}"><span style="flex:1">${badge(b)} <span style="font-size:13px;font-weight:600">${esc(b.title)}</span> <span class="mono" style="font-size:11px;color:#9CA3AF">${esc(b.filePath||'')} · ${esc(b.id.slice(0,8))}</span></span><span class="meta">${fmtAge(b.createdAt)}</span><button class="btn" data-bug-open="${esc(b.id)}" style="padding:6px 10px">Open</button></div>`; }
-  h+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="autoFixRepoBtn">Auto-fix next bug with opencode</button><span class="meta">picks highest-priority bug in this repo</span></div>`;
+  h+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="autoFixRepoBtn">Auto-fix next bug</button><span class="meta">picks highest-priority bug in this repo</span></div>`;
   h+=`<h4 style="margin:16px 0 8px;font-size:13px">Open PRs (${r.openPRs.length})</h4>`;
   if(!r.openPRs.length) h+=`<div class="meta">No open PRs.</div>`;
   for(const pr of r.openPRs){ h+=`<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #E5E7EB"><span class="mono" style="font-size:12px">#${pr.number}</span><span style="flex:1;font-size:13px">${esc(pr.title)}</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciDot(pr.ci)}">${pr.ci}</span><button class="btn" data-pr="${pr.number}" data-repo="${r.repo}" style="padding:6px 10px">Review</button></div>`; }
@@ -785,7 +826,7 @@ async function renderPR(){
   const hasConflict = !isMerged && pr.mergeable==='CONFLICTING';
   h+=`<div class="right-rail">`;
   if(!isMerged && pr.mergeable==='CONFLICTING'){
-    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px;overflow:hidden;min-width:0"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1;min-width:0;overflow:hidden"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" class="mono" style="font-size:11px;color:#6B7280;margin-top:6px"><span class="spinner" style="width:12px;height:12px;border-width:2px;display:inline-block;vertical-align:middle;margin-right:8px"></span><span>loading conflicted files…</span></div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;justify-content:center">Autofix conflict with opencode</button><span class="mono" style="font-size:10px;color:#9CA3AF;text-align:center">rebase ${esc(pr.headRefName)} onto ${esc(pr.baseRefName||'main')} — must resolve before merge</span></div></div></div>`;
+    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px;overflow:hidden;min-width:0"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1;min-width:0;overflow:hidden"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" class="mono" style="font-size:11px;color:#6B7280;margin-top:6px"><span class="spinner" style="width:12px;height:12px;border-width:2px;display:inline-block;vertical-align:middle;margin-right:8px"></span><span>loading conflicted files…</span></div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;justify-content:center">Autofix conflict</button><span class="mono" style="font-size:10px;color:#9CA3AF;text-align:center">rebase ${esc(pr.headRefName)} onto ${esc(pr.baseRefName||'main')} — must resolve before merge</span></div></div></div>`;
   }
   if(isMerged){
     h+=`<div id="railStep1" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">✓</span><div style="flex:1"><div style="font-size:13px;font-weight:700">Merged</div><div class="mono" style="font-size:11px;color:#6B7280">PR #${pr.number} · ${esc(pr.state||'merged')} · ${esc(pr.headRefName||'')}</div><div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:2px">gh pr merge ${pr.number} --squash</div></div></div>`;
@@ -852,7 +893,7 @@ async function renderPR(){
         const btn2=document.getElementById('autofixConflictBtn');
         if(btn2){
           btn2.disabled=false;
-          btn2.innerHTML=`Autofix conflict with opencode`;
+          btn2.innerHTML=`Autofix conflict`;
         }
         // job finished — refresh PR to see if it's now mergeable
         try{
@@ -880,7 +921,7 @@ async function renderPR(){
       if(el) el.innerHTML+=`<div style="margin-top:8px;padding:8px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:11px">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||pr.detailBugId||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
       refreshAutofixConflictState();
     }catch(e){
-      btn.disabled=false; btn.textContent='Autofix conflict with opencode';
+      btn.disabled=false; btn.textContent='Autofix conflict';
       alert('autofix failed: '+e.message);
     }
   });
@@ -1165,11 +1206,13 @@ async function renderBug(){
   const age=bug.createdAt? new Date(bug.createdAt).toISOString().slice(0,10):'—';
   let h=`<div style="padding:10px 28px;display:flex;gap:8px;align-items:center"><button class="btn" id="backBtn">← Queue</button><span style="display:flex;align-items:center;gap:6px;background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 12px;font-family:JetBrains Mono;font-size:11px;font-weight:700;cursor:pointer" id="bugRepoBtn"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repoName)}</span><a href="https://github.com/${esc(repoName)}" target="_blank" class="mono" style="font-size:11px;color:#2563EB">View repo ↗</a></div>`;
   h+=`<div style="padding:0 28px 20px"><div class="card"><div style="padding:16px 18px;border-bottom:1px solid #E5E7EB;display:flex;gap:12px;align-items:start"><div style="flex:1"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-family:JetBrains Mono;font-size:11px;font-weight:700;color:#111111">${esc(repoName)}</span><span class="mono" style="font-size:11px;color:#9CA3AF">· ${esc(bug.filePath||'no file')}</span></div><div style="font-size:18px;font-weight:700;letter-spacing:-0.02em">${esc(bug.title||'Bug')}</div><div class="mono" style="font-size:11px;color:#6B7280;margin-top:4px">id ${esc(bug.id)} · ${esc(bug.filePath||'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}${bug.introducedIn? ' · introduced '+esc(bug.introducedIn.sha||'').slice(0,7)+' by '+esc(bug.introducedIn.author||'') : ''}</div>${linked.length? `<div style="margin-top:6px">Linked: ${linked.map(li=>`<a class="mono" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)}</a>`).join(', ')}</div>` : '<div class="meta" style="margin-top:6px">No linked GitHub issue</div>'}</div><div>${badge(bug)}</div></div>`;
-  h+=`<div style="padding:14px 18px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="copyBugId">Copy bug id</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank">View issue ${esc(linked[0].issueId||'')}</a>`:''}<button class="btn" id="bugWorktreeBtn">Create worktree</button><button class="btn primary" id="autoFixBtn" title="Creates worktree if needed, then runs opencode /devflow to fix & open a PR">Auto-fix with opencode</button><button class="btn" id="bugRefreshBtn">Refresh</button></div>`;
+  h+=`<div style="padding:14px 18px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="copyBugId">Copy bug id</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank">View issue ${esc(linked[0].issueId||'')}</a>`:''}<button class="btn" id="bugWorktreeBtn">Create worktree</button><button class="btn primary" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR">Auto-fix</button><button class="btn" id="bugRefreshBtn">Refresh</button></div>`;
   const renderedMd = mdToHtml(bug.summary||'');
   h+=`<div style="margin:0 18px 18px;border:1px solid #E5E7EB;border-radius:10px;padding:16px;background:#FFFEF7;max-height:60vh;overflow:auto"><div class="markdown">${renderedMd||'<span class="meta">No description</span>'}</div></div>`;
-  h+=`<div id="wt-out" class="stream" style="display:none;margin:0 18px 18px"></div><div id="autoFix-banner" style="display:none" class="autofix-banner"><span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix running</span><span class="mono" style="font-size:11px;color:#6B7280">opencode is fixing this bug in the worktree — live log below</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span></div><div id="autoFix-out" class="stream" style="display:none;margin:0 18px 18px;white-space:pre-wrap"></div></div><div class="mono" style="font-size:11px;color:#9CA3AF;margin-top:8px">CLI: devflow worktree ${esc(bug.id)} — ~/.cache/devflow/worktrees/${esc((repoName||'').replace('/','__'))}/${esc(bug.id)} · Auto-fix runs <span class="mono">opencode run --auto</span> in that worktree</div></div>`;
+  h+=`<div id="wt-out" class="stream" style="display:none;margin:0 18px 18px"></div><div id="autoFix-banner" style="display:none" class="autofix-banner"><span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix running</span><span class="mono" style="font-size:11px;color:#6B7280">agent is fixing this bug in the worktree — live log below</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span></div><div id="autoFix-out" class="stream" style="display:none;margin:0 18px 18px;white-space:pre-wrap"></div></div><div class="mono" style="font-size:11px;color:#9CA3AF;margin-top:8px">CLI: devflow worktree ${esc(bug.id)} — ~/.cache/devflow/worktrees/${esc((repoName||'').replace('/','__'))}/${esc(bug.id)} · Auto-fix runs <span class="mono" data-agent-cmd>your configured agent</span> in that worktree</div></div>`;
   $app.innerHTML=h;
+  // fill in which agent Auto-fix will run (per-repo > defaults > opencode)
+  (async()=>{ try{ const r=await fetch('/api/config'); const j=await r.json(); const cfg=j.config||{}; const raw=cfg.repos?.[repoName]?.agent ?? cfg.defaults?.agent ?? 'opencode'; const cmd=typeof raw==='string'?raw:((raw&&raw.command)||'opencode'); const el=document.querySelector('[data-agent-cmd]'); if(el) el.textContent=cmd; }catch{} })();
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   document.getElementById('bugRepoBtn').addEventListener('click',()=>{ const f=overview?.repos.find(r=>r.repo===repoName); if(f){ selectedRepo=repoName; view='repo';pushUrl();render(); } else { view='queue';pushUrl();render(); } });
   document.getElementById('copyBugId').addEventListener('click',async()=>{ try{ await navigator.clipboard.writeText(bug.id); const b=document.getElementById('copyBugId'); b.innerHTML = ansiToHtml('Copied!'); setTimeout(()=>b.innerHTML = ansiToHtml('Copy bug id'),1200);}catch{ prompt('Copy bug id',bug.id);} });
@@ -1183,7 +1226,7 @@ async function renderBug(){
     if(banner) banner.style.display = running ? 'flex' : 'none';
     if(btn){
       btn.disabled = running;
-      btn.innerHTML = running ? '<span class="spinner"></span> Autofixing…' : 'Auto-fix with opencode';
+      btn.innerHTML = running ? '<span class="spinner"></span> Autofixing…' : 'Auto-fix';
     }
   }
   async function pollAutoFix(){
@@ -1204,7 +1247,7 @@ async function renderBug(){
           const lines=(j.log||'').split('\n').filter(l=>l.trim());
           // try to infer step from log keywords, fallback to last line
           const logLower=(j.log||'').toLowerCase();
-          let step='opencode is working…';
+          let step='agent is working…';
           if(/gh pr create|creating pr|pr link/i.test(j.log||'')) step='Opening PR…';
           else if(/git commit|committing|delegate.*@git/i.test(j.log||'')) step='Committing…';
           else if(/npm test|running tests|test.*pass|vitest|pytest|jest/i.test(j.log||'')) step='Running tests…';
@@ -1227,7 +1270,7 @@ async function renderBug(){
           setAutoFixRunning(false);
         }
         const btn=document.getElementById('autoFixBtn');
-        if(btn){ btn.innerHTML='Auto-fix with opencode'; btn.disabled=false; }
+        if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
       }
     } catch { setAutoFixRunning(false); }
   }
@@ -1236,7 +1279,7 @@ async function renderBug(){
   document.getElementById('autoFixBtn').addEventListener('click', async()=>{
     const btn=document.getElementById('autoFixBtn'); const out=document.getElementById('autoFix-out'); const banner=document.getElementById('autoFix-banner');
     setAutoFixRunning(true);
-    out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree (if needed) and starting opencode…\n'); if(banner){ banner.style.display='flex'; banner.innerHTML='<span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix starting…</span><span class="mono" style="font-size:11px;color:#6B7280">opencode is warming up</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span>'; }
+    out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree (if needed) and starting agent…\n'); if(banner){ banner.style.display='flex'; banner.innerHTML='<span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix starting…</span><span class="mono" style="font-size:11px;color:#6B7280">agent is warming up</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span>'; }
     try{
       const r=await fetch('/api/autofix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id})});
       const j=await r.json();
@@ -1252,122 +1295,297 @@ async function renderBug(){
   });
 }
 
+function cfgLabel(t){ return `<label class="config-label">${t}</label>`; }
+
 async function renderConfig(){
-  $app.innerHTML=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden"><div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;align-items:center;gap:8px"><h3 style="margin:0;font-size:13px">Config</h3><span class="mono" style="font-size:11px;color:#6B7280" id="cfgPath"></span><span style="margin-left:auto;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">127.0.0.1 only — no auth</span></div><div style="padding:14px;display:flex;flex-direction:column;gap:12px" id="cfgBody">Loading…</div></div></div>`;
-  document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
+  document.getElementById('app').setAttribute('data-config-density','linear');
+  $app.innerHTML=`<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane"><div class="meta">Loading config…</div></div></div>`;
   try{
-    const r=await fetch('/api/config'); const j=await r.json(); configData=j.config; configErrors=j.errors||[];
-    document.getElementById('cfgPath').textContent=j.path||'';
-    // keep Config in sync with Repos page — same list as overview (Detail registry or hybrid), not the raw config file which may contain stale auto-discovered GH clones
-    const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
-    let html='';
-    if(configErrors.length) html+=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B;font-size:12px"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`;
-    if(globalRepo!=null) html+=`<div style="border:1px solid #111111;background:#111111;color:#FFFFFF;border-radius:8px;padding:10px;font-size:12px">Focused on <span class="mono" style="font-weight:700">${esc(globalRepo)}</span> — other repos dimmed. Clear the header selector to edit everything.</div>`;
-    html+=`<div style="border:1px solid #FDE68A;background:#FFFBEB;border-radius:8px;padding:10px;font-size:12px">Paths in <span class="mono">repos[repo].path</span> override discovery. Leave blank to use scan. <span class="mono">scanRoots</span> scanned to depth 4.</div>`;
-    html+=`<div style="border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Scan roots</div><textarea id="cfg-scanRoots" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;min-height:56px">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>`;
-    const dflts=configData.defaults||{}; const dBugs=dflts.bugs||'github'; const dScm=dflts.scm||'github'; const dAuto=dflts.autoDiscover!==false; const dMax=dflts.maxAutoDiscovered??50;
-    html+=`<div style="border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Defaults (used when per-repo not set)</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">bugs source</label><select id="cfg-defaults-bugs" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">scm</label><select id="cfg-defaults-scm" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">autoDiscover</label><select id="cfg-defaults-autoDiscover" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">maxAutoDiscovered</label><input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div class="meta" style="font-size:11px;margin-top:4px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3 (e.g. {"p0":"P1"}).</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
-    html+=`<div><label style="font-family:JetBrains Mono;font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">Raw JSON (optional — overrides form on save if edited)</label><textarea id="cfg-raw" placeholder="Leave empty to use form values" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;min-height:100px;margin-top:4px"></textarea><div class="meta" style="font-size:11px;margin-top:4px">If you paste JSON here, it will be used verbatim on save.</div></div>`;
-    for(const repo of allRepos){
-      const v=configData.repos?.[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
-      const isFocus = globalRepo!=null && repo===globalRepo;
-      const cardStyle = globalRepo==null ? 'border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF'
-        : isFocus ? 'border:1px solid #111111;border-left:3px solid #111111;border-radius:10px;padding:12px;background:#FFFFFF;box-shadow:0 0 0 2px rgba(17,17,17,.08)'
-        : 'border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF;opacity:0.55';
-      const bugsVal=v.bugs||''; const scmVal=v.scm||''; const prioStr=v.priorityLabels? JSON.stringify(v.priorityLabels):''; const enabled=v.enabled!==false;
-      html+=`<div style="${cardStyle}" data-repo="${esc(repo)}"><div style="display:flex;align-items:center;gap:8px"><div class="mono" style="font-size:13px;font-weight:700;flex:1">${esc(repo)}</div><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn small" data-save-repo="${esc(repo)}" style="padding:4px 10px;font-size:11px;white-space:nowrap">Save this repo</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">Local path override</label><input data-f="path" value="${esc(v.path||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">merge strategy</label><select data-f="merge" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">deploy type</label><select data-f="deploy.type" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">host</label><input data-f="deploy.host" value="${esc(dep.host||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">dir</label><input data-f="deploy.dir" value="${esc(dep.dir||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">post command</label><input data-f="deploy.post" value="${esc(dep.post||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">cmd (script)</label><input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">bugs source</label><select data-f="bugs" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">scm</label><select data-f="scm" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">priorityLabels (json, e.g. {"p0":"P1","bug":"P2"})</label><input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div class="meta" style="font-size:11px;color:#6B7280" data-save-out></div></div></div>`;
-    }
-    html+=`<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cfg-cancel">Cancel</button><button class="btn primary" id="cfg-save">Save config</button></div><div id="cfg-out" class="meta" style="margin-top:8px"></div>`;
-    document.getElementById('cfgBody').innerHTML=html;
-    // scanRoots / raw json stay visible (they're outside the repo cards); only cards dim
-    if(globalRepo) document.querySelector(`#cfgBody [data-repo="${globalRepo}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
-    document.getElementById('cfg-cancel').addEventListener('click',()=>{view='queue';pushUrl();render();});
-    document.getElementById('cfg-save').addEventListener('click', saveConfig);
-    document.querySelectorAll('[data-f="deploy.type"]').forEach(sel=>{ const toggle=()=>{ const row=sel.closest('[data-repo]'); const f=row.querySelector('[data-deploy-fields]'); f.style.opacity= sel.value==='none'?'0.45':'1'; }; sel.addEventListener('change',toggle); toggle(); });
-    document.querySelectorAll('[data-f="enabled"]').forEach(cb=>{
-      const row=cb.closest('[data-repo]');
-      const update=()=>{
-        const on=cb.checked;
-        const label=row.querySelector('[data-f="enabled"] + span'); if(label){ label.textContent=on?'Enabled':'Disabled'; label.style.color=on?'#059669':'#9CA3AF'; }
-        row.style.opacity=on?'1':'0.55';
-        row.querySelectorAll('input, select').forEach(el=>{ if(el!==cb) el.disabled=!on; });
-        const saveBtn=row.querySelector('[data-save-repo]'); if(saveBtn) saveBtn.disabled=false;
-      };
-      cb.addEventListener('change', update); update();
-    });
-    const applyBtn=document.getElementById('cfg-apply-all');
-    if(applyBtn) applyBtn.addEventListener('click', ()=>{
-      const dB=document.getElementById('cfg-defaults-bugs')?.value||'github';
-      const dS=document.getElementById('cfg-defaults-scm')?.value||'github';
-      const box=document.getElementById('modalBox');
-      box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Apply defaults to all repos?</h3><div class="meta">This will set <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for <b>${document.querySelectorAll('[data-repo]').length} repos</b>, overwriting any per-repo overrides. You still need to click <b>Save config</b>.</div><div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:8px;margin-top:10px;color:#991B1B;font-size:12px">Warning: per-repo <span class="mono">priorityLabels</span> etc. are kept, but <span class="mono">bugs</span>/<span class="mono">scm</span> will be overwritten.</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
-      document.getElementById('modal').classList.add('open');
-      document.getElementById('aa-cancel').onclick=()=> document.getElementById('modal').classList.remove('open');
-      document.getElementById('aa-apply').onclick=async()=>{
-        const rows=document.querySelectorAll('[data-repo]');
-        let changed=0;
-        rows.forEach(row=>{
-          const b=row.querySelector('[data-f="bugs"]');
-          const s=row.querySelector('[data-f="scm"]');
-          if(b){ b.value=dB; b.dispatchEvent(new Event('change', {bubbles:true})); b.style.outline='2px solid #111111'; setTimeout(()=> b.style.outline='', 1200); changed++; }
-          if(s){ s.value=dS; s.dispatchEvent(new Event('change', {bubbles:true})); s.style.outline='2px solid #111111'; setTimeout(()=> s.style.outline='', 1200); }
-          row.style.transition='background 0.3s'; row.style.background='#FEF3C7'; setTimeout(()=> row.style.background='', 800);
-        });
-        document.getElementById('modal').classList.remove('open');
-        const out=document.getElementById('cfg-out'); if(out) out.innerHTML=ansiToHtml(`Applied ${dB}/${dS} to ${changed} repos — saving…`);
-        if(changed===0 && out) out.innerHTML=ansiToHtml(`No repos found to update — is the config list empty?`);
-        else {
-          // auto-save
-          await saveConfig();
-          if(out) out.innerHTML+=ansiToHtml(`\nAuto-saved.`);
-        }
-      };
-    // per-repo save buttons
-    document.querySelectorAll('[data-save-repo]').forEach(btn=>{
-      btn.addEventListener('click', async()=>{
-        const repo=btn.dataset.saveRepo;
-        const row=document.querySelector(`[data-repo="${CSS.escape(repo)}"]`);
-        if(!row) return;
-        const outRow=row.querySelector('[data-save-out]'); if(outRow) outRow.textContent='Saving…';
-        btn.disabled=true; const old=btn.textContent; btn.textContent='Saving…';
-        try{
-          await saveConfig();
-          if(outRow) outRow.textContent='Saved';
-          row.style.transition='background 0.3s'; row.style.background='#D1FAE5'; setTimeout(()=> row.style.background='', 800);
-        }catch(e){
-          if(outRow) outRow.textContent='Save failed: '+e.message;
-        }finally{
-          btn.disabled=false; btn.textContent=old;
-          setTimeout(()=>{ if(outRow) outRow.textContent=''; }, 2000);
-        }
-      });
-    });
-    });
-  }catch(e){ document.getElementById('cfgBody').innerHTML=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B">Failed: ${esc(e.message)}</div>`; }
-}
-async function saveConfig(){
-  const out=document.getElementById('cfg-out'); out.innerHTML = ansiToHtml('Saving…'); const raw=document.getElementById('cfg-raw')?.value.trim()||'';
-  let payload;
-  if(raw){ try{ payload=JSON.parse(raw); }catch(e){ out.innerHTML=`<span style="color:#DC2626">Raw JSON invalid: ${esc(e.message)}</span>`; return; } }
-  else {
-    const scanRoots=document.getElementById('cfg-scanRoots').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
-    const defaults={};
-    const dBugs=document.getElementById('cfg-defaults-bugs')?.value; const dScm=document.getElementById('cfg-defaults-scm')?.value; const dAuto=document.getElementById('cfg-defaults-autoDiscover')?.value; const dMax=document.getElementById('cfg-defaults-max')?.value;
-    if(dBugs) defaults.bugs=dBugs; if(dScm) defaults.scm=dScm; if(dAuto) defaults.autoDiscover=dAuto==='true'; if(dMax!=='' && dMax!=null){ const n=parseInt(dMax,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; }
-    const repos={};
-    document.querySelectorAll('[data-repo]').forEach(row=>{ const repo=row.dataset.repo; const pathVal=row.querySelector('[data-f="path"]').value.trim(); const merge=row.querySelector('[data-f="merge"]').value.trim(); const dtype=row.querySelector('[data-f="deploy.type"]').value; const host=row.querySelector('[data-f="deploy.host"]').value.trim(); const dir=row.querySelector('[data-f="deploy.dir"]').value.trim(); const post=row.querySelector('[data-f="deploy.post"]').value.trim(); const cmd=row.querySelector('[data-f="deploy.cmd"]').value.trim(); const bugs=row.querySelector('[data-f="bugs"]')?.value.trim(); const scm=row.querySelector('[data-f="scm"]')?.value.trim(); const prioRaw=row.querySelector('[data-f="priorityLabels"]')?.value.trim(); const enabledEl=row.querySelector('[data-f="enabled"]'); const enabled=enabledEl? enabledEl.checked : true; const entry={}; if(pathVal) entry.path=pathVal; if(merge) entry.merge=merge; if(bugs) entry.bugs=bugs; if(scm) entry.scm=scm; if(!enabled) entry.enabled=false; if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed && typeof parsed==='object' && Object.keys(parsed).length) entry.priorityLabels=parsed; }catch(e){ /* let server validation catch it */ entry.priorityLabels=prioRaw; } } if(dtype && dtype!=='none'){ entry.deploy={type:dtype}; if(host) entry.deploy.host=host; if(dir) entry.deploy.dir=dir; if(post) entry.deploy.post=post; if(cmd) entry.deploy.cmd=cmd; } if(Object.keys(entry).length) repos[repo]=entry; else if(bugs||scm||prioRaw||!enabled) repos[repo]=entry; });
-    payload={scanRoots, repos, defaults: Object.keys(defaults).length? defaults: undefined};
-    if(!payload.defaults) delete payload.defaults;
+    const r=await fetch('/api/config'); const j=await r.json();
+    configData=j.config||{}; configErrors=j.errors||[];
+    configSnapshot=JSON.parse(JSON.stringify(configData));
+    try{ const ap=await fetch('/api/agent-presets'); if(ap.ok) agentPresetsCache=await ap.json(); }catch{}
+    renderConfigRail();
+    renderConfigSection();
+  }catch(e){
+    const pane=document.getElementById('configPane');
+    if(pane) pane.innerHTML=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B">Failed to load config: ${esc(e.message)}</div>`;
   }
-  try{ const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); const j=await r.json(); if(!r.ok){ out.innerHTML=`<span style="color:#DC2626">Validation failed:</span><br>${(j.errors||[j.error]).map(esc).join('<br>')}`; return; } out.innerHTML = ansiToHtml('Saved — refreshing…'); await load(); view='queue';pushUrl();render(); }catch(e){ out.innerHTML = ansiToHtml('Save failed: '+e.message); }
 }
 
+function renderConfigRail(){
+  const rail=document.getElementById('configRail');
+  if(!rail||!configData) return;
+  const repoCount = overview ? overview.repos.length : Object.keys(configData.repos||{}).length;
+  const items=[['scanning','Scanning'],['defaults','Defaults'],['agent','Agent']];
+  let h=`<div class="config-rail-group">General</div>`;
+  for(const [id,label] of items){
+    h+=`<div class="config-rail-item ${configSection===id?'active':''}" data-config-section="${id}" role="tab" aria-selected="${configSection===id}" tabindex="0">${label}</div>`;
+  }
+  h+=`<div class="config-rail-group">Repos</div>`;
+  h+=`<div class="config-rail-item ${configSection==='repos'?'active':''}" data-config-section="repos" role="tab" aria-selected="${configSection==='repos'}" tabindex="0">Repos<span class="rail-count">${repoCount}</span></div>`;
+  h+=`<div class="config-rail-footer">127.0.0.1 only — no auth</div>`;
+  rail.innerHTML=h;
+  rail.querySelectorAll('[data-config-section]').forEach(el=>{
+    const go=()=>configNavigate(el.dataset.configSection, null);
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } });
+  });
+}
+
+function configNavigate(section, repo){
+  if(configDirty){ showDirtyModal(()=>{ configDirty=false; configSection=section; configRepo=repo; replaceUrl(); renderConfig(); }); return; }
+  configSection=section; configRepo=repo; replaceUrl(); renderConfig();
+}
+
+function showDirtyModal(onDiscard){
+  const box=document.getElementById('modalBox');
+  box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="dm-cancel">Cancel</button><button class="btn" id="dm-discard">Discard</button><button class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta" style="margin-top:8px"></div></div>`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('dm-cancel').onclick=()=>document.getElementById('modal').classList.remove('open');
+  document.getElementById('dm-discard').onclick=()=>{ document.getElementById('modal').classList.remove('open'); onDiscard(); };
+  document.getElementById('dm-save').onclick=async()=>{
+    const out=document.getElementById('dm-out'); out.textContent='Saving…';
+    const ok=await saveConfigGlobal();
+    if(ok){ document.getElementById('modal').classList.remove('open'); onDiscard(); }
+    else out.textContent='Save failed — fix errors first';
+  };
+}
+
+function markConfigDirty(){ configDirty=true; updateConfigSaveBar(); }
+
+function renderConfigSection(){
+  const pane=document.getElementById('configPane');
+  if(!pane||!configData) return;
+  let body='';
+  if(configSection==='scanning') body=cfgScanningHtml();
+  else if(configSection==='defaults') body=cfgDefaultsHtml();
+  else if(configSection==='agent') body=cfgAgentHtml();
+  else if(configSection==='repos') body= configRepo ? cfgRepoDetailHtml(configRepo) : cfgReposListHtml();
+  const errorsHtml= configErrors.length? `<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B;font-size:12px"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`:'';
+  const focusHtml= globalRepo!=null? `<div style="border:1px solid #111111;background:#111111;color:#FFFFFF;border-radius:8px;padding:10px;font-size:12px">Focused on <span class="mono" style="font-weight:700">${esc(globalRepo)}</span>. Clear the header selector to edit everything.</div>`:'';
+  pane.innerHTML=errorsHtml+focusHtml+body+cfgAdvancedHtml()+`<div id="config-pane-out"></div>`;
+  updateConfigSaveBar();
+  wireConfigSection();
+}
+
+function cfgScanningHtml(){
+  return `<div class="config-card"><h4>Scan roots</h4><div class="meta" style="font-size:11px;margin-bottom:6px">One path per line. Paths in <span class="mono">repos[repo].path</span> override discovery. Scanned to depth 4.</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input" style="min-height:70px;resize:vertical">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>`;
+}
+
+function cfgDefaultsHtml(){
+  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50;
+  return `<div class="config-card"><h4>Defaults (used when per-repo not set)</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('autoDiscover')}<select id="cfg-defaults-autoDiscover" class="config-input"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="meta" style="font-size:11px;margin-top:6px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3.</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
+}
+
+function cfgAgentHtml(){
+  const presets=agentPresetsCache.presets||{};
+  const dflts=configData.defaults||{}; const rawAgent=dflts.agent;
+  const curAgent=typeof rawAgent==='string'
+    ? (presets[rawAgent]?{command:presets[rawAgent].command,args:[...presets[rawAgent].args],cwd:presets[rawAgent].cwd||''}:{command:rawAgent,args:['{prompt}'],cwd:'{worktree}'})
+    : {command:(rawAgent&&rawAgent.command)||'opencode',args:(rawAgent&&Array.isArray(rawAgent.args))?rawAgent.args:null,cwd:(rawAgent&&typeof rawAgent.cwd==='string')?rawAgent.cwd:null};
+  const matchKey=Object.entries(presets).find(([k,p])=>p.command===curAgent.command&&(!curAgent.args||JSON.stringify(p.args)===JSON.stringify(curAgent.args))&&(curAgent.cwd==null||(p.cwd||'')===(curAgent.cwd||'')))?.[0]||'custom';
+  const agentOpts=Object.entries(presets).map(([k,p])=>`<option value="${esc(k)}" ${matchKey===k?'selected':''}>${esc(p.label||k)}</option>`).join('')+`<option value="custom" ${matchKey==='custom'?'selected':''}>custom…</option>`;
+  const ph=(agentPresetsCache.placeholders||[]).map(v=>`<span style="display:inline-block;margin-right:14px"><span style="color:#111111;font-weight:700">${esc(v)}</span> ${esc((agentPresetsCache.help||{})[v]||'')}</span>`).join('');
+  return `<div class="config-card"><h4>Agent (AI CLI used by autofix)</h4><div class="meta" style="font-size:11px;margin-bottom:8px">Pick a preset to autofill, then edit freely. Per-repo <span class="mono">agent</span> overrides this.</div><div class="mono" style="font-size:11px;color:#6B7280;background:#F9FAFB;border:1px solid #F3F4F6;border-radius:8px;padding:8px 10px;margin-bottom:8px">Placeholders:<br>${ph}</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div></div><div style="margin-top:8px">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input" style="min-height:60px;resize:vertical">${esc((curAgent.args||['{prompt}']).join('\n'))}</textarea></div><div style="margin-top:8px">${cfgLabel('cwd (blank = inherit devflow’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd||'')}" placeholder="{worktree}" class="config-input"></div></div>`;
+}
+
+function cfgReposListHtml(){
+  const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
+  const q=configReposSearch.toLowerCase();
+  const filtered=allRepos.filter(r=>r.toLowerCase().includes(q));
+  let rows='';
+  if(!allRepos.length){
+    rows=`<div style="padding:24px;text-align:center;color:#6B7280">No repos yet — add scanRoots or create one below.<div style="margin-top:10px"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input" style="max-width:280px;display:inline-block"><button class="btn" id="cfg-add-repo-btn" style="margin-left:8px">Add repo</button></div></div>`;
+  } else if(!filtered.length){
+    rows=`<div style="padding:20px;text-align:center;color:#6B7280">No repos match “${esc(configReposSearch)}”.</div>`;
+  } else {
+    for(const repo of filtered){
+      const v=(configData.repos||{})[repo]||{};
+      const enabled=v.enabled!==false;
+      const isFocus=globalRepo!=null&&repo===globalRepo;
+      const dep=(v.deploy&&v.deploy.type&&v.deploy.type!=='none')?`<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">deploy</span>`:`<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">no deploy</span>`;
+      rows+=`<div class="config-repo-row ${isFocus?'focused':''}" data-config-repo-row="${esc(repo)}"><span class="mono" style="font-size:13px;font-weight:700;flex:1">${esc(repo)}</span><span class="mono" style="font-size:11px;color:#6B7280;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.path||'')}</span>${dep}<span class="mono" style="font-size:10px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'On':'Off'}</span><span style="color:#9CA3AF">›</span></div>`;
+    }
+  }
+  const hint=globalRepo!=null?`<div class="mono" style="font-size:10px;color:#6B7280;margin-top:6px">Focused on ${esc(globalRepo)} — clear the header selector to multi-search.</div>`:'';
+  return `<div class="config-card" style="padding:0;overflow:hidden"><div style="padding:10px 12px;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mono" style="font-size:12px;font-weight:700;color:#111111">${filtered.length}${filtered.length!==allRepos.length?' / '+allRepos.length:''} repos</span><input id="config-repos-search" placeholder="Filter repos…" value="${esc(configReposSearch)}" class="config-input" style="margin:0 0 0 auto;max-width:220px">${hint}</div>${rows}</div>`;
+}
+
+function cfgRepoDetailHtml(repo){
+  const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
+  if(!allRepos.includes(repo) && !(configData.repos||{})[repo]){
+    return `<div class="config-card"><h4>Repo not found</h4><div class="meta" style="font-size:12px;margin-bottom:8px">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div>${cfgLabel('Local path')}<input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div style="margin-top:10px"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`;
+  }
+  const v=(configData.repos||{})[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
+  const dflts=configData.defaults||{}; const dBugs=dflts.bugs||'github'; const dScm=dflts.scm||'github';
+  const bugsVal=v.bugs||''; const scmVal=v.scm||''; const prioStr=v.priorityLabels?JSON.stringify(v.priorityLabels):''; const enabled=v.enabled!==false;
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
+}
+
+function cfgAdvancedHtml(){
+  return `<details class="config-advanced" id="config-advanced"><summary>▸ Advanced — Raw JSON (optional, overrides form on save)</summary><div class="config-advanced-body"><div id="cfg-raw-banner" style="display:none;border:1px solid #FDE68A;background:#FFFBEB;border-radius:8px;padding:8px;font-size:11px;color:#92400E;margin-bottom:8px">Raw JSON is non-empty — it will override form values on save.</div>${cfgLabel('Raw JSON')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input" style="min-height:90px;resize:vertical"></textarea></div></details>`;
+}
+
+function updateConfigSaveBar(){
+  const pane=document.getElementById('configPane');
+  if(!pane) return;
+  let bar=document.getElementById('config-global-save');
+  if(!configDirty){ if(bar) bar.remove(); return; }
+  if(!bar){
+    bar=document.createElement('div');
+    bar.id='config-global-save';
+    bar.className='config-global-save';
+    pane.appendChild(bar);
+  }
+  bar.innerHTML=`<span style="font-size:12px;font-weight:600">Unsaved changes</span><button class="btn" id="config-discard" style="background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,0.35);padding:5px 11px;font-size:12px">Discard</button><button class="btn primary" id="config-save-global" style="background:#FFFFFF;color:#111111;border-color:#FFFFFF;padding:5px 12px;font-size:12px;margin-left:auto">Save config</button>`;
+  bar.querySelector('#config-discard').onclick=()=>{ configData=JSON.parse(JSON.stringify(configSnapshot)); configDirty=false; renderConfigSection(); };
+  bar.querySelector('#config-save-global').onclick=async()=>{ const b=bar.querySelector('#config-save-global'); b.disabled=true; b.textContent='Saving…'; const ok=await saveConfigGlobal(); b.disabled=false; b.textContent='Save config'; if(ok){ await load(); } };
+}
+
+function wireConfigSection(){
+  const pane=document.getElementById('configPane');
+  if(!pane) return;
+  pane.querySelectorAll('input, select, textarea').forEach(el=>{
+    if(el.id==='config-repos-search'||el.id==='cfg-add-repo') return;
+    el.addEventListener('input', markConfigDirty);
+    el.addEventListener('change', markConfigDirty);
+  });
+  const search=document.getElementById('config-repos-search');
+  if(search){
+    search.addEventListener('input', e=>{
+      configReposSearch=e.target.value;
+      renderConfigSection();
+      const s=document.getElementById('config-repos-search');
+      if(s){ s.focus(); try{ s.setSelectionRange(s.value.length,s.value.length); }catch{} }
+    });
+  }
+  pane.querySelectorAll('[data-config-repo-row]').forEach(row=>{
+    row.addEventListener('click',()=>{ configNavigate('repos', row.dataset.configRepoRow); });
+  });
+  document.getElementById('cfg-back-repos')?.addEventListener('click',()=>{ configNavigate('repos', null); });
+  document.getElementById('cfg-apply-all')?.addEventListener('click', wireApplyAll);
+  document.getElementById('cfg-agent-preset')?.addEventListener('change', e=>{
+    const p=(agentPresetsCache.presets||{})[e.target.value]; if(!p) return;
+    document.getElementById('cfg-agent-command').value=p.command;
+    document.getElementById('cfg-agent-args').value=(p.args||[]).join('\n');
+    document.getElementById('cfg-agent-cwd').value=p.cwd||'';
+  });
+  pane.querySelectorAll('[data-save-repo]').forEach(btn=>{
+    btn.addEventListener('click', async()=>{
+      const card=btn.closest('[data-repo]');
+      const out=card?.querySelector('[data-save-out]')||pane.querySelector('[data-save-out]');
+      const prio=pane.querySelector('[data-f="priorityLabels"]');
+      const prioErr=pane.querySelector('[data-prio-error]');
+      if(prio&&prio.value.trim()){
+        try{ JSON.parse(prio.value); if(prioErr) prioErr.style.display='none'; }
+        catch(err){ if(prioErr){ prioErr.textContent='priorityLabels must be valid JSON'; prioErr.style.display='block'; } if(out) out.textContent='Fix priorityLabels JSON first'; return; }
+      }
+      btn.disabled=true; const old=btn.textContent; btn.textContent='Saving…'; if(out) out.textContent='';
+      const ok=await saveConfigGlobal({stay:true});
+      btn.disabled=false; btn.textContent=old;
+      if(ok){ if(out) out.textContent='Saved'; if(card){ card.style.transition='background 0.3s'; card.style.background='#D1FAE5'; setTimeout(()=>card.style.background='',800); } }
+      else if(out) out.textContent='Save failed — see errors above';
+    });
+  });
+  document.getElementById('cfg-create-repo')?.addEventListener('click', async()=>{
+    const btn=document.getElementById('cfg-create-repo');
+    const repo=btn.dataset.repo;
+    const path=document.getElementById('cfg-new-path')?.value.trim()||'';
+    configData.repos=configData.repos||{}; configData.repos[repo]={}; if(path) configData.repos[repo].path=path;
+    configDirty=true;
+    const ok=await saveConfigGlobal({stay:true});
+    if(ok){ configReposSearch=''; configNavigate('repos', repo); }
+  });
+  document.getElementById('cfg-add-repo-btn')?.addEventListener('click', async()=>{
+    const inp=document.getElementById('cfg-add-repo'); const repo=inp?.value.trim();
+    if(!repo||!repo.includes('/')){ alert('Use owner/repo format'); return; }
+    configData.repos=configData.repos||{}; configData.repos[repo]={};
+    configDirty=true; await saveConfigGlobal({stay:true}); configReposSearch=''; configNavigate('repos',repo);
+  });
+  const raw=document.getElementById('cfg-raw');
+  if(raw){ raw.addEventListener('input',()=>{ const b=document.getElementById('cfg-raw-banner'); if(b) b.style.display=raw.value.trim()?'block':'none'; markConfigDirty(); }); }
+  const depSel=pane.querySelector('[data-f="deploy.type"]');
+  if(depSel){ const f=pane.querySelector('[data-deploy-fields]'); const t=()=>{ if(f) f.style.opacity=depSel.value==='none'?'0.4':'1'; }; depSel.addEventListener('change',t); t(); }
+  const en=pane.querySelector('[data-f="enabled"]');
+  if(en){ en.addEventListener('change',()=>{ const lab=pane.querySelector('[data-f="enabled"] + span'); if(lab){ lab.textContent=en.checked?'Enabled':'Disabled'; lab.style.color=en.checked?'#059669':'#9CA3AF'; } }); }
+  if(globalRepo&&configSection==='repos'&&!configRepo){ pane.querySelector('.config-repo-row.focused')?.scrollIntoView({block:'center'}); }
+}
+
+function wireApplyAll(){
+  const dB=document.getElementById('cfg-defaults-bugs')?.value||'github';
+  const dS=document.getElementById('cfg-defaults-scm')?.value||'github';
+  const box=document.getElementById('modalBox');
+  box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:8px;margin-top:10px;color:#991B1B;font-size:12px">Warning: <span class="mono">priorityLabels</span> etc. are kept; <span class="mono">bugs</span>/<span class="mono">scm</span> overwritten.</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('aa-cancel').onclick=()=>document.getElementById('modal').classList.remove('open');
+  document.getElementById('aa-apply').onclick=()=>{
+    const repos=configData.repos||{}; let n=0;
+    for(const r of Object.keys(repos)){ repos[r]={...repos[r],bugs:dB,scm:dS}; n++; }
+    markConfigDirty();
+    document.getElementById('modal').classList.remove('open');
+    const out=document.getElementById('config-pane-out'); if(out) out.innerHTML=`<div style="border:1px solid #E5E7EB;background:#F9FAFB;border-radius:8px;padding:10px;font-size:12px">Applied bugs=${esc(dB)}, scm=${esc(dS)} to ${n} repos — click Save config.</div>`;
+  };
+}
+
+async function saveConfigGlobal(opts={}){
+  const pane=document.getElementById('configPane');
+  const out=opts.outEl||document.getElementById('config-pane-out');
+  const setStatus=(msg,err)=>{ if(out) out.innerHTML=`<div style="border:1px solid ${err?'#FECACA':'#E5E7EB'};background:${err?'#FEF2F2':'#F9FAFB'};border-radius:8px;padding:10px;font-size:12px;color:${err?'#991B1B':'#374151'}">${msg}</div>`; };
+  setStatus('Saving…');
+  const raw=document.getElementById('cfg-raw')?.value.trim()||'';
+  let payload;
+  if(raw){ try{ payload=JSON.parse(raw); }catch(e){ setStatus(`<b>Raw JSON invalid:</b> ${esc(e.message)}`,true); return false; } }
+  else{
+    const scanRootsEl=document.getElementById('cfg-scanRoots');
+    const scanRoots=scanRootsEl?scanRootsEl.value.split(/\n+/).map(s=>s.trim()).filter(Boolean):(configData.scanRoots||[]);
+    const defaults={};
+    const dBugs=document.getElementById('cfg-defaults-bugs')?.value; const dScm=document.getElementById('cfg-defaults-scm')?.value; const dAuto=document.getElementById('cfg-defaults-autoDiscover')?.value; const dMax=document.getElementById('cfg-defaults-max')?.value;
+    if(dBugs) defaults.bugs=dBugs; if(dScm) defaults.scm=dScm; if(dAuto) defaults.autoDiscover=dAuto==='true'; if(dMax!==''&&dMax!=null){ const n=parseInt(dMax,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; }
+    const aCmd=document.getElementById('cfg-agent-command')?.value.trim();
+    if(aCmd){ const aArgs=(document.getElementById('cfg-agent-args')?.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean); const aCwd=document.getElementById('cfg-agent-cwd')?.value.trim()||''; const aSel=document.getElementById('cfg-agent-preset')?.value; const p=aSel&&aSel!=='custom'?(agentPresetsCache.presets||{})[aSel]:null; if(p&&p.command===aCmd&&JSON.stringify(p.args||[])===JSON.stringify(aArgs)&&(p.cwd||'')===(aCwd||'')) defaults.agent=aSel; else defaults.agent={command:aCmd,args:aArgs,...(aCwd?{cwd:aCwd}:{})}; } else defaults.agent='opencode';
+    const base={...(configData.repos||{})};
+    const card=pane?pane.querySelector('[data-repo]'):null;
+    if(card){
+      const repo=card.dataset.repo;
+      const pathVal=card.querySelector('[data-f="path"]')?.value.trim();
+      const merge=card.querySelector('[data-f="merge"]')?.value.trim();
+      const dtype=card.querySelector('[data-f="deploy.type"]')?.value;
+      const host=card.querySelector('[data-f="deploy.host"]')?.value.trim();
+      const dir=card.querySelector('[data-f="deploy.dir"]')?.value.trim();
+      const post=card.querySelector('[data-f="deploy.post"]')?.value.trim();
+      const cmd=card.querySelector('[data-f="deploy.cmd"]')?.value.trim();
+      const bugs=card.querySelector('[data-f="bugs"]')?.value.trim();
+      const scm=card.querySelector('[data-f="scm"]')?.value.trim();
+      const prioRaw=card.querySelector('[data-f="priorityLabels"]')?.value.trim();
+      const enabled=card.querySelector('[data-f="enabled"]')?.checked;
+      const e={};
+      if(pathVal) e.path=pathVal; if(merge) e.merge=merge; if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
+      if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed&&typeof parsed==='object'&&Object.keys(parsed).length) e.priorityLabels=parsed; }catch{ e.priorityLabels=prioRaw; } }
+      if(dtype&&dtype!=='none'){ e.deploy={type:dtype}; if(host) e.deploy.host=host; if(dir) e.deploy.dir=dir; if(post) e.deploy.post=post; if(cmd) e.deploy.cmd=cmd; }
+      base[repo]=e;
+    }
+    payload={scanRoots, repos:base, defaults:Object.keys(defaults).length?defaults:undefined};
+    if(!payload.defaults) delete payload.defaults;
+  }
+  try{
+    const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok){ setStatus(`<b>Validation failed:</b><br>${(j.errors||[j.error]).map(esc).join('<br>')}`,true); return false; }
+    if(j.config) configData=j.config;
+    configSnapshot=JSON.parse(JSON.stringify(configData));
+    configDirty=false;
+    setStatus('Saved ✓');
+    updateConfigSaveBar();
+    return true;
+  }catch(e){ setStatus(`Save failed: ${esc(e.message)}`,true); return false; }
+}
 document.getElementById('refreshBtn').addEventListener('click', load);
 document.getElementById('devflowNextBtn').addEventListener('click', async()=>{ const b=topBug(); if(b){ selectedBugId=b.id; view='bug'; pushUrl(); render(); } else alert(globalRepo? 'No pending bugs in '+globalRepo : 'No pending bugs'); });
 document.getElementById('navQueue').addEventListener('click',()=>{ view='queue'; pushUrl(); render(); });
 document.getElementById('navRepos').addEventListener('click',()=>{ view='repos'; pushUrl(); render(); });
 document.getElementById('navPRs').addEventListener('click',()=>{ view='prs'; pushUrl(); render(); });
-document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; pushUrl(); render(); });
+document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; configRepo=null; pushUrl(); render(); });
 document.getElementById('brandLink')?.addEventListener('click',e=>{ e.preventDefault(); view='queue'; selectedRepo=null; selectedPR=null; selectedBugId=null; pushUrl(); render(); window.scrollTo({top:0, behavior:'smooth'}); });
 document.getElementById('globalRepoSelect').addEventListener('change',e=>{ setGlobalRepo(e.target.value||null); });
 // stat cards navigation
