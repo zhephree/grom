@@ -15,6 +15,7 @@ import { cmdShip } from '../lib/cmd/ship.mjs';
 import { cmdClean } from '../lib/cmd/clean.mjs';
 import { cmdRepos } from '../lib/cmd/repos.mjs';
 import { cmdServe } from '../lib/cmd/serve.mjs';
+import { cmdInit } from '../lib/cmd/init.mjs';
 
 const dispatch = {
   status: cmdStatus,
@@ -32,6 +33,7 @@ const dispatch = {
   clean: cmdClean,
   repos: cmdRepos,
   serve: cmdServe,
+  init: cmdInit,
 };
 
 async function main() {
@@ -57,6 +59,7 @@ async function main() {
       case 'clean': await cmdClean(flags); break;
       case 'repos': await cmdRepos(flags); break;
       case 'serve': await cmdServe(port); break;
+      case 'init': await cmdInit(flags); break;
     }
   } catch (e) {
     console.error(e.message || e);
