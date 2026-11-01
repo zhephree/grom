@@ -534,11 +534,13 @@ function renderPRsList(){
       const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
       const isConflicting = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
       const mergeablePill = isConflicting ? `<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:#DC2626;font-weight:700;white-space:nowrap">⚠ conflicts</span>` : (pr.mergeable ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:#6B7280;white-space:nowrap">${esc(String(pr.mergeable).toLowerCase())}</span>` : '');
-      const rowBg = isConflicting ? 'background:#FEF2F2;' : '';
+      const rowBg = isConflicting ? 'background:#F9FAFB;opacity:0.55;' : '';
+      const mergeDisabled = isConflicting ? 'disabled title="Resolve conflicts (step 0) before merge" style="opacity:0.45;cursor:not-allowed"' : '';
       h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB;${rowBg}" data-pr-row="${pr.repo}:${pr.number}">`+
         `<span class="mono" style="font-size:12px">#${pr.number}</span>`+
         `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
         `<span style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciColor};font-weight:700">${esc(pr.ci||'unknown')}</span>`+ mergeablePill +
+        `<button class="btn" data-merge-pr="${pr.number}" data-merge-repo="${esc(pr.repo)}" style="padding:6px 12px" ${mergeDisabled}>Merge</button>`+
         `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px">Review</button></div>`;
     }
   }
@@ -605,6 +607,10 @@ function renderPRsList(){
   const repoList2=document.getElementById('prFilterRepoList');
   if(repoList2) repoList2.scrollTop=prevRepoScroll;
   $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
+  $app.querySelectorAll('[data-merge-pr]').forEach(btn=>{
+    if(btn.disabled) return;
+    btn.addEventListener('click', (e)=>{ e.stopPropagation(); selectedRepo=btn.dataset.mergeRepo; selectedPR=btn.dataset.mergePr; view='pr'; pushUrl(); render(); setTimeout(()=> document.getElementById('mergeBtn2')?.click(), 300); });
+  });
   $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
 }
 
@@ -775,7 +781,7 @@ async function renderPR(){
   const hasConflict = !isMerged && pr.mergeable==='CONFLICTING';
   h+=`<div class="right-rail"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#9CA3AF">Guided finish — 5 switches → 1 column</div><div style="font-size:13px;font-weight:600;color:#6B7280">${isMerged ? 'Merged PR turns into deploy → close. Deploy failure leaves close disabled.' : hasConflict ? 'Step 0: resolve conflicts → Merge (1) → Deploy (2) → Close (3) — merge blocked until conflicts resolved.' : 'Merge (1) → Deploy (2) → Close (3) — fix CI first if needed.'}</div>`;
   if(!isMerged && pr.mergeable==='CONFLICTING'){
-    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Step 0 — Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" class="mono" style="font-size:11px;color:#6B7280;margin-top:6px">loading conflicted files…</div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;justify-content:center">Autofix conflict with opencode</button><span class="mono" style="font-size:10px;color:#9CA3AF;text-align:center">rebase ${esc(pr.headRefName)} onto ${esc(pr.baseRefName||'main')} — must resolve before merge</span></div></div></div>`;
+    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" class="mono" style="font-size:11px;color:#6B7280;margin-top:6px">loading conflicted files…</div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;justify-content:center">Autofix conflict with opencode</button><span class="mono" style="font-size:10px;color:#9CA3AF;text-align:center">rebase ${esc(pr.headRefName)} onto ${esc(pr.baseRefName||'main')} — must resolve before merge</span></div></div></div>`;
   }
   if(isMerged){
     h+=`<div id="railStep1" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">✓</span><div style="flex:1"><div style="font-size:13px;font-weight:700">Merged</div><div class="mono" style="font-size:11px;color:#6B7280">PR #${pr.number} · ${esc(pr.state||'merged')} · ${esc(pr.headRefName||'')}</div><div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:2px">gh pr merge ${pr.number} --squash</div></div></div>`;
