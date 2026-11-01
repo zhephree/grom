@@ -16,6 +16,8 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .logo{width:28px;height:28px;background:#111111;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-family:'JetBrains Mono';font-size:13px;font-weight:700;letter-spacing:-0.04em;flex-shrink:0}
 .brand{font-size:16px;font-weight:700;letter-spacing:-0.03em;color:#111111}
 .pill-addr{background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;padding:2px 8px;font-family:'JetBrains Mono';font-size:11px;font-weight:500;color:#6B7280}
+.repo-select{border:1px solid #E5E7EB;background:#F3F4F6;border-radius:999px;padding:3px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:#374151;cursor:pointer;max-width:300px}
+.repo-select.focused{background:#111111;color:#FFFFFF;border-color:#111111}
 .loopback{border-left:1px solid #E8E8E8;padding-left:14px;display:flex;align-items:center;gap:6px}
 .dot{width:7px;height:7px;border-radius:999px}
 .topbar-right{display:flex;align-items:center;gap:12px}
@@ -127,6 +129,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
   <div class="topbar-left">
     <div class="logo">◈</div>
     <div class="brand">devflow</div>
+    <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
     <div class="pill-addr">127.0.0.1:4747</div>
 
   </div>
@@ -180,6 +183,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
     <div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="filterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div>
     <div id="filterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div>
+    <span id="filterRepoHint" class="mono" style="display:none;font-size:10px;color:#6B7280"></span>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
     <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span>
@@ -213,6 +217,8 @@ let selectedRepo=null, selectedPR=null, selectedBugId=null;
 let configData=null, configErrors=[];
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
+let globalRepo = null;        // null = All, string "owner/repo" — only setGlobalRepo() writes this
+let pendingGlobalRepo = null; // ?repo= parsed before overview loads, re-validated after first load()
 
 // --- history / deep-linking ---
 function prFilterStateToQuery(){
@@ -257,17 +263,20 @@ function applyPrFilterFromQuery(search){
   }catch{}
 }
 function buildUrl(){
-  if(view==='queue') return '/';
-  if(view==='repos') return '/repos';
-  if(view==='repo' && selectedRepo) return '/repos/'+selectedRepo;
-  if(view==='prs'){
-    const q=prFilterStateToQuery();
-    return '/prs'+(q?'?'+q:'');
-  }
-  if(view==='pr' && selectedRepo && selectedPR) return '/prs/'+selectedRepo+'/'+selectedPR;
-  if(view==='bug' && selectedBugId) return '/bugs/'+selectedBugId;
-  if(view==='config') return '/config';
-  return '/';
+  let path='/'; let query='';
+  if(view==='queue') path='/';
+  else if(view==='repos') path='/repos';
+  else if(view==='repo' && selectedRepo) path='/repos/'+selectedRepo;
+  else if(view==='prs'){ path='/prs'; query=prFilterStateToQuery(); }
+  else if(view==='pr' && selectedRepo && selectedPR) path='/prs/'+selectedRepo+'/'+selectedPR;
+  else if(view==='bug' && selectedBugId) path='/bugs/'+selectedBugId;
+  else if(view==='config') path='/config';
+  // ?repo= (global focus) rides along on every view; pr_repo comes from prFilterStateToQuery above
+  // when focused (setter keeps prFilterState.repos in sync), so ?repo= wins on read and both stay in step
+  const p=new URLSearchParams(query||'');
+  if(globalRepo) p.set('repo', globalRepo);
+  const s=p.toString();
+  return path+(s?'?'+s:'');
 }
 function pushUrl(){
   const url=buildUrl();
@@ -282,9 +291,12 @@ function replaceUrl(){
 function parseUrl(){
   const p=location.pathname;
   const search=location.search||'';
+  // ?repo= wins over legacy ?pr_repo=; a bare value without a slash is garbage, ignore it
+  const rawRepo=new URLSearchParams(search).get('repo');
+  pendingGlobalRepo = (rawRepo && rawRepo.includes('/')) ? rawRepo : null;
   if(p==='/' || p==='/queue' || p==='/index.html') { view='queue'; selectedRepo=null; selectedPR=null; selectedBugId=null; return; }
   if(p==='/repos') { view='repos'; selectedRepo=null; return; }
-  if(p.startsWith('/repos/')) { const repo=p.slice('/repos/'.length); if(repo){ view='repo'; selectedRepo=decodeURIComponent(repo); selectedPR=null; selectedBugId=null; return; } }
+  if(p.startsWith('/repos/')) { const repo=p.slice('/repos/'.length); if(repo){ view='repo'; selectedRepo=decodeURIComponent(repo); selectedPR=null; selectedBugId=null; if(!pendingGlobalRepo) pendingGlobalRepo=selectedRepo; return; } }
   if(p==='/prs' || p==='/prs/') { view='prs'; applyPrFilterFromQuery(search); return; }
   if(p.startsWith('/prs/')) {
     const rest=p.slice('/prs/'.length); // owner/repo/num
@@ -303,8 +315,65 @@ function parseUrl(){
 window.addEventListener('popstate', (e)=>{
   if(e.state && e.state.view){ view=e.state.view; selectedRepo=e.state.selectedRepo||null; selectedPR=e.state.selectedPR||null; selectedBugId=e.state.selectedBugId||null; applyPrFilterFromQuery(location.search); }
   else parseUrl();
+  syncGlobalRepoFromLocation();
   render(); updateChrome();
 });
+
+// --- global repo focus (single writer: setGlobalRepo) ---
+// invariant: globalRepo != null => filterState.repos === prFilterState.repos === Set([globalRepo])
+function setGlobalRepo(repo){
+  globalRepo = repo;
+  if(repo){ filterState.repos = new Set([repo]); prFilterState.repos = new Set([repo]); }
+  else { filterState.repos = new Set(); prFilterState.repos = new Set(); }
+  pendingGlobalRepo = repo;
+  replaceUrl();
+  render();
+  updateChrome();
+  applyHighlight(repo);
+}
+// popstate: re-derive focus from the URL we just landed on (?repo= wins, else parseUrl's implication)
+function syncGlobalRepoFromLocation(){
+  const raw=new URLSearchParams(location.search).get('repo');
+  let want = (raw && raw.includes('/')) ? raw : (pendingGlobalRepo || null);
+  if(want && overview && !overview.repos.some(r=>r.repo===want)) want=null; // unknown repo → All, replaceUrl strips the param
+  pendingGlobalRepo = want;
+  if(want!==globalRepo) setGlobalRepo(want);
+}
+// called after first overview arrives — ?repo=bad/repo falls back to All, no toast
+function validateGlobalRepo(){
+  if(globalRepo!=null && overview && !overview.repos.some(r=>r.repo===globalRepo)) setGlobalRepo(null);
+}
+function topBug(){ if(!overview) return null; return globalRepo!=null ? getFilteredQueue()[0] : overview.queue[0]; }
+function applyHighlight(repo){
+  if(!repo) return;
+  // config highlight/scroll happens inside renderConfig — it's async (fetches /api/config) so the DOM isn't ready here
+  if(view==='repos' || view==='repo'){
+    $app.querySelector(`[data-repo-row="${repo}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
+  }
+}
+function renderHeaderSelector(){
+  const sel=document.getElementById('globalRepoSelect');
+  if(!sel) return;
+  const repos = overview ? overview.repos.map(r=>r.repo).sort() : [];
+  const listSig=repos.join('|');
+  if(sel.dataset.repos!==listSig){
+    sel.dataset.repos=listSig;
+    const bugCounts={}, prCounts={};
+    if(overview) for(const r of overview.repos){
+      bugCounts[r.repo]=(r.pendingBugs||[]).length;
+      prCounts[r.repo]=(r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN').length;
+    }
+    let h=`<option value="">All repos (${repos.length})</option>`;
+    for(const r of repos) h+=`<option value="${esc(r)}">${esc(r)} · ${bugCounts[r]||0} bug${(bugCounts[r]||0)===1?'':'s'} · ${prCounts[r]||0} PR${(prCounts[r]||0)===1?'':'s'}</option>`;
+    sel.innerHTML=h;
+  }
+  // keep focus visible in the header even before overview confirms the repo exists
+  if(globalRepo!=null && ![...sel.options].some(o=>o.value===globalRepo)){
+    const o=document.createElement('option'); o.value=globalRepo; o.textContent=globalRepo; sel.appendChild(o);
+  }
+  sel.value = globalRepo!=null ? globalRepo : '';
+  sel.classList.toggle('focused', globalRepo!=null);
+}
 
 function fmtAge(ts){ if(!ts) return '—'; const d=new Date(ts); const days=Math.floor((Date.now()-d)/86400000); if(days===0) return 'today'; if(days===1) return '1d'; return days+'d'; }
 function fmtDate(ts){ if(!ts) return '—'; return new Date(ts).toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
@@ -337,6 +406,7 @@ async function load(){
     const cached=await fetchOverview(true);
     if(cached && cached.queue){
       overview=cached; lastGeneratedAt=cached.generatedAt;
+      validateGlobalRepo();
       // don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
       if(!isDetailAtStart || !hadOverview) render();
       updateChrome();
@@ -345,6 +415,7 @@ async function load(){
   try{
     const live=await fetchOverview(false);
     overview=live; lastGeneratedAt=live.generatedAt;
+    validateGlobalRepo();
     // if user navigated away during fetch, don't re-render and reset scroll
     if(view !== viewAtStart) { updateChrome(); return; }
     if(['bug','pr','config','repo','repos','prs'].includes(view)) {
@@ -364,33 +435,42 @@ async function load(){
 }
 function updateChrome(){
   if(!overview) return;
-  document.getElementById('queueCount').textContent=overview.queue.length;
+  const focused = globalRepo!=null;
+  const shortName = focused ? globalRepo.split('/')[1] : '';
+  const scopedRepos = focused ? overview.repos.filter(r=>r.repo===globalRepo) : overview.repos;
+  // repo-scoped only — deliberately not search/prio filtered, stats shouldn't jump around while typing in search
+  const qScoped = focused ? overview.queue.filter(b=>b.repo===globalRepo) : overview.queue;
+  document.getElementById('queueCount').textContent=qScoped.length;
   document.getElementById('reposCount').textContent=overview.repos.length;
-  const totalPRs=overview.repos.reduce((a,r)=>a+(r.openPRs?.filter(pr=> String(pr.state).toUpperCase()==='OPEN').length||0),0);
+  const totalPRs=scopedRepos.reduce((a,r)=>a+(r.openPRs?.filter(pr=> String(pr.state).toUpperCase()==='OPEN').length||0),0);
   document.getElementById('prsCount').textContent=totalPRs+' open';
-  document.getElementById('pendingBig').textContent=overview.queue.length;
-  const reposWithBugs=new Set(overview.queue.map(b=>b.repo)).size;
-  document.getElementById('acrossRepos').textContent=`across ${reposWithBugs} repos`;
-  const pCounts={P1:0,P2:0,P3:0,none:0}; for(const b of overview.queue) pCounts[b.priority||'none']++;
+  document.getElementById('pendingBig').textContent=qScoped.length;
+  document.getElementById('acrossRepos').textContent= focused ? `in ${shortName}` : `across ${new Set(overview.queue.map(b=>b.repo)).size} repos`;
+  const pCounts={P1:0,P2:0,P3:0,none:0}; for(const b of qScoped) pCounts[b.priority||'none']++;
   document.getElementById('prioChips').innerHTML=`<span style="background:#DC2626;color:#FFFFFF;border-radius:999px;padding:3px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P1 ×${pCounts.P1}</span><span style="background:#111111;color:#FFFFFF;border-radius:999px;padding:3px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P2 ×${pCounts.P2}</span><span style="background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;border-radius:999px;padding:2px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P3 ×${pCounts.P3}</span>`;
-  const ciCounts={pass:0,pending:0,fail:0,unknown:0}; for(const r of overview.repos) for(const pr of (r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN')) ciCounts[pr.ci||'unknown']++;
-  document.getElementById('prStats').innerHTML=`<span style="color:#111111">6</span><span style="font-size:12px;color:#059669">${ciCounts.pass} passing</span><span style="font-size:12px;color:#F59E0B">${ciCounts.pending} pending</span><span style="font-size:12px;color:#DC2626">${ciCounts.fail} failing</span>`;
-  // pass pending fail actual counts
+  const ciCounts={pass:0,pending:0,fail:0,unknown:0}; for(const r of scopedRepos) for(const pr of (r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN')) ciCounts[pr.ci||'unknown']++;
   document.getElementById('prStats').innerHTML=`<span style="color:#111111">${totalPRs}</span><span style="font-size:12px;color:#059669">${ciCounts.pass} passing</span><span style="font-size:12px;color:#F59E0B">${ciCounts.pending} pending</span><span style="font-size:12px;color:#DC2626">${ciCounts.fail} failing</span>`;
-  const live=overview.repos.filter(r=>r.deployedSha).length, unknown=overview.repos.filter(r=>!r.deployedSha && !r.deployConfigured).length, none=overview.repos.filter(r=>r.deployConfigured===false).length;
-  document.getElementById('deployStats').innerHTML=`<span style="color:#111111">4 live</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${unknown} unknown</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${none} none</span>`;
-  const ex=overview.repos.find(r=>r.repo==='zhephree/504comedy')||overview.repos[0];
+  const live=scopedRepos.filter(r=>r.deployedSha).length, unknown=scopedRepos.filter(r=>!r.deployedSha && !r.deployConfigured).length, none=scopedRepos.filter(r=>r.deployConfigured===false).length;
+  document.getElementById('deployStats').innerHTML=`<span style="color:#111111">${live} live</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${unknown} unknown</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${none} none</span>`;
+  const ex= focused ? scopedRepos[0] : (overview.repos.find(r=>r.repo==='zhephree/504comedy')||overview.repos[0]);
   document.getElementById('deployMeta').textContent=ex? `${ex.repo.split('/')[1]}: ${ex.deployedSha? ex.deployedSha+' ✓' : 'unknown — last run Oct 21'}` : '';
-  const next=overview.queue[0];
+  const next=topBug();
   if(next){
     const shortRepo=next.repo.split('/')[1];
-    document.getElementById('nextUp').innerHTML=`<span style="color:#F87171;font-size:13px;font-weight:700">P1 · ${esc(shortRepo)}</span><span style="color:rgba(255,255,255,0.85);font-size:13px;font-weight:500">${esc(next.title.slice(0,32))}</span>`;
+    document.getElementById('nextUp').innerHTML=`<span style="color:#F87171;font-size:13px;font-weight:700">${esc(next.priority||'P?')} · ${esc(shortRepo)}</span><span style="color:rgba(255,255,255,0.85);font-size:13px;font-weight:500">${esc(next.title.slice(0,32))}</span>`;
     document.getElementById('nextUpMeta').textContent=`fix/${next.id.slice(0,6)} → worktree ready`;
+  } else if(focused){
+    document.getElementById('nextUp').innerHTML=`<span style="color:#FFFFFF;font-size:13px">No pending bugs in ${esc(shortName)}</span><button class="btn" id="clearFocusBtn" style="margin-top:6px;background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,0.35);padding:4px 10px;font-size:11px">Clear focus</button>`;
+    document.getElementById('nextUpMeta').textContent='';
+    document.getElementById('clearFocusBtn')?.addEventListener('click',e=>{ e.stopPropagation(); setGlobalRepo(null); });
   } else {
     document.getElementById('nextUp').innerHTML=`<span style="color:#FFFFFF">No pending bugs</span>`;
+    document.getElementById('nextUpMeta').textContent='';
   }
   document.getElementById('refreshedAgo').textContent= lastGeneratedAt ? `refreshed ${Math.max(0,Math.round((Date.now()-new Date(lastGeneratedAt))/1000))}s ago` : '';
-  document.getElementById('footerLeft').textContent= overview.queue.filter(b=>b.priority==='P3').length ? `6 more P3 — scroll or filter` : `${overview.queue.length} bugs — Detail is source of truth`;
+  document.getElementById('footerLeft').textContent= focused
+    ? `${qScoped.length} of ${overview.queue.length} bugs · focused on ${shortName}`
+    : (overview.queue.filter(b=>b.priority==='P3').length ? `6 more P3 — scroll or filter` : `${overview.queue.length} bugs — Detail is source of truth`);
   // nav active
   document.querySelectorAll('.nav-pill').forEach(el=>el.classList.remove('active'));
   if(view==='queue') document.getElementById('navQueue').classList.add('active');
@@ -402,6 +482,7 @@ function updateChrome(){
   document.getElementById('queueControls').style.display = isQueue ? 'flex' : 'none';
   document.getElementById('tableHead').style.display = isQueue ? 'flex' : 'none';
   document.getElementById('queueFooter').style.display = isQueue ? 'flex' : 'none';
+  renderHeaderSelector();
 }
 
 function render(){
@@ -444,7 +525,7 @@ function renderPRsList(){
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Review</span><div id="prFilterReviewList" style="display:flex;flex-direction:column;gap:4px"></div></div>';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked bug</span>';
   h+='<select id="prFilterLinked" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px"><option value="all">All PRs</option><option value="with">With linked bug</option><option value="without">Without linked bug</option></select></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="prFilterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div><div id="prFilterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="prFilterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div><div id="prFilterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div><span id="prFilterRepoHint" class="mono" style="display:none;font-size:10px;color:#6B7280"></span></div>';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span><input id="prFilterSearch" placeholder="title, repo, branch, # or bug" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px;font-family:JetBrains Mono" value="'+esc(prFilterState.search)+'"><button class="btn" id="prFilterClear" style="padding:6px 12px;margin-top:6px">Clear filters</button></div>';
   h+='</div>';
   if(!allRaw.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No open PRs</div>'; }
@@ -504,6 +585,7 @@ function renderPRsList(){
   const searchEl=document.getElementById('prFilterSearch');
   if(searchEl){ searchEl.addEventListener('input',e=>{ prFilterState.search=e.target.value; replaceUrl(); render(); }); }
   const resetPrFilters=()=>{
+    if(globalRepo) setGlobalRepo(null); // clearing filters drops focus too — otherwise header and list disagree
     prFilterState={ repos: new Set(), state: new Set(['OPEN']), ci: new Set(['pass','pending','fail','unknown']), mergeable: new Set(['MERGEABLE','CONFLICTING','UNKNOWN']), review: new Set(), linked: 'all', search:'', sort:'updated_desc' };
     replaceUrl(); render();
   };
@@ -531,18 +613,35 @@ function renderReposList(){
   h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repos · '+overview.repos.length+'</div>';
   for(const r of overview.repos){
     const dep=r.deployConfigured? '<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">deploy</span>' : '<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">no deploy</span>';
-    h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(r.repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span class="meta" style="font-size:11px">${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs</span>${dep}<button class="btn" data-repo="${esc(r.repo)}" style="padding:6px 12px">Open</button></div>`;
+    const isFocus = globalRepo!=null && r.repo===globalRepo;
+    const rowStyle = isFocus
+      ? 'display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #111111;border-left:3px solid #111111;border-bottom:1px solid #E5E7EB;background:#F9FAFB;box-shadow:0 0 0 2px rgba(17,17,17,.08)'
+      : 'display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB';
+    h+=`<div style="${rowStyle}" data-repo-row="${esc(r.repo)}"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(r.repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span class="meta" style="font-size:11px">${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs</span>${dep}<button class="btn" data-repo="${esc(r.repo)}" style="padding:6px 12px">Open</button></div>`;
   }
   h+='</div></div>';
   $app.innerHTML=h;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   $app.querySelectorAll('[data-repo]').forEach(b=> b.addEventListener('click',()=>{ selectedRepo=b.dataset.repo; view='repo';pushUrl();render(); }));
+  if(globalRepo) $app.querySelector(`[data-repo-row="${globalRepo}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
 }
 
 function renderQueue(){
   const q=getFilteredQueue();
   if(!overview.queue.length){ $app.innerHTML=`<div style="padding:40px 28px"><div style="border:1px solid #E5E7EB;border-radius:14px;padding:40px;text-align:center;color:#6B7280">No pending bugs — all clear.</div></div>`; return; }
-  if(!q.length){ $app.innerHTML=`<div style="padding:40px 28px"><div style="border:1px solid #E5E7EB;border-radius:14px;padding:40px;text-align:center;color:#6B7280">No bugs match filters — <button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button></div></div>`; syncFilterPanel(); return; }
+  if(!q.length){
+    if(globalRepo!=null){
+      const repoHasBugs=overview.queue.some(b=>b.repo===globalRepo);
+      if(repoHasBugs){
+        $app.innerHTML=`<div style="padding:40px 28px"><div style="border:1px solid #E5E7EB;border-radius:14px;padding:40px;text-align:center;color:#6B7280">No bugs match filters — <button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button></div></div>`;
+      } else {
+        $app.innerHTML=`<div style="padding:40px 28px"><div style="border:1px solid #E5E7EB;border-radius:14px;padding:40px;text-align:center;color:#6B7280">No pending bugs in ${esc(globalRepo)} — <button class="btn" id="clearFocusQueueBtn" style="padding:6px 12px">Clear focus</button></div></div>`;
+        document.getElementById('clearFocusQueueBtn')?.addEventListener('click',()=> setGlobalRepo(null));
+      }
+      syncFilterPanel(); return;
+    }
+    $app.innerHTML=`<div style="padding:40px 28px"><div style="border:1px solid #E5E7EB;border-radius:14px;padding:40px;text-align:center;color:#6B7280">No bugs match filters — <button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button></div></div>`; syncFilterPanel(); return;
+  }
   // index PRs by bugId for quick lookup
   const prByBug = new Map();
   for(const r of overview.repos) for(const pr of (r.openPRs||[])) if(pr.detailBugId) prByBug.set(pr.detailBugId, {pr, repo:r.repo});
@@ -1077,15 +1176,22 @@ async function renderConfig(){
     const repos=overview? overview.repos.map(r=>r.repo) : Object.keys(configData.repos||{}); const known=new Set(repos); for(const k of Object.keys(configData.repos||{})) known.add(k); const allRepos=Array.from(known).sort();
     let html='';
     if(configErrors.length) html+=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B;font-size:12px"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`;
+    if(globalRepo!=null) html+=`<div style="border:1px solid #111111;background:#111111;color:#FFFFFF;border-radius:8px;padding:10px;font-size:12px">Focused on <span class="mono" style="font-weight:700">${esc(globalRepo)}</span> — other repos dimmed. Clear the header selector to edit everything.</div>`;
     html+=`<div style="border:1px solid #FDE68A;background:#FFFBEB;border-radius:8px;padding:10px;font-size:12px">Paths in <span class="mono">repos[repo].path</span> override discovery. Leave blank to use scan. <span class="mono">scanRoots</span> scanned to depth 4.</div>`;
     html+=`<div style="border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Scan roots</div><textarea id="cfg-scanRoots" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;min-height:56px">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>`;
     html+=`<div><label style="font-family:JetBrains Mono;font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">Raw JSON (optional — overrides form on save if edited)</label><textarea id="cfg-raw" placeholder="Leave empty to use form values" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;min-height:100px;margin-top:4px"></textarea><div class="meta" style="font-size:11px;margin-top:4px">If you paste JSON here, it will be used verbatim on save.</div></div>`;
     for(const repo of allRepos){
       const v=configData.repos?.[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
-      html+=`<div style="border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF" data-repo="${esc(repo)}"><div class="mono" style="font-size:13px;font-weight:700">${esc(repo)}</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">Local path override</label><input data-f="path" value="${esc(v.path||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">merge strategy</label><select data-f="merge" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">deploy type</label><select data-f="deploy.type" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">host</label><input data-f="deploy.host" value="${esc(dep.host||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">dir</label><input data-f="deploy.dir" value="${esc(dep.dir||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">post command</label><input data-f="deploy.post" value="${esc(dep.post||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">cmd (script)</label><input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div></div></div>`;
+      const isFocus = globalRepo!=null && repo===globalRepo;
+      const cardStyle = globalRepo==null ? 'border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF'
+        : isFocus ? 'border:1px solid #111111;border-left:3px solid #111111;border-radius:10px;padding:12px;background:#FFFFFF;box-shadow:0 0 0 2px rgba(17,17,17,.08)'
+        : 'border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF;opacity:0.55';
+      html+=`<div style="${cardStyle}" data-repo="${esc(repo)}"><div class="mono" style="font-size:13px;font-weight:700">${esc(repo)}</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">Local path override</label><input data-f="path" value="${esc(v.path||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">merge strategy</label><select data-f="merge" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">deploy type</label><select data-f="deploy.type" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">host</label><input data-f="deploy.host" value="${esc(dep.host||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">dir</label><input data-f="deploy.dir" value="${esc(dep.dir||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">post command</label><input data-f="deploy.post" value="${esc(dep.post||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">cmd (script)</label><input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div></div></div>`;
     }
     html+=`<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cfg-cancel">Cancel</button><button class="btn primary" id="cfg-save">Save config</button></div><div id="cfg-out" class="meta" style="margin-top:8px"></div>`;
     document.getElementById('cfgBody').innerHTML=html;
+    // scanRoots / raw json stay visible (they're outside the repo cards); only cards dim
+    if(globalRepo) document.querySelector(`#cfgBody [data-repo="${globalRepo}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
     document.getElementById('cfg-cancel').addEventListener('click',()=>{view='queue';pushUrl();render();});
     document.getElementById('cfg-save').addEventListener('click', saveConfig);
     document.querySelectorAll('[data-f="deploy.type"]').forEach(sel=>{ const toggle=()=>{ const row=sel.closest('[data-repo]'); const f=row.querySelector('[data-deploy-fields]'); f.style.opacity= sel.value==='none'?'0.45':'1'; }; sel.addEventListener('change',toggle); toggle(); });
@@ -1105,15 +1211,16 @@ async function saveConfig(){
 }
 
 document.getElementById('refreshBtn').addEventListener('click', load);
-document.getElementById('devflowNextBtn').addEventListener('click', async()=>{ const b=overview?.queue[0]; if(b){ selectedBugId=b.id; view='bug'; pushUrl(); render(); } else alert('No pending bugs'); });
+document.getElementById('devflowNextBtn').addEventListener('click', async()=>{ const b=topBug(); if(b){ selectedBugId=b.id; view='bug'; pushUrl(); render(); } else alert(globalRepo? 'No pending bugs in '+globalRepo : 'No pending bugs'); });
 document.getElementById('navQueue').addEventListener('click',()=>{ view='queue'; pushUrl(); render(); });
 document.getElementById('navRepos').addEventListener('click',()=>{ view='repos'; pushUrl(); render(); });
 document.getElementById('navPRs').addEventListener('click',()=>{ view='prs'; pushUrl(); render(); });
 document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; pushUrl(); render(); });
+document.getElementById('globalRepoSelect').addEventListener('change',e=>{ setGlobalRepo(e.target.value||null); });
 // stat cards navigation
 document.getElementById('pendingCard').addEventListener('click',()=>{ view='queue'; pushUrl(); render(); window.scrollTo({top: document.getElementById('app').offsetTop - 80, behavior:'smooth'}); });
 document.getElementById('prsCard').addEventListener('click',()=>{ view='prs'; pushUrl(); render(); });
-document.getElementById('nextUpCard').addEventListener('click',()=>{ const b=overview?.queue[0]; if(b){ selectedBugId=b.id; view='bug'; pushUrl(); render(); } else { view='queue'; pushUrl(); render(); } });
+document.getElementById('nextUpCard').addEventListener('click',()=>{ const b=topBug(); if(b){ selectedBugId=b.id; view='bug'; pushUrl(); render(); } else { view='queue'; pushUrl(); render(); } });
 // --- filters & sorting ---
 let filterState = { prios: new Set(['P1','P2','P3','none']), secOnly:false, excludeSec:false, repos: new Set(), search:'', sort:'priority' };
 function getFilteredQueue(){
@@ -1155,52 +1262,67 @@ function syncFilterPanel(){
     const filtered=getFilteredQueue().length;
     countEl.textContent = filtered===total ? `${total} bugs` : `${filtered} / ${total} shown`;
   }
-  // populate repo list once
+  // populate repo list once, then always re-sync checked/disabled to the focus state
   const list=document.getElementById('filterRepoList');
-  if(list && list.children.length===0 && overview){
-    const repos=[...new Set(overview.queue.map(b=>b.repo))].sort();
-    for(const r of repos){
-      const label=document.createElement('label');
-      label.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px';
-      label.innerHTML=`<input type="checkbox" data-filter-repo="${r}" checked> <span style="flex:1">${r.split('/')[1]}</span> <button class="btn" data-only-repo="${r}" style="padding:1px 5px;font-size:10px">only</button>`;
-      list.appendChild(label);
+  if(list && overview){
+    if(list.children.length===0){
+      const repos=[...new Set(overview.queue.map(b=>b.repo))].sort();
+      for(const r of repos){
+        const label=document.createElement('label');
+        label.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px';
+        label.innerHTML=`<input type="checkbox" data-filter-repo="${r}" checked> <span style="flex:1">${r.split('/')[1]}</span> <button class="btn" data-only-repo="${r}" style="padding:1px 5px;font-size:10px">only</button>`;
+        list.appendChild(label);
+      }
+      list.querySelectorAll('[data-filter-repo]').forEach(cb=>{
+        cb.addEventListener('change',()=>{
+          if(globalRepo!=null){ setGlobalRepo(null); return; } // unchecking the focused repo = clear focus
+          const r=cb.dataset.filterRepo;
+          if(cb.checked) filterState.repos.delete(r);
+          else {
+            if(filterState.repos.size===0){
+              for(const rr of [...new Set(overview.queue.map(b=>b.repo))]) filterState.repos.add(rr);
+            }
+            filterState.repos.delete(r);
+            if(filterState.repos.size=== [...new Set(overview.queue.map(b=>b.repo))].length) filterState.repos.clear();
+          }
+          filterState.repos.clear();
+          const checked=[...list.querySelectorAll('[data-filter-repo]:checked')].map(c=>c.dataset.filterRepo);
+          if(checked.length && checked.length < [...new Set(overview.queue.map(b=>b.repo))].length){
+            checked.forEach(r=>filterState.repos.add(r));
+          }
+          render(); syncFilterPanel();
+        });
+      });
+      list.querySelectorAll('[data-only-repo]').forEach(btn=>{
+        btn.addEventListener('click',(e)=>{
+          e.preventDefault(); e.stopPropagation();
+          const r=btn.dataset.onlyRepo;
+          if(globalRepo!=null) setGlobalRepo(null); // 'only' on another repo drops focus, then multi-select takes over
+          filterState.repos.clear();
+          filterState.repos.add(r);
+          list.querySelectorAll('[data-filter-repo]').forEach(cb=>{
+            cb.checked = cb.dataset.filterRepo===r;
+          });
+          render(); syncFilterPanel();
+        });
+      });
+      document.getElementById('filterRepoAll')?.addEventListener('click',()=>{
+        if(globalRepo!=null) setGlobalRepo(null);
+        filterState.repos.clear();
+        list.querySelectorAll('[data-filter-repo]').forEach(cb=> cb.checked=true);
+        render(); syncFilterPanel();
+      });
     }
     list.querySelectorAll('[data-filter-repo]').forEach(cb=>{
-      cb.addEventListener('change',()=>{
-        const r=cb.dataset.filterRepo;
-        if(cb.checked) filterState.repos.delete(r);
-        else {
-          if(filterState.repos.size===0){
-            for(const rr of [...new Set(overview.queue.map(b=>b.repo))]) filterState.repos.add(rr);
-          }
-          filterState.repos.delete(r);
-          if(filterState.repos.size=== [...new Set(overview.queue.map(b=>b.repo))].length) filterState.repos.clear();
-        }
-        filterState.repos.clear();
-        const checked=[...list.querySelectorAll('[data-filter-repo]:checked')].map(c=>c.dataset.filterRepo);
-        if(checked.length && checked.length < [...new Set(overview.queue.map(b=>b.repo))].length){
-          checked.forEach(r=>filterState.repos.add(r));
-        }
-        render(); syncFilterPanel();
-      });
+      const r=cb.dataset.filterRepo;
+      cb.disabled = globalRepo!=null && r!==globalRepo;
+      cb.checked = globalRepo!=null ? r===globalRepo : (filterState.repos.size===0 || filterState.repos.has(r));
     });
-    list.querySelectorAll('[data-only-repo]').forEach(btn=>{
-      btn.addEventListener('click',(e)=>{
-        e.preventDefault(); e.stopPropagation();
-        const r=btn.dataset.onlyRepo;
-        filterState.repos.clear();
-        filterState.repos.add(r);
-        list.querySelectorAll('[data-filter-repo]').forEach(cb=>{
-          cb.checked = cb.dataset.filterRepo===r;
-        });
-        render(); syncFilterPanel();
-      });
-    });
-    document.getElementById('filterRepoAll')?.addEventListener('click',()=>{
-      filterState.repos.clear();
-      list.querySelectorAll('[data-filter-repo]').forEach(cb=> cb.checked=true);
-      render(); syncFilterPanel();
-    });
+    const hint=document.getElementById('filterRepoHint');
+    if(hint){
+      hint.style.display = globalRepo!=null ? 'block' : 'none';
+      if(globalRepo!=null) hint.textContent=`Focused on ${globalRepo.split('/')[1]} — clear header to multi-select`;
+    }
   }
 }
 document.getElementById('filterBtn')?.addEventListener('click',()=>{
@@ -1229,6 +1351,7 @@ document.getElementById('filterExcludeSec')?.addEventListener('change',e=>{
 document.getElementById('filterSearch')?.addEventListener('input',e=>{ filterState.search=e.target.value; render(); syncFilterPanel(); });
 document.getElementById('filterSort')?.addEventListener('change',e=>{ filterState.sort=e.target.value; render(); });
 document.getElementById('filterClear')?.addEventListener('click',()=>{
+  if(globalRepo) setGlobalRepo(null);
   filterState={ prios: new Set(['P1','P2','P3','none']), secOnly:false, excludeSec:false, repos: new Set(), search:'', sort:'priority' };
   document.querySelectorAll('[data-filter-prio]').forEach(cb=>cb.checked=true);
   document.getElementById('filterSecOnly').checked=false;
@@ -1290,12 +1413,14 @@ function syncPRFilterPanel(){
     for(const r of repos){
       const label=document.createElement('label');
       label.style.cssText='display:flex;align-items:center;gap:6px;font-size:12px';
-      const isChecked = prFilterState.repos.size===0 || prFilterState.repos.has(r);
-      label.innerHTML=`<input type="checkbox" data-pr-filter-repo="${r}" ${isChecked?'checked':''}> <span style="flex:1">${r.split('/')[1]}</span> <button class="btn" data-only-pr-repo="${r}" style="padding:1px 5px;font-size:10px">only</button>`;
+      const isChecked = globalRepo!=null ? r===globalRepo : (prFilterState.repos.size===0 || prFilterState.repos.has(r));
+      const isDisabled = globalRepo!=null && r!==globalRepo;
+      label.innerHTML=`<input type="checkbox" data-pr-filter-repo="${r}" ${isChecked?'checked':''} ${isDisabled?'disabled':''}> <span style="flex:1${isDisabled?';color:#9CA3AF':''}">${r.split('/')[1]}</span> <button class="btn" data-only-pr-repo="${r}" style="padding:1px 5px;font-size:10px">only</button>`;
       list.appendChild(label);
     }
     list.querySelectorAll('[data-pr-filter-repo]').forEach(cb=>{
       cb.addEventListener('change',()=>{
+        if(globalRepo!=null){ setGlobalRepo(null); return; } // unchecking the focused repo = clear focus
         prFilterState.repos.clear();
         const checked=[...list.querySelectorAll('[data-pr-filter-repo]:checked')].map(c=>c.dataset.prFilterRepo);
         if(checked.length && checked.length < [...new Set(overview.repos.map(r=>r.repo))].length){
@@ -1308,6 +1433,7 @@ function syncPRFilterPanel(){
       btn.addEventListener('click',(e)=>{
         e.preventDefault(); e.stopPropagation();
         const r=btn.dataset.onlyPrRepo;
+        if(globalRepo!=null) setGlobalRepo(null); // 'only' on another repo drops focus, then multi-select takes over
         prFilterState.repos.clear();
         prFilterState.repos.add(r);
         list.querySelectorAll('[data-pr-filter-repo]').forEach(cb=> cb.checked = cb.dataset.prFilterRepo===r);
@@ -1315,10 +1441,16 @@ function syncPRFilterPanel(){
       });
     });
     document.getElementById('prFilterRepoAll')?.addEventListener('click',()=>{
+      if(globalRepo!=null) setGlobalRepo(null);
       prFilterState.repos.clear();
       list.querySelectorAll('[data-pr-filter-repo]').forEach(cb=> cb.checked=true);
       replaceUrl(); render();
     });
+  }
+  const prHint=document.getElementById('prFilterRepoHint');
+  if(prHint){
+    prHint.style.display = globalRepo!=null ? 'block' : 'none';
+    if(globalRepo!=null) prHint.textContent=`Focused on ${globalRepo.split('/')[1]} — clear header to multi-select`;
   }
   // review list — dynamic from data
   const rlist=document.getElementById('prFilterReviewList');
@@ -1351,6 +1483,7 @@ function syncPRFilterPanel(){
 document.getElementById('modal').addEventListener('click',e=>{ if(e.target.id==='modal') e.currentTarget.classList.remove('open'); });
 
 parseUrl();
+if(pendingGlobalRepo) setGlobalRepo(pendingGlobalRepo); // seed focus + filter sets from ?repo= before first render
 replaceUrl();
 render();
 load();
