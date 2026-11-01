@@ -42,13 +42,13 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .stat-card.dark .stat-label{color:rgba(255,255,255,0.6)}
 .stat-big{font-size:28px;font-weight:700;letter-spacing:-0.04em;line-height:34px;color:#111111;display:flex;align-items:baseline;gap:8px}
 .stat-big small{font-size:12px;font-weight:600;color:#6B7280}
-.queue-controls{display:flex;align-items:center;justify-content:space-between;padding:8px 28px;border-top:1px solid #E8E8E8;border-bottom:1px solid #E8E8E8;background:#FFFFFF}
+.queue-controls{display:flex;align-items:center;justify-content:space-between;padding:12px 28px;border-top:1px solid #E8E8E8;border-bottom:1px solid #E8E8E8;background:#FFFFFF}
 .queue-controls-left{display:flex;align-items:center;gap:8px}
-.ctrl-label{font-family:'JetBrains Mono';font-size:11px;font-weight:700;color:#111111}
-.ctrl-pill{background:#111111;color:#FFFFFF;border-radius:999px;padding:4px 10px;font-family:'JetBrains Mono';font-size:11px;font-weight:700}
+.ctrl-label{font-family:'Space Grotesk';font-size:11px;font-weight:600;color:#111111}
+.ctrl-pill{background:#111111;color:#FFFFFF;border-radius:999px;padding:4px 10px;font-family:'Space Grotesk';font-size:11px;font-weight:600}
 .ctrl-sep{width:1px;height:14px;background:#E5E7EB;margin-left:8px}
 .table-head{display:flex;align-items:center;gap:12px;padding:8px 28px;background:#F9FAFB;border-bottom:1px solid #E5E7EB}
-.table-head > div{font-family:'JetBrains Mono';font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;flex-shrink:0}
+.table-head > div{font-family:'Space Grotesk';font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;flex-shrink:0}
 .col-prio{width:84px}
 .col-repo{width:140px}
 .col-bug{flex:1}
@@ -57,7 +57,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .bug-row{display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid #E5E7EB;background:#FFFFFF;cursor:pointer}
 .bug-row:hover{background:#F9FAFB}
 .bug-row.sec{background:#FEF2F2}
-.badge{font-family:'JetBrains Mono';font-size:11px;font-weight:800;letter-spacing:0.04em;border-radius:6px;padding:4px 8px;text-align:center}
+.badge{font-family:'Space Grotesk';font-size:11px;font-weight:700;letter-spacing:0.04em;border-radius:6px;padding:4px 8px;text-align:center}
 .badge.p1{background:#DC2626;color:#FFFFFF}
 .badge.p2{background:#111111;color:#FFFFFF}
 .badge.p3{background:#FEF3C7;color:#92400E;border:1px solid #FDE68A}
@@ -65,15 +65,15 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .badge.sec{background:#FEF2F2;color:#DC2626;border:1px solid #FECACA;font-size:10px;font-weight:700}
 .row-prio{width:84px;display:flex;flex-direction:column;gap:4px;flex-shrink:0}
 .row-repo{width:140px;display:flex;flex-direction:column;gap:2px;flex-shrink:0;min-width:0}
-.row-repo .r1{font-size:13px;font-weight:700;line-height:16px;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-repo .r2{font-family:'JetBrains Mono';font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-repo .r3{font-family:'JetBrains Mono';font-size:10px;color:#9CA3AF}
+.row-repo .r1{font-family:'JetBrains Mono';font-size:13px;font-weight:700;line-height:16px;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-repo .r2{font-family:'JetBrains Mono';font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-repo .r3{font-family:'JetBrains Mono';font-size:10px;font-weight:500;color:#9CA3AF}
 .row-bug{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .row-bug .t{font-size:14px;font-weight:700;line-height:18px;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-bug .m{font-family:'JetBrains Mono';font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-bug .m{font-family:'JetBrains Mono';font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-age{width:84px;text-align:right;display:flex;flex-direction:column;gap:2px;flex-shrink:0;align-items:end}
 .row-age .d{font-size:13px;font-weight:700;color:#111111}
-.row-age .d2{font-family:'JetBrains Mono';font-size:10px;color:#9CA3AF}
+.row-age .d2{font-family:'Space Grotesk';font-size:10px;font-weight:500;color:#9CA3AF}
 .row-action{width:210px;display:flex;justify-content:end;flex-shrink:0}
 [data-bug-row],[data-pr-row],[data-repo-row]{cursor:pointer}
 .bug-row,[data-bug-row],[data-pr-row]{cursor:pointer}
@@ -189,26 +189,26 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 
 <div id="filterPanel" style="display:none;padding:12px 28px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">
   <div style="display:flex;flex-direction:column;gap:6px;min-width:140px">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Priority</span>
+    <span style="font-family:'Space Grotesk';font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Priority</span>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="P1" checked> P1</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="P2" checked> P2</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="P3" checked> P3</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="none" checked> none</label>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:140px">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Security</span>
+    <span style="font-family:'Space Grotesk';font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Security</span>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="filterSecOnly"> Only security</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="filterExcludeSec"> Exclude security</label>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
-    <div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="filterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-family:'Space Grotesk';font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="filterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div>
     <div id="filterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div>
-    <span id="filterRepoHint" class="mono" style="display:none;font-size:10px;color:#6B7280"></span>
+    <span id="filterRepoHint" style="display:none;font-family:'Space Grotesk';font-size:10px;font-weight:500;color:#6B7280"></span>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span>
+    <span style="font-family:'Space Grotesk';font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span>
     <input id="filterSearch" placeholder="title or file path" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px;font-family:JetBrains Mono">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;margin-top:6px">Sort</span>
+    <span style="font-family:'Space Grotesk';font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;margin-top:6px">Sort</span>
     <select id="filterSort" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px">
       <option value="priority">P1 → P3 (security, oldest)</option>
       <option value="age_asc">Oldest first</option>
@@ -719,7 +719,7 @@ function renderQueue(){
     const linkedMeta = b.linkedIssues?.[0] ? `Detail bug ${b.id.slice(4,8)} · introduced in PR #${b.introducedIn?.prNumber||'—'} by ${b.introducedIn?.author||'—'}` : `Detail bug ${b.id.slice(4,8)}`;
     const hit = prByBug.get(b.id);
     const isAutofix = autofixRunning.has(b.id);
-    const autofixHtml = isAutofix ? `<div style="display:flex;align-items:center;gap:5px;margin-top:4px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.04em;color:#6B7280">autofix</span></div>` : '';
+    const autofixHtml = isAutofix ? `<div style="display:flex;align-items:center;gap:5px;margin-top:4px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span style="font-family:'Space Grotesk';font-size:10px;font-weight:600;letter-spacing:0.04em;color:#6B7280">autofix</span></div>` : '';
     html+=`<div class="bug-row ${b.isSecurityVulnerability?'sec':''}" data-bug-row="${esc(b.id)}" style="${isAutofix?'background:#FFFBEB':''}">
       <div class="row-prio">${badge(b)}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0,8)} · worktree</div></div>
