@@ -56,7 +56,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .col-action{width:210px;display:flex;justify-content:end}
 .bug-row{display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid #E5E7EB;background:#FFFFFF;cursor:pointer}
 .bug-row:hover{background:#F9FAFB}
-[data-pr-row]:hover,[data-bug-row]:hover{background:#F9FAFB}
+[data-pr-row]:hover,[data-bug-row]:hover,[data-repo-row]:hover{background:#F9FAFB}
 .bug-row.sec{background:#FEF2F2}
 .badge{font-family:Space Grotesk;font-size:11px;font-weight:700;letter-spacing:0.04em;border-radius:6px;padding:4px 8px;text-align:center}
 .badge.p1{background:#DC2626;color:#FFFFFF}
@@ -80,6 +80,15 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .bug-row,[data-bug-row],[data-pr-row]{cursor:pointer}
 .btn-review{background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 10px;font-size:11px;font-weight:600;border:1px solid #111111;cursor:pointer;white-space:nowrap;line-height:14px}
 .btn-review:hover{background:#222}
+/* toggle switch (adapted from 504comedy FOFSwitch, native for devflow) */
+.switch{position:relative;display:inline-block;width:36px;height:20px;flex-shrink:0;vertical-align:middle}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch-slider{position:absolute;inset:0;background:#E5E7EB;border:1px solid #D1D5DB;border-radius:999px;cursor:pointer;transition:background .2s,border-color .2s}
+.switch-slider:before{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:#FFFFFF;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.15);transition:transform .2s}
+.switch input:checked + .switch-slider{background:#111111;border-color:#111111}
+.switch input:checked + .switch-slider:before{transform:translateX(16px)}
+.switch input:focus-visible + .switch-slider{outline:2px solid #2563EB;outline-offset:2px}
+.switch input:disabled + .switch-slider{opacity:.5;cursor:not-allowed}
 .footer{padding:12px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center}
 .wrap{max-width:none}
 .card{border:1px solid #E5E7EB;border-radius:14px;background:#FFFFFF;overflow:hidden}
@@ -646,42 +655,51 @@ function renderPRsList(){
 function renderReposList(){
   if(!overview){ $app.innerHTML='<div style="padding:40px;text-align:center;color:#9CA3AF">Loading…</div>'; return; }
   let h='<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px;display:flex;flex-direction:column;gap:0;background:#FFFFFF"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden">';
-  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repos · '+overview.repos.length+'</div>';
+  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repos · '+overview.repos.length+'</div>';
   for(const r of overview.repos){
-    const dep=r.deployConfigured? '<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">deploy</span>' : '<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">no deploy</span>';
+    const dep=r.deployConfigured? '<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#059669">deploy</span>' : '<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">no deploy</span>';
     const enabled=r.enabled!==false;
     const isFocus = globalRepo!=null && r.repo===globalRepo;
     const baseRowStyle = isFocus
       ? 'display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #111111;border-left:3px solid #111111;border-bottom:1px solid #E5E7EB;background:#F9FAFB;box-shadow:0 0 0 2px rgba(17,17,17,.08)'
       : 'display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB';
     const rowStyle = enabled ? baseRowStyle : baseRowStyle + ';opacity:0.45;background:#F9FAFB';
-    const toggleHtml = `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'On':'Off'}</span></label>`;
+    const toggleHtml = `<label class="switch" title="${enabled?'Enabled':'Disabled'}"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled?'checked':''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label>`;
     const bugsLabel = enabled ? `${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs` : `disabled`;
-    h+=`<div style="${rowStyle}" data-repo-row="${esc(r.repo)}"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(r.repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span class="meta" style="font-size:11px">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn" data-repo="${esc(r.repo)}" style="padding:6px 12px">Open</button></div>`;
+    h+=`<div style="${rowStyle}" data-repo-row="${esc(r.repo)}"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(r.repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn" data-repo="${esc(r.repo)}" style="padding:6px 12px">Open</button></div>`;
   }
   h+='</div></div>';
   $app.innerHTML=h;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   $app.querySelectorAll('[data-repo]').forEach(b=> b.addEventListener('click',()=>{ selectedRepo=b.dataset.repo; view='repo';pushUrl();render(); }));
   $app.querySelectorAll('[data-toggle-enabled]').forEach(cb=>{
+    const label = cb.closest('label.switch');
+    // stop label clicks from bubbling to row
+    if(label) label.addEventListener('click', e=> e.stopPropagation());
     cb.addEventListener('click', e=> e.stopPropagation());
     cb.addEventListener('change', async()=>{
       const repo=cb.dataset.toggleEnabled;
       const on=cb.checked;
-      cb.disabled=true;
+      // disable the live input (and label) immediately to prevent double-clicks
+      const liveInput = () => document.querySelector('[data-toggle-enabled="'+CSS.escape(repo)+'"]');
+      const cur = liveInput(); if(cur) cur.disabled=true;
+      if(label) label.style.pointerEvents='none';
       try{
         const rc=await fetch('/api/config'); const j=await rc.json(); const cfg=j.config||{};
         cfg.repos=cfg.repos||{};
         cfg.repos[repo]=cfg.repos[repo]||{};
         if(on) delete cfg.repos[repo].enabled; else cfg.repos[repo].enabled=false;
-        // clean empty
         if(!on && Object.keys(cfg.repos[repo]).length===1 && cfg.repos[repo].enabled===false){
-          // keep as is — need at least enabled false to track disabled state, even if no path
         }
         const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
         const jr=await r.json(); if(!r.ok) throw new Error((jr.errors||[jr.error]).join(', '));
         await load(); render();
-      }catch(e){ alert('Toggle failed: '+e.message); cb.checked=!on; }finally{ cb.disabled=false; }
+      }catch(e){ alert('Toggle failed: '+e.message); const cur2=liveInput(); if(cur2) cur2.checked=!on; }finally{
+        const cur3=liveInput(); if(cur3) cur3.disabled=false;
+        if(label) label.style.pointerEvents='';
+        // also clear the stale closure's disabled in case this handler's cb is still in DOM (no render happened)
+        cb.disabled=false;
+      }
     });
   });
   if(globalRepo) $app.querySelector(`[data-repo-row="${globalRepo}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
