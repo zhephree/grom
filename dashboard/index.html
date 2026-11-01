@@ -884,11 +884,20 @@ async function renderPR(){
       alert('autofix failed: '+e.message);
     }
   });
+  // shared conflicts cache — card and diff both need it, don't fetch twice
+  const _conflictsKey = `${repo}:${prNum}`;
+  async function getConflictsCached(signal){
+    window._conflictsCache = window._conflictsCache || {};
+    if(window._conflictsCache[_conflictsKey]) return window._conflictsCache[_conflictsKey];
+    const r=await fetch(`/api/prs/${repo}/${prNum}/conflicts`, signal? {signal} : {});
+    const j=await r.json();
+    window._conflictsCache[_conflictsKey]=j;
+    return j;
+  }
   if(pr.mergeable==='CONFLICTING'){
     (async()=>{
       try{
-        const r=await fetch(`/api/prs/${repo}/${prNum}/conflicts`);
-        const j=await r.json();
+        const j=await getConflictsCached();
         const el=document.getElementById('conflictBody');
         if(!el) return;
         if(j.error) el.innerHTML=`<span style="color:#991B1B">${esc(j.error)}</span>`;
@@ -924,7 +933,10 @@ async function renderPR(){
   const _ctrl = new AbortController(); window._prDiffPending = _ctrl;
   let _conflictedForDiff = null;
   if(pr.mergeable==='CONFLICTING'){
-    try{ const rr=await fetch(`/api/prs/${repo}/${prNum}/conflicts`, {signal:_ctrl.signal}); const jj=await rr.json(); if(jj.conflicts) _conflictedForDiff=new Set(jj.conflicts); }catch(e){ if(e.name==='AbortError') return; }
+    try{
+      const jj=await getConflictsCached(_ctrl.signal);
+      if(jj.conflicts) _conflictedForDiff=new Set(jj.conflicts);
+    }catch(e){ if(e.name==='AbortError') return; }
   }
   if(_ctrl.signal.aborted) return;
   // serve from cache if we raced and it appeared while we fetched conflicts
