@@ -3,6 +3,7 @@
   "defaults": {
     "bugs": "github",
     "scm": "github",
+    "agent": "opencode",
     "autoDiscover": true,
     "maxAutoDiscovered": 50
   },
@@ -23,6 +24,14 @@
       "path": "~/code/jira-repo",
       "bugs": "detail",
       "scm": "github"
+    },
+    "myco/claude-repo": {
+      "path": "~/code/claude-repo",
+      "agent": {
+        "command": "claude",
+        "args": ["-p", "--dangerously-skip-permissions", "{prompt}"],
+        "cwd": "{worktree}"
+      }
     }
   }
 }
