@@ -15,7 +15,6 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .topbar-left{display:flex;align-items:center;gap:18px}
 .logo{width:28px;height:28px;background:#111111;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-family:'JetBrains Mono';font-size:13px;font-weight:700;letter-spacing:-0.04em;flex-shrink:0}
 .brand{font-size:16px;font-weight:700;letter-spacing:-0.03em;color:#111111}
-.pill-addr{background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;padding:2px 8px;font-family:'JetBrains Mono';font-size:11px;font-weight:500;color:#6B7280}
 .repo-select{border:1px solid #E5E7EB;background:#F3F4F6;border-radius:999px;padding:3px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:#374151;cursor:pointer;max-width:300px}
 .repo-select.focused{background:#111111;color:#FFFFFF;border-color:#111111}
 .loopback{border-left:1px solid #E8E8E8;padding-left:14px;display:flex;align-items:center;gap:6px}
@@ -35,7 +34,6 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .nav-pill .count{background:#F3F4F6;border-radius:999px;padding:2px 7px;font-family:'JetBrains Mono';font-size:11px;font-weight:600;color:#374151}
 .nav-pill.active .count{background:rgba(255,255,255,0.18);color:#FFFFFF}
 .nav-spread{flex:1}
-.nav-meta{font-family:'JetBrains Mono';font-size:11px;color:#9CA3AF;display:flex;gap:6px;align-items:center}
 .stats{padding:14px 28px 16px;display:flex;gap:14px}
 .stat-card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:14px;padding:14px 16px;flex:1;display:flex;flex-direction:column;gap:6px}
 .stat-card.muted{background:#F9FAFB}
@@ -130,7 +128,6 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .config-rail-item.active{background:#111111;color:#FFFFFF}
 .config-rail-item.active .rail-count{background:rgba(255,255,255,0.18);color:#FFFFFF}
 .rail-count{margin-left:auto;background:#F3F4F6;border-radius:999px;padding:1px 7px;font-family:'JetBrains Mono';font-size:11px;font-weight:600;color:#374151}
-.config-rail-footer{margin-top:auto;padding:10px 10px 4px;font-family:'JetBrains Mono';font-size:10px;color:#9CA3AF;border-top:1px solid #E5E7EB}
 .config-pane{flex:1;min-width:0;padding:16px 20px;display:flex;flex-direction:column;gap:12px;align-items:stretch}
 .config-label{font-family:'JetBrains Mono';font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280;display:block}
 .config-input{width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:7px 9px;font-size:13px;margin-top:4px;font-family:'JetBrains Mono',monospace;background:#FFFFFF;color:#111111}
@@ -147,7 +144,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .config-advanced summary:hover{color:#111111}
 .config-advanced[open] summary{border-bottom:1px solid #E5E7EB}
 .config-advanced-body{padding:10px 12px}
-@media(max-width:980px){.config-wrap{flex-direction:column}.config-rail{width:auto;position:static;flex-direction:row;align-items:center;overflow-x:auto;border-right:none;border-bottom:1px solid #E5E7EB;min-height:0;padding:8px}.config-rail-group,.config-rail-footer{display:none}.config-rail-item{white-space:nowrap}.config-rail-item.active{background:#111111}}
+@media(max-width:980px){.config-wrap{flex-direction:column}.config-rail{width:auto;position:static;flex-direction:row;align-items:center;overflow-x:auto;border-right:none;border-bottom:1px solid #E5E7EB;min-height:0;padding:8px}.config-rail-group{display:none}.config-rail-item{white-space:nowrap}.config-rail-item.active{background:#111111}}
 @media(max-width:980px){.stats{flex-wrap:wrap}.stat-card.dark{width:100%} .queue-controls{flex-wrap:wrap;gap:8px} .split{flex-direction:column} .right-rail{width:auto}}
 </style>
 </head>
@@ -161,11 +158,10 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
       <div class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span></div>
     </div>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
-    <div class="pill-addr">127.0.0.1:4747</div>
 
   </div>
   <div class="topbar-right">
-    <span class="meta" id="refreshedAgo">refreshed 8s ago</span><span class="dot" style="background:#D1D5DB;width:4px;height:4px"></span><span class="meta">cached → live</span>
+    <span class="meta" id="refreshedAgo">refreshed 8s ago</span>
     <button class="btn" id="refreshBtn">↻ Refresh</button>
     <button class="btn primary" id="devflowNextBtn">devflow next</button>
     <button id="configBtn" title="Config" aria-label="Config" style="background:none;border:none;padding:4px 6px;font-size:22px;line-height:1;cursor:pointer;color:#6B7280">⚙</button>
@@ -174,7 +170,6 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 
 <!-- STATS (queue view only, hidden for other views via JS) -->
 <div id="navStats">
-  <div style="padding:8px 28px 0;display:flex;justify-content:flex-end"><div class="nav-meta"><span>Detail scope</span><span style="color:#D1D5DB">·</span><span style="color:#374151;font-weight:600">zhephree/*</span><span style="color:#D1D5DB">·</span><span>13 repos</span></div></div>
   <div class="stats" id="statsRow">
     <div class="stat-card" id="pendingCard" style="cursor:pointer" title="Go to bug list"><div class="stat-label">Pending bugs</div><div class="stat-big"><span id="pendingBig">—</span><small id="acrossRepos"></small></div><div style="display:flex;gap:6px;margin-top:2px" id="prioChips"></div></div>
     <div class="stat-card muted" id="prsCard" style="cursor:pointer" title="Go to PR list"><div class="stat-label">Open PRs · CI</div><div class="stat-big" id="prStats">—</div></div>
@@ -230,7 +225,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 
 <div id="app"></div>
 
-<div class="footer" id="queueFooter"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:#059669;width:7px;height:7px"></span><span class="meta" id="footerLeft">—</span></div><span class="meta" style="font-size:11px;color:#9CA3AF">~/.cache/devflow/state.json · cached first, then live refresh</span></div>
+<div class="footer" id="queueFooter"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:#059669;width:7px;height:7px"></span><span class="meta" id="footerLeft">—</span></div></div>
 
 <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
 
@@ -546,7 +541,7 @@ function renderPRsList(){
   const all=getFilteredPRs();
   let h='<div style="padding:10px 28px;display:flex;align-items:center;gap:10px"><button class="btn" id="backBtn">← Queue</button><div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#6B7280" id="prFilterCount"></span><button class="btn" id="prFilterBtn" style="padding:6px 12px;border-radius:999px;background:#F9FAFB">Filter</button></div></div>';
   h+='<div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden;background:#FFFFFF">';
-  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:JetBrains Mono;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select><span class="meta">cached → live</span></div></div>';
+  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:JetBrains Mono;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select></div></div>';
   h+='<div id="prFilterPanel" style="display:'+(prFilterPanelOpen?'flex':'none')+';padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:110px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">State</span>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="OPEN" checked> open</label>';
@@ -817,7 +812,7 @@ async function renderPR(){
     `</div>`;
   }
   const _cacheKey = `${repo}:${prNum}`; const _cached = window._diffCache && window._diffCache[_cacheKey]; const _cachedHtml = _cached ? renderDiff(_cached.text, _cached.conflicted) : null;
-  h+=`<div class="split"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span class="mono" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span class="mono" style="font-size:11px;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span><span class="mono" style="font-size:10px;color:#9CA3AF">· HTML-escaped client-side</span></div><span class="mono" style="font-size:11px;color:#9CA3AF">gh pr diff · cached by head sha</span></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
+  h+=`<div class="split"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span class="mono" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span class="mono" style="font-size:11px;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span></div></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
   const isMerged = String(pr.state||'OPEN').toUpperCase()==='MERGED';
   const ciOk = pr.ci==='pass' || pr.ci==='unknown';
   const ciDisplay = pr.ci==='unknown' ? 'no checks' : ciOk ? 'CI passing' : 'CI '+pr.ci;
@@ -1324,7 +1319,6 @@ function renderConfigRail(){
   }
   h+=`<div class="config-rail-group">Repos</div>`;
   h+=`<div class="config-rail-item ${configSection==='repos'?'active':''}" data-config-section="repos" role="tab" aria-selected="${configSection==='repos'}" tabindex="0">Repos<span class="rail-count">${repoCount}</span></div>`;
-  h+=`<div class="config-rail-footer">127.0.0.1 only — no auth</div>`;
   rail.innerHTML=h;
   rail.querySelectorAll('[data-config-section]').forEach(el=>{
     const go=()=>configNavigate(el.dataset.configSection, null);
