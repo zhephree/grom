@@ -532,10 +532,13 @@ function renderPRsList(){
     for(const pr of all){
       const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
       const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
-      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB" data-pr-row="${pr.repo}:${pr.number}">`+
+      const isConflicting = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
+      const mergeablePill = isConflicting ? `<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:#DC2626;font-weight:700;white-space:nowrap">⚠ conflicts</span>` : (pr.mergeable ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:#6B7280;white-space:nowrap">${esc(String(pr.mergeable).toLowerCase())}</span>` : '');
+      const rowBg = isConflicting ? 'background:#FEF2F2;' : '';
+      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB;${rowBg}" data-pr-row="${pr.repo}:${pr.number}">`+
         `<span class="mono" style="font-size:12px">#${pr.number}</span>`+
         `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
-        `<span style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciColor};font-weight:700">${esc(pr.ci||'unknown')}</span>`+
+        `<span style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciColor};font-weight:700">${esc(pr.ci||'unknown')}</span>`+ mergeablePill +
         `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px">Review</button></div>`;
     }
   }
