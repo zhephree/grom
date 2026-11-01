@@ -129,6 +129,11 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
   <div class="topbar-left">
     <div class="logo">◈</div>
     <div class="brand">devflow</div>
+    <div class="nav" id="globalNav" style="padding:0;gap:4px;margin-left:8px">
+      <div class="nav-pill active" id="navQueue"><span>Queue</span><span class="count" id="queueCount">—</span></div>
+      <div class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">13</span></div>
+      <div class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span></div>
+    </div>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
     <div class="pill-addr">127.0.0.1:4747</div>
 
@@ -140,15 +145,9 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
   </div>
 </div>
 
-<!-- NAV + STATS (queue view only, hidden for other views via JS) -->
+<!-- STATS (queue view only, hidden for other views via JS) -->
 <div id="navStats">
-  <div class="nav">
-    <div class="nav-pill active" id="navQueue"><span>Queue</span><span class="count" id="queueCount">—</span></div>
-    <div class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">13</span></div>
-    <div class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span></div>
-    <div class="nav-spread"></div>
-    <div class="nav-meta"><span>Detail scope</span><span style="color:#D1D5DB">·</span><span style="color:#374151;font-weight:600">zhephree/*</span><span style="color:#D1D5DB">·</span><span>13 repos</span></div>
-  </div>
+  <div style="padding:8px 28px 0;display:flex;justify-content:flex-end"><div class="nav-meta"><span>Detail scope</span><span style="color:#D1D5DB">·</span><span style="color:#374151;font-weight:600">zhephree/*</span><span style="color:#D1D5DB">·</span><span>13 repos</span></div></div>
   <div class="stats" id="statsRow">
     <div class="stat-card" id="pendingCard" style="cursor:pointer" title="Go to bug list"><div class="stat-label">Pending bugs</div><div class="stat-big"><span id="pendingBig">—</span><small id="acrossRepos"></small></div><div style="display:flex;gap:6px;margin-top:2px" id="prioChips"></div></div>
     <div class="stat-card muted" id="prsCard" style="cursor:pointer" title="Go to PR list"><div class="stat-label">Open PRs · CI</div><div class="stat-big" id="prStats">—</div></div>
