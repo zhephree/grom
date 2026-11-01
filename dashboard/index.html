@@ -775,7 +775,8 @@ async function renderPR(){
       (isLong ? `<div style="padding:8px 14px;background:#F9FAFB;border-top:1px solid #E5E7EB;display:flex;justify-content:center"><button class="btn" style="padding:6px 12px;font-size:11px" onclick="const el=document.getElementById('${previewId}'); el.style.maxHeight = el.style.maxHeight==='none' ? '320px' : 'none'; this.textContent = el.style.maxHeight==='none' ? 'Show less' : 'Show more'">Show more</button></div>` : '')+
     `</div>`;
   }
-  h+=`<div class="split"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span class="mono" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span class="mono" style="font-size:11px;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span><span class="mono" style="font-size:10px;color:#9CA3AF">· HTML-escaped client-side</span></div><span class="mono" style="font-size:11px;color:#9CA3AF">gh pr diff · cached by head sha</span></div><div id="diffWrap" style="padding:0"><div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span><span class="pulse-dot"></span></div><div class="shimmer-bar" style="margin:0 20px 16px"></div></div></div>`;
+  const _cacheKey = `${repo}:${prNum}`; const _cached = window._diffCache && window._diffCache[_cacheKey]; const _cachedHtml = _cached ? renderDiff(_cached.text, _cached.conflicted) : null;
+  h+=`<div class="split"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span class="mono" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span class="mono" style="font-size:11px;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span><span class="mono" style="font-size:10px;color:#9CA3AF">· HTML-escaped client-side</span></div><span class="mono" style="font-size:11px;color:#9CA3AF">gh pr diff · cached by head sha</span></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span><span class="pulse-dot"></span></div><div class="shimmer-bar" style="margin:0 20px 16px"></div>`}</div></div>`;
   const isMerged = String(pr.state||'OPEN').toUpperCase()==='MERGED';
   const ciOk = pr.ci==='pass' || pr.ci==='unknown';
   const ciDisplay = pr.ci==='unknown' ? 'no checks' : ciOk ? 'CI passing' : 'CI '+pr.ci;
@@ -906,7 +907,19 @@ async function renderPR(){
       }
     })();
   }
-  // guard against re-entry (renderPR can be called again before first fetch finishes, e.g. rapid nav)
+  // diff cache + abort guard: don't re-fetch same PR if already painted, abort in-flight if re-entered
+  const _diffKey = `${repo}:${prNum}`;
+  // if we already have this diff cached, keep the initially-rendered HTML and just bind toggles
+  if(window._diffCache && window._diffCache[_diffKey]){
+    window._lastDiffKey = _diffKey;
+    bindDiffToggles();
+    return;
+  }
+  const _diffEl = document.getElementById('diffWrap');
+  if(window._lastDiffKey === _diffKey && _diffEl && _diffEl.dataset.loaded==='1' && !_diffEl.innerHTML.includes('Loading diff')) {
+    bindDiffToggles();
+    return;
+  }
   if(window._prDiffPending) { try{ window._prDiffPending.abort(); }catch{} }
   const _ctrl = new AbortController(); window._prDiffPending = _ctrl;
   let _conflictedForDiff = null;
@@ -914,7 +927,17 @@ async function renderPR(){
     try{ const rr=await fetch(`/api/prs/${repo}/${prNum}/conflicts`, {signal:_ctrl.signal}); const jj=await rr.json(); if(jj.conflicts) _conflictedForDiff=new Set(jj.conflicts); }catch(e){ if(e.name==='AbortError') return; }
   }
   if(_ctrl.signal.aborted) return;
-  try{ const r=await fetch(`/api/prs/${repo}/${prNum}/diff`, {signal:_ctrl.signal}); const text=await r.text(); if(_ctrl.signal.aborted) return; document.getElementById('diffWrap').innerHTML=renderDiff(text, _conflictedForDiff); bindDiffToggles(); }catch(e){ if(e.name==='AbortError') return; document.getElementById('diffWrap').innerHTML=`<div style="padding:20px;color:#991B1B">Diff failed: ${esc(e.message)}</div>`; } finally { if(window._prDiffPending===_ctrl) window._prDiffPending=null; }
+  // serve from cache if we raced and it appeared while we fetched conflicts
+  if(window._diffCache && window._diffCache[_diffKey]){
+    const cached = window._diffCache[_diffKey];
+    _conflictedForDiff = _conflictedForDiff || cached.conflicted;
+    const el=document.getElementById('diffWrap');
+    if(el && el.dataset.loaded!=='1'){ el.innerHTML=renderDiff(cached.text, _conflictedForDiff); el.dataset.loaded='1'; }
+    bindDiffToggles();
+    if(window._prDiffPending===_ctrl) window._prDiffPending=null;
+    return;
+  }
+  try{ const r=await fetch(`/api/prs/${repo}/${prNum}/diff`, {signal:_ctrl.signal}); const text=await r.text(); if(_ctrl.signal.aborted) return; window._diffCache = window._diffCache || {}; window._diffCache[_diffKey]={text, conflicted:_conflictedForDiff}; window._lastDiffKey=_diffKey; const el=document.getElementById('diffWrap'); if(el){ el.innerHTML=renderDiff(text, _conflictedForDiff); el.dataset.loaded='1'; } bindDiffToggles(); }catch(e){ if(e.name==='AbortError') return; const el=document.getElementById('diffWrap'); if(el) el.innerHTML=`<div style="padding:20px;color:#991B1B">Diff failed: ${esc(e.message)}</div>`; } finally { if(window._prDiffPending===_ctrl) window._prDiffPending=null; }
   } finally { window._renderingPR = false; }
 }
 
