@@ -58,7 +58,7 @@ async function main() {
       case 'ship': await cmdShip(positionals[1], positionals[2], flags, strategy); break;
       case 'clean': await cmdClean(flags); break;
       case 'repos': await cmdRepos(flags); break;
-      case 'serve': await cmdServe(port); break;
+      case 'serve': await cmdServe(port, { sub: positionals[1] }); break;
       case 'init': await cmdInit(flags); break;
     }
   } catch (e) {
