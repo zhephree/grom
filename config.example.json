@@ -1,0 +1,28 @@
+{
+  "scanRoots": ["~/Documents/projects"],
+  "defaults": {
+    "bugs": "github",
+    "scm": "github",
+    "autoDiscover": true,
+    "maxAutoDiscovered": 50
+  },
+  "repos": {
+    "owner/repo": {
+      "path": "~/code/repo",
+      "bugs": "github",
+      "scm": "github",
+      "merge": "squash",
+      "deploy": {
+        "type": "ssh-pull",
+        "host": "deploy@prod.example.com",
+        "dir": "/srv/app",
+        "post": "systemctl --user restart app"
+      }
+    },
+    "myco/jira-repo": {
+      "path": "~/code/jira-repo",
+      "bugs": "detail",
+      "scm": "github"
+    }
+  }
+}

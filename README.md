@@ -34,7 +34,9 @@ devflow serve [--port 4747]
 npm link
 ```
 
-needs node >=20, plus `gh` and `detail` on your path. config lives at `~/.config/devflow/config.json` (scan roots, repo paths, deploy bits). `devflow repos` will tell you what's matched and what's missing.
+needs node >=20, plus `gh` on your path. `detail` is optional — needed only if you use `defaults.bugs = detail` or per-repo `bugs: detail` (see config). for gitlab repos you need `glab`, for bitbucket `bb` or the api. config lives at `~/.config/devflow/config.json` (respects `XDG_CONFIG_HOME`; cache at `~/.cache/devflow` / `XDG_CACHE_HOME`). copy `config.example.json` to that path to get started. `devflow repos` will tell you what's matched and what's missing. `scanRoots` + `autoDiscover` controls whether local checkouts are auto-tracked or only `repos` keys are.
+
+defaults are `bugs=github` + `scm=github` so a fresh install works with just GitHub Issues + PRs — no `detail` needed.
 
 ## building
 
