@@ -1197,7 +1197,8 @@ async function renderConfig(){
   try{
     const r=await fetch('/api/config'); const j=await r.json(); configData=j.config; configErrors=j.errors||[];
     document.getElementById('cfgPath').textContent=j.path||'';
-    const repos=overview? overview.repos.map(r=>r.repo) : Object.keys(configData.repos||{}); const known=new Set(repos); for(const k of Object.keys(configData.repos||{})) known.add(k); const allRepos=Array.from(known).sort();
+    // keep Config in sync with Repos page — same list as overview (Detail registry or hybrid), not the raw config file which may contain stale auto-discovered GH clones
+    const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
     let html='';
     if(configErrors.length) html+=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B;font-size:12px"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`;
     if(globalRepo!=null) html+=`<div style="border:1px solid #111111;background:#111111;color:#FFFFFF;border-radius:8px;padding:10px;font-size:12px">Focused on <span class="mono" style="font-weight:700">${esc(globalRepo)}</span> — other repos dimmed. Clear the header selector to edit everything.</div>`;
