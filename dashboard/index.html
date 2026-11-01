@@ -127,8 +127,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 <body>
 <div class="topbar">
   <div class="topbar-left">
-    <div class="logo">◈</div>
-    <div class="brand">devflow</div>
+    <a href="/" id="brandLink" style="display:flex;align-items:center;gap:8px;text-decoration:none;color:inherit"><div class="logo">◈</div><div class="brand">devflow</div></a>
     <div class="nav" id="globalNav" style="padding:0;gap:4px;margin-left:8px">
       <div class="nav-pill active" id="navQueue"><span>Queue</span><span class="count" id="queueCount">—</span></div>
       <div class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">13</span></div>
@@ -1307,6 +1306,7 @@ document.getElementById('navQueue').addEventListener('click',()=>{ view='queue';
 document.getElementById('navRepos').addEventListener('click',()=>{ view='repos'; pushUrl(); render(); });
 document.getElementById('navPRs').addEventListener('click',()=>{ view='prs'; pushUrl(); render(); });
 document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; pushUrl(); render(); });
+document.getElementById('brandLink')?.addEventListener('click',e=>{ e.preventDefault(); view='queue'; selectedRepo=null; selectedPR=null; selectedBugId=null; pushUrl(); render(); window.scrollTo({top:0, behavior:'smooth'}); });
 document.getElementById('globalRepoSelect').addEventListener('change',e=>{ setGlobalRepo(e.target.value||null); });
 // stat cards navigation
 document.getElementById('pendingCard').addEventListener('click',()=>{ view='queue'; pushUrl(); render(); window.scrollTo({top: document.getElementById('app').offsetTop - 80, behavior:'smooth'}); });
