@@ -729,6 +729,9 @@ function renderRepo(){
 }
 
 async function renderPR(){
+  if(window._renderingPR) return;
+  window._renderingPR = true;
+  try {
   const repo=selectedRepo; const prNum=selectedPR;
   let repoState=overview?.repos.find(r=>r.repo===repo);
   let pr=repoState?.openPRs.find(p=> String(p.number)===String(prNum));
@@ -903,11 +906,16 @@ async function renderPR(){
       }
     })();
   }
+  // guard against re-entry (renderPR can be called again before first fetch finishes, e.g. rapid nav)
+  if(window._prDiffPending) { try{ window._prDiffPending.abort(); }catch{} }
+  const _ctrl = new AbortController(); window._prDiffPending = _ctrl;
   let _conflictedForDiff = null;
   if(pr.mergeable==='CONFLICTING'){
-    try{ const rr=await fetch(`/api/prs/${repo}/${prNum}/conflicts`); const jj=await rr.json(); if(jj.conflicts) _conflictedForDiff=new Set(jj.conflicts); }catch{}
+    try{ const rr=await fetch(`/api/prs/${repo}/${prNum}/conflicts`, {signal:_ctrl.signal}); const jj=await rr.json(); if(jj.conflicts) _conflictedForDiff=new Set(jj.conflicts); }catch(e){ if(e.name==='AbortError') return; }
   }
-  try{ const r=await fetch(`/api/prs/${repo}/${prNum}/diff`); const text=await r.text(); document.getElementById('diffWrap').innerHTML=renderDiff(text, _conflictedForDiff); bindDiffToggles(); }catch(e){ document.getElementById('diffWrap').innerHTML=`<div style="padding:20px;color:#991B1B">Diff failed: ${esc(e.message)}</div>`; }
+  if(_ctrl.signal.aborted) return;
+  try{ const r=await fetch(`/api/prs/${repo}/${prNum}/diff`, {signal:_ctrl.signal}); const text=await r.text(); if(_ctrl.signal.aborted) return; document.getElementById('diffWrap').innerHTML=renderDiff(text, _conflictedForDiff); bindDiffToggles(); }catch(e){ if(e.name==='AbortError') return; document.getElementById('diffWrap').innerHTML=`<div style="padding:20px;color:#991B1B">Diff failed: ${esc(e.message)}</div>`; } finally { if(window._prDiffPending===_ctrl) window._prDiffPending=null; }
+  } finally { window._renderingPR = false; }
 }
 
 function renderDiff(diffText, conflictedSet){
