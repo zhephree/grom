@@ -195,6 +195,8 @@ input.config-input{font-family:'JetBrains Mono',monospace}
   </div>
 </div>
 
+<div id="authBanner" style="display:none;padding:12px 28px;background:#FEF2F2;border-bottom:1px solid #FECACA;align-items:center;gap:12px"><span style="font-size:14px">🔒</span><span style="font-size:13px;font-weight:600;color:#991B1B">Authentication required</span><input id="authTokenInput" type="password" placeholder="DEVFLOW_TOKEN" style="margin-left:12px;border:1px solid #FECACA;border-radius:8px;padding:6px 10px;font-family:JetBrains Mono;font-size:12px;flex:1;max-width:360px"><button class="btn primary" id="authLoginBtn" style="padding:6px 14px;font-size:12px">Login</button><button class="btn" id="authLogoutBtn" style="padding:6px 14px;font-size:12px;display:none">Logout</button><span id="authMsg" style="font-size:12px;color:#991B1B"></span></div>
+
 <div class="queue-controls" id="queueControls">
   <div class="queue-controls-left">
     <span class="ctrl-label">Sort:</span><span class="ctrl-pill">P1 → P3 → none</span>
@@ -431,7 +433,62 @@ function fmtDate(ts){ if(!ts) return '—'; return new Date(ts).toLocaleDateStri
 function badge(b){ const p=b.priority||'none'; const sec=b.isSecurityVulnerability; if(p==='P1'){ return `<div class="badge p1">P1${sec?' · SECURITY':''}</div>${sec?'<div style="display:flex;align-items:center;gap:4px"><span class="dot" style="background:#DC2626;width:6px;height:6px"></span><span class="meta" style="font-size:10px;color:#991B1B">exploitable</span></div>':''}` } if(p==='P2') return `<div class="badge p2">P2${sec?' · SEC':''}</div>`; if(p==='P3') return `<div class="badge p3">P3</div>`; return `<div class="badge none">none${sec?' · SEC':''}</div>`; }
 function ciDot(ci){ if(ci==='pass') return '#059669'; if(ci==='fail') return '#DC2626'; if(ci==='pending') return '#F59E0B'; return '#9CA3AF'; }
 
-async function fetchOverview(cached=false){ const qs=cached?'?cached=1':''; const r=await fetch('/api/overview'+qs); if(!r.ok) throw new Error('overview failed '+r.status); return r.json(); }
+async function fetchOverview(cached=false){
+  const qs=cached?'?cached=1':'';
+  const r=await fetch('/api/overview'+qs, { credentials: 'same-origin' });
+  if(r.status===401) { showAuthBanner(true); throw new Error('unauthorized — enter token'); }
+  if(!r.ok) throw new Error('overview failed '+r.status);
+  return r.json();
+}
+async function checkAuth(){
+  try{
+    const r=await fetch('/api/health', { credentials: 'same-origin' });
+    if(!r.ok) return;
+    const j=await r.json();
+    if(j.auth) { document.getElementById('authBanner').style.display='flex'; }
+  }catch{}
+}
+function showAuthBanner(show){ const el=document.getElementById('authBanner'); if(el) el.style.display=show?'flex':'none'; }
+ // credentials wrapper — ensure cookies sent
+(function(){
+  const orig=window.fetch;
+  window.fetch=function(url, opts){
+    opts=opts||{};
+    if(!opts.credentials) opts.credentials='same-origin';
+    return orig.call(this, url, opts).then(r=>{
+      if(r.status===401 && String(url).startsWith('/api/') && url!=='/api/health') showAuthBanner(true);
+      return r;
+    });
+  };
+})();
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  checkAuth();
+  const loginBtn=document.getElementById('authLoginBtn');
+  const input=document.getElementById('authTokenInput');
+  const msg=document.getElementById('authMsg');
+  const logoutBtn=document.getElementById('authLogoutBtn');
+  async function doLogin(){
+    const t=(input.value||'').trim();
+    if(!t){ msg.textContent='enter token'; return; }
+    msg.textContent='…';
+    try{
+      const r=await fetch('/api/auth/login',{method:'POST', headers:{Authorization:'Bearer '+t}});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok && j.ok){ msg.textContent='ok — reloading'; location.reload(); }
+      else { msg.textContent=j.error||'login failed ('+r.status+')'; }
+    }catch(e){ msg.textContent=e.message; }
+  }
+  loginBtn?.addEventListener('click', doLogin);
+  input?.addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
+  logoutBtn?.addEventListener('click', async ()=>{
+    await fetch('/api/auth/logout',{method:'POST'});
+    location.reload();
+  });
+  // show logout if cookie present (best-effort)
+  if(document.cookie.includes('devflow_token')) { if(logoutBtn) logoutBtn.style.display=''; }
+});
+
 async function refreshAutofixRunning(){
   try{
     const r=await fetch('/api/autofix');

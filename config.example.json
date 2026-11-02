@@ -2,9 +2,11 @@
   "scanRoots": ["~/projects", "~/code"],
   "hosts": {
     "gitlab.myco.com": "gitlab",
-    "ghe.myco.com": "github"
+    "ghe.myco.com": "github",
+    "codeberg.org": "forgejo",
+    "git.myco.com": "forgejo"
   },
-  "serve": { "host": "127.0.0.1", "port": 4747 },
+  "serve": { "host": "127.0.0.1", "port": 4747, "token": null },
   "notify": "auto",
   "defaults": {
     "bugs": "github",
@@ -14,6 +16,11 @@
     "maxAutoDiscovered": 50
   },
   "repos": {
+    "myco/forgejo-app": {
+      "path": "~/code/forgejo-app",
+      "scm": "forgejo",
+      "bugs": "forgejo"
+    },
     "owner/repo": {
       "path": "~/code/repo",
       "bugs": "github",
