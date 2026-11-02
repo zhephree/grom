@@ -445,7 +445,12 @@ async function checkAuth(){
     const r=await fetch('/api/health', { credentials: 'same-origin' });
     if(!r.ok) return;
     const j=await r.json();
-    if(j.auth) { document.getElementById('authBanner').style.display='flex'; }
+    const banner=document.getElementById('authBanner');
+    if(!banner) return;
+    banner.style.display=j.auth ? 'flex' : 'none';
+    // update banner text to reflect enabled state vs needs login
+    const title=banner.querySelector('span:nth-child(2)');
+    if(title) title.textContent=j.auth ? '🔒 Auth enabled — direct loopback bypasses, proxied requests need token' : 'Authentication required';
   }catch{}
 }
 function showAuthBanner(show){ const el=document.getElementById('authBanner'); if(el) el.style.display=show?'flex':'none'; }
@@ -2038,8 +2043,9 @@ async function saveConfigGlobal(opts={}){
     if(j.config) configData=j.config;
     configSnapshot=JSON.parse(JSON.stringify(configData));
     configDirty=false;
-    setStatus('Saved ✓');
+    setStatus('Saved ✓ — auth ' + (configData.serve?.token ? 'enabled' : 'disabled') + ' (reload to apply)');
     updateConfigSaveBar();
+    checkAuth();
     return true;
   }catch(e){ setStatus(`Save failed: ${esc(e.message)}`,true); return false; }
 }
