@@ -1556,11 +1556,12 @@ async function saveConfigGlobal(opts={}){
   else{
     const scanRootsEl=document.getElementById('cfg-scanRoots');
     const scanRoots=scanRootsEl?scanRootsEl.value.split(/\n+/).map(s=>s.trim()).filter(Boolean):(configData.scanRoots||[]);
-    const defaults={};
-    const dBugs=document.getElementById('cfg-defaults-bugs')?.value; const dScm=document.getElementById('cfg-defaults-scm')?.value; const dAuto=document.getElementById('cfg-defaults-autoDiscover')?.value; const dMax=document.getElementById('cfg-defaults-max')?.value;
-    if(dBugs) defaults.bugs=dBugs; if(dScm) defaults.scm=dScm; if(dAuto) defaults.autoDiscover=dAuto==='true'; if(dMax!==''&&dMax!=null){ const n=parseInt(dMax,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; }
-    const aCmd=document.getElementById('cfg-agent-command')?.value.trim();
-    if(aCmd){ const aArgs=(document.getElementById('cfg-agent-args')?.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean); const aCwd=document.getElementById('cfg-agent-cwd')?.value.trim()||''; const aSel=document.getElementById('cfg-agent-preset')?.value; const p=aSel&&aSel!=='custom'?(agentPresetsCache.presets||{})[aSel]:null; if(p&&p.command===aCmd&&JSON.stringify(p.args||[])===JSON.stringify(aArgs)&&(p.cwd||'')===(aCwd||'')) defaults.agent=aSel; else defaults.agent={command:aCmd,args:aArgs,...(aCwd?{cwd:aCwd}:{})}; } else defaults.agent='opencode';
+    const defaults={ ...(configData.defaults||{}) };
+    const dBugsEl=document.getElementById('cfg-defaults-bugs'); if(dBugsEl) defaults.bugs=dBugsEl.value;
+    const dScmEl=document.getElementById('cfg-defaults-scm'); if(dScmEl) defaults.scm=dScmEl.value;
+    const dAutoEl=document.getElementById('cfg-defaults-autoDiscover'); if(dAutoEl) defaults.autoDiscover=dAutoEl.value==='true';
+    const dMaxEl=document.getElementById('cfg-defaults-max'); if(dMaxEl){ const v=dMaxEl.value; if(v!==''&&v!=null){ const n=parseInt(v,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; } }
+    const aCmdEl=document.getElementById('cfg-agent-command'); if(aCmdEl){ const aCmd=aCmdEl.value.trim(); if(aCmd){ const aArgs=(document.getElementById('cfg-agent-args')?.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean); const aCwd=document.getElementById('cfg-agent-cwd')?.value.trim()||''; const aSel=document.getElementById('cfg-agent-preset')?.value; const p=aSel&&aSel!=='custom'?(agentPresetsCache.presets||{})[aSel]:null; if(p&&p.command===aCmd&&JSON.stringify(p.args||[])===JSON.stringify(aArgs)&&(p.cwd||'')===(aCwd||'')) defaults.agent=aSel; else defaults.agent={command:aCmd,args:aArgs,...(aCwd?{cwd:aCwd}:{})}; } else defaults.agent='opencode'; }
     const base={...(configData.repos||{})};
     const card=pane?pane.querySelector('[data-repo]'):null;
     if(card){
@@ -1582,8 +1583,7 @@ async function saveConfigGlobal(opts={}){
       if(dtype&&dtype!=='none'){ e.deploy={type:dtype}; if(host) e.deploy.host=host; if(dir) e.deploy.dir=dir; if(post) e.deploy.post=post; if(cmd) e.deploy.cmd=cmd; }
       base[repo]=e;
     }
-    payload={scanRoots, repos:base, defaults:Object.keys(defaults).length?defaults:undefined};
-    if(!payload.defaults) delete payload.defaults;
+    payload={scanRoots, repos:base, defaults};
   }
   try{
     const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
