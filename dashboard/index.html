@@ -8,14 +8,13 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;background:#FFFFFF;color:#111111;font-family:'Space Grotesk',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;background:#FFFFFF;color:#111111;font-family:Space Grotesk,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .mono{font-family:'JetBrains Mono',monospace}
 .topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-bottom:1px solid #E8E8E8;background:#FFFFFF}
 .topbar-left{display:flex;align-items:center;gap:18px}
 .logo{width:28px;height:28px;background:#111111;border-radius:6px;display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-family:'JetBrains Mono';font-size:13px;font-weight:700;letter-spacing:-0.04em;flex-shrink:0}
 .brand{font-size:16px;font-weight:700;letter-spacing:-0.03em;color:#111111}
-.pill-addr{background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;padding:2px 8px;font-family:'JetBrains Mono';font-size:11px;font-weight:500;color:#6B7280}
 .repo-select{border:1px solid #E5E7EB;background:#F3F4F6;border-radius:999px;padding:3px 10px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;color:#374151;cursor:pointer;max-width:300px}
 .repo-select.focused{background:#111111;color:#FFFFFF;border-color:#111111}
 .loopback{border-left:1px solid #E8E8E8;padding-left:14px;display:flex;align-items:center;gap:6px}
@@ -31,11 +30,10 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .nav-pill{border-radius:999px;padding:7px 14px;display:flex;align-items:center;gap:8px;cursor:pointer;border:1px solid transparent}
 .nav-pill.active{background:#111111}
 .nav-pill.active span{color:#FFFFFF}
-.nav-pill span{font-size:13px;font-weight:600;color:#6B7280;font-family:'Space Grotesk'}
+.nav-pill span{font-size:13px;font-weight:600;color:#6B7280;font-family:Space Grotesk}
 .nav-pill .count{background:#F3F4F6;border-radius:999px;padding:2px 7px;font-family:'JetBrains Mono';font-size:11px;font-weight:600;color:#374151}
 .nav-pill.active .count{background:rgba(255,255,255,0.18);color:#FFFFFF}
 .nav-spread{flex:1}
-.nav-meta{font-family:'JetBrains Mono';font-size:11px;color:#9CA3AF;display:flex;gap:6px;align-items:center}
 .stats{padding:14px 28px 16px;display:flex;gap:14px}
 .stat-card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:14px;padding:14px 16px;flex:1;display:flex;flex-direction:column;gap:6px}
 .stat-card.muted{background:#F9FAFB}
@@ -44,13 +42,13 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .stat-card.dark .stat-label{color:rgba(255,255,255,0.6)}
 .stat-big{font-size:28px;font-weight:700;letter-spacing:-0.04em;line-height:34px;color:#111111;display:flex;align-items:baseline;gap:8px}
 .stat-big small{font-size:12px;font-weight:600;color:#6B7280}
-.queue-controls{display:flex;align-items:center;justify-content:space-between;padding:8px 28px;border-top:1px solid #E8E8E8;border-bottom:1px solid #E8E8E8;background:#FFFFFF}
+.queue-controls{display:flex;align-items:center;justify-content:space-between;padding:12px 28px;border-top:1px solid #E8E8E8;border-bottom:1px solid #E8E8E8;background:#FFFFFF}
 .queue-controls-left{display:flex;align-items:center;gap:8px}
-.ctrl-label{font-family:'JetBrains Mono';font-size:11px;font-weight:700;color:#111111}
-.ctrl-pill{background:#111111;color:#FFFFFF;border-radius:999px;padding:4px 10px;font-family:'JetBrains Mono';font-size:11px;font-weight:700}
+.ctrl-label{font-family:Space Grotesk;font-size:11px;font-weight:600;color:#111111}
+.ctrl-pill{background:#111111;color:#FFFFFF;border-radius:999px;padding:4px 10px;font-family:Space Grotesk;font-size:11px;font-weight:600}
 .ctrl-sep{width:1px;height:14px;background:#E5E7EB;margin-left:8px}
 .table-head{display:flex;align-items:center;gap:12px;padding:8px 28px;background:#F9FAFB;border-bottom:1px solid #E5E7EB}
-.table-head > div{font-family:'JetBrains Mono';font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;flex-shrink:0}
+.table-head > div{font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;flex-shrink:0}
 .col-prio{width:84px}
 .col-repo{width:140px}
 .col-bug{flex:1}
@@ -58,8 +56,9 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .col-action{width:210px;display:flex;justify-content:end}
 .bug-row{display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid #E5E7EB;background:#FFFFFF;cursor:pointer}
 .bug-row:hover{background:#F9FAFB}
+[data-pr-row]:hover,[data-bug-row]:hover,[data-repo-row]:hover{background:#F9FAFB}
 .bug-row.sec{background:#FEF2F2}
-.badge{font-family:'JetBrains Mono';font-size:11px;font-weight:800;letter-spacing:0.04em;border-radius:6px;padding:4px 8px;text-align:center}
+.badge{font-family:Space Grotesk;font-size:11px;font-weight:700;letter-spacing:0.04em;border-radius:6px;padding:4px 8px;text-align:center}
 .badge.p1{background:#DC2626;color:#FFFFFF}
 .badge.p2{background:#111111;color:#FFFFFF}
 .badge.p3{background:#FEF3C7;color:#92400E;border:1px solid #FDE68A}
@@ -67,29 +66,39 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .badge.sec{background:#FEF2F2;color:#DC2626;border:1px solid #FECACA;font-size:10px;font-weight:700}
 .row-prio{width:84px;display:flex;flex-direction:column;gap:4px;flex-shrink:0}
 .row-repo{width:140px;display:flex;flex-direction:column;gap:2px;flex-shrink:0;min-width:0}
-.row-repo .r1{font-size:13px;font-weight:700;line-height:16px;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-repo .r2{font-family:'JetBrains Mono';font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-repo .r3{font-family:'JetBrains Mono';font-size:10px;color:#9CA3AF}
+.row-repo .r1{font-family:'JetBrains Mono';font-size:13px;font-weight:700;line-height:16px;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-repo .r2{font-family:'JetBrains Mono';font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-repo .r3{font-family:'JetBrains Mono';font-size:10px;font-weight:500;color:#9CA3AF}
 .row-bug{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .row-bug .t{font-size:14px;font-weight:700;line-height:18px;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-bug .m{font-family:'JetBrains Mono';font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-bug .m{font-family:'JetBrains Mono';font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-age{width:84px;text-align:right;display:flex;flex-direction:column;gap:2px;flex-shrink:0;align-items:end}
 .row-age .d{font-size:13px;font-weight:700;color:#111111}
-.row-age .d2{font-family:'JetBrains Mono';font-size:10px;color:#9CA3AF}
+.row-age .d2{font-family:Space Grotesk;font-size:10px;font-weight:500;color:#9CA3AF}
 .row-action{width:210px;display:flex;justify-content:end;flex-shrink:0}
 [data-bug-row],[data-pr-row],[data-repo-row]{cursor:pointer}
 .bug-row,[data-bug-row],[data-pr-row]{cursor:pointer}
 .btn-review{background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 10px;font-size:11px;font-weight:600;border:1px solid #111111;cursor:pointer;white-space:nowrap;line-height:14px}
 .btn-review:hover{background:#222}
+/* toggle switch (adapted from 504comedy FOFSwitch, native for devflow) */
+.switch{position:relative;display:inline-block;width:36px;height:20px;flex-shrink:0;vertical-align:middle}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch-slider{position:absolute;inset:0;background:#E5E7EB;border:1px solid #D1D5DB;border-radius:999px;cursor:pointer;transition:background .2s,border-color .2s}
+.switch-slider:before{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:#FFFFFF;border-radius:50%;box-shadow:0 1px 2px rgba(0,0,0,.15);transition:transform .2s}
+.switch input:checked + .switch-slider{background:#111111;border-color:#111111}
+.switch input:checked + .switch-slider:before{transform:translateX(16px)}
+.switch input:focus-visible + .switch-slider{outline:2px solid #2563EB;outline-offset:2px}
+.switch input:disabled + .switch-slider{opacity:.5;cursor:not-allowed}
+@media(max-width:980px){.bug-detail-layout{flex-direction:column}.bug-detail-rail{width:auto}}
 .footer{padding:12px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center}
 .wrap{max-width:none}
 .card{border:1px solid #E5E7EB;border-radius:14px;background:#FFFFFF;overflow:hidden}
 .card-h{padding:12px 14px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:10px}
 .card-h h3{margin:0;font-size:13px}
 .card-b{padding:14px}
-.split{display:flex;gap:0}
+.split{display:flex;gap:0;align-items:flex-start}
 .diff-pane{flex:1;min-width:0;border-right:1px solid #E5E7EB;display:flex;flex-direction:column}
-.right-rail{width:360px;flex-shrink:0;background:#F9FAFB;display:flex;flex-direction:column;gap:14px;padding:16px 18px}
+.right-rail{width:320px;flex-shrink:0;background:#F9FAFB;display:flex;flex-direction:column;gap:14px;padding:16px 18px;position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
 .markdown{font-size:13px;line-height:1.6;color:#111111}
 .markdown h1{font-size:18px;font-weight:700;letter-spacing:-0.02em;margin:18px 0 8px;color:#111111}
 .markdown h2{font-size:15px;font-weight:700;letter-spacing:-0.02em;margin:16px 0 8px;color:#111111;border-bottom:1px solid #E5E7EB;padding-bottom:6px}
@@ -121,7 +130,33 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .shimmer-bar{height:2px;background:#E5E7EB;overflow:hidden;position:relative;border-radius:999px}
 .shimmer-bar::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg, transparent, #111111, transparent);animation:shimmer 1.2s ease-in-out infinite}
 .autofix-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;margin:0 18px 12px}
-@media(max-width:980px){.stats{flex-wrap:wrap}.stat-card.dark{width:100%} .queue-controls{flex-wrap:wrap;gap:8px} .split{flex-direction:column} .right-rail{width:auto}}
+/* --- config left-nav (Linear density) --- */
+.config-wrap{display:flex;min-height:60vh;align-items:stretch}
+.config-rail{width:220px;flex-shrink:0;background:#F9FAFB;border-right:1px solid #E5E7EB;position:sticky;top:0;align-self:flex-start;display:flex;flex-direction:column;padding:14px 10px;gap:2px;min-height:60vh}
+.config-rail-group{font-family:'JetBrains Mono';font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#9CA3AF;padding:8px 10px 4px}
+.config-rail-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;color:#374151;border:1px solid transparent;user-select:none}
+.config-rail-item:hover{background:#F3F4F6}
+.config-rail-item.active{background:#111111;color:#FFFFFF}
+.config-rail-item.active .rail-count{background:rgba(255,255,255,0.18);color:#FFFFFF}
+.rail-count{margin-left:auto;background:#F3F4F6;border-radius:999px;padding:1px 7px;font-family:'JetBrains Mono';font-size:11px;font-weight:600;color:#374151}
+.config-pane{flex:1;min-width:0;padding:16px 20px;display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.config-label{font-family:'JetBrains Mono';font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280;display:block}
+.config-input{width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:7px 9px;font-size:13px;margin-top:4px;font-family:'JetBrains Mono',monospace;background:#FFFFFF;color:#111111}
+.config-card{border:1px solid #E5E7EB;border-radius:10px;padding:10px 12px;background:#FFFFFF}
+.config-card h4{margin:0 0 8px;font-size:13px;font-weight:700;color:#111111}
+.config-repo-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px solid #E5E7EB;cursor:pointer;background:#FFFFFF}
+.config-repo-row:last-child{border-bottom:none}
+.config-repo-row:hover{background:#F9FAFB}
+.config-repo-row.focused{border-left:3px solid #111111;background:#F9FAFB}
+.config-global-save{position:sticky;bottom:0;background:#111111;color:#FFFFFF;border-radius:10px;padding:10px 14px;display:flex;align-items:center;gap:12px;z-index:10;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.config-advanced{border:1px solid #E5E7EB;border-radius:10px;background:#F9FAFB}
+.config-advanced summary{padding:9px 12px;cursor:pointer;font-size:12px;font-weight:600;color:#374151;list-style:none;display:flex;align-items:center;gap:8px}
+.config-advanced summary::-webkit-details-marker{display:none}
+.config-advanced summary:hover{color:#111111}
+.config-advanced[open] summary{border-bottom:1px solid #E5E7EB}
+.config-advanced-body{padding:10px 12px}
+@media(max-width:980px){.config-wrap{flex-direction:column}.config-rail{width:auto;position:static;flex-direction:row;align-items:center;overflow-x:auto;border-right:none;border-bottom:1px solid #E5E7EB;min-height:0;padding:8px}.config-rail-group{display:none}.config-rail-item{white-space:nowrap}.config-rail-item.active{background:#111111}}
+@media(max-width:980px){.stats{flex-wrap:wrap}.stat-card.dark{width:100%} .queue-controls{flex-wrap:wrap;gap:8px} .split{flex-direction:column} .right-rail{width:auto;position:static;max-height:none;overflow:visible}}
 </style>
 </head>
 <body>
@@ -134,11 +169,10 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
       <div class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span></div>
     </div>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
-    <div class="pill-addr">127.0.0.1:4747</div>
 
   </div>
   <div class="topbar-right">
-    <span class="meta" id="refreshedAgo">refreshed 8s ago</span><span class="dot" style="background:#D1D5DB;width:4px;height:4px"></span><span class="meta">cached → live</span>
+    <span class="meta" id="refreshedAgo">refreshed 8s ago</span>
     <button class="btn" id="refreshBtn">↻ Refresh</button>
     <button class="btn primary" id="devflowNextBtn">devflow next</button>
     <button id="configBtn" title="Config" aria-label="Config" style="background:none;border:none;padding:4px 6px;font-size:22px;line-height:1;cursor:pointer;color:#6B7280">⚙</button>
@@ -147,7 +181,6 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 
 <!-- STATS (queue view only, hidden for other views via JS) -->
 <div id="navStats">
-  <div style="padding:8px 28px 0;display:flex;justify-content:flex-end"><div class="nav-meta"><span>Detail scope</span><span style="color:#D1D5DB">·</span><span style="color:#374151;font-weight:600">zhephree/*</span><span style="color:#D1D5DB">·</span><span>13 repos</span></div></div>
   <div class="stats" id="statsRow">
     <div class="stat-card" id="pendingCard" style="cursor:pointer" title="Go to bug list"><div class="stat-label">Pending bugs</div><div class="stat-big"><span id="pendingBig">—</span><small id="acrossRepos"></small></div><div style="display:flex;gap:6px;margin-top:2px" id="prioChips"></div></div>
     <div class="stat-card muted" id="prsCard" style="cursor:pointer" title="Go to PR list"><div class="stat-label">Open PRs · CI</div><div class="stat-big" id="prStats">—</div></div>
@@ -167,26 +200,26 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 
 <div id="filterPanel" style="display:none;padding:12px 28px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">
   <div style="display:flex;flex-direction:column;gap:6px;min-width:140px">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Priority</span>
+    <span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Priority</span>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="P1" checked> P1</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="P2" checked> P2</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="P3" checked> P3</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-filter-prio="none" checked> none</label>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:140px">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Security</span>
+    <span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Security</span>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="filterSecOnly"> Only security</label>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="filterExcludeSec"> Exclude security</label>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
-    <div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="filterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="filterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div>
     <div id="filterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div>
-    <span id="filterRepoHint" class="mono" style="display:none;font-size:10px;color:#6B7280"></span>
+    <span id="filterRepoHint" style="display:none;font-family:Space Grotesk;font-size:10px;font-weight:500;color:#6B7280"></span>
   </div>
   <div style="display:flex;flex-direction:column;gap:6px;min-width:180px">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span>
+    <span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span>
     <input id="filterSearch" placeholder="title or file path" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px;font-family:JetBrains Mono">
-    <span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;margin-top:6px">Sort</span>
+    <span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;margin-top:6px">Sort</span>
     <select id="filterSort" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px">
       <option value="priority">P1 → P3 (security, oldest)</option>
       <option value="age_asc">Oldest first</option>
@@ -203,7 +236,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 
 <div id="app"></div>
 
-<div class="footer" id="queueFooter"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:#059669;width:7px;height:7px"></span><span class="meta" id="footerLeft">—</span></div><span class="meta" style="font-size:11px;color:#9CA3AF">~/.cache/devflow/state.json · cached first, then live refresh</span></div>
+<div class="footer" id="queueFooter"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:#059669;width:7px;height:7px"></span><span class="meta" id="footerLeft">—</span></div></div>
 
 <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
 
@@ -213,6 +246,8 @@ let overview=null;
 let view='queue';
 let selectedRepo=null, selectedPR=null, selectedBugId=null;
 let configData=null, configErrors=[];
+let configSection='scanning', configRepo=null, configDirty=false, configSnapshot=null, configReposSearch='';
+let agentPresetsCache={presets:{},placeholders:[]};
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
 let globalRepo = null;        // null = All, string "owner/repo" — only setGlobalRepo() writes this
@@ -268,7 +303,11 @@ function buildUrl(){
   else if(view==='prs'){ path='/prs'; query=prFilterStateToQuery(); }
   else if(view==='pr' && selectedRepo && selectedPR) path='/prs/'+selectedRepo+'/'+selectedPR;
   else if(view==='bug' && selectedBugId) path='/bugs/'+selectedBugId;
-  else if(view==='config') path='/config';
+  else if(view==='config'){
+    if(configSection==='repos' && configRepo) path='/config/repos/'+encodeURIComponent(configRepo);
+    else if(configSection!=='scanning') path='/config/'+configSection;
+    else path='/config';
+  }
   // ?repo= (global focus) rides along on every view; pr_repo comes from prFilterStateToQuery above
   // when focused (setter keeps prFilterState.repos in sync), so ?repo= wins on read and both stay in step
   const p=new URLSearchParams(query||'');
@@ -306,7 +345,14 @@ function parseUrl(){
   }
   if(p.startsWith('/bugs/')) { const id=p.slice('/bugs/'.length); if(id){ view='bug'; selectedBugId=decodeURIComponent(id); return; } }
   if(p.startsWith('/bug/')) { const id=p.slice('/bug/'.length); if(id){ view='bug'; selectedBugId=decodeURIComponent(id); return; } }
-  if(p==='/config') { view='config'; return; }
+  if(p==='/config' || p.startsWith('/config/')) {
+    view='config';
+    if(p==='/config'){ configSection='scanning'; configRepo=null; return; }
+    const seg=p.slice('/config/'.length);
+    if(['scanning','defaults','agent','repos'].includes(seg)){ configSection=seg; configRepo=null; return; }
+    if(seg.startsWith('repos/')){ configSection='repos'; configRepo=decodeURIComponent(seg.slice(6)); return; }
+    configSection='scanning'; configRepo=null; return;
+  }
   // fallback
   view='queue';
 }
@@ -484,7 +530,8 @@ function updateChrome(){
 }
 
 function render(){
-  if(view==='config'){ renderConfig(); updateChrome(); return; }
+  if(view==='config'){ document.getElementById('app').setAttribute('data-config-density','linear'); renderConfig(); updateChrome(); return; }
+  document.getElementById('app').removeAttribute('data-config-density');
   if(view==='repos'){ renderReposList(); updateChrome(); return; }
   if(view==='prs'){ renderPRsList(); updateChrome(); return; }
   if(view==='bug'){ renderBug(); updateChrome(); return; }
@@ -503,28 +550,28 @@ function renderPRsList(){
   const prevRepoScroll = document.getElementById('prFilterRepoList')?.scrollTop ?? 0;
   const allRaw=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path})));
   const all=getFilteredPRs();
-  let h='<div style="padding:10px 28px;display:flex;align-items:center;gap:10px"><button class="btn" id="backBtn">← Queue</button><div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#6B7280" id="prFilterCount"></span><button class="btn" id="prFilterBtn" style="padding:6px 12px;border-radius:999px;background:#F9FAFB">Filter</button></div></div>';
+  let h='<div style="padding:10px 28px;display:flex;align-items:center;gap:10px"><button class="btn" id="backBtn">← Queue</button><div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280" id="prFilterCount"></span><button class="btn" id="prFilterBtn" style="padding:6px 12px;border-radius:999px;background:#F9FAFB">Filter</button></div></div>';
   h+='<div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden;background:#FFFFFF">';
-  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span class="mono" style="font-size:11px;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:JetBrains Mono;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select><span class="meta">cached → live</span></div></div>';
+  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:Space Grotesk;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select></div></div>';
   h+='<div id="prFilterPanel" style="display:'+(prFilterPanelOpen?'flex':'none')+';padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:110px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">State</span>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:110px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">State</span>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="OPEN" checked> open</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="MERGED"> merged</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="CLOSED"> closed</label></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">CI status</span>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">CI status</span>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pass" checked> <span style="width:8px;height:8px;border-radius:999px;background:#059669"></span> pass</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="pending" checked> <span style="width:8px;height:8px;border-radius:999px;background:#F59E0B"></span> pending</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="fail" checked> <span style="width:8px;height:8px;border-radius:999px;background:#DC2626"></span> fail</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-ci="unknown" checked> unknown</label></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Mergeable</span>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Mergeable</span>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-merge="MERGEABLE" checked> mergeable</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-merge="CONFLICTING" checked> conflicting</label>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-merge="UNKNOWN" checked> unknown</label></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Review</span><div id="prFilterReviewList" style="display:flex;flex-direction:column;gap:4px"></div></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked bug</span>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Review</span><div id="prFilterReviewList" style="display:flex;flex-direction:column;gap:4px"></div></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:140px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked bug</span>';
   h+='<select id="prFilterLinked" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px"><option value="all">All PRs</option><option value="with">With linked bug</option><option value="without">Without linked bug</option></select></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><div style="display:flex;align-items:center;justify-content:space-between"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="prFilterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div><div id="prFilterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div><span id="prFilterRepoHint" class="mono" style="display:none;font-size:10px;color:#6B7280"></span></div>';
-  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span><input id="prFilterSearch" placeholder="title, repo, branch, # or bug" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px;font-family:JetBrains Mono" value="'+esc(prFilterState.search)+'"><button class="btn" id="prFilterClear" style="padding:6px 12px;margin-top:6px">Clear filters</button></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><div style="display:flex;align-items:center;justify-content:space-between"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><button class="btn" id="prFilterRepoAll" style="padding:2px 6px;font-size:10px">All</button></div><div id="prFilterRepoList" style="display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto"></div><span id="prFilterRepoHint" style="display:none;font-family:Space Grotesk;font-size:10px;font-weight:500;color:#6B7280"></span></div>';
+  h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Search</span><input id="prFilterSearch" placeholder="title, repo, branch, # or bug" style="border:1px solid #E5E7EB;border-radius:8px;padding:6px 10px;font-size:12px;font-family:JetBrains Mono" value="'+esc(prFilterState.search)+'"><button class="btn" id="prFilterClear" style="padding:6px 12px;margin-top:6px">Clear filters</button></div>';
   h+='</div>';
   if(!allRaw.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No open PRs</div>'; }
   else if(!all.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No PRs match filters — <button class="btn" id="prFilterClear2" style="padding:6px 12px">Clear filters</button></div>'; }
@@ -532,16 +579,12 @@ function renderPRsList(){
     for(const pr of all){
       const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
       const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
-      const isConflicting = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
-      const mergeablePill = isConflicting ? `<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:#DC2626;font-weight:700;white-space:nowrap">⚠ conflicts</span>` : (pr.mergeable ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:#6B7280;white-space:nowrap">${esc(String(pr.mergeable).toLowerCase())}</span>` : '');
-      const rowBg = '';
-      const mergeDisabled = isConflicting ? 'disabled title="Resolve conflicts (step 0) before merge" style="opacity:0.45;cursor:not-allowed"' : '';
-      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB;${rowBg}" data-pr-row="${pr.repo}:${pr.number}">`+
+
+      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB;" data-pr-row="${pr.repo}:${pr.number}">`+
         `<span class="mono" style="font-size:12px">#${pr.number}</span>`+
-        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
-        `<span style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:999px;padding:3px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciColor};font-weight:700">${esc(pr.ci||'unknown')}</span>`+ mergeablePill +
-        `<button class="btn" data-merge-pr="${pr.number}" data-merge-repo="${esc(pr.repo)}" style="padding:6px 12px" ${mergeDisabled}>Merge</button>`+
-        `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px">Review</button></div>`;
+        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;font-weight:500;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="font-family:Space Grotesk;font-weight:500;color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
+        ((pr.ci && pr.ci!=='unknown') ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()) : ''}</span>` : (String(pr.mergeable||'').toUpperCase()==='CONFLICTING' ? `<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#DC2626;white-space:nowrap">⚠ conflicts</span>` : ''))+
+        `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px;font-weight:600">Review →</button></div>`;
     }
   }
   h+='</div></div>';
@@ -607,52 +650,57 @@ function renderPRsList(){
   const repoList2=document.getElementById('prFilterRepoList');
   if(repoList2) repoList2.scrollTop=prevRepoScroll;
   $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
-  $app.querySelectorAll('[data-merge-pr]').forEach(btn=>{
-    if(btn.disabled) return;
-    btn.addEventListener('click', (e)=>{ e.stopPropagation(); selectedRepo=btn.dataset.mergeRepo; selectedPR=btn.dataset.mergePr; view='pr'; pushUrl(); render(); setTimeout(()=> document.getElementById('mergeBtn2')?.click(), 300); });
-  });
   $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
 }
 
 function renderReposList(){
   if(!overview){ $app.innerHTML='<div style="padding:40px;text-align:center;color:#9CA3AF">Loading…</div>'; return; }
   let h='<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px;display:flex;flex-direction:column;gap:0;background:#FFFFFF"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden">';
-  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;font-family:JetBrains Mono;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repos · '+overview.repos.length+'</div>';
+  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repos · '+overview.repos.length+'</div>';
   for(const r of overview.repos){
-    const dep=r.deployConfigured? '<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">deploy</span>' : '<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">no deploy</span>';
+    const dep=r.deployConfigured? '<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#059669">deploy</span>' : '<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">no deploy</span>';
     const enabled=r.enabled!==false;
     const isFocus = globalRepo!=null && r.repo===globalRepo;
     const baseRowStyle = isFocus
       ? 'display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #111111;border-left:3px solid #111111;border-bottom:1px solid #E5E7EB;background:#F9FAFB;box-shadow:0 0 0 2px rgba(17,17,17,.08)'
       : 'display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB';
     const rowStyle = enabled ? baseRowStyle : baseRowStyle + ';opacity:0.45;background:#F9FAFB';
-    const toggleHtml = `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'On':'Off'}</span></label>`;
+    const toggleHtml = `<label class="switch" title="${enabled?'Enabled':'Disabled'}"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled?'checked':''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label>`;
     const bugsLabel = enabled ? `${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs` : `disabled`;
-    h+=`<div style="${rowStyle}" data-repo-row="${esc(r.repo)}"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(r.repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span class="meta" style="font-size:11px">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn" data-repo="${esc(r.repo)}" style="padding:6px 12px">Open</button></div>`;
+    h+=`<div style="${rowStyle}" data-repo-row="${esc(r.repo)}"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(r.repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn" data-repo="${esc(r.repo)}" style="padding:6px 12px">Open</button></div>`;
   }
   h+='</div></div>';
   $app.innerHTML=h;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   $app.querySelectorAll('[data-repo]').forEach(b=> b.addEventListener('click',()=>{ selectedRepo=b.dataset.repo; view='repo';pushUrl();render(); }));
   $app.querySelectorAll('[data-toggle-enabled]').forEach(cb=>{
+    const label = cb.closest('label.switch');
+    // stop label clicks from bubbling to row
+    if(label) label.addEventListener('click', e=> e.stopPropagation());
     cb.addEventListener('click', e=> e.stopPropagation());
     cb.addEventListener('change', async()=>{
       const repo=cb.dataset.toggleEnabled;
       const on=cb.checked;
-      cb.disabled=true;
+      // disable the live input (and label) immediately to prevent double-clicks
+      const liveInput = () => document.querySelector('[data-toggle-enabled="'+CSS.escape(repo)+'"]');
+      const cur = liveInput(); if(cur) cur.disabled=true;
+      if(label) label.style.pointerEvents='none';
       try{
         const rc=await fetch('/api/config'); const j=await rc.json(); const cfg=j.config||{};
         cfg.repos=cfg.repos||{};
         cfg.repos[repo]=cfg.repos[repo]||{};
         if(on) delete cfg.repos[repo].enabled; else cfg.repos[repo].enabled=false;
-        // clean empty
         if(!on && Object.keys(cfg.repos[repo]).length===1 && cfg.repos[repo].enabled===false){
-          // keep as is — need at least enabled false to track disabled state, even if no path
         }
         const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
         const jr=await r.json(); if(!r.ok) throw new Error((jr.errors||[jr.error]).join(', '));
         await load(); render();
-      }catch(e){ alert('Toggle failed: '+e.message); cb.checked=!on; }finally{ cb.disabled=false; }
+      }catch(e){ alert('Toggle failed: '+e.message); const cur2=liveInput(); if(cur2) cur2.checked=!on; }finally{
+        const cur3=liveInput(); if(cur3) cur3.disabled=false;
+        if(label) label.style.pointerEvents='';
+        // also clear the stale closure's disabled in case this handler's cb is still in DOM (no render happened)
+        cb.disabled=false;
+      }
     });
   });
   if(globalRepo) $app.querySelector(`[data-repo-row="${globalRepo}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
@@ -683,7 +731,7 @@ function renderQueue(){
     const linkedMeta = b.linkedIssues?.[0] ? `Detail bug ${b.id.slice(4,8)} · introduced in PR #${b.introducedIn?.prNumber||'—'} by ${b.introducedIn?.author||'—'}` : `Detail bug ${b.id.slice(4,8)}`;
     const hit = prByBug.get(b.id);
     const isAutofix = autofixRunning.has(b.id);
-    const autofixHtml = isAutofix ? `<div style="display:flex;align-items:center;gap:5px;margin-top:4px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.04em;color:#6B7280">autofix</span></div>` : '';
+    const autofixHtml = isAutofix ? `<div style="display:flex;align-items:center;gap:5px;margin-top:4px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.04em;color:#6B7280">autofix</span></div>` : '';
     html+=`<div class="bug-row ${b.isSecurityVulnerability?'sec':''}" data-bug-row="${esc(b.id)}" style="${isAutofix?'background:#FFFBEB':''}">
       <div class="row-prio">${badge(b)}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0,8)} · worktree</div></div>
@@ -708,7 +756,7 @@ function renderRepo(){
   h+=`<h4 style="margin:8px 0;font-size:13px">Pending bugs (${r.pendingBugs.length})</h4>`;
   if(!r.pendingBugs.length) h+=`<div class="meta">No pending bugs.</div>`;
   for(const b of r.pendingBugs){ h+=`<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #E5E7EB;cursor:pointer" data-bug-row="${esc(b.id)}"><span style="flex:1">${badge(b)} <span style="font-size:13px;font-weight:600">${esc(b.title)}</span> <span class="mono" style="font-size:11px;color:#9CA3AF">${esc(b.filePath||'')} · ${esc(b.id.slice(0,8))}</span></span><span class="meta">${fmtAge(b.createdAt)}</span><button class="btn" data-bug-open="${esc(b.id)}" style="padding:6px 10px">Open</button></div>`; }
-  h+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="autoFixRepoBtn">Auto-fix next bug with opencode</button><span class="meta">picks highest-priority bug in this repo</span></div>`;
+  h+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="autoFixRepoBtn">Auto-fix next bug</button><span class="meta">picks highest-priority bug in this repo</span></div>`;
   h+=`<h4 style="margin:16px 0 8px;font-size:13px">Open PRs (${r.openPRs.length})</h4>`;
   if(!r.openPRs.length) h+=`<div class="meta">No open PRs.</div>`;
   for(const pr of r.openPRs){ h+=`<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #E5E7EB"><span class="mono" style="font-size:12px">#${pr.number}</span><span style="flex:1;font-size:13px">${esc(pr.title)}</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciDot(pr.ci)}">${pr.ci}</span><button class="btn" data-pr="${pr.number}" data-repo="${r.repo}" style="padding:6px 10px">Review</button></div>`; }
@@ -752,12 +800,8 @@ async function renderPR(){
   // ensure repoState exists for merged PRs that are no longer in overview
   if(!repoState) repoState=overview?.repos.find(r=>r.repo===repo) || { repo, deployedSha: null, lastRun: null, openPRs: [] };
   let h=`<div style="display:flex;align-items:center;gap:10px;padding:10px 28px;border-bottom:1px solid #E5E7EB;background:#FFFFFF"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span style="color:#D1D5DB">→</span><span style="font-weight:700;font-size:13px">PR review</span><a class="btn" href="https://github.com/${repo}/pull/${prNum}" target="_blank" style="margin-left:auto">View on GitHub ↗</a></div>`;
-  h+=`<div style="padding:16px 28px;display:flex;gap:16px;border-bottom:1px solid #E5E7EB;background:#FFFFFF"><div style="flex:1;display:flex;flex-direction:column;gap:10px">`;
-  h+=`<div style="display:flex;justify-content:space-between;gap:16px"><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap"><span id="prRepoBtn" style="background:#111111;color:#FFFFFF;border-radius:999px;padding:5px 12px;font-family:JetBrains Mono;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span><a href="https://github.com/${esc(repo)}" target="_blank" class="mono" style="font-size:11px;color:#2563EB">View repo ↗</a></div><div style="font-size:18px;font-weight:700;letter-spacing:-0.03em;color:#111111">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280">fix/${pr.detailBugId||pr.headRefName} · Detail: ${pr.detailBugId||'—'} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div><div style="display:flex;gap:6px;align-items:center;flex-shrink:0"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:5px 10px;display:flex;gap:6px;align-items:center"><span class="dot" style="background:#059669;width:7px;height:7px"></span><span class="mono" style="font-size:11px;font-weight:700;color:#059669">CI ${pr.ci}</span></span><span style="background:#FFFFFF;border:1px solid #A7F3D0;border-radius:999px;padding:5px 10px;font-family:JetBrains Mono;font-size:11px;font-weight:700;color:#059669">${pr.mergeable||'MERGEABLE'}</span></div></div>`;
-  h+=`<div style="display:flex;gap:10px"><div style="flex:1;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:10px 12px"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Checks</div>`;
-  for(const chk of (pr.statusCheckRollup||[]).slice(0,3)){ h+=`<div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="color:#059669">✓</span><span class="mono" style="font-size:11px">${esc(chk.name||'test')} · ${esc(chk.conclusion||chk.state||'')}</span><span class="mono" style="font-size:11px;color:#9CA3AF">${esc(String(chk.workflowName||''))}</span></div>`; }
-  if(!pr.statusCheckRollup?.length) h+=`<div class="mono" style="font-size:11px;color:#9CA3AF;margin-top:6px">No checks</div>`;
-  h+=`</div><div style="flex:1;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:10px 12px"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked bug</div><div style="display:flex;gap:6px;align-items:center;margin-top:6px"><span style="background:#DC2626;color:#FFFFFF;border-radius:6px;padding:2px 6px;font-family:JetBrains Mono;font-size:11px;font-weight:700">${pr.detailBugId? 'P1 · SECURITY' : '—'}</span><span style="font-size:12px;font-weight:600">${esc(pr.detailBugId||'no link')}</span></div><div class="mono" style="font-size:11px;color:#6B7280">${repo} · Detail → GitHub #${pr.number}</div></div><div style="width:220px;flex-shrink:0;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:10px;padding:10px 12px"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Deploy</div><div style="font-size:11px;color:#6B7280;margin-top:6px">${repoState.deployedSha? repoState.deployedSha+' ✓' : 'unknown — last run Oct 21'}</div></div></div>`;
+  h+=`<div style="padding:20px 28px 18px;display:flex;gap:16px;border-bottom:1px solid #E5E7EB;background:#FFFFFF"><div style="flex:1;display:flex;flex-direction:column;gap:10px">`;
+  h+=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="prRepoBtn" style="background:#111111;color:#FFFFFF;border-radius:999px;padding:5px 12px;font-family:JetBrains Mono;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repo)}</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${pr.detailBugId? `<span style="background:#DC2626;color:#FFFFFF;border-radius:6px;padding:2px 6px;font-family:Space Grotesk;font-size:11px;font-weight:700">P1 · SECURITY</span><a href="https://github.com/${esc(repo)}/pull/${pr.number}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none">${esc(pr.detailBugId)} ↗</a>` : ''}<a href="https://github.com/${esc(repo)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">View repo ↗</a></div><div style="font-family:Space Grotesk;font-size:20px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(pr.title)}</div><div style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
   h+=`</div></div>`;
   // PR body (markdown) — designed to match diff header / meta cards, not a slap-in
   if(pr.body){
@@ -765,10 +809,10 @@ async function renderPR(){
     const previewId = 'pr-body-'+pr.number;
     h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;margin:12px 28px 0">`+
       `<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">`+
-        `<span class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span>`+
-        `<span class="mono" style="font-size:11px;color:#6B7280">rendered markdown · ${pr.body.length} chars</span>`+
+        `<span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span>`+
+        `<span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">rendered markdown · ${pr.body.length} chars</span>`+
         `<span style="margin-left:auto;display:flex;gap:6px;align-items:center">`+
-          `<a class="mono" href="https://github.com/${repo}/pull/${pr.number}" target="_blank" style="font-size:11px;color:#2563EB">View raw on GitHub ↗</a>`+
+          `<a href="https://github.com/${repo}/pull/${pr.number}" target="_blank" style="font-size:11px;font-weight:500;color:#2563EB">View raw on GitHub ↗</a>`+
         `</span>`+
       `</div>`+
       `<div id="${previewId}" style="padding:16px 18px;max-height:${isLong?'320px':'none'};overflow:${isLong?'auto':''};background:#FFFFFF"><div class="markdown">${mdToHtml(pr.body)}</div></div>`+
@@ -776,7 +820,7 @@ async function renderPR(){
     `</div>`;
   }
   const _cacheKey = `${repo}:${prNum}`; const _cached = window._diffCache && window._diffCache[_cacheKey]; const _cachedHtml = _cached ? renderDiff(_cached.text, _cached.conflicted) : null;
-  h+=`<div class="split"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span class="mono" style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span class="mono" style="font-size:11px;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span><span class="mono" style="font-size:10px;color:#9CA3AF">· HTML-escaped client-side</span></div><span class="mono" style="font-size:11px;color:#9CA3AF">gh pr diff · cached by head sha</span></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
+  h+=`<div class="split"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span></div></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
   const isMerged = String(pr.state||'OPEN').toUpperCase()==='MERGED';
   const ciOk = pr.ci==='pass' || pr.ci==='unknown';
   const ciDisplay = pr.ci==='unknown' ? 'no checks' : ciOk ? 'CI passing' : 'CI '+pr.ci;
@@ -784,8 +828,14 @@ async function renderPR(){
   const canMerge = !isMerged && pr.mergeable!=='CONFLICTING';
   const hasConflict = !isMerged && pr.mergeable==='CONFLICTING';
   h+=`<div class="right-rail">`;
+  // Checks + Deploy moved to rail (diff-first, per mockup — no deploy command here, modal only)
+  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Checks</div>`;
+  for(const chk of (pr.statusCheckRollup||[]).slice(0,3)){ h+=`<div style="display:flex;gap:6px;align-items:center"><span style="color:#059669">✓</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(chk.name||'test')}</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${esc(chk.conclusion||chk.state||'')}</span></div>`; }
+  if(!pr.statusCheckRollup?.length) h+=`<div style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">No checks</div>`;
+  h+=`</div>`;
+  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Deploy</div><div style="font-family:Space Grotesk;font-size:11px;color:#6B7280">${repoState.deployedSha? esc(repoState.deployedSha)+' ✓' : 'unknown — last run Oct 21'}</div></div>`;
   if(!isMerged && pr.mergeable==='CONFLICTING'){
-    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px;overflow:hidden;min-width:0"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1;min-width:0;overflow:hidden"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" class="mono" style="font-size:11px;color:#6B7280;margin-top:6px"><span class="spinner" style="width:12px;height:12px;border-width:2px;display:inline-block;vertical-align:middle;margin-right:8px"></span><span>loading conflicted files…</span></div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;justify-content:center">Autofix conflict with opencode</button><span class="mono" style="font-size:10px;color:#9CA3AF;text-align:center">rebase ${esc(pr.headRefName)} onto ${esc(pr.baseRefName||'main')} — must resolve before merge</span></div></div></div>`;
+    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px;overflow:hidden;min-width:0"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1;min-width:0;overflow:hidden"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;margin-top:6px"><span class="spinner" style="width:12px;height:12px;border-width:2px;display:inline-block;vertical-align:middle;margin-right:8px"></span><span>loading conflicted files…</span></div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;justify-content:center">Autofix conflict</button><span style="font-family:Space Grotesk;font-size:10px;font-weight:500;color:#9CA3AF;text-align:center">rebase ${esc(pr.headRefName)} onto ${esc(pr.baseRefName||'main')} — must resolve before merge</span></div></div></div>`;
   }
   if(isMerged){
     h+=`<div id="railStep1" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">✓</span><div style="flex:1"><div style="font-size:13px;font-weight:700">Merged</div><div class="mono" style="font-size:11px;color:#6B7280">PR #${pr.number} · ${esc(pr.state||'merged')} · ${esc(pr.headRefName||'')}</div><div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:2px">gh pr merge ${pr.number} --squash</div></div></div>`;
@@ -801,16 +851,16 @@ async function renderPR(){
     const btnBg = canMerge ? '#111111' : '#F3F4F6';
     const btnColor = canMerge ? '#FFFFFF' : '#9CA3AF';
     const btnBorder = canMerge ? '#111111' : '#E5E7EB';
-    h+=`<div id="railStep1" style="background:${cardBg};border:1px solid ${cardBorder};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;opacity:${cardOpacity}"><div style="display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:${stepBg};color:${stepColor};border:1px solid ${stepBorder};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">1</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:${isDisabled?'#6B7280':'#111111'}">${ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div class="mono" style="font-size:11px;color:${isDisabled?'#9CA3AF':ciColor}">${ciDisplay} · ${esc(pr.mergeable||'unknown')}</div><div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:2px">${canMerge ? 'gh pr merge '+pr.number+' --squash' : (pr.mergeable==='CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks')}</div></div></div><button class="btn" id="mergeBtn2" style="width:100%;justify-content:center;background:${btnBg};color:${btnColor};border-color:${btnBorder}" ${canMerge?'':'disabled'}>Merge</button><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;opacity:${isDisabled?'0.62':1}"><input type="checkbox" id="deleteBranchRail" ${isDisabled?'disabled':''}> Delete branch after merge</label></div>`;
+    h+=`<div id="railStep1" style="background:${cardBg};border:1px solid ${cardBorder};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;opacity:${cardOpacity}"><div style="display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:${stepBg};color:${stepColor};border:1px solid ${stepBorder};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">1</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:${isDisabled?'#6B7280':'#111111'}">${ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:${isDisabled?'#9CA3AF':ciColor}">${ciDisplay} · ${esc(pr.mergeable||'unknown')}</div><div class="mono" style="font-size:10px;font-weight:500;color:#9CA3AF;margin-top:2px">${canMerge ? 'gh pr merge '+pr.number+' --squash' : (pr.mergeable==='CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks')}</div></div></div><button class="btn" id="mergeBtn2" style="width:100%;justify-content:center;background:${btnBg};color:${btnColor};border-color:${btnBorder}" ${canMerge?'':'disabled'}>Merge</button><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;opacity:${isDisabled?'0.62':1}"><input type="checkbox" id="deleteBranchRail" ${isDisabled?'disabled':''}> Delete branch after merge</label></div>`;
   }
   const deployEnabled = isMerged;
   const deployBg = deployEnabled ? '#111111' : '#FFFFFF';
   const deployBorder = '#E5E7EB';
   const deployOpacity = deployEnabled ? '1' : '0.62';
-  h+=`<div style="background:${deployBg};border:1px solid ${deployBorder};border-radius:12px;padding:12px 14px;display:flex;gap:10px;opacity:${deployOpacity}"><span style="width:26px;height:26px;border-radius:999px;background:${deployEnabled?'#111111':'#F3F4F6'};color:${deployEnabled?'#FFFFFF':'#9CA3AF'};border:1px solid ${deployEnabled?'#111111':'#E5E7EB'};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">2</span><div style="flex:1"><div style="color:${deployEnabled?'#FFFFFF':'#6B7280'};font-size:13px;font-weight:700">Deploy?</div><div class="mono" style="font-size:11px;color:${deployEnabled?'rgba(255,255,255,0.7)':'#9CA3AF'};word-break:break-all">${esc(repoState.deployInfo?.sshCmd || repoState.deployInfo?.cmd || 'no deploy configured')}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="railDeploy" style="flex:1;background:${deployEnabled?'#111111':'#F3F4F6'};color:${deployEnabled?'#FFFFFF':'#9CA3AF'};border-color:${deployEnabled?'#111111':'#E5E7EB'};justify-content:center" ${deployEnabled?'':'disabled'}>Deploy now</button><button class="btn" id="railDry" style="background:${deployEnabled?'#FFFFFF':'#F3F4F6'};color:${deployEnabled?'#9CA3AF':'#6B7280'};border-color:${deployEnabled?'#E5E7EB':'#E5E7EB'}" ${deployEnabled?'':'disabled'}>Dry run</button></div><div class="mono" style="font-size:10px;color:${deployEnabled?'rgba(255,255,255,0.5)':'#9CA3AF'};margin-top:4px">${deployEnabled?'streams stdout/stderr live · failure stops the chain':'Available after merge'}</div></div></div>`;
-  const closeEnabled = isMerged;
+  h+=`<div style="background:${deployBg};border:1px solid ${deployBorder};border-radius:12px;padding:12px 14px;display:flex;gap:10px;opacity:${deployOpacity}"><span style="width:26px;height:26px;border-radius:999px;background:${deployEnabled?'#FFFFFF':'#F3F4F6'};color:${deployEnabled?'#111111':'#9CA3AF'};border:1px solid ${deployEnabled?'#FFFFFF':'#E5E7EB'};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">2</span><div style="flex:1"><div style="color:${deployEnabled?'#FFFFFF':'#6B7280'};font-size:13px;font-weight:700">Deploy?</div><div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="railDeploy" style="flex:1;background:${deployEnabled?'#FFFFFF':'#F3F4F6'};color:${deployEnabled?'#111111':'#9CA3AF'};border-color:${deployEnabled?'#FFFFFF':'#E5E7EB'};justify-content:center" ${deployEnabled?'':'disabled'}>Deploy now</button><button class="btn" id="railDry" style="background:${deployEnabled?'#FFFFFF':'#F3F4F6'};color:${deployEnabled?'#9CA3AF':'#6B7280'};border-color:${deployEnabled?'#E5E7EB':'#E5E7EB'}" ${deployEnabled?'':'disabled'}>Dry run</button></div><div style="font-family:Space Grotesk;font-size:10px;font-weight:500;color:${deployEnabled?'rgba(255,255,255,0.5)':'#9CA3AF'};margin-top:4px">${deployEnabled?'streams stdout/stderr live · failure stops the chain':'Available after merge'}</div></div></div>`;
+  const closeEnabled = isMerged && !!repoState.deployedSha;
   const closeOpacity = closeEnabled ? '1' : '0.62';
-  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;opacity:${closeOpacity}"><span style="width:26px;height:26px;border-radius:999px;background:${closeEnabled?'#111111':'#F3F4F6'};border:1px solid ${closeEnabled?'#111111':'#E5E7EB'};color:${closeEnabled?'#FFFFFF':'#9CA3AF'};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">3</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:${closeEnabled?'#111111':'#6B7280'}">Close bug</div><div class="mono" style="font-size:11px;color:${closeEnabled?'#6B7280':'#9CA3AF'}">detail bugs close ${pr.detailBugId||'—'} --state resolved + gh issue close #${pr.number}</div><button class="btn" id="railClose" style="width:100%;margin-top:8px;justify-content:center;background:${closeEnabled?'#111111':'#F3F4F6'};color:${closeEnabled?'#FFFFFF':'#9CA3AF'};border-color:${closeEnabled?'#111111':'#E5E7EB'}" ${closeEnabled?'':'disabled'}>${closeEnabled?'Close now':'Close — disabled until deploy'}</button></div></div>`;
+  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;opacity:${closeOpacity}"><span style="width:26px;height:26px;border-radius:999px;background:${closeEnabled?'#111111':'#F3F4F6'};border:1px solid ${closeEnabled?'#111111':'#E5E7EB'};color:${closeEnabled?'#FFFFFF':'#9CA3AF'};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">3</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:${closeEnabled?'#111111':'#6B7280'}">Close bug</div><div class="mono" style="font-size:11px;font-weight:500;color:${closeEnabled?'#6B7280':'#9CA3AF'}">detail bugs close ${pr.detailBugId||'—'} --state resolved + gh issue close #${pr.number}</div><button class="btn" id="railClose" style="width:100%;margin-top:8px;justify-content:center;background:${closeEnabled?'#111111':'#F3F4F6'};color:${closeEnabled?'#FFFFFF':'#9CA3AF'};border-color:${closeEnabled?'#111111':'#E5E7EB'}" ${closeEnabled?'':'disabled'}>${closeEnabled?'Close now':'Close — disabled until deploy'}</button></div></div>`;
   h+=`<div style="display:flex;gap:8px;margin-top:6px"><a class="btn" href="https://github.com/${repo}/pull/${prNum}" target="_blank" style="flex:1;justify-content:center">View on GitHub ↗</a></div></div></div>`;
   $app.innerHTML=h;
   document.getElementById('backBtn')?.addEventListener('click',()=>{view='prs';pushUrl();render();});
@@ -852,7 +902,7 @@ async function renderPR(){
         const btn2=document.getElementById('autofixConflictBtn');
         if(btn2){
           btn2.disabled=false;
-          btn2.innerHTML=`Autofix conflict with opencode`;
+          btn2.innerHTML=`Autofix conflict`;
         }
         // job finished — refresh PR to see if it's now mergeable
         try{
@@ -880,7 +930,7 @@ async function renderPR(){
       if(el) el.innerHTML+=`<div style="margin-top:8px;padding:8px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:11px">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||pr.detailBugId||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
       refreshAutofixConflictState();
     }catch(e){
-      btn.disabled=false; btn.textContent='Autofix conflict with opencode';
+      btn.disabled=false; btn.textContent='Autofix conflict';
       alert('autofix failed: '+e.message);
     }
   });
@@ -903,11 +953,11 @@ async function renderPR(){
         if(j.error) el.innerHTML=`<span style="color:#991B1B">${esc(j.error)}</span>`;
         else if(j.conflicts && j.conflicts.length) {
           let h=`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">` + j.conflicts.map(f=> `<div style="display:flex;gap:6px;align-items:center"><span style="color:#DC2626">≠</span><span class="mono" style="font-size:12px;font-weight:700;color:#111111">${esc(f)}</span><span class="mono" style="font-size:10px;color:#9CA3AF">${j.conflicts.length} file${j.conflicts.length===1?'':'s'} with conflict markers</span></div>`).join('') + `</div>`;
-          if(j.rawPreview) h+=`<div style="display:block;clear:both;width:100%;margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;max-width:100%"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">Conflicted hunks — ${esc(j.conflicts[0])}</div><div style="max-height:320px;overflow:auto;background:#FFFFFF;max-width:100%;word-break:break-word;overflow-wrap:break-word">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
+          if(j.rawPreview) h+=`<div style="display:block;clear:both;width:100%;margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;max-width:100%"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">Conflicted hunks — ${esc(j.conflicts[0])}</div><div style="max-height:320px;overflow:auto;background:#FFFFFF;max-width:100%;word-break:break-word;overflow-wrap:break-word">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
           el.innerHTML=h;
         } else if(j.allChangedInBoth && j.allChangedInBoth.length) {
-          let h=`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">` + j.allChangedInBoth.map(f=> `<div class="mono" style="font-size:11px;font-weight:700;color:#111111">${esc(f)}</div>`).join('') + `</div><div class="mono" style="font-size:10px;color:#9CA3AF">changed in both — check locally</div>`;
-          if(j.rawPreview) h+=`<div style="margin-top:8px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;max-width:100%"><div class="mono" style="font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">Preview — ${esc(j.allChangedInBoth[0])}</div><div style="max-height:320px;overflow:auto;background:#FFFFFF;max-width:100%;word-break:break-word;overflow-wrap:break-word">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
+          let h=`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">` + j.allChangedInBoth.map(f=> `<div class="mono" style="font-size:11px;font-weight:700;color:#111111">${esc(f)}</div>`).join('') + `</div><div style="font-family:Space Grotesk;font-size:10px;font-weight:500;color:#9CA3AF">changed in both — check locally</div>`;
+          if(j.rawPreview) h+=`<div style="margin-top:8px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;max-width:100%"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">Preview — ${esc(j.allChangedInBoth[0])}</div><div style="max-height:320px;overflow:auto;background:#FFFFFF;max-width:100%;word-break:break-word;overflow-wrap:break-word">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
           el.innerHTML=h;
         } else el.innerHTML=`<span style="color:#6B7280">no conflicted files parsed — try <span class="mono">git merge-tree $(git merge-base origin/${esc(pr.baseRefName)} origin/${esc(pr.headRefName)}) origin/${esc(pr.headRefName)} origin/${esc(pr.baseRefName)}</span></span>`;
       }catch(e){
@@ -1163,13 +1213,18 @@ async function renderBug(){
   const repoName=bug.repo||bug.repoId||'unknown';
   const linked=bug.linkedIssues||[];
   const age=bug.createdAt? new Date(bug.createdAt).toISOString().slice(0,10):'—';
-  let h=`<div style="padding:10px 28px;display:flex;gap:8px;align-items:center"><button class="btn" id="backBtn">← Queue</button><span style="display:flex;align-items:center;gap:6px;background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 12px;font-family:JetBrains Mono;font-size:11px;font-weight:700;cursor:pointer" id="bugRepoBtn"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repoName)}</span><a href="https://github.com/${esc(repoName)}" target="_blank" class="mono" style="font-size:11px;color:#2563EB">View repo ↗</a></div>`;
-  h+=`<div style="padding:0 28px 20px"><div class="card"><div style="padding:16px 18px;border-bottom:1px solid #E5E7EB;display:flex;gap:12px;align-items:start"><div style="flex:1"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-family:JetBrains Mono;font-size:11px;font-weight:700;color:#111111">${esc(repoName)}</span><span class="mono" style="font-size:11px;color:#9CA3AF">· ${esc(bug.filePath||'no file')}</span></div><div style="font-size:18px;font-weight:700;letter-spacing:-0.02em">${esc(bug.title||'Bug')}</div><div class="mono" style="font-size:11px;color:#6B7280;margin-top:4px">id ${esc(bug.id)} · ${esc(bug.filePath||'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}${bug.introducedIn? ' · introduced '+esc(bug.introducedIn.sha||'').slice(0,7)+' by '+esc(bug.introducedIn.author||'') : ''}</div>${linked.length? `<div style="margin-top:6px">Linked: ${linked.map(li=>`<a class="mono" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)}</a>`).join(', ')}</div>` : '<div class="meta" style="margin-top:6px">No linked GitHub issue</div>'}</div><div>${badge(bug)}</div></div>`;
-  h+=`<div style="padding:14px 18px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="copyBugId">Copy bug id</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank">View issue ${esc(linked[0].issueId||'')}</a>`:''}<button class="btn" id="bugWorktreeBtn">Create worktree</button><button class="btn primary" id="autoFixBtn" title="Creates worktree if needed, then runs opencode /devflow to fix & open a PR">Auto-fix with opencode</button><button class="btn" id="bugRefreshBtn">Refresh</button></div>`;
+  const badgeHtml = badge(bug);
+  const fileAge = `${esc(bug.filePath||'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}`;
+  const introducedHtml = bug.introducedIn ? `${esc(bug.introducedIn.sha||'').slice(0,7)} by ${esc(bug.introducedIn.author||'')}` : '';
+  let h=`<div style="padding:10px 28px;display:flex;gap:8px;align-items:center"><button class="btn" id="backBtn">← Queue</button><span style="display:flex;align-items:center;gap:6px;background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 12px;font-family:Space Grotesk;font-size:11px;font-weight:600;cursor:pointer" id="bugRepoBtn"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repoName)}</span><a href="https://github.com/${esc(repoName)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">View repo ↗</a></div>`;
+  h+=`<div style="padding:14px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:16px;align-items:flex-start"><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badgeHtml}<span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(repoName)} · ${esc(bug.filePath||'no file')} · ${esc(age)}</span></div><div style="font-family:Space Grotesk;font-size:22px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(bug.title||'Bug')}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(bug.id)}</span><span style="color:#E5E7EB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${esc(fileAge)}${introducedHtml ? ' · introduced '+introducedHtml : ''}</span></div></div><div style="flex-shrink:0">${badgeHtml}</div></div>`;
+  h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}<button class="btn" id="bugWorktreeBtn" style="padding:6px 12px">Create worktree</button><button class="btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111">Auto-fix</button><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue'}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
   const renderedMd = mdToHtml(bug.summary||'');
-  h+=`<div style="margin:0 18px 18px;border:1px solid #E5E7EB;border-radius:10px;padding:16px;background:#FFFEF7;max-height:60vh;overflow:auto"><div class="markdown">${renderedMd||'<span class="meta">No description</span>'}</div></div>`;
-  h+=`<div id="wt-out" class="stream" style="display:none;margin:0 18px 18px"></div><div id="autoFix-banner" style="display:none" class="autofix-banner"><span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix running</span><span class="mono" style="font-size:11px;color:#6B7280">opencode is fixing this bug in the worktree — live log below</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span></div><div id="autoFix-out" class="stream" style="display:none;margin:0 18px 18px;white-space:pre-wrap"></div></div><div class="mono" style="font-size:11px;color:#9CA3AF;margin-top:8px">CLI: devflow worktree ${esc(bug.id)} — ~/.cache/devflow/worktrees/${esc((repoName||'').replace('/','__'))}/${esc(bug.id)} · Auto-fix runs <span class="mono">opencode run --auto</span> in that worktree</div></div>`;
+  h+=`<div style="display:flex;gap:24px;padding:16px 28px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div></div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div><div style="height:1px;background:#F3F4F6"></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">Future: Close · Ignore · Snooze (muted)</span></div></div></div>`;
+  h+=`<div style="margin:16px 28px 0;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span></div><div id="autoFix-banner" style="display:none" class="autofix-banner"><span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix running</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">agent is fixing this bug in the worktree — live log below</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span></div><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div>`;
   $app.innerHTML=h;
+  // fill in which agent Auto-fix will run (per-repo > defaults > opencode)
+  (async()=>{ try{ const r=await fetch('/api/config'); const j=await r.json(); const cfg=j.config||{}; const raw=cfg.repos?.[repoName]?.agent ?? cfg.defaults?.agent ?? 'opencode'; const cmd=typeof raw==='string'?raw:((raw&&raw.command)||'opencode'); const el=document.querySelector('[data-agent-cmd]'); if(el) el.textContent=cmd; }catch{} })();
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   document.getElementById('bugRepoBtn').addEventListener('click',()=>{ const f=overview?.repos.find(r=>r.repo===repoName); if(f){ selectedRepo=repoName; view='repo';pushUrl();render(); } else { view='queue';pushUrl();render(); } });
   document.getElementById('copyBugId').addEventListener('click',async()=>{ try{ await navigator.clipboard.writeText(bug.id); const b=document.getElementById('copyBugId'); b.innerHTML = ansiToHtml('Copied!'); setTimeout(()=>b.innerHTML = ansiToHtml('Copy bug id'),1200);}catch{ prompt('Copy bug id',bug.id);} });
@@ -1180,10 +1235,14 @@ async function renderBug(){
   function setAutoFixRunning(running){
     const banner=document.getElementById('autoFix-banner');
     const btn=document.getElementById('autoFixBtn');
+    const idle=document.getElementById('autoFix-idle');
+    const status=document.getElementById('autoFix-status');
     if(banner) banner.style.display = running ? 'flex' : 'none';
+    if(idle) idle.style.display = running ? 'none' : 'block';
+    if(status) status.textContent = running ? 'running' : 'idle';
     if(btn){
       btn.disabled = running;
-      btn.innerHTML = running ? '<span class="spinner"></span> Autofixing…' : 'Auto-fix with opencode';
+      btn.innerHTML = running ? '<span class="spinner"></span> Autofixing…' : 'Auto-fix';
     }
   }
   async function pollAutoFix(){
@@ -1194,6 +1253,8 @@ async function renderBug(){
       const out=document.getElementById('autoFix-out');
       const banner=document.getElementById('autoFix-banner');
       if(!out) return;
+      const idle2=document.getElementById('autoFix-idle');
+      if(idle2) idle2.style.display='none';
       out.style.display='block';
       const head=`[${j.status}] pid ${j.pid||'?'} · ${j.startedAt||''} · ${j.running?'running':'done'}\nWorktree: ${j.worktreePath||''}\n---\n`;
       out.innerHTML = ansiToHtml(head+(j.log||'')); out.scrollTop=out.scrollHeight;
@@ -1204,7 +1265,7 @@ async function renderBug(){
           const lines=(j.log||'').split('\n').filter(l=>l.trim());
           // try to infer step from log keywords, fallback to last line
           const logLower=(j.log||'').toLowerCase();
-          let step='opencode is working…';
+          let step='agent is working…';
           if(/gh pr create|creating pr|pr link/i.test(j.log||'')) step='Opening PR…';
           else if(/git commit|committing|delegate.*@git/i.test(j.log||'')) step='Committing…';
           else if(/npm test|running tests|test.*pass|vitest|pytest|jest/i.test(j.log||'')) step='Running tests…';
@@ -1227,7 +1288,7 @@ async function renderBug(){
           setAutoFixRunning(false);
         }
         const btn=document.getElementById('autoFixBtn');
-        if(btn){ btn.innerHTML='Auto-fix with opencode'; btn.disabled=false; }
+        if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
       }
     } catch { setAutoFixRunning(false); }
   }
@@ -1236,7 +1297,7 @@ async function renderBug(){
   document.getElementById('autoFixBtn').addEventListener('click', async()=>{
     const btn=document.getElementById('autoFixBtn'); const out=document.getElementById('autoFix-out'); const banner=document.getElementById('autoFix-banner');
     setAutoFixRunning(true);
-    out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree (if needed) and starting opencode…\n'); if(banner){ banner.style.display='flex'; banner.innerHTML='<span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix starting…</span><span class="mono" style="font-size:11px;color:#6B7280">opencode is warming up</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span>'; }
+    out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree (if needed) and starting agent…\n'); if(banner){ banner.style.display='flex'; banner.innerHTML='<span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix starting…</span><span class="mono" style="font-size:11px;color:#6B7280">agent is warming up</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span>'; }
     try{
       const r=await fetch('/api/autofix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id})});
       const j=await r.json();
@@ -1252,122 +1313,296 @@ async function renderBug(){
   });
 }
 
+function cfgLabel(t){ return `<label class="config-label">${t}</label>`; }
+
 async function renderConfig(){
-  $app.innerHTML=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden"><div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;align-items:center;gap:8px"><h3 style="margin:0;font-size:13px">Config</h3><span class="mono" style="font-size:11px;color:#6B7280" id="cfgPath"></span><span style="margin-left:auto;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">127.0.0.1 only — no auth</span></div><div style="padding:14px;display:flex;flex-direction:column;gap:12px" id="cfgBody">Loading…</div></div></div>`;
-  document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
+  document.getElementById('app').setAttribute('data-config-density','linear');
+  $app.innerHTML=`<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane"><div class="meta">Loading config…</div></div></div>`;
   try{
-    const r=await fetch('/api/config'); const j=await r.json(); configData=j.config; configErrors=j.errors||[];
-    document.getElementById('cfgPath').textContent=j.path||'';
-    // keep Config in sync with Repos page — same list as overview (Detail registry or hybrid), not the raw config file which may contain stale auto-discovered GH clones
-    const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
-    let html='';
-    if(configErrors.length) html+=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B;font-size:12px"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`;
-    if(globalRepo!=null) html+=`<div style="border:1px solid #111111;background:#111111;color:#FFFFFF;border-radius:8px;padding:10px;font-size:12px">Focused on <span class="mono" style="font-weight:700">${esc(globalRepo)}</span> — other repos dimmed. Clear the header selector to edit everything.</div>`;
-    html+=`<div style="border:1px solid #FDE68A;background:#FFFBEB;border-radius:8px;padding:10px;font-size:12px">Paths in <span class="mono">repos[repo].path</span> override discovery. Leave blank to use scan. <span class="mono">scanRoots</span> scanned to depth 4.</div>`;
-    html+=`<div style="border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Scan roots</div><textarea id="cfg-scanRoots" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;min-height:56px">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>`;
-    const dflts=configData.defaults||{}; const dBugs=dflts.bugs||'github'; const dScm=dflts.scm||'github'; const dAuto=dflts.autoDiscover!==false; const dMax=dflts.maxAutoDiscovered??50;
-    html+=`<div style="border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF"><div style="font-size:13px;font-weight:700;margin-bottom:8px">Defaults (used when per-repo not set)</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">bugs source</label><select id="cfg-defaults-bugs" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">scm</label><select id="cfg-defaults-scm" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">autoDiscover</label><select id="cfg-defaults-autoDiscover" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">maxAutoDiscovered</label><input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div class="meta" style="font-size:11px;margin-top:4px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3 (e.g. {"p0":"P1"}).</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
-    html+=`<div><label style="font-family:JetBrains Mono;font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">Raw JSON (optional — overrides form on save if edited)</label><textarea id="cfg-raw" placeholder="Leave empty to use form values" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;min-height:100px;margin-top:4px"></textarea><div class="meta" style="font-size:11px;margin-top:4px">If you paste JSON here, it will be used verbatim on save.</div></div>`;
-    for(const repo of allRepos){
-      const v=configData.repos?.[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
-      const isFocus = globalRepo!=null && repo===globalRepo;
-      const cardStyle = globalRepo==null ? 'border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF'
-        : isFocus ? 'border:1px solid #111111;border-left:3px solid #111111;border-radius:10px;padding:12px;background:#FFFFFF;box-shadow:0 0 0 2px rgba(17,17,17,.08)'
-        : 'border:1px solid #E5E7EB;border-radius:10px;padding:12px;background:#FFFFFF;opacity:0.55';
-      const bugsVal=v.bugs||''; const scmVal=v.scm||''; const prioStr=v.priorityLabels? JSON.stringify(v.priorityLabels):''; const enabled=v.enabled!==false;
-      html+=`<div style="${cardStyle}" data-repo="${esc(repo)}"><div style="display:flex;align-items:center;gap:8px"><div class="mono" style="font-size:13px;font-weight:700;flex:1">${esc(repo)}</div><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn small" data-save-repo="${esc(repo)}" style="padding:4px 10px;font-size:11px;white-space:nowrap">Save this repo</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">Local path override</label><input data-f="path" value="${esc(v.path||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">merge strategy</label><select data-f="merge" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">deploy type</label><select data-f="deploy.type" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">host</label><input data-f="deploy.host" value="${esc(dep.host||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">dir</label><input data-f="deploy.dir" value="${esc(dep.dir||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">post command</label><input data-f="deploy.post" value="${esc(dep.post||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">cmd (script)</label><input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">bugs source</label><select data-f="bugs" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option></select></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">scm</label><select data-f="scm" style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-size:13px;margin-top:4px"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div><label class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#6B7280">priorityLabels (json, e.g. {"p0":"P1","bug":"P2"})</label><input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' style="width:100%;border:1px solid #E5E7EB;border-radius:8px;padding:8px;font-family:JetBrains Mono;font-size:13px;margin-top:4px"></div><div class="meta" style="font-size:11px;color:#6B7280" data-save-out></div></div></div>`;
-    }
-    html+=`<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cfg-cancel">Cancel</button><button class="btn primary" id="cfg-save">Save config</button></div><div id="cfg-out" class="meta" style="margin-top:8px"></div>`;
-    document.getElementById('cfgBody').innerHTML=html;
-    // scanRoots / raw json stay visible (they're outside the repo cards); only cards dim
-    if(globalRepo) document.querySelector(`#cfgBody [data-repo="${globalRepo}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
-    document.getElementById('cfg-cancel').addEventListener('click',()=>{view='queue';pushUrl();render();});
-    document.getElementById('cfg-save').addEventListener('click', saveConfig);
-    document.querySelectorAll('[data-f="deploy.type"]').forEach(sel=>{ const toggle=()=>{ const row=sel.closest('[data-repo]'); const f=row.querySelector('[data-deploy-fields]'); f.style.opacity= sel.value==='none'?'0.45':'1'; }; sel.addEventListener('change',toggle); toggle(); });
-    document.querySelectorAll('[data-f="enabled"]').forEach(cb=>{
-      const row=cb.closest('[data-repo]');
-      const update=()=>{
-        const on=cb.checked;
-        const label=row.querySelector('[data-f="enabled"] + span'); if(label){ label.textContent=on?'Enabled':'Disabled'; label.style.color=on?'#059669':'#9CA3AF'; }
-        row.style.opacity=on?'1':'0.55';
-        row.querySelectorAll('input, select').forEach(el=>{ if(el!==cb) el.disabled=!on; });
-        const saveBtn=row.querySelector('[data-save-repo]'); if(saveBtn) saveBtn.disabled=false;
-      };
-      cb.addEventListener('change', update); update();
-    });
-    const applyBtn=document.getElementById('cfg-apply-all');
-    if(applyBtn) applyBtn.addEventListener('click', ()=>{
-      const dB=document.getElementById('cfg-defaults-bugs')?.value||'github';
-      const dS=document.getElementById('cfg-defaults-scm')?.value||'github';
-      const box=document.getElementById('modalBox');
-      box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Apply defaults to all repos?</h3><div class="meta">This will set <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for <b>${document.querySelectorAll('[data-repo]').length} repos</b>, overwriting any per-repo overrides. You still need to click <b>Save config</b>.</div><div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:8px;margin-top:10px;color:#991B1B;font-size:12px">Warning: per-repo <span class="mono">priorityLabels</span> etc. are kept, but <span class="mono">bugs</span>/<span class="mono">scm</span> will be overwritten.</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
-      document.getElementById('modal').classList.add('open');
-      document.getElementById('aa-cancel').onclick=()=> document.getElementById('modal').classList.remove('open');
-      document.getElementById('aa-apply').onclick=async()=>{
-        const rows=document.querySelectorAll('[data-repo]');
-        let changed=0;
-        rows.forEach(row=>{
-          const b=row.querySelector('[data-f="bugs"]');
-          const s=row.querySelector('[data-f="scm"]');
-          if(b){ b.value=dB; b.dispatchEvent(new Event('change', {bubbles:true})); b.style.outline='2px solid #111111'; setTimeout(()=> b.style.outline='', 1200); changed++; }
-          if(s){ s.value=dS; s.dispatchEvent(new Event('change', {bubbles:true})); s.style.outline='2px solid #111111'; setTimeout(()=> s.style.outline='', 1200); }
-          row.style.transition='background 0.3s'; row.style.background='#FEF3C7'; setTimeout(()=> row.style.background='', 800);
-        });
-        document.getElementById('modal').classList.remove('open');
-        const out=document.getElementById('cfg-out'); if(out) out.innerHTML=ansiToHtml(`Applied ${dB}/${dS} to ${changed} repos — saving…`);
-        if(changed===0 && out) out.innerHTML=ansiToHtml(`No repos found to update — is the config list empty?`);
-        else {
-          // auto-save
-          await saveConfig();
-          if(out) out.innerHTML+=ansiToHtml(`\nAuto-saved.`);
-        }
-      };
-    // per-repo save buttons
-    document.querySelectorAll('[data-save-repo]').forEach(btn=>{
-      btn.addEventListener('click', async()=>{
-        const repo=btn.dataset.saveRepo;
-        const row=document.querySelector(`[data-repo="${CSS.escape(repo)}"]`);
-        if(!row) return;
-        const outRow=row.querySelector('[data-save-out]'); if(outRow) outRow.textContent='Saving…';
-        btn.disabled=true; const old=btn.textContent; btn.textContent='Saving…';
-        try{
-          await saveConfig();
-          if(outRow) outRow.textContent='Saved';
-          row.style.transition='background 0.3s'; row.style.background='#D1FAE5'; setTimeout(()=> row.style.background='', 800);
-        }catch(e){
-          if(outRow) outRow.textContent='Save failed: '+e.message;
-        }finally{
-          btn.disabled=false; btn.textContent=old;
-          setTimeout(()=>{ if(outRow) outRow.textContent=''; }, 2000);
-        }
-      });
-    });
-    });
-  }catch(e){ document.getElementById('cfgBody').innerHTML=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B">Failed: ${esc(e.message)}</div>`; }
-}
-async function saveConfig(){
-  const out=document.getElementById('cfg-out'); out.innerHTML = ansiToHtml('Saving…'); const raw=document.getElementById('cfg-raw')?.value.trim()||'';
-  let payload;
-  if(raw){ try{ payload=JSON.parse(raw); }catch(e){ out.innerHTML=`<span style="color:#DC2626">Raw JSON invalid: ${esc(e.message)}</span>`; return; } }
-  else {
-    const scanRoots=document.getElementById('cfg-scanRoots').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
-    const defaults={};
-    const dBugs=document.getElementById('cfg-defaults-bugs')?.value; const dScm=document.getElementById('cfg-defaults-scm')?.value; const dAuto=document.getElementById('cfg-defaults-autoDiscover')?.value; const dMax=document.getElementById('cfg-defaults-max')?.value;
-    if(dBugs) defaults.bugs=dBugs; if(dScm) defaults.scm=dScm; if(dAuto) defaults.autoDiscover=dAuto==='true'; if(dMax!=='' && dMax!=null){ const n=parseInt(dMax,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; }
-    const repos={};
-    document.querySelectorAll('[data-repo]').forEach(row=>{ const repo=row.dataset.repo; const pathVal=row.querySelector('[data-f="path"]').value.trim(); const merge=row.querySelector('[data-f="merge"]').value.trim(); const dtype=row.querySelector('[data-f="deploy.type"]').value; const host=row.querySelector('[data-f="deploy.host"]').value.trim(); const dir=row.querySelector('[data-f="deploy.dir"]').value.trim(); const post=row.querySelector('[data-f="deploy.post"]').value.trim(); const cmd=row.querySelector('[data-f="deploy.cmd"]').value.trim(); const bugs=row.querySelector('[data-f="bugs"]')?.value.trim(); const scm=row.querySelector('[data-f="scm"]')?.value.trim(); const prioRaw=row.querySelector('[data-f="priorityLabels"]')?.value.trim(); const enabledEl=row.querySelector('[data-f="enabled"]'); const enabled=enabledEl? enabledEl.checked : true; const entry={}; if(pathVal) entry.path=pathVal; if(merge) entry.merge=merge; if(bugs) entry.bugs=bugs; if(scm) entry.scm=scm; if(!enabled) entry.enabled=false; if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed && typeof parsed==='object' && Object.keys(parsed).length) entry.priorityLabels=parsed; }catch(e){ /* let server validation catch it */ entry.priorityLabels=prioRaw; } } if(dtype && dtype!=='none'){ entry.deploy={type:dtype}; if(host) entry.deploy.host=host; if(dir) entry.deploy.dir=dir; if(post) entry.deploy.post=post; if(cmd) entry.deploy.cmd=cmd; } if(Object.keys(entry).length) repos[repo]=entry; else if(bugs||scm||prioRaw||!enabled) repos[repo]=entry; });
-    payload={scanRoots, repos, defaults: Object.keys(defaults).length? defaults: undefined};
-    if(!payload.defaults) delete payload.defaults;
+    const r=await fetch('/api/config'); const j=await r.json();
+    configData=j.config||{}; configErrors=j.errors||[];
+    configSnapshot=JSON.parse(JSON.stringify(configData));
+    try{ const ap=await fetch('/api/agent-presets'); if(ap.ok) agentPresetsCache=await ap.json(); }catch{}
+    renderConfigRail();
+    renderConfigSection();
+  }catch(e){
+    const pane=document.getElementById('configPane');
+    if(pane) pane.innerHTML=`<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B">Failed to load config: ${esc(e.message)}</div>`;
   }
-  try{ const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); const j=await r.json(); if(!r.ok){ out.innerHTML=`<span style="color:#DC2626">Validation failed:</span><br>${(j.errors||[j.error]).map(esc).join('<br>')}`; return; } out.innerHTML = ansiToHtml('Saved — refreshing…'); await load(); view='queue';pushUrl();render(); }catch(e){ out.innerHTML = ansiToHtml('Save failed: '+e.message); }
 }
 
+function renderConfigRail(){
+  const rail=document.getElementById('configRail');
+  if(!rail||!configData) return;
+  const repoCount = overview ? overview.repos.length : Object.keys(configData.repos||{}).length;
+  const items=[['scanning','Scanning'],['defaults','Defaults'],['agent','Agent']];
+  let h=`<div class="config-rail-group">General</div>`;
+  for(const [id,label] of items){
+    h+=`<div class="config-rail-item ${configSection===id?'active':''}" data-config-section="${id}" role="tab" aria-selected="${configSection===id}" tabindex="0">${label}</div>`;
+  }
+  h+=`<div class="config-rail-group">Repos</div>`;
+  h+=`<div class="config-rail-item ${configSection==='repos'?'active':''}" data-config-section="repos" role="tab" aria-selected="${configSection==='repos'}" tabindex="0">Repos<span class="rail-count">${repoCount}</span></div>`;
+  rail.innerHTML=h;
+  rail.querySelectorAll('[data-config-section]').forEach(el=>{
+    const go=()=>configNavigate(el.dataset.configSection, null);
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } });
+  });
+}
+
+function configNavigate(section, repo){
+  if(configDirty){ showDirtyModal(()=>{ configDirty=false; configSection=section; configRepo=repo; replaceUrl(); renderConfig(); }); return; }
+  configSection=section; configRepo=repo; replaceUrl(); renderConfig();
+}
+
+function showDirtyModal(onDiscard){
+  const box=document.getElementById('modalBox');
+  box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="dm-cancel">Cancel</button><button class="btn" id="dm-discard">Discard</button><button class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta" style="margin-top:8px"></div></div>`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('dm-cancel').onclick=()=>document.getElementById('modal').classList.remove('open');
+  document.getElementById('dm-discard').onclick=()=>{ document.getElementById('modal').classList.remove('open'); onDiscard(); };
+  document.getElementById('dm-save').onclick=async()=>{
+    const out=document.getElementById('dm-out'); out.textContent='Saving…';
+    const ok=await saveConfigGlobal();
+    if(ok){ document.getElementById('modal').classList.remove('open'); onDiscard(); }
+    else out.textContent='Save failed — fix errors first';
+  };
+}
+
+function markConfigDirty(){ configDirty=true; updateConfigSaveBar(); }
+
+function renderConfigSection(){
+  const pane=document.getElementById('configPane');
+  if(!pane||!configData) return;
+  let body='';
+  if(configSection==='scanning') body=cfgScanningHtml();
+  else if(configSection==='defaults') body=cfgDefaultsHtml();
+  else if(configSection==='agent') body=cfgAgentHtml();
+  else if(configSection==='repos') body= configRepo ? cfgRepoDetailHtml(configRepo) : cfgReposListHtml();
+  const errorsHtml= configErrors.length? `<div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:10px;color:#991B1B;font-size:12px"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`:'';
+  const focusHtml= globalRepo!=null? `<div style="border:1px solid #111111;background:#111111;color:#FFFFFF;border-radius:8px;padding:10px;font-size:12px">Focused on <span class="mono" style="font-weight:700">${esc(globalRepo)}</span>. Clear the header selector to edit everything.</div>`:'';
+  pane.innerHTML=errorsHtml+focusHtml+body+cfgAdvancedHtml()+`<div id="config-pane-out"></div>`;
+  updateConfigSaveBar();
+  wireConfigSection();
+}
+
+function cfgScanningHtml(){
+  return `<div class="config-card"><h4>Scan roots</h4><div class="meta" style="font-size:11px;margin-bottom:6px">One path per line. Paths in <span class="mono">repos[repo].path</span> override discovery. Scanned to depth 4.</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input" style="min-height:70px;resize:vertical">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>`;
+}
+
+function cfgDefaultsHtml(){
+  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50;
+  return `<div class="config-card"><h4>Defaults (used when per-repo not set)</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('autoDiscover')}<select id="cfg-defaults-autoDiscover" class="config-input"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="meta" style="font-size:11px;margin-top:6px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3.</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
+}
+
+function cfgAgentHtml(){
+  const presets=agentPresetsCache.presets||{};
+  const dflts=configData.defaults||{}; const rawAgent=dflts.agent;
+  const curAgent=typeof rawAgent==='string'
+    ? (presets[rawAgent]?{command:presets[rawAgent].command,args:[...presets[rawAgent].args],cwd:presets[rawAgent].cwd||''}:{command:rawAgent,args:['{prompt}'],cwd:'{worktree}'})
+    : {command:(rawAgent&&rawAgent.command)||'opencode',args:(rawAgent&&Array.isArray(rawAgent.args))?rawAgent.args:null,cwd:(rawAgent&&typeof rawAgent.cwd==='string')?rawAgent.cwd:null};
+  const matchKey=Object.entries(presets).find(([k,p])=>p.command===curAgent.command&&(!curAgent.args||JSON.stringify(p.args)===JSON.stringify(curAgent.args))&&(curAgent.cwd==null||(p.cwd||'')===(curAgent.cwd||'')))?.[0]||'custom';
+  const agentOpts=Object.entries(presets).map(([k,p])=>`<option value="${esc(k)}" ${matchKey===k?'selected':''}>${esc(p.label||k)}</option>`).join('')+`<option value="custom" ${matchKey==='custom'?'selected':''}>custom…</option>`;
+  const ph=(agentPresetsCache.placeholders||[]).map(v=>`<span style="display:inline-block;margin-right:14px"><span style="color:#111111;font-weight:700">${esc(v)}</span> ${esc((agentPresetsCache.help||{})[v]||'')}</span>`).join('');
+  return `<div class="config-card"><h4>Agent (AI CLI used by autofix)</h4><div class="meta" style="font-size:11px;margin-bottom:8px">Pick a preset to autofill, then edit freely. Per-repo <span class="mono">agent</span> overrides this.</div><div class="mono" style="font-size:11px;color:#6B7280;background:#F9FAFB;border:1px solid #F3F4F6;border-radius:8px;padding:8px 10px;margin-bottom:8px">Placeholders:<br>${ph}</div><div style="display:grid;grid-template-columns:1fr 2fr;gap:10px"><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div></div><div style="margin-top:8px">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input" style="min-height:60px;resize:vertical">${esc((curAgent.args||['{prompt}']).join('\n'))}</textarea></div><div style="margin-top:8px">${cfgLabel('cwd (blank = inherit devflow’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd||'')}" placeholder="{worktree}" class="config-input"></div></div>`;
+}
+
+function cfgReposListHtml(){
+  const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
+  const q=configReposSearch.toLowerCase();
+  const filtered=allRepos.filter(r=>r.toLowerCase().includes(q));
+  let rows='';
+  if(!allRepos.length){
+    rows=`<div style="padding:24px;text-align:center;color:#6B7280">No repos yet — add scanRoots or create one below.<div style="margin-top:10px"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input" style="max-width:280px;display:inline-block"><button class="btn" id="cfg-add-repo-btn" style="margin-left:8px">Add repo</button></div></div>`;
+  } else if(!filtered.length){
+    rows=`<div style="padding:20px;text-align:center;color:#6B7280">No repos match “${esc(configReposSearch)}”.</div>`;
+  } else {
+    for(const repo of filtered){
+      const v=(configData.repos||{})[repo]||{};
+      const enabled=v.enabled!==false;
+      const isFocus=globalRepo!=null&&repo===globalRepo;
+      const dep=(v.deploy&&v.deploy.type&&v.deploy.type!=='none')?`<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">deploy</span>`:`<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">no deploy</span>`;
+      rows+=`<div class="config-repo-row ${isFocus?'focused':''}" data-config-repo-row="${esc(repo)}"><span class="mono" style="font-size:13px;font-weight:700;flex:1">${esc(repo)}</span><span class="mono" style="font-size:11px;color:#6B7280;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.path||'')}</span>${dep}<span class="mono" style="font-size:10px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'On':'Off'}</span><span style="color:#9CA3AF">›</span></div>`;
+    }
+  }
+  const hint=globalRepo!=null?`<div class="mono" style="font-size:10px;color:#6B7280;margin-top:6px">Focused on ${esc(globalRepo)} — clear the header selector to multi-search.</div>`:'';
+  return `<div class="config-card" style="padding:0;overflow:hidden"><div style="padding:10px 12px;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="mono" style="font-size:12px;font-weight:700;color:#111111">${filtered.length}${filtered.length!==allRepos.length?' / '+allRepos.length:''} repos</span><input id="config-repos-search" placeholder="Filter repos…" value="${esc(configReposSearch)}" class="config-input" style="margin:0 0 0 auto;max-width:220px">${hint}</div>${rows}</div>`;
+}
+
+function cfgRepoDetailHtml(repo){
+  const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
+  if(!allRepos.includes(repo) && !(configData.repos||{})[repo]){
+    return `<div class="config-card"><h4>Repo not found</h4><div class="meta" style="font-size:12px;margin-bottom:8px">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div>${cfgLabel('Local path')}<input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div style="margin-top:10px"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`;
+  }
+  const v=(configData.repos||{})[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
+  const dflts=configData.defaults||{}; const dBugs=dflts.bugs||'github'; const dScm=dflts.scm||'github';
+  const bugsVal=v.bugs||''; const scmVal=v.scm||''; const prioStr=v.priorityLabels?JSON.stringify(v.priorityLabels):''; const enabled=v.enabled!==false;
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
+}
+
+function cfgAdvancedHtml(){
+  return `<details class="config-advanced" id="config-advanced"><summary>▸ Advanced — Raw JSON (optional, overrides form on save)</summary><div class="config-advanced-body"><div id="cfg-raw-banner" style="display:none;border:1px solid #FDE68A;background:#FFFBEB;border-radius:8px;padding:8px;font-size:11px;color:#92400E;margin-bottom:8px">Raw JSON is non-empty — it will override form values on save.</div>${cfgLabel('Raw JSON')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input" style="min-height:90px;resize:vertical"></textarea></div></details>`;
+}
+
+function updateConfigSaveBar(){
+  const pane=document.getElementById('configPane');
+  if(!pane) return;
+  let bar=document.getElementById('config-global-save');
+  if(!configDirty){ if(bar) bar.remove(); return; }
+  if(!bar){
+    bar=document.createElement('div');
+    bar.id='config-global-save';
+    bar.className='config-global-save';
+    pane.appendChild(bar);
+  }
+  bar.innerHTML=`<span style="font-size:12px;font-weight:600">Unsaved changes</span><button class="btn" id="config-discard" style="background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,0.35);padding:5px 11px;font-size:12px">Discard</button><button class="btn primary" id="config-save-global" style="background:#FFFFFF;color:#111111;border-color:#FFFFFF;padding:5px 12px;font-size:12px;margin-left:auto">Save config</button>`;
+  bar.querySelector('#config-discard').onclick=()=>{ configData=JSON.parse(JSON.stringify(configSnapshot)); configDirty=false; renderConfigSection(); };
+  bar.querySelector('#config-save-global').onclick=async()=>{ const b=bar.querySelector('#config-save-global'); b.disabled=true; b.textContent='Saving…'; const ok=await saveConfigGlobal(); b.disabled=false; b.textContent='Save config'; if(ok){ await load(); } };
+}
+
+function wireConfigSection(){
+  const pane=document.getElementById('configPane');
+  if(!pane) return;
+  pane.querySelectorAll('input, select, textarea').forEach(el=>{
+    if(el.id==='config-repos-search'||el.id==='cfg-add-repo') return;
+    el.addEventListener('input', markConfigDirty);
+    el.addEventListener('change', markConfigDirty);
+  });
+  const search=document.getElementById('config-repos-search');
+  if(search){
+    search.addEventListener('input', e=>{
+      configReposSearch=e.target.value;
+      renderConfigSection();
+      const s=document.getElementById('config-repos-search');
+      if(s){ s.focus(); try{ s.setSelectionRange(s.value.length,s.value.length); }catch{} }
+    });
+  }
+  pane.querySelectorAll('[data-config-repo-row]').forEach(row=>{
+    row.addEventListener('click',()=>{ configNavigate('repos', row.dataset.configRepoRow); });
+  });
+  document.getElementById('cfg-back-repos')?.addEventListener('click',()=>{ configNavigate('repos', null); });
+  document.getElementById('cfg-apply-all')?.addEventListener('click', wireApplyAll);
+  document.getElementById('cfg-agent-preset')?.addEventListener('change', e=>{
+    const p=(agentPresetsCache.presets||{})[e.target.value]; if(!p) return;
+    document.getElementById('cfg-agent-command').value=p.command;
+    document.getElementById('cfg-agent-args').value=(p.args||[]).join('\n');
+    document.getElementById('cfg-agent-cwd').value=p.cwd||'';
+  });
+  pane.querySelectorAll('[data-save-repo]').forEach(btn=>{
+    btn.addEventListener('click', async()=>{
+      const card=btn.closest('[data-repo]');
+      const out=card?.querySelector('[data-save-out]')||pane.querySelector('[data-save-out]');
+      const prio=pane.querySelector('[data-f="priorityLabels"]');
+      const prioErr=pane.querySelector('[data-prio-error]');
+      if(prio&&prio.value.trim()){
+        try{ JSON.parse(prio.value); if(prioErr) prioErr.style.display='none'; }
+        catch(err){ if(prioErr){ prioErr.textContent='priorityLabels must be valid JSON'; prioErr.style.display='block'; } if(out) out.textContent='Fix priorityLabels JSON first'; return; }
+      }
+      btn.disabled=true; const old=btn.textContent; btn.textContent='Saving…'; if(out) out.textContent='';
+      const ok=await saveConfigGlobal({stay:true});
+      btn.disabled=false; btn.textContent=old;
+      if(ok){ if(out) out.textContent='Saved'; if(card){ card.style.transition='background 0.3s'; card.style.background='#D1FAE5'; setTimeout(()=>card.style.background='',800); } }
+      else if(out) out.textContent='Save failed — see errors above';
+    });
+  });
+  document.getElementById('cfg-create-repo')?.addEventListener('click', async()=>{
+    const btn=document.getElementById('cfg-create-repo');
+    const repo=btn.dataset.repo;
+    const path=document.getElementById('cfg-new-path')?.value.trim()||'';
+    configData.repos=configData.repos||{}; configData.repos[repo]={}; if(path) configData.repos[repo].path=path;
+    configDirty=true;
+    const ok=await saveConfigGlobal({stay:true});
+    if(ok){ configReposSearch=''; configNavigate('repos', repo); }
+  });
+  document.getElementById('cfg-add-repo-btn')?.addEventListener('click', async()=>{
+    const inp=document.getElementById('cfg-add-repo'); const repo=inp?.value.trim();
+    if(!repo||!repo.includes('/')){ alert('Use owner/repo format'); return; }
+    configData.repos=configData.repos||{}; configData.repos[repo]={};
+    configDirty=true; await saveConfigGlobal({stay:true}); configReposSearch=''; configNavigate('repos',repo);
+  });
+  const raw=document.getElementById('cfg-raw');
+  if(raw){ raw.addEventListener('input',()=>{ const b=document.getElementById('cfg-raw-banner'); if(b) b.style.display=raw.value.trim()?'block':'none'; markConfigDirty(); }); }
+  const depSel=pane.querySelector('[data-f="deploy.type"]');
+  if(depSel){ const f=pane.querySelector('[data-deploy-fields]'); const t=()=>{ if(f) f.style.opacity=depSel.value==='none'?'0.4':'1'; }; depSel.addEventListener('change',t); t(); }
+  const en=pane.querySelector('[data-f="enabled"]');
+  if(en){ en.addEventListener('change',()=>{ const lab=pane.querySelector('[data-f="enabled"] + span'); if(lab){ lab.textContent=en.checked?'Enabled':'Disabled'; lab.style.color=en.checked?'#059669':'#9CA3AF'; } }); }
+  if(globalRepo&&configSection==='repos'&&!configRepo){ pane.querySelector('.config-repo-row.focused')?.scrollIntoView({block:'center'}); }
+}
+
+function wireApplyAll(){
+  const dB=document.getElementById('cfg-defaults-bugs')?.value||'github';
+  const dS=document.getElementById('cfg-defaults-scm')?.value||'github';
+  const box=document.getElementById('modalBox');
+  box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:8px;margin-top:10px;color:#991B1B;font-size:12px">Warning: <span class="mono">priorityLabels</span> etc. are kept; <span class="mono">bugs</span>/<span class="mono">scm</span> overwritten.</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('aa-cancel').onclick=()=>document.getElementById('modal').classList.remove('open');
+  document.getElementById('aa-apply').onclick=()=>{
+    const repos=configData.repos||{}; let n=0;
+    for(const r of Object.keys(repos)){ repos[r]={...repos[r],bugs:dB,scm:dS}; n++; }
+    markConfigDirty();
+    document.getElementById('modal').classList.remove('open');
+    const out=document.getElementById('config-pane-out'); if(out) out.innerHTML=`<div style="border:1px solid #E5E7EB;background:#F9FAFB;border-radius:8px;padding:10px;font-size:12px">Applied bugs=${esc(dB)}, scm=${esc(dS)} to ${n} repos — click Save config.</div>`;
+  };
+}
+
+async function saveConfigGlobal(opts={}){
+  const pane=document.getElementById('configPane');
+  const out=opts.outEl||document.getElementById('config-pane-out');
+  const setStatus=(msg,err)=>{ if(out) out.innerHTML=`<div style="border:1px solid ${err?'#FECACA':'#E5E7EB'};background:${err?'#FEF2F2':'#F9FAFB'};border-radius:8px;padding:10px;font-size:12px;color:${err?'#991B1B':'#374151'}">${msg}</div>`; };
+  setStatus('Saving…');
+  const raw=document.getElementById('cfg-raw')?.value.trim()||'';
+  let payload;
+  if(raw){ try{ payload=JSON.parse(raw); }catch(e){ setStatus(`<b>Raw JSON invalid:</b> ${esc(e.message)}`,true); return false; } }
+  else{
+    const scanRootsEl=document.getElementById('cfg-scanRoots');
+    const scanRoots=scanRootsEl?scanRootsEl.value.split(/\n+/).map(s=>s.trim()).filter(Boolean):(configData.scanRoots||[]);
+    const defaults={};
+    const dBugs=document.getElementById('cfg-defaults-bugs')?.value; const dScm=document.getElementById('cfg-defaults-scm')?.value; const dAuto=document.getElementById('cfg-defaults-autoDiscover')?.value; const dMax=document.getElementById('cfg-defaults-max')?.value;
+    if(dBugs) defaults.bugs=dBugs; if(dScm) defaults.scm=dScm; if(dAuto) defaults.autoDiscover=dAuto==='true'; if(dMax!==''&&dMax!=null){ const n=parseInt(dMax,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; }
+    const aCmd=document.getElementById('cfg-agent-command')?.value.trim();
+    if(aCmd){ const aArgs=(document.getElementById('cfg-agent-args')?.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean); const aCwd=document.getElementById('cfg-agent-cwd')?.value.trim()||''; const aSel=document.getElementById('cfg-agent-preset')?.value; const p=aSel&&aSel!=='custom'?(agentPresetsCache.presets||{})[aSel]:null; if(p&&p.command===aCmd&&JSON.stringify(p.args||[])===JSON.stringify(aArgs)&&(p.cwd||'')===(aCwd||'')) defaults.agent=aSel; else defaults.agent={command:aCmd,args:aArgs,...(aCwd?{cwd:aCwd}:{})}; } else defaults.agent='opencode';
+    const base={...(configData.repos||{})};
+    const card=pane?pane.querySelector('[data-repo]'):null;
+    if(card){
+      const repo=card.dataset.repo;
+      const pathVal=card.querySelector('[data-f="path"]')?.value.trim();
+      const merge=card.querySelector('[data-f="merge"]')?.value.trim();
+      const dtype=card.querySelector('[data-f="deploy.type"]')?.value;
+      const host=card.querySelector('[data-f="deploy.host"]')?.value.trim();
+      const dir=card.querySelector('[data-f="deploy.dir"]')?.value.trim();
+      const post=card.querySelector('[data-f="deploy.post"]')?.value.trim();
+      const cmd=card.querySelector('[data-f="deploy.cmd"]')?.value.trim();
+      const bugs=card.querySelector('[data-f="bugs"]')?.value.trim();
+      const scm=card.querySelector('[data-f="scm"]')?.value.trim();
+      const prioRaw=card.querySelector('[data-f="priorityLabels"]')?.value.trim();
+      const enabled=card.querySelector('[data-f="enabled"]')?.checked;
+      const e={};
+      if(pathVal) e.path=pathVal; if(merge) e.merge=merge; if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
+      if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed&&typeof parsed==='object'&&Object.keys(parsed).length) e.priorityLabels=parsed; }catch{ e.priorityLabels=prioRaw; } }
+      if(dtype&&dtype!=='none'){ e.deploy={type:dtype}; if(host) e.deploy.host=host; if(dir) e.deploy.dir=dir; if(post) e.deploy.post=post; if(cmd) e.deploy.cmd=cmd; }
+      base[repo]=e;
+    }
+    payload={scanRoots, repos:base, defaults:Object.keys(defaults).length?defaults:undefined};
+    if(!payload.defaults) delete payload.defaults;
+  }
+  try{
+    const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok){ setStatus(`<b>Validation failed:</b><br>${(j.errors||[j.error]).map(esc).join('<br>')}`,true); return false; }
+    if(j.config) configData=j.config;
+    configSnapshot=JSON.parse(JSON.stringify(configData));
+    configDirty=false;
+    setStatus('Saved ✓');
+    updateConfigSaveBar();
+    return true;
+  }catch(e){ setStatus(`Save failed: ${esc(e.message)}`,true); return false; }
+}
 document.getElementById('refreshBtn').addEventListener('click', load);
 document.getElementById('devflowNextBtn').addEventListener('click', async()=>{ const b=topBug(); if(b){ selectedBugId=b.id; view='bug'; pushUrl(); render(); } else alert(globalRepo? 'No pending bugs in '+globalRepo : 'No pending bugs'); });
 document.getElementById('navQueue').addEventListener('click',()=>{ view='queue'; pushUrl(); render(); });
 document.getElementById('navRepos').addEventListener('click',()=>{ view='repos'; pushUrl(); render(); });
 document.getElementById('navPRs').addEventListener('click',()=>{ view='prs'; pushUrl(); render(); });
-document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; pushUrl(); render(); });
+document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; configRepo=null; pushUrl(); render(); });
 document.getElementById('brandLink')?.addEventListener('click',e=>{ e.preventDefault(); view='queue'; selectedRepo=null; selectedPR=null; selectedBugId=null; pushUrl(); render(); window.scrollTo({top:0, behavior:'smooth'}); });
 document.getElementById('globalRepoSelect').addEventListener('change',e=>{ setGlobalRepo(e.target.value||null); });
 // stat cards navigation

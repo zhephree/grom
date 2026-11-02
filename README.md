@@ -15,6 +15,8 @@ pick your bug source (`detail` or `github` issues) and your host (`github`, `git
 
 per-repo overrides in `~/.config/devflow/config.json` (see `config.example.json`) let you mix — e.g. `defaults.bugs=github` globally, one `repos["myco/jira-repo"].bugs=detail` for the detail repo.
 
+the AI CLI autofix runs is also yours to pick: `defaults.agent` (or `repos[repo].agent`) accepts a preset name (`opencode`, `claude`, `codex`, `aider`, `gemini`, `cursor`), a bare command, or a full `{command, args, cwd}` object. args is a template with `{prompt}`, `{title}`, `{worktree}`, `{bugId}`, `{repo}`, `{issueId}` placeholders. the dashboard config page autofills the fields from a preset so you can edit them.
+
 ## commands
 
 ```
