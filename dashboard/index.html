@@ -89,7 +89,8 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .switch input:checked + .switch-slider:before{transform:translateX(16px)}
 .switch input:focus-visible + .switch-slider{outline:2px solid #2563EB;outline-offset:2px}
 .switch input:disabled + .switch-slider{opacity:.5;cursor:not-allowed}
-@media(max-width:980px){.bug-detail-layout{flex-direction:column}.bug-detail-rail{width:auto}}
+.bug-detail-rail{position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
+@media(max-width:980px){.bug-detail-layout{flex-direction:column}.bug-detail-rail{width:auto;position:static;max-height:none;overflow:visible}}
 .footer{padding:12px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center}
 .wrap{max-width:none}
 .card{border:1px solid #E5E7EB;border-radius:14px;background:#FFFFFF;overflow:hidden}
@@ -250,6 +251,7 @@ let configSection='scanning', configRepo=null, configDirty=false, configSnapshot
 let agentPresetsCache={presets:{},placeholders:[]};
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
+let autoFixCollapsed = localStorage.getItem('devflow:autoFixCollapsed') === 'true';
 let globalRepo = null;        // null = All, string "owner/repo" — only setGlobalRepo() writes this
 let pendingGlobalRepo = null; // ?repo= parsed before overview loads, re-validated after first load()
 
@@ -442,17 +444,18 @@ async function refreshAutofixRunning(){
     if(!same && view==='queue') render();
   }catch{}
 }
-async function load(){
+async function load(opts={}){
   const viewAtStart = view;
   const isDetailAtStart = ['bug','pr','config','repo','repos','prs'].includes(viewAtStart);
   const hadOverview = !!overview;
+  const isAuto = !!opts.isAuto;
   try{
     const cached=await fetchOverview(true);
     if(cached && cached.queue){
       overview=cached; lastGeneratedAt=cached.generatedAt;
       validateGlobalRepo();
       // don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
-      if(!isDetailAtStart || !hadOverview) render();
+      if(!isAuto && (!isDetailAtStart || !hadOverview)) render();
       updateChrome();
     }
   }catch{}
@@ -464,11 +467,29 @@ async function load(){
     if(view !== viewAtStart) { updateChrome(); return; }
     if(['bug','pr','config','repo','repos','prs'].includes(view)) {
       // first load for a deep link needs a render to populate repo/pr details
-      if(!hadOverview) render();
+      if(!hadOverview && !isAuto) render();
       else updateChrome();
       return;
     }
-    render(); updateChrome();
+    if(isAuto){
+      // auto-refresh: preserve scroll/focus to avoid jumps
+      const prevScrollY = window.scrollY;
+      const wasFilterFocused = document.activeElement && document.activeElement.id === 'filterSearch';
+      const wasFilterSel = wasFilterFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+      const wasFilterPanelDisplay = document.getElementById('filterPanel')?.style.display;
+      updateChrome();
+      if(view==='queue'){
+        render();
+        // restore scroll and focus
+        window.scrollTo(0, prevScrollY);
+        if(wasFilterFocused){
+          const el=document.getElementById('filterSearch');
+          if(el){ el.focus(); if(wasFilterSel) try{ el.setSelectionRange(wasFilterSel[0], wasFilterSel[1]); }catch{} }
+        }
+        const fp=document.getElementById('filterPanel');
+        if(fp && wasFilterPanelDisplay) fp.style.display=wasFilterPanelDisplay;
+      }
+    } else { render(); updateChrome(); }
   }catch(e){
     // only overwrite if we're on the queue
     if(['queue'].includes(view)) $app.innerHTML=`<div style="padding:40px;text-align:center;color:#6B7280">Failed to load overview: ${esc(e.message)}</div>`;
@@ -820,7 +841,7 @@ async function renderPR(){
     `</div>`;
   }
   const _cacheKey = `${repo}:${prNum}`; const _cached = window._diffCache && window._diffCache[_cacheKey]; const _cachedHtml = _cached ? renderDiff(_cached.text, _cached.conflicted) : null;
-  h+=`<div class="split"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span></div></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
+  h+=`<div class="split" style="padding-bottom:32px"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span></div></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
   const isMerged = String(pr.state||'OPEN').toUpperCase()==='MERGED';
   const ciOk = pr.ci==='pass' || pr.ci==='unknown';
   const ciDisplay = pr.ci==='unknown' ? 'no checks' : ciOk ? 'CI passing' : 'CI '+pr.ci;
@@ -1210,8 +1231,16 @@ async function renderBug(){
   if(overview){ for(const r of overview.repos){ const f=(r.pendingBugs||[]).find(b=>b.id===bugId); if(f){ bug={...f, repo:r.repo}; break; } } }
   if(!bug){ try{ const r=await fetch(`/api/bugs/${encodeURIComponent(bugId)}`); if(r.ok) bug=await r.json(); }catch{} }
   if(!bug){ $app.innerHTML=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px"><div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:12px;color:#991B1B">Bug ${esc(bugId)} not found</div></div>`; document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();}); return; }
-  const repoName=bug.repo||bug.repoId||'unknown';
+  let repoName = bug.repo;
+  if(!repoName || String(repoName).startsWith('repo_')){
+    const fromOverview = overview?.repos.find(r=> (r.pendingBugs||[]).some(b=> b.id===bugId))?.repo;
+    if(fromOverview) repoName = fromOverview;
+    else if(bug.repo && !String(bug.repo).startsWith('repo_')) repoName = bug.repo;
+    else if(bug.repoId && !String(bug.repoId).startsWith('repo_')) repoName = String(bug.repoId);
+    else repoName = '…';
+  }
   const linked=bug.linkedIssues||[];
+  const linkedPR = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id) || null;
   const age=bug.createdAt? new Date(bug.createdAt).toISOString().slice(0,10):'—';
   const badgeHtml = badge(bug);
   const fileAge = `${esc(bug.filePath||'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}`;
@@ -1220,25 +1249,36 @@ async function renderBug(){
   h+=`<div style="padding:14px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:16px;align-items:flex-start"><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badgeHtml}<span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(repoName)} · ${esc(bug.filePath||'no file')} · ${esc(age)}</span></div><div style="font-family:Space Grotesk;font-size:22px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(bug.title||'Bug')}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(bug.id)}</span><span style="color:#E5E7EB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${esc(fileAge)}${introducedHtml ? ' · introduced '+introducedHtml : ''}</span></div></div><div style="flex-shrink:0">${badgeHtml}</div></div>`;
   h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}<button class="btn" id="bugWorktreeBtn" style="padding:6px 12px">Create worktree</button><button class="btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111">Auto-fix</button><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue'}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
   const renderedMd = mdToHtml(bug.summary||'');
-  h+=`<div style="display:flex;gap:24px;padding:16px 28px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div></div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div><div style="height:1px;background:#F3F4F6"></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">Future: Close · Ignore · Snooze (muted)</span></div></div></div>`;
-  h+=`<div style="margin:16px 28px 0;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span></div><div id="autoFix-banner" style="display:none" class="autofix-banner"><span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix running</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">agent is fixing this bug in the worktree — live log below</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span></div><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div>`;
+  h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div></div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
+  h+=`<div style="margin:16px 28px 32px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;position:sticky;bottom:24px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,0.07)"><div id="autoFix-header" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;cursor:pointer"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span id="autoFix-spinner" style="display:none;align-items:center"><span class="spinner" style="width:12px;height:12px;border-width:2px"></span></span><span id="autoFix-step" style="display:none;font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280"></span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><span id="autoFix-toggle" style="width:20px;height:20px;border:1px solid #E5E7EB;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6B7280;cursor:pointer;flex-shrink:0">−</span></div><div id="autoFix-body"><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap;padding:14px 16px"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
   $app.innerHTML=h;
   // fill in which agent Auto-fix will run (per-repo > defaults > opencode)
   (async()=>{ try{ const r=await fetch('/api/config'); const j=await r.json(); const cfg=j.config||{}; const raw=cfg.repos?.[repoName]?.agent ?? cfg.defaults?.agent ?? 'opencode'; const cmd=typeof raw==='string'?raw:((raw&&raw.command)||'opencode'); const el=document.querySelector('[data-agent-cmd]'); if(el) el.textContent=cmd; }catch{} })();
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   document.getElementById('bugRepoBtn').addEventListener('click',()=>{ const f=overview?.repos.find(r=>r.repo===repoName); if(f){ selectedRepo=repoName; view='repo';pushUrl();render(); } else { view='queue';pushUrl();render(); } });
   document.getElementById('copyBugId').addEventListener('click',async()=>{ try{ await navigator.clipboard.writeText(bug.id); const b=document.getElementById('copyBugId'); b.innerHTML = ansiToHtml('Copied!'); setTimeout(()=>b.innerHTML = ansiToHtml('Copy bug id'),1200);}catch{ prompt('Copy bug id',bug.id);} });
+  document.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{
+    const btn=e.currentTarget;
+    selectedRepo=btn.dataset.nextRepo;
+    selectedPR=btn.dataset.nextPr;
+    view='pr';
+    pushUrl();
+    render();
+  });
   document.getElementById('bugRefreshBtn').addEventListener('click',()=> renderBug());
   document.getElementById('bugWorktreeBtn').addEventListener('click',async()=>{ const out=document.getElementById('wt-out'); out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree…'); try{ const r=await fetch('/api/worktree',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id})}); const j=await r.json(); out.innerHTML = ansiToHtml(JSON.stringify(j,null,2)); }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); } });
   // auto-fix with animation
   let autoFixPoll=null;
   function setAutoFixRunning(running){
-    const banner=document.getElementById('autoFix-banner');
+    const spinner=document.getElementById('autoFix-spinner');
+    const step=document.getElementById('autoFix-step');
     const btn=document.getElementById('autoFixBtn');
     const idle=document.getElementById('autoFix-idle');
     const status=document.getElementById('autoFix-status');
-    if(banner) banner.style.display = running ? 'flex' : 'none';
-    if(idle) idle.style.display = running ? 'none' : 'block';
+    const out=document.getElementById('autoFix-out');
+    if(spinner) spinner.style.display = running ? 'inline-flex' : 'none';
+    if(step) step.style.display = running ? 'inline' : 'none';
+    if(idle) idle.style.display = running ? 'none' : (out && out.style.display==='block' && out.textContent.trim() ? 'none' : 'block');
     if(status) status.textContent = running ? 'running' : 'idle';
     if(btn){
       btn.disabled = running;
@@ -1256,34 +1296,93 @@ async function renderBug(){
       const idle2=document.getElementById('autoFix-idle');
       if(idle2) idle2.style.display='none';
       out.style.display='block';
+      // live update Next Steps if PR was just created
+      try{
+        const prNow = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id);
+        const nsCard=document.getElementById('nextStepsCard');
+        if(prNow && nsCard && !nsCard.querySelector('[data-next-pr]')){
+          nsCard.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${prNow.number} opened</span><button class="btn" data-next-pr="${prNow.number}" data-next-repo="${esc(prNow.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(prNow.repo)}#${prNow.number} · ${esc(prNow.title||'').slice(0,48)}</div>`;
+          nsCard.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{
+            const b=e.currentTarget;
+            selectedRepo=b.dataset.nextRepo;
+            selectedPR=b.dataset.nextPr;
+            view='pr';
+            pushUrl();
+            render();
+          });
+        }
+      }catch{}
       const head=`[${j.status}] pid ${j.pid||'?'} · ${j.startedAt||''} · ${j.running?'running':'done'}\nWorktree: ${j.worktreePath||''}\n---\n`;
       out.innerHTML = ansiToHtml(head+(j.log||'')); out.scrollTop=out.scrollHeight;
       if(j.running){
         setAutoFixRunning(true);
         // update banner with live step from log tail so it doesn't sit on "warming up"
-        if(banner){
+        const stepEl=document.getElementById('autoFix-step');
+        const spinnerEl=document.getElementById('autoFix-spinner');
+        if(spinnerEl) spinnerEl.style.display='inline-flex';
+        if(stepEl){
           const lines=(j.log||'').split('\n').filter(l=>l.trim());
-          // try to infer step from log keywords, fallback to last line
           const logLower=(j.log||'').toLowerCase();
+          const lastIdx=( ...terms )=> Math.max(...terms.map(t=> logLower.lastIndexOf(t)));
+          const idxOpening = lastIdx('gh pr create','creating pr','pr link');
+          const idxCommit = lastIdx('git commit','committing');
+          const idxTest = lastIdx('npm test','running tests','test.*pass','vitest','pytest','jest');
+          // for test, handle regex specially - use indexOf for each
+          const idxTest2 = Math.max(logLower.lastIndexOf('npm test'), logLower.lastIndexOf('running tests'), logLower.lastIndexOf('vitest'), logLower.lastIndexOf('pytest'), logLower.lastIndexOf('jest'));
+          const idxFix = lastIdx('editing','applying fix','writing','patching','fixing');
+          const idxRead = lastIdx('reading bug','detail bugs show','loading bug');
           let step='agent is working…';
-          if(/gh pr create|creating pr|pr link/i.test(j.log||'')) step='Opening PR…';
-          else if(/git commit|committing|delegate.*@git/i.test(j.log||'')) step='Committing…';
-          else if(/npm test|running tests|test.*pass|vitest|pytest|jest/i.test(j.log||'')) step='Running tests…';
-          else if(/editing|applying fix|writing|patching|fixing/i.test(j.log||'')) step='Applying fix…';
-          else if(/reading bug|detail bugs show|loading bug/i.test(j.log||'')) step='Reading bug report…';
+          // pick the phase with the latest occurrence (greatest index), but only if it appears after the others
+          const maxIdx = Math.max(idxOpening, idxCommit, idxTest2, idxFix, idxRead);
+          if(maxIdx===idxOpening && idxOpening!==-1) step='Opening PR…';
+          else if(maxIdx===idxCommit && idxCommit!==-1) step='Committing…';
+          else if(maxIdx===idxTest2 && idxTest2!==-1) step='Running tests…';
+          else if(maxIdx===idxFix && idxFix!==-1) step='Applying fix…';
+          else if(maxIdx===idxRead && idxRead!==-1) step='Reading bug report…';
           else if(lines.length) step=lines.slice(-1)[0].slice(0, 90);
-          banner.innerHTML=`<span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix running</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(step)}</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span>`;
+          stepEl.textContent=step;
+          stepEl.style.display='inline';
         }
         autoFixPoll=setTimeout(pollAutoFix, 2000);
       } else {
         // if there was a job but now done, show done state briefly then hide banner if no log?
         const hasJob = j.pid || (j.log && j.log.length);
         if(hasJob){
-          if(banner){
-            banner.style.display='flex';
-            banner.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span><span style="font-size:13px;font-weight:700;color:#059669">Autofix done</span><span class="mono" style="font-size:11px;color:#6B7280">check log below — PR may be ready</span>';
-            setTimeout(()=>{ banner.style.display='none'; }, 3500);
+          const statusEl=document.getElementById('autoFix-status');
+          const stepEl2=document.getElementById('autoFix-step');
+          const spinnerEl2=document.getElementById('autoFix-spinner');
+          if(statusEl) statusEl.textContent='done';
+          if(stepEl2){ stepEl2.textContent='Checking for PR…'; stepEl2.style.display='inline'; }
+          // show checking in Next Steps until PR appears
+          const nsCardCheck=document.getElementById('nextStepsCard');
+          if(nsCardCheck && !nsCardCheck.querySelector('[data-next-pr]')){
+            nsCardCheck.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-width:2px" class="spinner"></span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Checking for PR…</span></div><div style="height:1px;background:#F3F4F6"></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">Future: Close · Ignore · Snooze (muted)</span>`.replace('Future: Close · Ignore · Snooze (muted)', '');
+            // remove the Future line we just deleted earlier, so actually:
+            nsCardCheck.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-width:2px" class="spinner"></span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Checking for PR…</span></div>`;
           }
+          if(spinnerEl2) spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>';
+          if(spinnerEl2) spinnerEl2.style.display='inline-flex';
+          // refresh overview so Next Steps can find the new PR
+          (async()=>{ try{ await load(); // will updateChrome, and next poll will see prNow
+            const prNow2 = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id);
+            const nsCard2=document.getElementById('nextStepsCard');
+            if(prNow2 && nsCard2 && !nsCard2.querySelector('[data-next-pr]')){
+              nsCard2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${prNow2.number} opened</span><button class="btn" data-next-pr="${prNow2.number}" data-next-repo="${esc(prNow2.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(prNow2.repo)}#${prNow2.number} · ${esc(prNow2.title||'').slice(0,48)}</div>`;
+              nsCard2.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{
+                const b=e.currentTarget;
+                selectedRepo=b.dataset.nextRepo;
+                selectedPR=b.dataset.nextPr;
+                view='pr';
+                pushUrl();
+                render();
+              });
+            }
+          }catch{} })();
+          setTimeout(()=>{ 
+            if(statusEl) statusEl.textContent='idle';
+            if(stepEl2) stepEl2.style.display='none';
+            if(spinnerEl2) { spinnerEl2.style.display='none'; spinnerEl2.innerHTML='<span class="spinner" style="width:12px;height:12px;border-width:2px"></span>'; }
+          }, 3500);
         } else {
           setAutoFixRunning(false);
         }
@@ -1294,10 +1393,36 @@ async function renderBug(){
   }
   // show existing job if any
   pollAutoFix();
+  // collapse toggle — header click collapses to just the header (banner), persisted
+  (()=>{ 
+    const header=document.getElementById('autoFix-header');
+    const body=document.getElementById('autoFix-body');
+    const toggle=document.getElementById('autoFix-toggle');
+    const apply=()=>{
+      if(!body||!toggle||!header) return;
+      const isCollapsed = autoFixCollapsed;
+      body.style.display=isCollapsed?'none':'block';
+      toggle.textContent=isCollapsed?'＋':'−';
+      header.style.borderBottom=isCollapsed?'none':'1px solid #E5E7EB';
+    };
+    apply();
+    if(header) header.addEventListener('click', (e)=>{
+      if(e.target.closest('a')) return;
+      autoFixCollapsed=!autoFixCollapsed;
+      try{ localStorage.setItem('devflow:autoFixCollapsed', String(autoFixCollapsed)); }catch{}
+      apply();
+    });
+    if(toggle) toggle.addEventListener('click', (e)=>{ e.stopPropagation(); autoFixCollapsed=!autoFixCollapsed; try{ localStorage.setItem('devflow:autoFixCollapsed', String(autoFixCollapsed)); }catch{} apply(); });
+    window._autoFixSetCollapsed=(v)=>{ autoFixCollapsed=v; try{ localStorage.setItem('devflow:autoFixCollapsed', String(v)); }catch{} apply(); };
+  })();
   document.getElementById('autoFixBtn').addEventListener('click', async()=>{
-    const btn=document.getElementById('autoFixBtn'); const out=document.getElementById('autoFix-out'); const banner=document.getElementById('autoFix-banner');
+    const btn=document.getElementById('autoFixBtn'); const out=document.getElementById('autoFix-out');
     setAutoFixRunning(true);
-    out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree (if needed) and starting agent…\n'); if(banner){ banner.style.display='flex'; banner.innerHTML='<span class="spinner"></span><span class="pulse-dot"></span><span style="font-size:13px;font-weight:700;color:#92400E">Autofix starting…</span><span class="mono" style="font-size:11px;color:#6B7280">agent is warming up</span><span style="margin-left:auto;flex:1;max-width:120px" class="shimmer-bar"></span>'; }
+    if(window._autoFixSetCollapsed) window._autoFixSetCollapsed(false);
+    const stepEl3=document.getElementById('autoFix-step'); const spinnerEl3=document.getElementById('autoFix-spinner'); if(stepEl3){ stepEl3.textContent='Autofix starting… — agent is warming up'; stepEl3.style.display='inline'; } if(spinnerEl3) spinnerEl3.style.display='inline-flex';
+    // scroll to autofix card (sticky will keep it visible 24px from bottom)
+    document.getElementById('autoFix-idle')?.parentElement?.scrollIntoView({behavior:'smooth', block:'end'});
+    out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree (if needed) and starting agent…\n');
     try{
       const r=await fetch('/api/autofix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id})});
       const j=await r.json();
@@ -1876,7 +2001,7 @@ replaceUrl();
 render();
 load();
 refreshAutofixRunning();
-setInterval(()=>{ load(); },60000);
+setInterval(()=>{ load({isAuto:true}); },60000);
 setInterval(()=>{ refreshAutofixRunning(); },15000);
 setInterval(()=>{ if(lastGeneratedAt) document.getElementById('refreshedAgo').textContent=`refreshed ${Math.round((Date.now()-new Date(lastGeneratedAt))/1000)}s ago`; },1000);
 </script>
