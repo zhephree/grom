@@ -1,5 +1,11 @@
 {
-  "scanRoots": ["~/Documents/projects"],
+  "scanRoots": ["~/projects", "~/code"],
+  "hosts": {
+    "gitlab.myco.com": "gitlab",
+    "ghe.myco.com": "github"
+  },
+  "serve": { "host": "127.0.0.1", "port": 4747 },
+  "notify": "auto",
   "defaults": {
     "bugs": "github",
     "scm": "github",
@@ -19,6 +25,10 @@
         "dir": "/srv/app",
         "post": "systemctl --user restart app"
       }
+    },
+    "platform/apps/api": {
+      "path": "~/code/api",
+      "notify": { "type": "webhook", "url": "https://hooks.example.com/devflow", "method": "POST" }
     },
     "myco/jira-repo": {
       "path": "~/code/jira-repo",

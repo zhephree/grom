@@ -1,0 +1,32 @@
+# devflow — docker compose example (self-host hardening B)
+# Usage:
+#   cp docker-compose.example.yml docker-compose.yml
+#   # edit scanRoots to mount your code, and set GH_TOKEN if needed
+#   docker compose up --build
+#   curl localhost:4747/api/health  # → {"ok":true,"version":"0.1.0"}
+services:
+  devflow:
+    build: .
+    ports:
+      - "127.0.0.1:4747:4747"
+    environment:
+      # bind inside container; compose maps 127.0.0.1 on host
+      DEVFLOW_HOST: "0.0.0.0"
+      DEVFLOW_PORT: "4747"
+      # optional: pass gh token for private repos
+      # GH_TOKEN: "${GH_TOKEN}"
+      # GH_HOST: "github.myco.com"  # for GH Enterprise
+    volumes:
+      # persist config + cache (overview, worktrees, serve.pid)
+      - devflow-config:/root/.config/devflow
+      - devflow-cache:/root/.cache/devflow
+      # mount your local code read-only for auto-discovery (optional)
+      # - ~/projects:/projects:ro
+      # - ~/code:/code:ro
+      # ssh for deploy (optional)
+      # - ~/.ssh:/root/.ssh:ro
+    restart: unless-stopped
+
+volumes:
+  devflow-config:
+  devflow-cache:

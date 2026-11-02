@@ -16,6 +16,7 @@ import { cmdClean } from '../lib/cmd/clean.mjs';
 import { cmdRepos } from '../lib/cmd/repos.mjs';
 import { cmdServe } from '../lib/cmd/serve.mjs';
 import { cmdInit } from '../lib/cmd/init.mjs';
+import { cmdDoctor } from '../lib/cmd/doctor.mjs';
 
 const dispatch = {
   status: cmdStatus,
@@ -34,10 +35,11 @@ const dispatch = {
   repos: cmdRepos,
   serve: cmdServe,
   init: cmdInit,
+  doctor: cmdDoctor,
 };
 
 async function main() {
-  const { flags, positionals, port, repoFilter, strategy, probe, closeState, timeout, interval } = parseArgs(process.argv);
+  const { flags, positionals, port, host, repoFilter, strategy, probe, closeState, timeout, interval } = parseArgs(process.argv);
   if (flags.help) { printHelp(); return; }
   if (flags.version) { console.log(VERSION); return; }
   const cmd = positionals[0] || 'status';
@@ -58,7 +60,8 @@ async function main() {
       case 'ship': await cmdShip(positionals[1], positionals[2], flags, strategy); break;
       case 'clean': await cmdClean(flags); break;
       case 'repos': await cmdRepos(flags); break;
-      case 'serve': await cmdServe(port, { sub: positionals[1] }); break;
+      case 'serve': await cmdServe(port, { sub: positionals[1], host }); break;
+      case 'doctor': await cmdDoctor(flags); break;
       case 'init': await cmdInit(flags); break;
     }
   } catch (e) {

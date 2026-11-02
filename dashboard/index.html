@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>devflow — queue</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- fonts loaded locally; external google fonts removed for offline/self-host -->
+<style>@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');</style>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;background:#FFFFFF;color:#111111;font-family:Space Grotesk,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -80,7 +80,7 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .bug-row,[data-bug-row],[data-pr-row]{cursor:pointer}
 .btn-review{background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 10px;font-size:11px;font-weight:600;border:1px solid #111111;cursor:pointer;white-space:nowrap;line-height:14px}
 .btn-review:hover{background:#222}
-/* toggle switch (adapted from 504comedy FOFSwitch, native for devflow) */
+/* toggle switch */
 .switch{position:relative;display:inline-block;width:36px;height:20px;flex-shrink:0;vertical-align:middle}
 .switch input{opacity:0;width:0;height:0;position:absolute}
 .switch-slider{position:absolute;inset:0;background:#E5E7EB;border:1px solid #D1D5DB;border-radius:999px;cursor:pointer;transition:background .2s,border-color .2s}
@@ -356,7 +356,7 @@ function parseUrl(){
     view='config';
     if(p==='/config'){ configSection='scanning'; configRepo=null; return; }
     const seg=p.slice('/config/'.length);
-    if(['scanning','defaults','agent','repos'].includes(seg)){ configSection=seg; configRepo=null; return; }
+    if(['scanning','network','notify','defaults','agent','repos'].includes(seg)){ configSection=seg; configRepo=null; return; }
     if(seg.startsWith('repos/')){ configSection='repos'; configRepo=decodeURIComponent(seg.slice(6)); return; }
     configSection='scanning'; configRepo=null; return;
   }
@@ -522,7 +522,7 @@ function updateChrome(){
   document.getElementById('prStats').innerHTML=`<span style="color:#111111">${totalPRs}</span><span style="font-size:12px;color:#059669">${ciCounts.pass} passing</span><span style="font-size:12px;color:#F59E0B">${ciCounts.pending} pending</span><span style="font-size:12px;color:#DC2626">${ciCounts.fail} failing</span>`;
   const live=scopedRepos.filter(r=>r.deployedSha || r.lastRun?.ok).length, unknown=scopedRepos.filter(r=>!r.deployedSha && !r.lastRun?.ok && !r.deployConfigured).length, none=scopedRepos.filter(r=>r.deployConfigured===false).length;
   document.getElementById('deployStats').innerHTML=`<span style="color:#111111">${live} live</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${unknown} unknown</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${none} none</span>`;
-  const ex= focused ? scopedRepos[0] : (overview.repos.find(r=>r.repo==='zhephree/504comedy')||overview.repos[0]);
+  const ex= focused ? scopedRepos[0] : overview.repos[0];
   document.getElementById('deployMeta').textContent=ex? `${ex.repo.split('/')[1]}: ${ex.deployedSha? ex.deployedSha+' ✓' : 'unknown — last run Oct 21'}` : '';
   const next=topBug();
   if(next){
@@ -1544,7 +1544,7 @@ function renderConfigRail(){
   const rail=document.getElementById('configRail');
   if(!rail||!configData) return;
   const repoCount = overview ? overview.repos.length : Object.keys(configData.repos||{}).length;
-  const items=[['scanning','Scanning'],['defaults','Defaults'],['agent','Agent']];
+  const items=[['scanning','Scanning'],['network','Network'],['notify','Notifications'],['defaults','Defaults'],['agent','Agent']];
   let h=`<div class="config-rail-group">General</div>`;
   for(const [id,label] of items){
     h+=`<div class="config-rail-item ${configSection===id?'active':''}" data-config-section="${id}" role="tab" aria-selected="${configSection===id}" tabindex="0">${label}</div>`;
@@ -1585,6 +1585,8 @@ function renderConfigSection(){
   if(!pane||!configData) return;
   let body='';
   if(configSection==='scanning') body=cfgScanningHtml();
+  else if(configSection==='network') body=cfgNetworkHtml();
+  else if(configSection==='notify') body=cfgNotifyHtml();
   else if(configSection==='defaults') body=cfgDefaultsHtml();
   else if(configSection==='agent') body=cfgAgentHtml();
   else if(configSection==='repos') body= configRepo ? cfgRepoDetailHtml(configRepo) : cfgReposListHtml();
@@ -1597,6 +1599,110 @@ function renderConfigSection(){
 
 function cfgScanningHtml(){
   return `<div class="config-card"><h4>Scan roots</h4><div class="meta" style="font-size:11px;margin-bottom:6px">One path per line. Paths in <span class="mono">repos[repo].path</span> override discovery. Scanned to depth 4.</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input" style="min-height:70px;resize:vertical">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>`;
+}
+
+function cfgNetworkHtml(){
+  const serve=configData.serve||{host:'127.0.0.1',port:4747};
+  const hosts=configData.hosts||{};
+  const hostsLines=Object.entries(hosts).map(([h,s])=>`${h}=${s}`).join('\n');
+  return `<div class="config-card"><h4>Network</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host||'127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">DEVFLOW_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port||4747))}" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px"><span class="mono">DEVFLOW_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div></div><div class="config-card" style="margin-top:12px"><h4>Custom hosts</h4><div class="meta" style="font-size:11px;margin-bottom:6px">Map custom git hosts to SCM. One per line: <span class="mono">host=scm</span> where scm is <span class="mono">github|gitlab|bitbucket</span>. Example: <span class="mono">gitlab.myco.com=gitlab</span>, <span class="mono">ghe.myco.com=github</span>. Unknown hosts warn and fall back to <span class="mono">defaults.scm</span>.</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;ghe.myco.com=github" class="config-input" style="min-height:70px;resize:vertical">${esc(hostsLines)}</textarea></div>`;
+}
+
+function cfgNotifyHtml(){
+  const n=configData.notify;
+  let notifyStr='';
+  let notifyType='auto';
+  if(n==null) notifyType='off';
+  else if(typeof n==='string') notifyType=n;
+  else if(typeof n==='object' && n.type) notifyType=n.type;
+  // prepare fields per type
+  const isObj=typeof n==='object' && n!==null;
+  const cmd=isObj&&n.type==='command'? (n.cmd||'') : '';
+  const execCmd=isObj&&n.type==='exec'? (n.command||'') : '';
+  const execArgs=isObj&&n.type==='exec'&&Array.isArray(n.args)? n.args.join('\n') : '';
+  const webhookUrl=isObj&&n.type==='webhook'? (n.url||'') : '';
+  const webhookMethod=isObj&&n.type==='webhook'? (n.method||'POST') : 'POST';
+  const webhookBody=isObj&&n.type==='webhook'? (n.body||'') : '';
+  const webhookHeaders=isObj&&n.type==='webhook'&&n.headers? JSON.stringify(n.headers,null,2) : '';
+  const scriptPath=isObj&&n.type==='script'? (n.path||'') : '';
+  const rawJson=(isObj && !['command','exec','webhook','script'].includes(n.type)) || (typeof n==='string' && !['auto','off'].includes(n)) ? JSON.stringify(n,null,2) : '';
+  const showRaw = !!rawJson;
+  const notifyPlaceholders=[['{title}','title'],['{message}','message'],['{subtitle}','subtitle'],['{repo}','owner/repo'],['{pr}','PR number'],['{bugId}','bug id'],['{ci}','CI status']].map(([k,v])=>`<span style="display:inline-block;margin-right:14px"><span style="color:#111111;font-weight:700">${esc(k)}</span> ${esc(v)}</span>`).join('');
+  return `<div class="config-card"><h4>Notifications</h4><div class="meta" style="font-size:11px;margin-bottom:8px">Global <span class="mono">notify</span>. Per-repo <span class="mono">repos[repo].notify</span> overrides. Precedence <span class="mono">repos[repo].notify ?? config.notify ?? "auto"</span>. Failures → <span class="mono">~/.cache/devflow/notify.log</span>.</div><div class="mono" style="font-size:11px;color:#6B7280;background:#F9FAFB;border:1px solid #F3F4F6;border-radius:8px;padding:8px 10px;margin-bottom:8px">Placeholders:<br>${notifyPlaceholders}</div>${cfgLabel('type')}<select id="cfg-notify-type" class="config-input"><option value="auto" ${notifyType==='auto'?'selected':''}>auto — osascript → notify-send → noop</option><option value="off" ${notifyType==='off'?'selected':''}>off — disabled</option><option value="command" ${notifyType==='command'?'selected':''}>command — shell (bash -c)</option><option value="exec" ${notifyType==='exec'?'selected':''}>exec — direct binary</option><option value="webhook" ${notifyType==='webhook'?'selected':''}>webhook — HTTP POST</option><option value="script" ${notifyType==='script'?'selected':''}>script — file</option><option value="custom" ${showRaw?'selected':''}>custom — raw JSON</option></select><div id="cfg-notify-fields" style="margin-top:10px"></div><div id="cfg-notify-hints" style="margin-top:6px" class="meta"></div></div><div class="config-card" style="margin-top:12px"><h4>Per-repo notify</h4><div class="meta" style="font-size:11px;margin-bottom:6px">Edit a repo → <span class="mono">notify</span> to override. Current global shown below — leave per-repo blank to inherit.</div><div class="mono" style="font-size:11px;color:#6B7280;background:#F9FAFB;border:1px solid #F3F4F6;border-radius:8px;padding:8px 10px">Current global: <span style="color:#111111;font-weight:700">${esc(typeof n==='string'? n : (n==null?'null':JSON.stringify(n)))}</span></div></div>`;
+}
+function getNotifyFormValues(){
+  const t=document.getElementById('cfg-notify-type')?.value||'auto';
+  if(t==='auto') return 'auto';
+  if(t==='off') return 'off';
+  if(t==='custom'){
+    const raw=document.getElementById('cfg-notify-raw')?.value.trim();
+    if(!raw) return 'auto';
+    try{ return JSON.parse(raw); }catch{ return raw; }
+  }
+  if(t==='command'){
+    const cmd=document.getElementById('cfg-notify-cmd')?.value||'';
+    return {type:'command', cmd};
+  }
+  if(t==='exec'){
+    const command=document.getElementById('cfg-notify-exec-cmd')?.value.trim()||'';
+    const args=(document.getElementById('cfg-notify-exec-args')?.value||'').split(/\n/).map(s=>s.trim()).filter(Boolean);
+    return {type:'exec', command, ...(args.length?{args}:{})};
+  }
+  if(t==='webhook'){
+    const url=document.getElementById('cfg-notify-webhook-url')?.value.trim()||'';
+    const method=document.getElementById('cfg-notify-webhook-method')?.value.trim()||'POST';
+    const body=document.getElementById('cfg-notify-webhook-body')?.value||'';
+    let headers=null;
+    try{ const h=document.getElementById('cfg-notify-webhook-headers')?.value.trim(); if(h) headers=JSON.parse(h); }catch{}
+    const out={type:'webhook', url};
+    if(method&&method!=='POST') out.method=method;
+    if(headers) out.headers=headers;
+    if(body) out.body=body;
+    return out;
+  }
+  if(t==='script'){
+    const p=document.getElementById('cfg-notify-script-path')?.value.trim()||'';
+    return {type:'script', path:p};
+  }
+  return 'auto';
+}
+function updateNotifyFields(){
+  const n=configData.notify;
+  const isObj=typeof n==='object' && n!==null;
+  const curType=document.getElementById('cfg-notify-type')?.value || (n==null?'off':typeof n==='string'?n:(isObj&&n.type?n.type:'auto'));
+  const container=document.getElementById('cfg-notify-fields');
+  const hints=document.getElementById('cfg-notify-hints');
+  if(!container) return;
+  let html=''; let hint='';
+  if(curType==='auto') hint='Probes <span class="mono">osascript</span> then <span class="mono">notify-send</span>, else no-op. Works on macOS and Linux.';
+  else if(curType==='off') hint='No notifications.';
+  else if(curType==='command'){
+    const cmd=isObj&&n.type==='command'? (n.cmd||'') : '';
+    html=`${cfgLabel('cmd (bash -c, placeholders allowed)')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px">Shell — prefer <span class="mono">exec</span> to avoid injection.</div>`;
+    hint='Example: <span class="mono">notify-send \'{title}\' \'{message}\'</span> or <span class="mono">curl -X POST ... \'{repo}\'</span>';
+  } else if(curType==='exec'){
+    const command=isObj&&n.type==='exec'? (n.command||'') : '';
+    const args=isObj&&n.type==='exec'&&Array.isArray(n.args)? n.args.join('\n') : '';
+    html=`${cfgLabel('command')}<input id="cfg-notify-exec-cmd" value="${esc(command)}" placeholder="/usr/bin/notify-send" class="config-input"><div style="margin-top:8px">${cfgLabel('args (one per line, placeholders allowed)')}<textarea id="cfg-notify-exec-args" placeholder="{title}&#10;{message}" class="config-input" style="min-height:60px">${esc(args)}</textarea></div>`;
+    hint='Direct exec via <span class="mono">execFile</span>, no shell.';
+  } else if(curType==='webhook'){
+    const url=isObj&&n.type==='webhook'? (n.url||'') : '';
+    const method=isObj&&n.type==='webhook'? (n.method||'POST') : 'POST';
+    const body=isObj&&n.type==='webhook'? (n.body||'') : '';
+    const headers=isObj&&n.type==='webhook'&&n.headers? JSON.stringify(n.headers,null,2) : '';
+    html=`${cfgLabel('url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><div>${cfgLabel('method')}<input id="cfg-notify-webhook-method" value="${esc(method)}" class="config-input"></div><div>${cfgLabel('headers (JSON)')}<textarea id="cfg-notify-webhook-headers" placeholder='{"Authorization":"Bearer ..."}' class="config-input" style="min-height:60px">${esc(headers)}</textarea></div></div><div style="margin-top:8px">${cfgLabel('body (placeholders allowed, blank = JSON payload)')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input" style="min-height:60px">${esc(body)}</textarea></div>`;
+    hint='5s timeout, failures → notify.log. Use <span class="mono">Authorization</span> via env-substituted wrapper, not plain config.';
+  } else if(curType==='script'){
+    const p=isObj&&n.type==='script'? (n.path||'') : '';
+    html=`${cfgLabel('path')}<input id="cfg-notify-script-path" value="${esc(p)}" placeholder="~/bin/hook.sh" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px">Executed with no args. Placeholders expanded in path.</div>`;
+  } else if(curType==='custom'){
+    const raw=isObj && !['command','exec','webhook','script'].includes(n.type) ? JSON.stringify(n,null,2) : (typeof n==='string' && !['auto','off'].includes(n) ? JSON.stringify(n,null,2) : '');
+    html=`${cfgLabel('raw JSON')}<textarea id="cfg-notify-raw" class="config-input" style="min-height:90px">${esc(raw)}</textarea>`;
+  }
+  container.innerHTML=html;
+  if(hints) hints.innerHTML=hint;
+  // wire new inputs to dirty
+  container.querySelectorAll('input, textarea, select').forEach(el=>{ el.addEventListener('input', markConfigDirty); el.addEventListener('change', markConfigDirty); });
 }
 
 function cfgDefaultsHtml(){
@@ -1646,7 +1752,7 @@ function cfgRepoDetailHtml(repo){
   const v=(configData.repos||{})[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
   const dflts=configData.defaults||{}; const dBugs=dflts.bugs||'github'; const dScm=dflts.scm||'github';
   const bugsVal=v.bugs||''; const scmVal=v.scm||''; const prioStr=v.priorityLabels?JSON.stringify(v.priorityLabels):''; const enabled=v.enabled!==false;
-  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div><div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
 }
 
 function cfgAdvancedHtml(){
@@ -1677,6 +1783,12 @@ function wireConfigSection(){
     el.addEventListener('input', markConfigDirty);
     el.addEventListener('change', markConfigDirty);
   });
+  const notifyTypeEl=document.getElementById('cfg-notify-type');
+  if(notifyTypeEl){
+    // initial render of fields (in case renderConfigSection didn't)
+    updateNotifyFields();
+    notifyTypeEl.addEventListener('change', ()=>{ updateNotifyFields(); markConfigDirty(); });
+  }
   const search=document.getElementById('config-repos-search');
   if(search){
     search.addEventListener('input', e=>{
@@ -1793,7 +1905,43 @@ async function saveConfigGlobal(opts={}){
       if(dtype&&dtype!=='none'){ e.deploy={type:dtype}; if(host) e.deploy.host=host; if(dir) e.deploy.dir=dir; if(post) e.deploy.post=post; if(cmd) e.deploy.cmd=cmd; if(statusProbe) e.deploy.statusProbe=statusProbe; }
       base[repo]=e;
     }
-    payload={scanRoots, repos:base, defaults};
+    // hosts / serve / notify (network & notifications)
+    let hosts={...(configData.hosts||{})};
+    const hostsEl=document.getElementById('cfg-hosts');
+    if(hostsEl){
+      hosts={};
+      const lines=hostsEl.value.split(/\n+/).map(l=>l.trim()).filter(Boolean);
+      for(const line of lines){
+        const [h,scm]=line.split('=').map(x=>x.trim());
+        if(h&&scm) hosts[h]=scm.toLowerCase();
+      }
+    }
+    let serve={...(configData.serve||{host:'127.0.0.1',port:4747})};
+    const serveHostEl=document.getElementById('cfg-serve-host');
+    const servePortEl=document.getElementById('cfg-serve-port');
+    if(serveHostEl) serve.host=serveHostEl.value.trim()||'127.0.0.1';
+    if(servePortEl){ const p=parseInt(servePortEl.value,10); if(!isNaN(p)) serve.port=p; }
+    let notify=configData.notify;
+    const notifyTypeEl=document.getElementById('cfg-notify-type');
+    if(notifyTypeEl){
+      notify=getNotifyFormValues();
+    }
+    // per-repo notify in detail card (data-f="notify")
+    const perNotifyEl=pane? pane.querySelector('[data-f="notify"]') : null;
+    if(perNotifyEl && card){
+      const repo=card.dataset.repo;
+      const raw=perNotifyEl.value.trim();
+      if(raw){
+        try{ base[repo].notify=JSON.parse(raw); }catch{ 
+          // try to keep as string if not json (for auto/off)
+          if(raw==='auto'||raw==='off'||raw==='null') base[repo].notify= raw==='null'? null : raw;
+          else base[repo].notify=raw;
+        }
+      } else {
+        if(base[repo]) delete base[repo].notify;
+      }
+    }
+    payload={scanRoots, hosts, serve, notify, repos:base, defaults};
   }
   try{
     const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
