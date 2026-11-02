@@ -17,6 +17,17 @@ per-repo overrides in `~/.config/devflow/config.json` (see `config.example.json`
 
 the AI CLI autofix runs is also yours to pick: `defaults.agent` (or `repos[repo].agent`) accepts a preset name (`opencode`, `claude`, `codex`, `aider`, `gemini`, `cursor`), a bare command, or a full `{command, args, cwd}` object. args is a template with `{prompt}`, `{title}`, `{worktree}`, `{bugId}`, `{repo}`, `{issueId}` placeholders. the dashboard config page autofills the fields from a preset so you can edit them.
 
+## deploy
+
+deploy is per-repo in `repos["owner/repo"].deploy` — four types:
+
+- `ssh-pull` — `ssh host "git -C dir pull --ff-only && post"` — live check is `ssh host "git -C dir rev-parse --short HEAD"` on the deployed host
+- `docker` — `ssh host "cd dir && docker compose pull && docker compose up -d"` — same `git rev-parse` live check
+- `script` — `bash -c cmd` locally (your `npm run deploy` case) — live check is `statusProbe` if you set it (`bash -c statusProbe` should print the deployed sha), otherwise `live` in the dashboard falls back to `lastRun.ok` from the last successful `devflow deploy` so a script deploy still flips `1 live` after you run it
+- `none` or no `deploy` block — shows as `unknown` / `none` in the dashboard
+
+the deploy command itself is only shown in the deploy modal (not in the PR/bug rails) — the rails just show `unknown — last run` or the sha + `✓` when the probe (or `lastRun`) says live.
+
 ## commands
 
 ```

@@ -32,6 +32,14 @@
         "args": ["-p", "--dangerously-skip-permissions", "{prompt}"],
         "cwd": "{worktree}"
       }
+    },
+    "myco/script-deploy-repo": {
+      "path": "~/code/script-deploy-repo",
+      "deploy": {
+        "type": "script",
+        "cmd": "npm run deploy",
+        "statusProbe": "git rev-parse --short HEAD"
+      }
     }
   }
 }
