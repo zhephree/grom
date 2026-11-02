@@ -90,7 +90,9 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .switch input:focus-visible + .switch-slider{outline:2px solid #2563EB;outline-offset:2px}
 .switch input:disabled + .switch-slider{opacity:.5;cursor:not-allowed}
 .bug-detail-rail{position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
-@media(max-width:980px){.bug-detail-layout{flex-direction:column}.bug-detail-rail{width:auto;position:static;max-height:none;overflow:visible}}
+.repo-detail-rail{position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
+.repo-detail-layout{flex-direction:row}
+@media(max-width:980px){.bug-detail-layout{flex-direction:column}.bug-detail-rail{width:auto;position:static;max-height:none;overflow:visible}.repo-detail-layout{flex-direction:column}.repo-detail-rail{width:auto;position:static;max-height:none;overflow:visible}}
 .footer{padding:12px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center}
 .wrap{max-width:none}
 .card{border:1px solid #E5E7EB;border-radius:14px;background:#FFFFFF;overflow:hidden}
@@ -697,6 +699,15 @@ function renderReposList(){
   $app.innerHTML=h;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   $app.querySelectorAll('[data-repo]').forEach(b=> b.addEventListener('click',()=>{ selectedRepo=b.dataset.repo; view='repo';pushUrl();render(); }));
+  $app.querySelectorAll('[data-repo-row]').forEach(row=>{
+    row.addEventListener('click', (e)=>{
+      if(e.target.closest('button') || e.target.closest('input') || e.target.closest('label')) return;
+      selectedRepo=row.dataset.repoRow;
+      view='repo';
+      pushUrl();
+      render();
+    });
+  });
   $app.querySelectorAll('[data-toggle-enabled]').forEach(cb=>{
     const label = cb.closest('label.switch');
     // stop label clicks from bubbling to row
@@ -772,23 +783,67 @@ function renderQueue(){
 function renderRepo(){
   const r=overview.repos.find(x=>x.repo===selectedRepo);
   if(!r){ $app.innerHTML='<div style="padding:40px;text-align:center"><div class="meta">Repo not found</div><button class="btn" id="backBtn">← Queue</button></div>'; document.getElementById('backBtn')?.addEventListener('click',()=>{view='queue';pushUrl();render();}); return; }
-  let h=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div>`;
-  h+=`<div style="padding:0 28px 20px"><div class="card"><div class="card-h"><h3>${esc(r.repo)}</h3><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span style="margin-left:auto;font-family:JetBrains Mono;font-size:11px;color:#9CA3AF">main ${r.mainSha||'?'} → deployed ${r.deployedSha|| (r.lastRun? 'last run '+ new Date(r.lastRun.at).toLocaleString() : 'unknown')}</span></div><div class="card-b">`;
-  const depCmd=r.deployInfo?.sshCmd || r.deployInfo?.cmd || '';
-  const dep=r.deployConfigured ? `<button class="btn small primary" id="deployBtn">Deploy</button>${depCmd?`<span class="mono" style="font-size:11px;color:#6B7280;word-break:break-all">${esc(depCmd)}</span>`:''}` : `<span class="meta">no deploy configured</span>`;
-  h+=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">${dep} <span class="meta">merge: squash default</span></div>`;
-  h+=`<h4 style="margin:8px 0;font-size:13px">Pending bugs (${r.pendingBugs.length})</h4>`;
-  if(!r.pendingBugs.length) h+=`<div class="meta">No pending bugs.</div>`;
-  for(const b of r.pendingBugs){ h+=`<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #E5E7EB;cursor:pointer" data-bug-row="${esc(b.id)}"><span style="flex:1">${badge(b)} <span style="font-size:13px;font-weight:600">${esc(b.title)}</span> <span class="mono" style="font-size:11px;color:#9CA3AF">${esc(b.filePath||'')} · ${esc(b.id.slice(0,8))}</span></span><span class="meta">${fmtAge(b.createdAt)}</span><button class="btn" data-bug-open="${esc(b.id)}" style="padding:6px 10px">Open</button></div>`; }
-  h+=`<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="autoFixRepoBtn">Auto-fix next bug</button><span class="meta">picks highest-priority bug in this repo</span></div>`;
-  h+=`<h4 style="margin:16px 0 8px;font-size:13px">Open PRs (${r.openPRs.length})</h4>`;
-  if(!r.openPRs.length) h+=`<div class="meta">No open PRs.</div>`;
-  for(const pr of r.openPRs){ h+=`<div style="display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #E5E7EB"><span class="mono" style="font-size:12px">#${pr.number}</span><span style="flex:1;font-size:13px">${esc(pr.title)}</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 8px;font-family:JetBrains Mono;font-size:11px;color:${ciDot(pr.ci)}">${pr.ci}</span><button class="btn" data-pr="${pr.number}" data-repo="${r.repo}" style="padding:6px 10px">Review</button></div>`; }
-  h+=`</div></div></div>`;
+  const enabled = r.enabled!==false;
+  const bugCount = r.pendingBugs.length;
+  const openPRsOnly = (r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN');
+  const prCount = openPRsOnly.length;
+  let h=`<div style="display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid #E5E7EB;background:#FFFFFF"><button class="btn" id="backBtn">← Repos</button><span style="font-family:Space Grotesk;font-size:14px;font-weight:700;color:#111111;letter-spacing:-0.01em">${esc(r.repo)}</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">· ${bugCount} bug${bugCount===1?'':'s'} · ${prCount} PR${prCount===1?'':'s'}</span></div>`;
+  h+=`<div class="repo-detail-layout" style="display:flex;gap:24px;padding:20px 28px 32px;background:#F9FAFB;align-items:flex-start">`;
+  // Left: lists
+  h+=`<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:16px">`;
+  // Pending bugs card
+  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden"><div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Pending bugs · ${bugCount}</span><div id="autoFixNextHeader" style="display:flex;align-items:center;gap:8px;cursor:${bugCount?'pointer':'default'};opacity:${bugCount?'1':'0.45'}"><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Auto-fix next</span><span style="background:#111111;color:#FFFFFF;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700">→</span></div></div>`;
+  if(!r.pendingBugs.length) h+=`<div style="padding:24px;text-align:center;font-family:Space Grotesk;font-size:12px;color:#9CA3AF">No pending bugs.</div>`;
+  for(let i=0;i<r.pendingBugs.length;i++){
+    const b=r.pendingBugs[i];
+    const prio=b.priority||'none';
+    let badgeStyle='', badgeLabel='';
+    if(prio==='P1'){ badgeStyle='background:#DC2626;color:#FFFFFF;'; badgeLabel='P1'; }
+    else if(prio==='P2'){ badgeStyle='background:#111111;color:#FFFFFF;'; badgeLabel='P2'; }
+    else if(prio==='P3'){ badgeStyle='background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;'; badgeLabel='P3'; }
+    else { badgeStyle='background:#FFFFFF;color:#6B7280;border:1px solid #E5E7EB;'; badgeLabel='—'; }
+    const isLast = i===r.pendingBugs.length-1;
+    h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;${isLast?'':'border-bottom:1px solid #E5E7EB;'}background:#FFFFFF;cursor:pointer" data-bug-row="${esc(b.id)}"><span style="border-radius:6px;padding:4px 0;font-family:Space Grotesk;font-size:11px;font-weight:700;width:84px;text-align:center;flex-shrink:0;${badgeStyle}">${badgeLabel}</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="font-family:Space Grotesk;font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.title)}</div><div class="mono" style="font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.filePath||'no file')} · ${esc(b.id.slice(0,8))} · fix/${esc(b.id.slice(0,8))}</div></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF;flex-shrink:0">${fmtAge(b.createdAt)}</span><button class="btn" data-bug-open="${esc(b.id)}" style="padding:6px 12px;font-weight:600;flex-shrink:0">Open →</button></div>`;
+  }
+  h+=`</div>`;
+  // Open PRs card
+  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden"><div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · ${openPRsOnly.length}</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Sort: Newest</span></div>`;
+  if(!openPRsOnly.length) h+=`<div style="padding:24px;text-align:center;font-family:Space Grotesk;font-size:12px;color:#9CA3AF">No open PRs.</div>`;
+  for(let i=0;i<openPRsOnly.length;i++){
+    const pr=openPRsOnly[i];
+    const isLast=i===openPRsOnly.length-1;
+    const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
+    const ciPill=(pr.ci && pr.ci!=='unknown')?`<span style="display:flex;gap:6px;align-items:center;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()):''}</span>`:(String(pr.mergeable||'').toUpperCase()==='CONFLICTING'?`<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#DC2626;white-space:nowrap;flex-shrink:0">⚠ conflicts</span>`:'');
+    const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}) : fmtAge(pr.updatedAt);
+    h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;${isLast?'':'border-bottom:1px solid #E5E7EB;'}background:#FFFFFF;cursor:pointer" data-pr-row="${esc(r.repo)}:${pr.number}"><span class="mono" style="font-size:12px;color:#111111;flex-shrink:0">#${pr.number}</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="font-family:Space Grotesk;font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · ${esc(updatedStr)}</div></div>${ciPill}<button class="btn" data-pr="${pr.number}" data-repo="${esc(r.repo)}" style="padding:6px 12px;font-weight:600;flex-shrink:0">Review →</button></div>`;
+  }
+  h+=`</div>`;
+  h+=`</div>`;
+  // Right rail
+  const deployLive = r.deployedSha ? esc(r.deployedSha)+' ✓' : (r.lastRun?.ok ? 'last run '+new Date(r.lastRun.at).toLocaleDateString()+' ✓' : 'unknown');
+  h+=`<div class="repo-detail-rail" style="width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:16px">`;
+  // Repo card
+  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden"><div style="padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span></div><div style="padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="font-family:Space Grotesk;font-size:13px;font-weight:700;color:#111111">${esc(r.repo)}</div><div style="display:flex;align-items:center;gap:8px"><span class="mono" style="font-size:11px;color:#6B7280;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:6px;padding:4px 8px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.path||'no path')}</span><button class="btn" id="copyPathBtn" style="padding:4px 8px;font-size:11px;flex-shrink:0">Copy</button></div><div style="display:flex;align-items:center;gap:8px;margin-top:4px"><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Enabled</span><label class="switch" style="margin-left:auto"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled?'checked':''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label></div></div></div>`;
+  // Deploy card (black)
+  const mergeLabel = r.merge||'squash';
+  h+=`<div style="background:#111111;border:1px solid #111111;border-radius:12px;overflow:hidden"><div style="padding:12px 14px;display:flex;align-items:center;justify-content:space-between"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Deploy</span><span style="font-family:Space Grotesk;font-size:11px;color:#FFFFFF">merge: ${esc(mergeLabel)}</span></div><div style="padding:0 14px 12px;display:flex;flex-direction:column;gap:10px"><div class="mono" style="font-size:11px;color:#9CA3AF;display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span>main</span><span style="color:#6B7280">${esc((r.mainSha||'').slice(0,7)||'?')}</span><span style="color:#6B7280">→</span><span style="color:#FFFFFF">${esc(deployLive)}</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:${r.deployedSha||r.lastRun?.ok?'#059669':'#9CA3AF'}">${r.deployedSha||r.lastRun?.ok?'live':'unknown'}</span></div><button class="btn" id="deployBtn" style="background:#FFFFFF;color:#111111;border-color:#FFFFFF;justify-content:center;font-weight:600">Deploy now</button></div></div>`;
+  // Next card
+  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next</div><button class="btn primary" id="autoFixRepoBtn" style="justify-content:center;background:#111111;border-color:#111111;${bugCount?'':'opacity:0.45;cursor:not-allowed'}" ${bugCount?'':'disabled'}>Auto-fix next bug →</button></div>`;
+  h+=`</div>`;
+  h+=`</div>`;
   $app.innerHTML=h;
-  document.getElementById('backBtn')?.addEventListener('click',()=>{view='queue';pushUrl();render();});
+  document.getElementById('backBtn')?.addEventListener('click',()=>{view='repos';pushUrl();render();});
+  document.getElementById('copyPathBtn')?.addEventListener('click', async()=>{
+    try{ await navigator.clipboard.writeText(r.path||''); const b=document.getElementById('copyPathBtn'); b.textContent='Copied!'; setTimeout(()=>b.textContent='Copy',1200);}catch{ prompt('Copy path', r.path||''); }
+  });
   document.getElementById('deployBtn')?.addEventListener('click',()=> openDeployModal(r.repo));
-  $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
+  document.getElementById('autoFixNextHeader')?.addEventListener('click',()=>{
+    const next=r.pendingBugs[0];
+    if(!next) return;
+    selectedBugId=next.id; view='bug';pushUrl();render();
+  });
+  $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',(e)=>{ e.stopPropagation(); selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
+  $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
   bindRepoBugEvents();
   const autoBtn=document.getElementById('autoFixRepoBtn');
   if(autoBtn){
@@ -798,6 +853,32 @@ function renderRepo(){
       selectedBugId=next.id; view='bug';pushUrl();render();
     });
   }
+  // enabled toggle (same logic as repos list, reuse)
+  $app.querySelectorAll('[data-toggle-enabled]').forEach(cb=>{
+    const label = cb.closest('label.switch');
+    if(label) label.addEventListener('click', e=> e.stopPropagation());
+    cb.addEventListener('click', e=> e.stopPropagation());
+    cb.addEventListener('change', async()=>{
+      const repo=cb.dataset.toggleEnabled;
+      const on=cb.checked;
+      const liveInput = () => document.querySelector('[data-toggle-enabled="'+CSS.escape(repo)+'"]');
+      const cur = liveInput(); if(cur) cur.disabled=true;
+      if(label) label.style.pointerEvents='none';
+      try{
+        const rc=await fetch('/api/config'); const j=await rc.json(); const cfg=j.config||{};
+        cfg.repos=cfg.repos||{};
+        cfg.repos[repo]=cfg.repos[repo]||{};
+        if(on) delete cfg.repos[repo].enabled; else cfg.repos[repo].enabled=false;
+        const resp=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+        const jr=await resp.json(); if(!resp.ok) throw new Error((jr.errors||[jr.error]).join(', '));
+        await load(); render();
+      }catch(e){ alert('Toggle failed: '+e.message); const cur2=liveInput(); if(cur2) cur2.checked=!on; }finally{
+        const cur3=liveInput(); if(cur3) cur3.disabled=false;
+        if(label) label.style.pointerEvents='';
+        cb.disabled=false;
+      }
+    });
+  });
 }
 
 async function renderPR(){
