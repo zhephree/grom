@@ -1489,17 +1489,21 @@ async function renderPR(){
     } else if(files.length===1){
       html+=`<div style="padding:8px 16px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#6B7280">${esc(files[0])}</div>`;
     }
-    html+=`<div style="flex:1;overflow:auto;background:#FFFFFF;min-height:200px">`;
+    html+=`<div style="flex:1;overflow:auto;background:#FFFFFF;min-height:200px;display:flex;flex-direction:column">`;
     if(details.length && details.some(d=>d.hasConflicts)){
+      let fileIdx=0;
       for(const fd of details.filter(d=>d.hasConflicts)){
         const isActive = fd.file===activeFile;
-        const paneStyle = isActive ? '' : 'display:none';
+        const paneStyle = isActive ? 'display:flex;flex-direction:column;flex:1;min-height:0' : 'display:none';
         const preview = (fd.preview || fd.rawBlock || '').slice(0, 8000) || 'no preview';
-        html+=`<div data-conflict-pane="${esc(fd.file)}" style="${paneStyle}"><div style="padding:10px 16px;background:#FEF2F2;border-bottom:1px solid #FECACA;display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:999px;background:#DC2626"></span><span class="mono" style="font-size:11px;font-weight:700;color:#991B1B">${esc(fd.file)}</span><span style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF">has conflict markers</span></div><div style="padding:0">${renderConflictPreview(preview)}</div></div>`;
+        const count = (preview.match(/<<<<<<</g) || []).length;
+        const safeFile = fd.file.replace(/[^a-z0-9]/gi,'-');
+        html+=`<div data-conflict-pane="${esc(fd.file)}" style="${paneStyle}"><div style="padding:8px 12px;background:#FEF2F2;border-bottom:1px solid #FECACA;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="width:6px;height:6px;border-radius:999px;background:#DC2626;flex-shrink:0"></span><span class="mono" style="font-size:11px;font-weight:700;color:#991B1B;flex:1;min-width:0;overflow-wrap:anywhere">${esc(fd.file)}</span><span style="display:flex;align-items:center;gap:6px;flex-shrink:0"><span class="mono" style="font-size:11px;font-weight:700;color:#991B1B">${count} conflict${count===1?'':'s'}</span><button class="btn" data-conflict-prev="${esc(fd.file)}" style="padding:4px 8px;font-size:11px" ${count<=1?'disabled':''}>← Prev</button><button class="btn" data-conflict-next="${esc(fd.file)}" style="padding:4px 8px;font-size:11px" ${count<=1?'disabled':''}>Next →</button><span class="mono" style="font-size:11px;color:#6B7280;min-width:42px;text-align:center" data-conflict-pos="${esc(fd.file)}">1 / ${count||1}</span></span></div><div data-conflict-scroll="${esc(fd.file)}" style="flex:1;overflow:auto;min-height:160px;max-height:52vh;background:#FFFFFF;padding:0">${renderConflictPreview(preview, {prefix: 'conflict-'+fileIdx})}</div></div>`;
+        fileIdx++;
       }
     } else {
       const raw = (conflictsData.rawPreview||'').slice(0,8000);
-      html+=`<div style="padding:0">${renderConflictPreview(raw)}</div>`;
+      html+=`<div style="padding:0;flex:1;overflow:auto">${renderConflictPreview(raw)}</div>`;
     }
     html+=`</div>`;
     html+=`<div style="padding:12px 16px;border-top:1px solid #E5E7EB;display:flex;gap:8px;justify-content:flex-end;background:#FFFFFF;flex-shrink:0"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix conflict</button></div>`;
@@ -1524,8 +1528,52 @@ async function renderPR(){
           b.style.borderColor=isActive?'#111111':'#E5E7EB';
         });
         box.querySelectorAll('[data-conflict-pane]').forEach(pane=>{
-          pane.style.display = pane.dataset.conflictPane===target ? '' : 'none';
+          const isActive = pane.dataset.conflictPane===target;
+          pane.style.display = isActive ? 'flex' : 'none';
+          if(isActive){
+            pane.style.flexDirection='column';
+            pane.style.flex='1';
+            pane.style.minHeight='0';
+          }
         });
+      });
+    });
+    // prev/next navigation per file — jumps between <<<<<<< markers
+    const conflictNavState={};
+    function scrollToConflict(file, idx){
+      const pane=box.querySelector(`[data-conflict-pane="${CSS.escape(file)}"]`);
+      if(!pane) return;
+      const scrollEl=pane.querySelector(`[data-conflict-scroll="${CSS.escape(file)}"]`) || pane;
+      const markers=pane.querySelectorAll('[data-conflict-start]');
+      if(!markers.length) return;
+      const clamped = ((idx % markers.length)+markers.length)%markers.length;
+      conflictNavState[file]=clamped;
+      markers[clamped].scrollIntoView({behavior:'smooth', block:'center'});
+      // flash highlight
+      const orig=markers[clamped].style.background;
+      markers[clamped].style.background='#FEF08A';
+      setTimeout(()=> markers[clamped].style.background=orig, 900);
+      const posEl=box.querySelector(`[data-conflict-pos="${CSS.escape(file)}"]`);
+      if(posEl) posEl.textContent=`${clamped+1} / ${markers.length}`;
+    }
+    box.querySelectorAll('[data-conflict-prev]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const file=btn.dataset.conflictPrev;
+        const pane=box.querySelector(`[data-conflict-pane="${CSS.escape(file)}"]`);
+        const markers=pane ? pane.querySelectorAll('[data-conflict-start]') : [];
+        if(!markers.length) return;
+        const cur=conflictNavState[file] ?? 0;
+        scrollToConflict(file, cur-1);
+      });
+    });
+    box.querySelectorAll('[data-conflict-next]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const file=btn.dataset.conflictNext;
+        const pane=box.querySelector(`[data-conflict-pane="${CSS.escape(file)}"]`);
+        const markers=pane ? pane.querySelectorAll('[data-conflict-start]') : [];
+        if(!markers.length) return;
+        const cur=conflictNavState[file] ?? 0;
+        scrollToConflict(file, cur+1);
       });
     });
     document.getElementById('conflictDetailAutofix')?.addEventListener('click',()=>{
@@ -1610,15 +1658,34 @@ function bindRepoBugEvents(){
   $app.querySelectorAll('[data-bug-row]').forEach(el=> el.addEventListener('click',()=>{ selectedBugId=el.dataset.bugRow; view='bug';pushUrl();render(); }));
 }
 function esc(s){ return String(s||'').replace(/[&<>"']/g,c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
-function renderConflictPreview(text){
+function renderConflictPreview(text, opts={}){
+  let conflictIdx=0;
+  let inConflict=false;
+  let side=null;
+  const prefix=opts.prefix||'conflict';
+  const base='white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;max-width:100%;min-width:0;box-sizing:border-box;font-family:JetBrains Mono,monospace;font-size:11px;line-height:16px';
   return text.split('\n').map(l=>{
     const e=esc(l);
-    const base='white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;max-width:100%;min-width:0;box-sizing:border-box';
-    if(l.startsWith('<<<<<<<')) return `<div style="background:#FEE2E2;color:#991B1B;padding:1px 6px;font-weight:700;${base}">${e}</div>`;
-    if(l.startsWith('=======')) return `<div style="background:#FEF3C7;color:#92400E;padding:1px 6px;font-weight:700;text-align:center;${base}">${e}</div>`;
-    if(l.startsWith('>>>>>>>')) return `<div style="background:#DCFCE7;color:#065F46;padding:1px 6px;font-weight:700;${base}">${e}</div>`;
-    if(l.startsWith('@@')) return `<div style="background:#F3F4F6;color:#6B7280;padding:1px 6px;${base}">${e}</div>`;
-    return `<div style="padding:1px 6px;color:#374151;${base}">${e}</div>`;
+    if(l.startsWith('<<<<<<<')){
+      inConflict=true; side='our';
+      const id=`${prefix}-${conflictIdx++}`;
+      return `<div id="${id}" data-conflict-start="${conflictIdx-1}" style="background:#FEE2E2;color:#991B1B;padding:3px 8px 3px 12px;font-weight:700;${base};border-left:3px solid #DC2626;margin-top:8px">${e}</div>`;
+    }
+    if(l.startsWith('=======')){
+      side='their';
+      return `<div style="background:#FEF3C7;color:#92400E;padding:3px 8px;font-weight:700;text-align:center;${base};border-left:3px solid #F59E0B">${e}</div>`;
+    }
+    if(l.startsWith('>>>>>>>')){
+      const out=`<div style="background:#DCFCE7;color:#065F46;padding:3px 8px 3px 12px;font-weight:700;${base};border-left:3px solid #059669;margin-bottom:8px">${e}</div>`;
+      inConflict=false; side=null;
+      return out;
+    }
+    if(l.startsWith('@@')) return `<div style="background:#F3F4F6;color:#6B7280;padding:3px 14px;${base};border-bottom:1px solid #E5E7EB">${e}</div>`;
+    if(inConflict){
+      if(side==='our') return `<div style="background:#FEF2F2;color:#991B1B;padding:1px 8px 1px 12px;${base};border-left:3px solid #FECACA">${e}</div>`;
+      if(side==='their') return `<div style="background:#ECFDF5;color:#065F46;padding:1px 8px 1px 12px;${base};border-left:3px solid #A7F3D0">${e}</div>`;
+    }
+    return `<div style="padding:1px 8px 1px 12px;color:#374151;${base};border-left:3px solid transparent">${e}</div>`;
   }).join('');
 }
 function mdToHtml(md){
