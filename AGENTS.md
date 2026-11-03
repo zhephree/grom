@@ -18,6 +18,8 @@ devflow status --json
 devflow repos --json
 devflow doctor --json              # config + token + local discovery diagnostics
 devflow serve --port 4747          # dashboard at http://127.0.0.1:4747
+devflow autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)
+devflow jobs kill <id>             # kill a running job (autofix or watch)
 ```
 
 No build step. Plain ESM, Node >=20.
@@ -59,7 +61,8 @@ bin/devflow
 ## Config
 
 - Path: `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; `XDG_CACHE_HOME` for cache; Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). Don't hardcode `~/.config`.
-- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled}}`, `scan {enabled, agent, model, maxFindingsPerScan, daemon, ignorePatterns, categories}`, top-level `notify` + per-repo `notify`.
+- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, maxFindingsPerScan, daemon, ignorePatterns, categories}`, top-level `notify` + per-repo `notify`.
+- New config keys: surface in UI — update `dashboard/index.html` (`cfgDefaultsHtml` for defaults, `cfgRepoDetailHtml` for per-repo detail, plus `saveConfigGlobal` wiring) and `config.example.json`; add per-repo variant if applicable and document in this file.
 - `validateConfig` is strict — check it before persisting. `ensureDefaultConfig` migrates old files (fills missing keys, normalizes `gitea`→`forgejo`).
 - Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. Never put secrets in `config.example.json` values.
 

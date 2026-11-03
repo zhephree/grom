@@ -527,7 +527,7 @@ async function load(opts={}){
       overview=cached; lastGeneratedAt=cached.generatedAt;
       validateGlobalRepo();
       // don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
-      if(!isAuto && (!isDetailAtStart || !hadOverview)) render();
+      if(!isAuto && (!isDetailAtStart || !hadOverview) && !(viewAtStart==='config' && configDirty)) render();
       updateChrome();
     }
   }catch{}
@@ -538,7 +538,8 @@ async function load(opts={}){
     // if user navigated away during fetch, don't re-render and reset scroll
     if(view !== viewAtStart) { updateChrome(); return; }
     if(['bug','pr','config','repo','repos','prs'].includes(view)) {
-      // first load for a deep link needs a render to populate repo/pr details
+      // first load for a deep link needs a render to populate repo/pr details — but never clobber dirty config edits
+      if(view==='config' && configDirty){ updateChrome(); return; }
       if(!hadOverview && !isAuto) render();
       else updateChrome();
       return;
@@ -2061,10 +2062,10 @@ async function renderBug(){
   h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}${_scanActions}${_autoFixBtnHtml}<span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${isScanBug? `SCAN · ${esc(bug.category||'')} · ${esc(bug.confidence||'')} · fingerprint ${esc(String(bug.fingerprint||'').slice(7,13))}` : (linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue')}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
   const renderedMd = mdToHtml(bug.summary||'');
   const isScanDetail = bug.source==='scan' || String(bug.id).startsWith('scan-');
-  const evidenceHtml = isScanDetail && bug.raw?.evidence ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Evidence</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(bug.raw.evidence.slice(0,120))}${bug.raw.evidence.length>120?'…':''}</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:10px;color:#9CA3AF">confidence ${esc(bug.raw.confidence||bug.confidence||'')}</span></div><div style="font-family:JetBrains Mono;font-size:11px;line-height:16px;white-space:pre-wrap;word-break:break-word;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:6px;padding:8px">${esc(bug.raw.evidence)}</div><div style="font-family:JetBrains Mono;font-size:10px;color:#9CA3AF;margin-top:6px">${esc(bug.raw.file||bug.filePath||'')}:${esc(String(bug.raw.line||''))} · fingerprint ${esc(String(bug.raw.fingerprint||bug.fingerprint||'').slice(7,13))}</div></div>` : (isScanDetail && bug.fingerprint ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">Evidence: ${esc(bug.fingerprint)} · ${esc(bug.filePath||'')} ${esc(String(bug.confidence||''))}</div></div>` : '');
+  const evidenceHtml = isScanDetail && bug.raw?.evidence ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Evidence</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:10px;color:#9CA3AF">confidence ${esc(bug.raw.confidence||bug.confidence||'')}</span></div><div style="font-family:JetBrains Mono;font-size:11px;line-height:16px;white-space:pre-wrap;word-break:break-word;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:6px;padding:8px">${esc(bug.raw.evidence)}</div><div style="font-family:JetBrains Mono;font-size:10px;color:#9CA3AF;margin-top:6px">${esc(bug.raw.file||bug.filePath||'')}:${esc(String(bug.raw.line||''))} · fingerprint ${esc(String(bug.raw.fingerprint||bug.fingerprint||'').slice(7,13))}</div></div>` : (isScanDetail && bug.fingerprint ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">Evidence: ${esc(bug.fingerprint)} · ${esc(bug.filePath||'')} ${esc(String(bug.confidence||''))}</div></div>` : '');
   const skippedHtml = (isScanDetail && bug.raw?.skippedDueToManualPR) ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#92400E">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(bug.raw.file||bug.filePath||'')}</span><button class="btn primary" id="forcePrBtn" style="margin-left:auto;padding:5px 10px;font-size:11px;background:#111111;color:#FFFFFF;border-color:#111111">Force PR</button></div>` : '';
   h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div>${evidenceHtml}${skippedHtml}</div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
-  h+=`<div style="margin:16px 28px 32px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;position:sticky;bottom:24px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,0.07)"><div id="autoFix-header" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;cursor:pointer"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span id="autoFix-spinner" style="display:none;align-items:center"><span class="spinner" style="width:12px;height:12px;border-width:2px"></span></span><span id="autoFix-step" style="display:none;font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280"></span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><span id="autoFix-toggle" style="width:20px;height:20px;border:1px solid #E5E7EB;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6B7280;cursor:pointer;flex-shrink:0">−</span></div><div id="autoFix-body"><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap;padding:14px 16px"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
+  h+=`<div style="margin:16px 28px 32px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;position:sticky;bottom:24px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,0.07)"><div id="autoFix-header" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;cursor:pointer"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span id="autoFix-spinner" style="display:none;align-items:center"><span class="spinner" style="width:12px;height:12px;border-width:2px"></span></span><span id="autoFix-step" style="display:none;font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280"></span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><button id="autoFixKill" title="Stop autofix" style="display:none;width:20px;height:20px;border:1px solid #FECACA;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#DC2626;cursor:pointer;flex-shrink:0;line-height:1">⏹</button><span id="autoFix-toggle" style="width:20px;height:20px;border:1px solid #E5E7EB;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6B7280;cursor:pointer;flex-shrink:0">−</span></div><div id="autoFix-body"><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap;padding:14px 16px"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
   $app.innerHTML=h;
   // fill in which agent Auto-fix will run (per-repo > defaults > opencode)
   (async()=>{ try{ const r=await fetch('/api/config'); const j=await r.json(); const cfg=j.config||{}; const raw=cfg.repos?.[repoName]?.agent ?? cfg.defaults?.agent ?? 'opencode'; const cmd=typeof raw==='string'?raw:((raw&&raw.command)||'opencode'); const el=document.querySelector('[data-agent-cmd]'); if(el) el.textContent=cmd; }catch{} })();
@@ -2124,11 +2125,13 @@ async function renderBug(){
     }
     if(mode==='running'){
       if(btn){ btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Autofixing…'; btn.style.opacity='0.6'; btn.style.cursor='not-allowed'; btn.title='Autofix is running'; }
+      const killHdr=document.getElementById('autoFixKill'); if(killHdr) killHdr.style.display='flex';
       setEl(mf,true,0.45); if(mf) mf.title='Autofix is running — wait for it to finish';
       setEl(promote,true,0.45); setEl(dismiss,true,0.45); setEl(worktree,true,0.45);
       if(hdrSpinner) hdrSpinner.style.display='inline-flex';
       if(hdrStatus) hdrStatus.textContent='running';
     } else if(mode==='pr_opened'){
+      const k2=document.getElementById('autoFixKill'); if(k2) k2.style.display='none';
       const n=opts.prNumber||'';
       if(btn){
         btn.disabled=true;
@@ -2146,6 +2149,7 @@ async function renderBug(){
       if(hdrStatus) hdrStatus.textContent='done';
       if(hdrStep){ hdrStep.textContent=`PR #${n} opened`; hdrStep.style.display='inline'; }
     } else if(mode==='already_fixed'){
+      const k2=document.getElementById('autoFixKill'); if(k2) k2.style.display='none';
       if(btn){
         btn.disabled=true; btn.innerHTML='Already fixed ✓'; btn.style.background='#F3F4F6'; btn.style.color='#9CA3AF'; btn.style.borderColor='#E5E7EB';
         btn.style.opacity='1'; btn.style.cursor='default'; btn.title='Nothing to change — already fixed on main';
@@ -2158,7 +2162,7 @@ async function renderBug(){
       if(hdrSpinner) hdrSpinner.style.display='none';
       if(hdrStatus) hdrStatus.textContent='done';
       if(hdrStep){ hdrStep.textContent='Already fixed — no PR needed'; hdrStep.style.display='inline'; }
-    } else if(mode==='no_pr' || mode==='failed'){
+    } else if(mode==='no_pr' || mode==='failed' || mode==='killed'){
       if(btn){
         btn.disabled=false;
         btn.innerHTML= mode==='failed' ? 'Retry auto-fix' : 'Auto-fix';
@@ -2170,10 +2174,12 @@ async function renderBug(){
         mf.style.opacity='1'; mf.style.cursor='pointer'; mf.title='';
       }
       setEl(promote,false,1); setEl(dismiss,false,1); if(worktree) setEl(worktree,false,1);
+      const k4=document.getElementById('autoFixKill'); if(k4) k4.style.display='none';
       if(hdrSpinner) hdrSpinner.style.display='none';
       if(hdrStatus) hdrStatus.textContent='done';
-      if(hdrStep){ hdrStep.textContent= mode==='failed' ? 'PR check failed' : 'Done — no PR opened'; hdrStep.style.display='inline'; }
+      if(hdrStep){ hdrStep.textContent= mode==='failed' ? 'PR check failed' : mode==='killed' ? 'Killed' : 'Done — no PR opened'; hdrStep.style.display='inline'; }
     } else { // idle
+      const killHdr2=document.getElementById('autoFixKill'); if(killHdr2) killHdr2.style.display='none';
       if(btn){
         btn.disabled=false; btn.innerHTML='Auto-fix'; btn.style.background='#111111'; btn.style.color='#FFFFFF'; btn.style.borderColor='#111111';
         btn.style.opacity='1'; btn.style.cursor='pointer'; btn.title='Creates worktree if needed, then runs your configured agent to fix & open a PR';
@@ -2312,6 +2318,13 @@ async function renderBug(){
           if(ns2) ns2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${esc(monitor.prFound)} opened</span></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">monitor handed off — refresh to see in PRs</div>`;
           setBugActionButtons('pr_opened', {prNumber: monitor.prFound});
           if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=setTimeout(pollAutoFix, 4000);
+        } else if(j.status==='killed' || monitor && monitor.status==='killed'){
+          if(statusEl) statusEl.textContent='killed';
+          if(stepEl2){ stepEl2.textContent='Killed by user'; stepEl2.style.display='inline'; }
+          if(spinnerEl2) spinnerEl2.style.display='none';
+          renderNoPr('Killed by user','autofix was killed — worktree kept at '+esc(j.worktreePath||''));
+          setBugActionButtons('killed');
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
         } else if(monitor && monitor.status==='no-pr'){
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent=isAlreadyFixed?'Already fixed — no PR needed':'Done — no PR opened'; stepEl2.style.display='inline'; }
@@ -2370,7 +2383,7 @@ async function renderBug(){
     };
     apply();
     if(header) header.addEventListener('click', (e)=>{
-      if(e.target.closest('a')) return;
+      if(e.target.closest('a') || e.target.closest('button')) return;
       autoFixCollapsed=!autoFixCollapsed;
       try{ localStorage.setItem('devflow:autoFixCollapsed', String(autoFixCollapsed)); }catch{}
       apply();
@@ -2378,6 +2391,25 @@ async function renderBug(){
     if(toggle) toggle.addEventListener('click', (e)=>{ e.stopPropagation(); autoFixCollapsed=!autoFixCollapsed; try{ localStorage.setItem('devflow:autoFixCollapsed', String(autoFixCollapsed)); }catch{} apply(); });
     window._autoFixSetCollapsed=(v)=>{ autoFixCollapsed=v; try{ localStorage.setItem('devflow:autoFixCollapsed', String(v)); }catch{} apply(); };
   })();
+  // kill handlers (top and header)
+  async function handleKillAutoFix(e){
+    if(e) e.stopPropagation();
+    if(!confirm('Kill autofix for '+bug.id+'?')) return;
+    const killBtn=document.getElementById('autoFixKill');
+    if(killBtn){ killBtn.textContent='…'; killBtn.disabled=true; }
+    try{
+      const r=await fetch(`/api/autofix/${encodeURIComponent(bug.id)}/kill`,{method:'POST'});
+      const j=await r.json();
+      if(!r.ok) throw new Error(j.error||'failed');
+      showToast('Killed — was '+(j.killed?'running':'not running'));
+      setBugActionButtons('killed');
+      setAutoFixRunning(false);
+      if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null;
+      await load(); renderBug();
+    }catch(e){ alert('Kill failed: '+e.message); if(killBtn){ killBtn.textContent='⏹'; killBtn.disabled=false; }
+    }
+  }
+  document.getElementById('autoFixKill')?.addEventListener('click', handleKillAutoFix);
   document.getElementById('autoFixBtn').addEventListener('click', async()=>{
     window._autoFixDoneAt=null;
     const btn=document.getElementById('autoFixBtn'); const out=document.getElementById('autoFix-out');
@@ -2405,10 +2437,23 @@ async function renderBug(){
 function cfgLabel(t){ return `<label class="config-label">${t}</label>`; }
 
 async function renderConfig(){
+  // never clobber dirty edits — e.g. auto-refresh race or stray render() while typing
+  if(configDirty && configData && document.getElementById('configPane')){
+    renderConfigRail();
+    renderConfigSection();
+    return;
+  }
   document.getElementById('app').setAttribute('data-config-density','linear');
   $app.innerHTML=`<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane"><div class="meta">Loading config…</div></div></div>`;
   try{
     const r=await fetch('/api/config'); const j=await r.json();
+    // if we became dirty while fetching, keep the user's edits (don't overwrite configData)
+    if(configDirty && configData){
+      try{ const ap=await fetch('/api/agent-presets'); if(ap.ok) agentPresetsCache=await ap.json(); }catch{}
+      renderConfigRail();
+      renderConfigSection();
+      return;
+    }
     configData=j.config||{}; configErrors=j.errors||[];
     configSnapshot=JSON.parse(JSON.stringify(configData));
     try{ const ap=await fetch('/api/agent-presets'); if(ap.ok) agentPresetsCache=await ap.json(); }catch{}
@@ -2463,6 +2508,21 @@ function markConfigDirty(){ configDirty=true; updateConfigSaveBar(); }
 function renderConfigSection(){
   const pane=document.getElementById('configPane');
   if(!pane||!configData) return;
+  // preserve dirty inputs across re-renders (e.g. repos search filtering or stray render() calls)
+  let dirtySnapshot = null;
+  let dirtyFocus = null;
+  if(configDirty){
+    dirtySnapshot = new Map();
+    pane.querySelectorAll('input, select, textarea').forEach(el=>{
+      const key = el.id || el.getAttribute('data-f') || el.getAttribute('data-scan-cat-enabled') || el.getAttribute('data-scan-cat-schedule') || el.getAttribute('data-scan-cat-action') || el.getAttribute('data-scan-cat-minconf');
+      if(!key) return;
+      const k = (el.tagName==='INPUT' && el.type==='checkbox') ? key+':checked' : key;
+      dirtySnapshot.set(k, el.type==='checkbox' ? el.checked : el.value);
+      if(document.activeElement===el){
+        try{ dirtyFocus={key:k, start:el.selectionStart, end:el.selectionEnd}; }catch{ dirtyFocus={key:k}; }
+      }
+    });
+  }
   let body='';
   if(configSection==='scanning') body=cfgScanningHtml();
   else if(configSection==='network') body=cfgNetworkHtml();
@@ -2475,6 +2535,27 @@ function renderConfigSection(){
   pane.innerHTML=errorsHtml+focusHtml+body+cfgAdvancedHtml()+`<div id="config-pane-out"></div>`;
   updateConfigSaveBar();
   wireConfigSection();
+  if(dirtySnapshot){
+    pane.querySelectorAll('input, select, textarea').forEach(el=>{
+      const key = el.id || el.getAttribute('data-f') || el.getAttribute('data-scan-cat-enabled') || el.getAttribute('data-scan-cat-schedule') || el.getAttribute('data-scan-cat-action') || el.getAttribute('data-scan-cat-minconf');
+      if(!key) return;
+      const k = (el.tagName==='INPUT' && el.type==='checkbox') ? key+':checked' : key;
+      if(dirtySnapshot.has(k)){
+        if(el.type==='checkbox') el.checked = dirtySnapshot.get(k);
+        else el.value = dirtySnapshot.get(k);
+      }
+    });
+    if(dirtyFocus){
+      let target=null;
+      pane.querySelectorAll('input, select, textarea').forEach(el=>{
+        const key = el.id || el.getAttribute('data-f') || el.getAttribute('data-scan-cat-enabled') || el.getAttribute('data-scan-cat-schedule') || el.getAttribute('data-scan-cat-action') || el.getAttribute('data-scan-cat-minconf');
+        if(!key) return;
+        const k = (el.tagName==='INPUT' && el.type==='checkbox') ? key+':checked' : key;
+        if(k===dirtyFocus.key) target=el;
+      });
+      if(target){ target.focus(); try{ if(dirtyFocus.start!=null) target.setSelectionRange(dirtyFocus.start, dirtyFocus.end); }catch{} }
+    }
+  }
 }
 
 function cfgScanningHtml(){
@@ -2621,8 +2702,8 @@ function updateNotifyFields(){
 }
 
 function cfgDefaultsHtml(){
-  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50;
-  return `<div class="config-card"><h4>Defaults (used when per-repo not set)</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option><option value="forgejo" ${dBugs==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${dScm==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('autoDiscover')}<select id="cfg-defaults-autoDiscover" class="config-input"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="meta" style="font-size:11px;margin-top:6px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3.</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
+  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50; const dAutofixModel=d.autofixModel||''; const dAutofixTimeout=d.autofixTimeout||'15m';
+  return `<div class="config-card"><h4>Defaults (used when per-repo not set)</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option><option value="forgejo" ${dBugs==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${dScm==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('autoDiscover')}<select id="cfg-defaults-autoDiscover" class="config-input"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div style="margin-top:8px">${cfgLabel('autofix model (fast, e.g. anthropic/claude-haiku-4.5 — blank = use agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div style="margin-top:8px">${cfgLabel('autofix timeout (e.g. 15m, 30m, 1h, 0 to disable)')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div><div class="meta" style="font-size:11px;margin-top:6px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3. <span class="mono">autofixModel</span> per-repo overrides the fast model (haiku/mini) for autofix.</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
 }
 
 function cfgAgentHtml(){
@@ -2672,10 +2753,11 @@ function cfgRepoDetailHtml(repo){
   const scanKeepSel = scanV==null||scanV.keepPromoted==null?'':String(scanV.keepPromoted);
   const globalScanEnabled = configData.scan?.enabled?'enabled':'disabled';
   const globalKeep = configData.scan?.keepPromoted?'on':'off';
-  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="margin-top:8px">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel||'')}" placeholder="anthropic/claude-haiku-4.5" class="config-input"><div class="meta" style="font-size:10px;margin-top:4px">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div style="margin-top:8px">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout||'')}" placeholder="15m" class="config-input"><div class="meta" style="font-size:10px;margin-top:4px">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
 <div style="margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;padding:10px;background:#F9FAFB"><h4 style="margin:0 0 8px;font-size:12px">Scan override for this repo</h4>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel==''?'selected':''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel==='true'?'selected':''}>enabled</option><option value="false" ${scanEnabledSel==='false'?'selected':''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel==''?'selected':''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel==='true'?'selected':''}>keep in queue</option><option value="false" ${scanKeepSel==='false'?'selected':''}>hide after promote</option></select></div></div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('limits: max PRs/day')}<input data-f="scan.limits.maxPRsPerDay" type="number" min="1" placeholder="inherit (global ${esc(String(configData.scan?.limits?.maxPRsPerDay||3))})" value="${esc(scanV?.limits?.maxPRsPerDay!=null?String(scanV.limits.maxPRsPerDay):'')}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input data-f="scan.limits.maxPRsPerTick" type="number" min="1" placeholder="inherit (global ${esc(String(configData.scan?.limits?.maxPRsPerTick||2))})" value="${esc(scanV?.limits?.maxPRsPerTick!=null?String(scanV.limits.maxPRsPerTick):'')}" class="config-input"></div></div>
+<div style="margin-top:8px">${cfgLabel('additional ignore patterns (union with global, one per line)')}<textarea data-f="scan.ignorePatterns" class="config-input" style="min-height:56px" placeholder="${esc(((configData.scan?.ignorePatterns||[]).length ? 'global: ' + (configData.scan.ignorePatterns||[]).join(', ') : 'no global patterns — e.g. vendor/**'))}">${esc((scanV?.ignorePatterns||[]).join('\n'))}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Added to global ignorePatterns (${(configData.scan?.ignorePatterns||[]).length} patterns). Empty = no extra. Effective: ${esc([...(configData.scan?.ignorePatterns||[]), ...(scanV?.ignorePatterns||[])].filter((v,i,a)=>a.indexOf(v)===i).join(', ') || 'none')}</div></div>
 <div style="margin-top:8px"><h4 style="margin:0 0 6px;font-size:12px">Categories (per-repo override)</h4><table style="width:100%;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;border-collapse:collapse"><thead><tr style="background:#F9FAFB"><th style="padding:4px 6px;text-align:left;font-size:10px">Category</th><th style="padding:4px 6px;text-align:center;font-size:10px">Enabled</th><th style="padding:4px 6px;text-align:left;font-size:10px">Schedule</th><th style="padding:4px 6px;text-align:left;font-size:10px">Action</th><th style="padding:4px 6px;text-align:left;font-size:10px">Min conf</th></tr></thead><tbody>${(() => {
   const globalCats = configData.scan?.categories || {};
   const catsForTable = ['doc-drift','dead-code', ...Object.keys(globalCats).filter(k=>!['doc-drift','dead-code'].includes(k))];
@@ -2707,15 +2789,14 @@ function updateConfigSaveBar(){
   if(!pane) return;
   let bar=document.getElementById('config-global-save');
   if(!configDirty){ if(bar) bar.remove(); return; }
-  if(!bar){
-    bar=document.createElement('div');
-    bar.id='config-global-save';
-    bar.className='config-global-save';
-    pane.appendChild(bar);
-  }
-  bar.innerHTML=`<span style="font-size:12px;font-weight:600">Unsaved changes</span><button class="btn" id="config-discard" style="background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,0.35);padding:5px 11px;font-size:12px">Discard</button><button class="btn primary" id="config-save-global" style="background:#FFFFFF;color:#111111;border-color:#FFFFFF;padding:5px 12px;font-size:12px;margin-left:auto">Save config</button>`;
+  if(bar) return;
+  bar=document.createElement('div');
+  bar.id='config-global-save';
+  bar.className='config-global-save';
+  pane.appendChild(bar);
+  bar.innerHTML=`<span style="font-size:12px;font-weight:600">Unsaved changes</span><button class="btn" id="config-discard" style="background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,0.35);padding:5px 11px;font-size:12px">Discard</button><button class="btn primary" id="config-save-global" style="background:#FFFFFF;color:#111111;border-color:#FFFFFF;padding:5px 12px;font-size:12px;margin-left:auto">Save config</button><span style="font-size:11px;opacity:0.7;margin-left:8px">Ctrl+S</span>`;
   bar.querySelector('#config-discard').onclick=()=>{ configData=JSON.parse(JSON.stringify(configSnapshot)); configDirty=false; renderConfigSection(); };
-  bar.querySelector('#config-save-global').onclick=async()=>{ const b=bar.querySelector('#config-save-global'); b.disabled=true; b.textContent='Saving…'; const ok=await saveConfigGlobal(); b.disabled=false; b.textContent='Save config'; if(ok){ await load(); } };
+  bar.querySelector('#config-save-global').onclick=async()=>{ const b=bar.querySelector('#config-save-global'); if(b.disabled) return; b.disabled=true; b.textContent='Saving…'; const ok=await saveConfigGlobal(); if(!document.body.contains(b)){ /* bar was removed on success */ return; } b.disabled=false; b.textContent='Save config'; if(ok){ await load(); } };
 }
 
 function wireConfigSection(){
@@ -2845,6 +2926,8 @@ async function saveConfigGlobal(opts={}){
     const dScmEl=document.getElementById('cfg-defaults-scm'); if(dScmEl) defaults.scm=dScmEl.value;
     const dAutoEl=document.getElementById('cfg-defaults-autoDiscover'); if(dAutoEl) defaults.autoDiscover=dAutoEl.value==='true';
     const dMaxEl=document.getElementById('cfg-defaults-max'); if(dMaxEl){ const v=dMaxEl.value; if(v!==''&&v!=null){ const n=parseInt(v,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; } }
+    const dAutofixEl=document.getElementById('cfg-defaults-autofixModel'); if(dAutofixEl) defaults.autofixModel=dAutofixEl.value.trim()||null;
+    const dAutofixTimeoutEl=document.getElementById('cfg-defaults-autofixTimeout'); if(dAutofixTimeoutEl) { const v=dAutofixTimeoutEl.value.trim(); defaults.autofixTimeout=v||'15m'; }
     const aCmdEl=document.getElementById('cfg-agent-command'); if(aCmdEl){ const aCmd=aCmdEl.value.trim(); if(aCmd){ const aArgs=(document.getElementById('cfg-agent-args')?.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean); const aCwd=document.getElementById('cfg-agent-cwd')?.value.trim()||''; const aSel=document.getElementById('cfg-agent-preset')?.value; const p=aSel&&aSel!=='custom'?(agentPresetsCache.presets||{})[aSel]:null; if(p&&p.command===aCmd&&JSON.stringify(p.args||[])===JSON.stringify(aArgs)&&(p.cwd||'')===(aCwd||'')) defaults.agent=aSel; else defaults.agent={command:aCmd,args:aArgs,...(aCwd?{cwd:aCwd}:{})}; } else defaults.agent='opencode'; }
     const base={...(configData.repos||{})};
     const card=pane?pane.querySelector('[data-repo]'):null;
@@ -2864,6 +2947,8 @@ async function saveConfigGlobal(opts={}){
       const enabled=card.querySelector('[data-f="enabled"]')?.checked;
       const e={};
       if(pathVal) e.path=pathVal; if(merge) e.merge=merge; if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
+      const autofixModelVal=card.querySelector('[data-f="autofixModel"]')?.value.trim(); if(autofixModelVal) e.autofixModel=autofixModelVal;
+      const autofixTimeoutVal=card.querySelector('[data-f="autofixTimeout"]')?.value.trim(); if(autofixTimeoutVal) e.autofixTimeout=autofixTimeoutVal;
       if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed&&typeof parsed==='object'&&Object.keys(parsed).length) e.priorityLabels=parsed; }catch{ e.priorityLabels=prioRaw; } }
       if(dtype&&dtype!=='none'){ e.deploy={type:dtype}; if(host) e.deploy.host=host; if(dir) e.deploy.dir=dir; if(post) e.deploy.post=post; if(cmd) e.deploy.cmd=cmd; if(statusProbe) e.deploy.statusProbe=statusProbe; }
       // per-repo scan override (including limits + per-category with inherit)
@@ -2871,6 +2956,12 @@ async function saveConfigGlobal(opts={}){
       const scanKeepVal=card.querySelector('[data-f="scan.keepPromoted"]')?.value;
       const scanLimitDayVal=card.querySelector('[data-f="scan.limits.maxPRsPerDay"]')?.value.trim();
       const scanLimitTickVal=card.querySelector('[data-f="scan.limits.maxPRsPerTick"]')?.value.trim();
+      const scanIgnoreEl=card.querySelector('[data-f="scan.ignorePatterns"]');
+      const scanIgnoreRaw = scanIgnoreEl ? scanIgnoreEl.value.split('\n').map(s=>s.trim()).filter(Boolean) : [];
+      const scanIgnoreSeen=new Set(); const scanIgnoreDeduped=[];
+      for(const p of scanIgnoreRaw){ if(!scanIgnoreSeen.has(p)){ scanIgnoreSeen.add(p); scanIgnoreDeduped.push(p); } }
+      const existingIgnore = (configData.repos?.[repo]?.scan?.ignorePatterns||[]);
+      const ignoreChanged = scanIgnoreEl ? JSON.stringify(scanIgnoreDeduped) !== JSON.stringify(existingIgnore) : false;
       // collect per-category overrides from this card
       const perCatNodes = card.querySelectorAll('[data-f^="scan.categories."]');
       let hasPerCatOverride = false;
@@ -2888,7 +2979,7 @@ async function saveConfigGlobal(opts={}){
           else perCatOverride[cat][field]=val;
         }
       });
-      const hasScanOverride = scanEnabledVal!==''||scanKeepVal!==''||(scanLimitDayVal!==''&&scanLimitDayVal!=null)||(scanLimitTickVal!==''&&scanLimitTickVal!=null)||hasPerCatOverride;
+      const hasScanOverride = scanEnabledVal!==''||scanKeepVal!==''||(scanLimitDayVal!==''&&scanLimitDayVal!=null)||(scanLimitTickVal!==''&&scanLimitTickVal!=null)||hasPerCatOverride||ignoreChanged||scanIgnoreDeduped.length>0;
       const existingScan = (configData.repos?.[repo]?.scan) || null;
       if(hasScanOverride){
         e.scan={};
@@ -2906,6 +2997,11 @@ async function saveConfigGlobal(opts={}){
         }
         // also preserve the other limit side if one side was inherited but we set the other? Already handled via e.scan.limits
         // if both limits not set, don't create limits
+        if(scanIgnoreDeduped.length>0){
+          e.scan.ignorePatterns=[...scanIgnoreDeduped];
+        } else if(ignoreChanged){
+          // cleared to empty — don't write key so global only applies; fall through without adding
+        }
         if(hasPerCatOverride){
           e.scan.categories={...perCatOverride};
         }
@@ -2915,8 +3011,11 @@ async function saveConfigGlobal(opts={}){
           // keep as is.
         }
       } else if(existingScan) {
-        // preserve existing scan if user didn't touch it and it was there and card not showing scan overrides? But if hasScanOverride is false and we didn't touch, keep existing.
-        e.scan=existingScan;
+        // preserve existing scan if user didn't touch scan overrides
+        e.scan={...existingScan};
+        if(ignoreChanged && scanIgnoreDeduped.length===0) delete e.scan.ignorePatterns;
+        if(Object.keys(e.scan).length===0) delete e.scan;
+        else if(e.scan.ignorePatterns && e.scan.ignorePatterns.length===0) delete e.scan.ignorePatterns;
       }
       base[repo]=e;
     }
@@ -3346,6 +3445,14 @@ replaceUrl();
 render();
 load();
 refreshAutofixRunning();
+window.addEventListener('beforeunload', (e)=>{ if(configDirty){ e.preventDefault(); e.returnValue='You have unsaved config changes — leave anyway?'; return e.returnValue; } });
+window.addEventListener('keydown', (e)=>{
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s' && configDirty && view==='config'){
+    e.preventDefault();
+    const btn=document.getElementById('config-save-global');
+    if(btn && !btn.disabled) btn.click();
+  }
+});
 setInterval(()=>{ load({isAuto:true}); },60000);
 setInterval(()=>{ refreshAutofixRunning(); },15000);
 setInterval(()=>{ if(lastGeneratedAt) document.getElementById('refreshedAgo').textContent=`refreshed ${Math.round((Date.now()-new Date(lastGeneratedAt))/1000)}s ago`; },1000);

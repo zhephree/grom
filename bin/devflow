@@ -56,9 +56,39 @@ async function main() {
       case 'deploy': await cmdDeploy(positionals[1], flags); break;
       case 'close': await cmdClose(positionals[1], flags, closeState); break;
       case 'watch': await cmdWatch(positionals[1], positionals[2], flags, timeout, interval); break;
-      case 'jobs': await cmdJobs(flags); break;
+      case 'jobs': {
+        if (positionals[1] === 'kill' && positionals[2]) {
+          const { killJob } = await import('../lib/autofix.mjs');
+          try {
+            const r = killJob(positionals[2], { reason: 'killed via CLI', killedBy: 'cli' });
+            if (flags.json) console.log(JSON.stringify(r, null, 2));
+            else console.log(`Killed ${positionals[2]} — ${r.killed ? 'was running' : 'was not running'}${r.killedPids?.length ? ' (' + r.killedPids.join(', ') + ')' : ''}`);
+          } catch (e) {
+            // fallback: try watch job via generic pid kill
+            const { getJob } = await import('../lib/jobs.mjs');
+            const job = getJob(positionals[2]);
+            if (!job || !job.pid) throw e;
+            let killed = false;
+            try { process.kill(job.pid, 'SIGTERM'); killed = true; } catch {}
+            try { process.kill(-job.pid, 'SIGTERM'); } catch {}
+            if (killed) console.log(`Killed watch ${positionals[2]} (pid ${job.pid})`);
+            else throw e;
+          }
+          break;
+        }
+        await cmdJobs(flags); break;
+      }
       case 'logs': await cmdLogs(positionals[1], flags); break;
-      case 'autofix': await cmdAutofix(positionals[1], flags); break;
+      case 'autofix': {
+        if (positionals[1] === 'kill' && positionals[2]) {
+          const { killJob } = await import('../lib/autofix.mjs');
+          const r = killJob(positionals[2], { reason: 'killed via CLI', killedBy: 'cli' });
+          if (flags.json) console.log(JSON.stringify(r, null, 2));
+          else console.log(`Killed ${positionals[2]} — ${r.killed ? 'was running' : 'was not running'}${r.killedPids?.length ? ' (' + r.killedPids.join(', ') + ')' : ''}`);
+          break;
+        }
+        await cmdAutofix(positionals[1], flags); break;
+      }
       case 'ship': await cmdShip(positionals[1], positionals[2], flags, strategy); break;
       case 'clean': await cmdClean(flags); break;
       case 'repos': await cmdRepos(flags); break;

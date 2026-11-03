@@ -20,7 +20,9 @@
     "scm": "github",
     "agent": "opencode",
     "autoDiscover": true,
-    "maxAutoDiscovered": 50
+    "maxAutoDiscovered": 50,
+    "autofixModel": "anthropic/claude-haiku-4.5",
+    "autofixTimeout": "15m"
   },
   "repos": {
     "myco/forgejo-app": {
@@ -81,7 +83,9 @@
           "{prompt}"
         ],
         "cwd": "{worktree}"
-      }
+      },
+      "autofixModel": "anthropic/claude-haiku-4.5",
+      "autofixTimeout": "15m"
     },
     "myco/script-deploy-repo": {
       "path": "~/code/script-deploy-repo",
