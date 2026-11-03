@@ -1,12 +1,19 @@
 {
-  "scanRoots": ["~/projects", "~/code"],
+  "scanRoots": [
+    "~/projects",
+    "~/code"
+  ],
   "hosts": {
     "gitlab.myco.com": "gitlab",
     "ghe.myco.com": "github",
     "codeberg.org": "forgejo",
     "git.myco.com": "forgejo"
   },
-  "serve": { "host": "127.0.0.1", "port": 4747, "token": null },
+  "serve": {
+    "host": "127.0.0.1",
+    "port": 4747,
+    "token": null
+  },
   "notify": "auto",
   "defaults": {
     "bugs": "github",
@@ -31,11 +38,19 @@
         "host": "deploy@prod.example.com",
         "dir": "/srv/app",
         "post": "systemctl --user restart app"
+      },
+      "scan": {
+        "enabled": true,
+        "model": "anthropic/claude-haiku-4.5"
       }
     },
     "platform/apps/api": {
       "path": "~/code/api",
-      "notify": { "type": "webhook", "url": "https://hooks.example.com/devflow", "method": "POST" }
+      "notify": {
+        "type": "webhook",
+        "url": "https://hooks.example.com/devflow",
+        "method": "POST"
+      }
     },
     "myco/jira-repo": {
       "path": "~/code/jira-repo",
@@ -46,7 +61,11 @@
       "path": "~/code/claude-repo",
       "agent": {
         "command": "claude",
-        "args": ["-p", "--dangerously-skip-permissions", "{prompt}"],
+        "args": [
+          "-p",
+          "--dangerously-skip-permissions",
+          "{prompt}"
+        ],
         "cwd": "{worktree}"
       }
     },
@@ -56,6 +75,27 @@
         "type": "script",
         "cmd": "npm run deploy",
         "statusProbe": "git rev-parse --short HEAD"
+      }
+    }
+  },
+  "scan": {
+    "enabled": false,
+    "agent": "opencode",
+    "model": null,
+    "maxFindingsPerScan": 5,
+    "daemon": {
+      "intervalMinutes": 60,
+      "chunkSize": 50
+    },
+    "ignorePatterns": [],
+    "categories": {
+      "doc-drift": {
+        "enabled": true,
+        "schedule": "diff-and-full"
+      },
+      "dead-code": {
+        "enabled": true,
+        "schedule": "full-only"
       }
     }
   }

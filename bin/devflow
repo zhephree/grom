@@ -17,6 +17,7 @@ import { cmdRepos } from '../lib/cmd/repos.mjs';
 import { cmdServe } from '../lib/cmd/serve.mjs';
 import { cmdInit } from '../lib/cmd/init.mjs';
 import { cmdDoctor } from '../lib/cmd/doctor.mjs';
+import { cmdScan } from '../lib/cmd/scan.mjs';
 
 const dispatch = {
   status: cmdStatus,
@@ -36,6 +37,7 @@ const dispatch = {
   serve: cmdServe,
   init: cmdInit,
   doctor: cmdDoctor,
+  scan: cmdScan,
 };
 
 async function main() {
@@ -63,6 +65,7 @@ async function main() {
       case 'serve': await cmdServe(port, { sub: positionals[1], host }); break;
       case 'doctor': await cmdDoctor(flags); break;
       case 'init': await cmdInit(flags); break;
+      case 'scan': await cmdScan(flags, positionals); break;
     }
   } catch (e) {
     console.error(e.message || e);

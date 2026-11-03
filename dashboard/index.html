@@ -1162,12 +1162,26 @@ function renderQueue(){
     const hit = prByBug.get(b.id);
     const isAutofix = autofixRunning.has(b.id);
     const autofixHtml = isAutofix ? `<div style="display:flex;align-items:center;gap:5px;margin-top:4px"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.04em;color:#6B7280">autofix</span></div>` : '';
-    html+=`<div class="bug-row ${b.isSecurityVulnerability?'sec':''}" data-bug-row="${esc(b.id)}" style="${isAutofix?'background:#FFFBEB':''}">
-      <div class="row-prio">${badge(b)}${autofixHtml}</div>
+    const isScan = b.source==='scan' || String(b.id).startsWith('scan-');
+    const hasPR = !!hit;
+    const isPromoted = isScan && (b.status==='promoted' || b.raw?.status==='promoted');
+    const isStaged = isScan && (b.status==='staged' || b.raw?.status==='staged' || !b.status);
+    let scanActions = '';
+    if (isScan && !hasPR) {
+      if (isPromoted) {
+        const url = b.raw?.promotedUrl || '';
+        const num = url ? url.split('/').pop() : '';
+        scanActions = url ? `<a class="btn" href="${esc(url)}" target="_blank" style="padding:6px 10px;font-size:11px;background:#ECFDF5;border-color:#A7F3D0;color:#059669">Promoted → #${esc(num)} ↗</a><button class="btn" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}" style="padding:6px 10px;font-size:11px">Dismiss</button>` : `<span style="padding:6px 10px;font-size:11px;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;color:#6B7280">Promoted</span><button class="btn" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}" style="padding:6px 10px;font-size:11px">Dismiss</button>`;
+      } else if (isStaged) {
+        scanActions = `<button class="btn" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}" style="padding:6px 10px;font-size:11px;background:#111111;color:#FFFFFF;border-color:#111111">Promote</button><button class="btn" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}" style="padding:6px 10px;font-size:11px">Dismiss</button>`;
+      }
+    }
+    html+=`<div class="bug-row ${b.isSecurityVulnerability?'sec':''} ${isScan?'scan':''}" data-bug-row="${esc(b.id)}" style="${isAutofix?'background:#FFFBEB':''};${isScan?'border-left:3px solid #111111':''}">
+      <div class="row-prio">${badge(b)}${isScan?`<span style="font-size:10px;font-weight:700;letter-spacing:0.04em;background:#111111;color:#FFFFFF;border-radius:999px;padding:2px 6px;text-align:center">SCAN</span>`:''}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0,8)} · worktree</div></div>
-      <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath||'')}: ${esc(linkedMeta)}</div></div>
+      <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath||'')}: ${esc(linkedMeta)}${isScan?` · fingerprint ${esc(String(b.fingerprint||'').slice(7,13))}`:''}</div></div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)} · oldest</div></div>
-      <div class="row-action" style="gap:6px;align-items:center;flex-wrap:nowrap">${hit ? `<button class="btn" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" style="padding:6px 10px;font-size:11px;line-height:14px;border-color:#111111;background:#FFFFFF;color:#111111;font-weight:600;white-space:nowrap">PR #${hit.pr.number} →</button>` : ``}<button class="btn-review" data-bug-open="${esc(b.id)}" style="white-space:nowrap;${isAutofix?'opacity:0.45;cursor:not-allowed;background:#F3F4F6;color:#9CA3AF;border-color:#E5E7EB':''}" ${isAutofix?'disabled title="autofix running — check jobs/logs"':''}>${hit ? `View bug →` : `Open →`}</button></div>
+      <div class="row-action" style="gap:6px;align-items:center;flex-wrap:nowrap">${hasPR ? `<button class="btn" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" style="padding:6px 10px;font-size:11px;line-height:14px;border-color:#111111;background:#FFFFFF;color:#111111;font-weight:600;white-space:nowrap">PR #${hit.pr.number} →</button>` : scanActions}<button class="btn-review" data-bug-open="${esc(b.id)}" style="white-space:nowrap;${isAutofix?'opacity:0.45;cursor:not-allowed;background:#F3F4F6;color:#9CA3AF;border-color:#E5E7EB':''}" ${isAutofix?'disabled title="autofix running — check jobs/logs"':''}>${hit ? `View bug →` : `Open →`}</button></div>
     </div>`;
   }
   $app.innerHTML=html;
@@ -1651,6 +1665,31 @@ function bindQueueEvents(){
   $app.querySelectorAll('[data-bug-open]').forEach(el=> el.addEventListener('click',e=>{ e.stopPropagation(); selectedBugId=el.dataset.bugOpen; view='bug';pushUrl();render(); }));
   $app.querySelectorAll('[data-bug-row]').forEach(el=> el.addEventListener('click',()=>{ selectedBugId=el.dataset.bugRow; view='bug';pushUrl();render(); }));
   $app.querySelectorAll('[data-pr][data-repo]').forEach(el=> el.addEventListener('click',e=>{ e.stopPropagation(); selectedRepo=el.dataset.repo; selectedPR=el.dataset.pr; view='pr';pushUrl();render(); }));
+  $app.querySelectorAll('[data-scan-promote]').forEach(el=> el.addEventListener('click', async e=>{
+    e.stopPropagation();
+    const id=el.dataset.scanPromote, repo=el.dataset.scanRepo;
+    el.textContent='Promoting…'; el.disabled=true;
+    try{
+      const r=await fetch('/api/scan/promote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, findingId:id})});
+      const j=await r.json();
+      if(!r.ok) throw new Error(j.error||'failed');
+      showToast('Promoted '+id+' → '+(j.url||'issue'));
+      await load(); render();
+    }catch(err){ alert('Promote failed: '+err.message); el.textContent='Promote'; el.disabled=false; }
+  }));
+  $app.querySelectorAll('[data-scan-dismiss]').forEach(el=> el.addEventListener('click', async e=>{
+    e.stopPropagation();
+    const id=el.dataset.scanDismiss, repo=el.dataset.scanRepo;
+    if(!confirm('Dismiss '+id+'?')) return;
+    el.textContent='Dismissing…'; el.disabled=true;
+    try{
+      const r=await fetch('/api/scan/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, findingId:id})});
+      const j=await r.json();
+      if(!r.ok) throw new Error(j.error||'failed');
+      showToast('Dismissed '+id);
+      await load(); render();
+    }catch(err){ alert('Dismiss failed: '+err.message); el.textContent='Dismiss'; el.disabled=false; }
+  }));
 }
 function bindRepoBugEvents(){
   $app.querySelectorAll('[data-bug]').forEach(el=> el.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); selectedBugId=el.dataset.bug; view='bug';pushUrl();render(); }));
@@ -1752,14 +1791,25 @@ function mdToHtml(md){
   text=text.replace(/<\/blockquote>\n<blockquote>/g, '<br>');
   return text;
 }
+function stripAnsi(str){
+  if(!str) return '';
+  const ESC = String.fromCharCode(27);
+  return String(str)
+    .replace(new RegExp(ESC + '\\[[0-9;?]*[A-Za-z]', 'g'), '')
+    .replace(new RegExp(ESC + '\\][^\\x07]*\\x07', 'g'), '')
+    .replace(new RegExp(ESC + '\\(B', 'g'), '')
+    .replace(/\r/g, '');
+}
 function ansiToHtml(str){
   if(!str) return '';
+  const ESC = String.fromCharCode(27);
   // escape html first, then turn ansi into spans
   let s = String(str).replace(/[&<>"']/g, c=> ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // normalize line endings and handle \r (carriage return) overwrites per line before parsing
+  s = s.replace(/\r\n/g, '\n');
+  s = s.split('\n').map(line=>{ const idx=line.lastIndexOf('\r'); return idx!==-1 ? line.slice(idx+1) : line; }).join('\n');
   const colors = {30:'#374151',31:'#DC2626',32:'#059669',33:'#D97706',34:'#2563EB',35:'#7C3AED',36:'#0891B2',37:'#F3F4F6',90:'#9CA3AF',91:'#F87171',92:'#34D399',93:'#FBBF24',94:'#60A5FA',95:'#A78BFA',96:'#22D3EE',97:'#FFFFFF'};
   const bgColors = {40:'#111111',41:'#FEF2F2',42:'#ECFDF5',43:'#FFFBEB',44:'#EFF6FF',45:'#F5F3FF',46:'#ECFEFF',47:'#F9FAFB',100:'#1F2937',101:'#FECACA',102:'#A7F3D0',103:'#FDE68A',104:'#BFDBFE',105:'#DDD6FE',106:'#A5F3FC',107:'#FFFFFF'};
-  // state
-  let out='';
   let open=false;
   let cur={fg:null,bg:null,bold:false,italic:false,underline:false};
   const openTag = ()=>{
@@ -1774,31 +1824,15 @@ function ansiToHtml(str){
     return '<span style="'+styles.join(';')+'">';
   };
   const closeTag = ()=>{ if(!open) return ''; open=false; return '</span>'; };
-  // split by ansi sequences
-  const re = /\x1B\[([0-9;]*)m|\u001B\[([0-9;]*)m|\033\[([0-9;]*)m|\x1b\[([0-9;]*)m/g;
-  // Actually raw ESC is \u001b or \x1b char 0x1b, we need to match actual char
-  const escRe = /\x1b\[[0-9;]*m/g;
-  // Use actual ESC char
-  const pattern = /\u001b\[[0-9;]*m/g;
-  // Simpler: match ESC char directly
-  const ansiRe = /\x1b\[[0-9;]*m|\u001B\[[0-9;]*m/g;
-  // fallback: match literal ESC char
-  const ESC = String.fromCharCode(0x1b);
-  const re2 = new RegExp(ESC + '\\[([0-9;]*)m', 'g');
+  const re = new RegExp(ESC + '\\[([0-9;]*)m', 'g');
+  let result='';
   let last=0;
   let m;
-  s = s.replace(/\x1B/g, ESC).replace(/\u001B/g, ESC).replace(/\033/g, ESC);
-  // Now s contains actual ESC char if logs had \x1b
-  // But fetched logs are already decoded with actual ESC char, so match that
-  const actualRe = new RegExp(ESC + '\\[([0-9;]*)m', 'g');
-  let result='';
-  last=0;
-  while((m=actualRe.exec(s))!==null){
+  while((m=re.exec(s))!==null){
     result += s.slice(last, m.index);
-    // close previous span before codes
     result += closeTag();
-    const codes = (m[1]||'').split(';').filter(Boolean).map(n=>parseInt(n,10));
-    if(codes.length===0) codes.push(0);
+    let codes = (m[1]||'').split(';').filter(s=>s!=='' ).map(n=>parseInt(n,10));
+    if(codes.length===0) codes=[0];
     for(let i=0;i<codes.length;i++){
       const c=codes[i];
       if(c===0){ cur={fg:null,bg:null,bold:false,italic:false,underline:false}; }
@@ -1813,14 +1847,12 @@ function ansiToHtml(str){
       else if(colors[c]) cur.fg=colors[c];
       else if(bgColors[c]) cur.bg=bgColors[c];
       else if(c===38 || c===48){
-        // 38;5;N or 38;2;R;G;B
         const isFg=c===38;
         const nxt=codes[i+1];
         if(nxt===5 && typeof codes[i+2]==='number'){
           const n=codes[i+2];
-          // 256 color approx - map to hex via simple palette for 0-15, else gray
           const pal=['#000000','#DC2626','#059669','#D97706','#2563EB','#7C3AED','#0891B2','#D1D5DB','#6B7280','#F87171','#34D399','#FBBF24','#60A5FA','#A78BFA','#22D3EE','#FFFFFF'];
-          const col = n<16 ? pal[n] : `rgb(${n},${n},${n})`;
+          const col = n<16 ? pal[n] : `hsl(0,0%,${Math.round(n/255*100)}%)`;
           if(isFg) cur.fg=col; else cur.bg=col;
           i+=2;
         } else if(nxt===2 && typeof codes[i+3]==='number' && typeof codes[i+4]==='number'){
@@ -1831,12 +1863,14 @@ function ansiToHtml(str){
       }
     }
     result += openTag();
-    last = actualRe.lastIndex;
+    last = re.lastIndex;
   }
   result += s.slice(last);
   result += closeTag();
-  // preserve newlines as <br> is handled by white-space:pre-wrap, so keep as is but escape already done
-  // Convert remaining ANSI that was not matched? already
+  // strip any remaining ANSI sequences (cursor, erase, etc) that were not SGR
+  result = result.replace(new RegExp(ESC + '\\[[0-9;?]*[A-Za-z]', 'g'), '');
+  result = result.replace(new RegExp(ESC + '\\][^\\x07]*\\x07', 'g'), '');
+  result = result.replace(new RegExp(ESC + '\\(B', 'g'), '');
   return result;
 }
 
@@ -1857,16 +1891,19 @@ async function renderBug(){
     else repoName = '…';
   }
   const linked=bug.linkedIssues||[];
-  const linkedPR = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id) || null;
+  const linkedPR = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}` || pr.headRefName===bug.id || pr.branch===`fix/${bug.id}`) || null;
   const age=bug.createdAt? new Date(bug.createdAt).toISOString().slice(0,10):'—';
   const badgeHtml = badge(bug);
   const fileAge = `${esc(bug.filePath||'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}`;
   const introducedHtml = bug.introducedIn ? `${esc(bug.introducedIn.sha||'').slice(0,7)} by ${esc(bug.introducedIn.author||'')}` : '';
   let h=`<div style="padding:10px 28px;display:flex;gap:8px;align-items:center"><button class="btn" id="backBtn">← Queue</button><span style="display:flex;align-items:center;gap:6px;background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 12px;font-family:Space Grotesk;font-size:11px;font-weight:600;cursor:pointer" id="bugRepoBtn"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repoName)}</span><a href="https://github.com/${esc(repoName)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">View repo ↗</a></div>`;
   h+=`<div style="padding:14px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:16px;align-items:flex-start"><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badgeHtml}<span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(repoName)} · ${esc(bug.filePath||'no file')} · ${esc(age)}</span></div><div style="font-family:Space Grotesk;font-size:22px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(bug.title||'Bug')}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(bug.id)}</span><span style="color:#E5E7EB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${esc(fileAge)}${introducedHtml ? ' · introduced '+introducedHtml : ''}</span></div></div><div style="flex-shrink:0">${badgeHtml}</div></div>`;
-  h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}<button class="btn" id="bugWorktreeBtn" style="padding:6px 12px">Create worktree</button><button class="btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111">Auto-fix</button><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue'}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
+  const isScanBug = bug.source==='scan' || String(bug.id).startsWith('scan-');
+  h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}${isScanBug? `<button class="btn primary" id="scanPromoteBtn" style="padding:6px 12px;background:#111111;color:#FFFFFF;border-color:#111111">Promote to issue</button><button class="btn" id="scanDismissBtn" style="padding:6px 12px">Dismiss</button><button class="btn" id="scanFixedBtn" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669">Mark fixed</button>` : `<button class="btn" id="bugWorktreeBtn" style="padding:6px 12px">Create worktree</button>`}<button class="btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111">Auto-fix</button><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${isScanBug? `SCAN · ${esc(bug.category||'')} · ${esc(bug.confidence||'')} · fingerprint ${esc(String(bug.fingerprint||'').slice(7,13))}` : (linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue')}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
   const renderedMd = mdToHtml(bug.summary||'');
-  h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div></div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
+  const isScanDetail = bug.source==='scan' || String(bug.id).startsWith('scan-');
+  const evidenceHtml = isScanDetail && bug.raw?.evidence ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Evidence</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(bug.raw.evidence.slice(0,120))}${bug.raw.evidence.length>120?'…':''}</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:10px;color:#9CA3AF">confidence ${esc(bug.raw.confidence||bug.confidence||'')}</span></div><div style="font-family:JetBrains Mono;font-size:11px;line-height:16px;white-space:pre-wrap;word-break:break-word;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:6px;padding:8px">${esc(bug.raw.evidence)}</div><div style="font-family:JetBrains Mono;font-size:10px;color:#9CA3AF;margin-top:6px">${esc(bug.raw.file||bug.filePath||'')}:${esc(String(bug.raw.line||''))} · fingerprint ${esc(String(bug.raw.fingerprint||bug.fingerprint||'').slice(7,13))}</div></div>` : (isScanDetail && bug.fingerprint ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">Evidence: ${esc(bug.fingerprint)} · ${esc(bug.filePath||'')} ${esc(String(bug.confidence||''))}</div></div>` : '');
+  h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div>${evidenceHtml}</div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
   h+=`<div style="margin:16px 28px 32px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;position:sticky;bottom:24px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,0.07)"><div id="autoFix-header" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;cursor:pointer"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span id="autoFix-spinner" style="display:none;align-items:center"><span class="spinner" style="width:12px;height:12px;border-width:2px"></span></span><span id="autoFix-step" style="display:none;font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280"></span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><span id="autoFix-toggle" style="width:20px;height:20px;border:1px solid #E5E7EB;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6B7280;cursor:pointer;flex-shrink:0">−</span></div><div id="autoFix-body"><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap;padding:14px 16px"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
   $app.innerHTML=h;
   // fill in which agent Auto-fix will run (per-repo > defaults > opencode)
@@ -1883,7 +1920,20 @@ async function renderBug(){
     render();
   });
   document.getElementById('bugRefreshBtn').addEventListener('click',()=> renderBug());
-  document.getElementById('bugWorktreeBtn').addEventListener('click',async()=>{ const out=document.getElementById('wt-out'); out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree…'); try{ const r=await fetch('/api/worktree',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id})}); const j=await r.json(); out.innerHTML = ansiToHtml(JSON.stringify(j,null,2)); }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); } });
+  document.getElementById('bugWorktreeBtn')?.addEventListener('click',async()=>{ const out=document.getElementById('wt-out'); out.style.display='block'; out.innerHTML = ansiToHtml('Creating worktree…'); try{ const r=await fetch('/api/worktree',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id})}); const j=await r.json(); out.innerHTML = ansiToHtml(JSON.stringify(j,null,2)); }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); } });
+  document.getElementById('scanPromoteBtn')?.addEventListener('click', async()=>{
+    const btn=document.getElementById('scanPromoteBtn'); btn.textContent='Promoting…'; btn.disabled=true;
+    try{ const r=await fetch('/api/scan/promote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:bug.repo, findingId:bug.id})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||'failed'); showToast('Promoted → '+(j.url||'issue')); await load(); renderBug(); }catch(e){ alert('Promote failed: '+e.message); btn.textContent='Promote to issue'; btn.disabled=false; }
+  });
+  document.getElementById('scanDismissBtn')?.addEventListener('click', async()=>{
+    if(!confirm('Dismiss '+bug.id+'?')) return;
+    const btn=document.getElementById('scanDismissBtn'); btn.textContent='Dismissing…'; btn.disabled=true;
+    try{ const r=await fetch('/api/scan/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:bug.repo, findingId:bug.id})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||'failed'); showToast('Dismissed'); view='queue'; pushUrl(); await load(); render(); }catch(e){ alert('Dismiss failed: '+e.message); btn.textContent='Dismiss'; btn.disabled=false; }
+  });
+  document.getElementById('scanFixedBtn')?.addEventListener('click', async()=>{
+    const btn=document.getElementById('scanFixedBtn'); btn.textContent='Marking fixed…'; btn.disabled=true;
+    try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id, closeState:'resolved'})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||j.errors||'failed'); showToast('Marked fixed'); view='queue'; pushUrl(); await load(); render(); }catch(e){ alert('Mark fixed failed: '+e.message); btn.textContent='Mark fixed'; btn.disabled=false; }
+  });
   // auto-fix with animation
   let autoFixPoll=null;
   function setAutoFixRunning(running){
@@ -1915,7 +1965,7 @@ async function renderBug(){
       out.style.display='block';
       // live update Next Steps if PR was just created
       try{
-        const prNow = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id);
+        const prNow = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}`);
         const nsCard=document.getElementById('nextStepsCard');
         if(prNow && nsCard && !nsCard.querySelector('[data-next-pr]')){
           nsCard.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${prNow.number} opened</span><button class="btn" data-next-pr="${prNow.number}" data-next-repo="${esc(prNow.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(prNow.repo)}#${prNow.number} · ${esc(prNow.title||'').slice(0,48)}</div>`;
@@ -1932,20 +1982,26 @@ async function renderBug(){
       const head=`[${j.status}] pid ${j.pid||'?'} · ${j.startedAt||''} · ${j.running?'running':'done'}\nWorktree: ${j.worktreePath||''}\n---\n`;
       out.innerHTML = ansiToHtml(head+(j.log||'')); out.scrollTop=out.scrollHeight;
       if(j.running){
+        window._autoFixDoneAt=null;
         setAutoFixRunning(true);
         // update banner with live step from log tail so it doesn't sit on "warming up"
         const stepEl=document.getElementById('autoFix-step');
         const spinnerEl=document.getElementById('autoFix-spinner');
         if(spinnerEl) spinnerEl.style.display='inline-flex';
         if(stepEl){
-          const lines=(j.log||'').split('\n').filter(l=>l.trim());
-          const logLower=(j.log||'').toLowerCase();
-          const lastIdx=( ...terms )=> Math.max(...terms.map(t=> logLower.lastIndexOf(t)));
+          const rawLog=j.log||'';
+          // header contains the prompt ("Print the PR link…", "detail bugs show…") which would
+          // false-trigger Opening PR / Reading bug immediately — only search agent output past the header.
+          // when tail is truncated the header is already gone, so only strip if header is present
+          const hasHeader = rawLog.includes('[autofix started') || rawLog.includes('[conflict-autofix started');
+          const headerEnd=rawLog.indexOf('\n\n');
+          const searchableRaw=stripAnsi(hasHeader && headerEnd!==-1 ? rawLog.slice(headerEnd+2) : rawLog);
+          const searchableLower=searchableRaw.toLowerCase();
+          const lines=searchableRaw.split('\n').filter(l=>l.trim());
+          const lastIdx=( ...terms )=> Math.max(...terms.map(t=> searchableLower.lastIndexOf(t)));
           const idxOpening = lastIdx('gh pr create','creating pr','pr link');
           const idxCommit = lastIdx('git commit','committing');
-          const idxTest = lastIdx('npm test','running tests','test.*pass','vitest','pytest','jest');
-          // for test, handle regex specially - use indexOf for each
-          const idxTest2 = Math.max(logLower.lastIndexOf('npm test'), logLower.lastIndexOf('running tests'), logLower.lastIndexOf('vitest'), logLower.lastIndexOf('pytest'), logLower.lastIndexOf('jest'));
+          const idxTest2 = Math.max(searchableLower.lastIndexOf('npm test'), searchableLower.lastIndexOf('running tests'), searchableLower.lastIndexOf('vitest'), searchableLower.lastIndexOf('pytest'), searchableLower.lastIndexOf('jest'));
           const idxFix = lastIdx('editing','applying fix','writing','patching','fixing');
           const idxRead = lastIdx('reading bug','detail bugs show','loading bug');
           let step='agent is working…';
@@ -1956,52 +2012,91 @@ async function renderBug(){
           else if(maxIdx===idxTest2 && idxTest2!==-1) step='Running tests…';
           else if(maxIdx===idxFix && idxFix!==-1) step='Applying fix…';
           else if(maxIdx===idxRead && idxRead!==-1) step='Reading bug report…';
-          else if(lines.length) step=lines.slice(-1)[0].slice(0, 90);
-          stepEl.textContent=step;
+          else if(lines.length) step=stripAnsi(lines.slice(-1)[0]).slice(0, 90);
+          stepEl.textContent=stripAnsi(step);
           stepEl.style.display='inline';
         }
         autoFixPoll=setTimeout(pollAutoFix, 2000);
       } else {
-        // if there was a job but now done, show done state briefly then hide banner if no log?
         const hasJob = j.pid || (j.log && j.log.length);
-        if(hasJob){
-          const statusEl=document.getElementById('autoFix-status');
-          const stepEl2=document.getElementById('autoFix-step');
-          const spinnerEl2=document.getElementById('autoFix-spinner');
+        if(!hasJob){ setAutoFixRunning(false); if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return; }
+        if(!window._autoFixDoneAt) window._autoFixDoneAt = Date.now();
+        const statusEl=document.getElementById('autoFix-status');
+        const stepEl2=document.getElementById('autoFix-step');
+        const spinnerEl2=document.getElementById('autoFix-spinner');
+        const monitor = j.monitor || null;
+        const logLower = stripAnsi(j.log||'').toLowerCase();
+        const isAlreadyFixed = logLower.includes('already fixed on') || logLower.includes('nothing to change') || logLower.includes('nothing to commit') || logLower.includes('no changes to commit') || logLower.includes('nothing to commit, working tree clean');
+        const renderNoPr = (reason, detail) => {
+          const ns=document.getElementById('nextStepsCard');
+          if(!ns) return;
+          const safeReason=esc(reason);
+          const safeDetail=esc(detail||'');
+          ns.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#92400E">No PR opened</span></div><div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">${safeReason}${safeDetail?'<br><span style="font-family:JetBrains Mono;font-size:10px;color:#9CA3AF">'+safeDetail+'</span>':''}</div><div style="font-family:JetBrains Mono;font-size:10px;color:#9CA3AF;margin-top:4px">${isAlreadyFixed?'already fixed on main — nothing to commit. Closing the finding may be the right next step.':'agent finished without pushing a branch.'} <button class="btn" onclick="document.getElementById('autoFix-out').scrollIntoView({behavior:'smooth'})" style="padding:2px 6px;font-size:10px;margin-left:4px">View log ↓</button></div>`;
+        };
+        const renderLookupFailed = (err) => {
+          const ns=document.getElementById('nextStepsCard');
+          if(!ns) return;
+          ns.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#DC2626">PR check failed</span></div><div style="font-family:Space Grotesk;font-size:11px;color:#6B7280">${esc(err||'could not check for PR')}</div>`;
+        };
+        let prNow2 = null;
+        try{
+          await load();
+          prNow2 = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}`);
+        }catch{}
+        if(prNow2){
+          if(statusEl) statusEl.textContent='done';
+          if(stepEl2){ stepEl2.textContent='PR #' + prNow2.number + ' opened'; stepEl2.style.display='inline'; }
+          if(spinnerEl2){ spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; spinnerEl2.style.display='inline-flex'; }
+          const ns2=document.getElementById('nextStepsCard');
+          if(ns2 && !ns2.querySelector('[data-next-pr]')){
+            ns2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${prNow2.number} opened</span><button class="btn" data-next-pr="${prNow2.number}" data-next-repo="${esc(prNow2.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(prNow2.repo)}#${prNow2.number} · ${esc(prNow2.title||'').slice(0,48)}</div>`;
+            ns2.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{ const b=e.currentTarget; selectedRepo=b.dataset.nextRepo; selectedPR=b.dataset.nextPr; view='pr'; pushUrl(); render(); });
+          }
+          setTimeout(()=>{ if(statusEl) statusEl.textContent='idle'; if(stepEl2) stepEl2.style.display='none'; if(spinnerEl2){ spinnerEl2.style.display='none'; spinnerEl2.innerHTML='<span class="spinner" style="width:12px;height:12px;border-width:2px"></span>'; } window._autoFixDoneAt=null; }, 4000);
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null;
+        } else if(monitor && monitor.status==='handed-off' && monitor.prFound){
+          if(statusEl) statusEl.textContent='done';
+          if(stepEl2){ stepEl2.textContent='PR #' + monitor.prFound + ' opened'; stepEl2.style.display='inline'; }
+          if(spinnerEl2){ spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; spinnerEl2.style.display='inline-flex'; }
+          const ns2=document.getElementById('nextStepsCard');
+          if(ns2) ns2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${esc(monitor.prFound)} opened</span></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">monitor handed off — refresh to see in PRs</div>`;
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=setTimeout(pollAutoFix, 4000);
+        } else if(monitor && monitor.status==='no-pr'){
+          if(statusEl) statusEl.textContent='done';
+          if(stepEl2){ stepEl2.textContent=isAlreadyFixed?'Already fixed — no PR needed':'Done — no PR opened'; stepEl2.style.display='inline'; }
+          if(spinnerEl2) spinnerEl2.style.display='none';
+          renderNoPr(isAlreadyFixed?'Already fixed on origin/main — nothing to change.':'No PR was opened.','monitor: no PR found for fix/'+bug.id.slice(0,8));
+          const btn=document.getElementById('autoFixBtn'); if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
+        } else if(monitor && monitor.status==='lookup-failed'){
+          if(statusEl) statusEl.textContent='done';
+          if(stepEl2){ stepEl2.textContent='PR check failed'; stepEl2.style.display='inline'; }
+          if(spinnerEl2) spinnerEl2.style.display='none';
+          renderLookupFailed(monitor.error||'monitor lookup failed');
+          const btn=document.getElementById('autoFixBtn'); if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
+        } else {
+          const elapsed = Date.now() - (window._autoFixDoneAt || Date.now());
+          const isTimedOut = elapsed > 90000;
+          if(isTimedOut){
+            if(statusEl) statusEl.textContent='done';
+            if(stepEl2){ stepEl2.textContent=isAlreadyFixed?'Already fixed — no PR needed':'Done — no PR opened'; stepEl2.style.display='inline'; }
+            if(spinnerEl2) spinnerEl2.style.display='none';
+            renderNoPr(isAlreadyFixed?'Already fixed on origin/main — nothing to change.':`No PR appeared after ${Math.round(elapsed/1000)}s.`,'check log for errors or “nothing to commit”');
+            const btn=document.getElementById('autoFixBtn'); if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
+            if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
+          }
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent='Checking for PR…'; stepEl2.style.display='inline'; }
-          // show checking in Next Steps until PR appears
           const nsCardCheck=document.getElementById('nextStepsCard');
           if(nsCardCheck && !nsCardCheck.querySelector('[data-next-pr]')){
-            nsCardCheck.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-width:2px" class="spinner"></span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Checking for PR…</span></div><div style="height:1px;background:#F3F4F6"></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">Future: Close · Ignore · Snooze (muted)</span>`.replace('Future: Close · Ignore · Snooze (muted)', '');
-            // remove the Future line we just deleted earlier, so actually:
-            nsCardCheck.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-width:2px" class="spinner"></span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Checking for PR…</span></div>`;
+            const elapsedSec=Math.round(elapsed/1000);
+            nsCardCheck.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="width:14px;height:14px;border-width:2px" class="spinner"></span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">Checking for PR…${elapsedSec>5?' ('+elapsedSec+'s)':''}</span></div>`;
           }
-          if(spinnerEl2) spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>';
-          if(spinnerEl2) spinnerEl2.style.display='inline-flex';
-          // refresh overview so Next Steps can find the new PR
-          (async()=>{ try{ await load(); // will updateChrome, and next poll will see prNow
-            const prNow2 = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id);
-            const nsCard2=document.getElementById('nextStepsCard');
-            if(prNow2 && nsCard2 && !nsCard2.querySelector('[data-next-pr]')){
-              nsCard2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${prNow2.number} opened</span><button class="btn" data-next-pr="${prNow2.number}" data-next-repo="${esc(prNow2.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(prNow2.repo)}#${prNow2.number} · ${esc(prNow2.title||'').slice(0,48)}</div>`;
-              nsCard2.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{
-                const b=e.currentTarget;
-                selectedRepo=b.dataset.nextRepo;
-                selectedPR=b.dataset.nextPr;
-                view='pr';
-                pushUrl();
-                render();
-              });
-            }
-          }catch{} })();
-          setTimeout(()=>{ 
-            if(statusEl) statusEl.textContent='idle';
-            if(stepEl2) stepEl2.style.display='none';
-            if(spinnerEl2) { spinnerEl2.style.display='none'; spinnerEl2.innerHTML='<span class="spinner" style="width:12px;height:12px;border-width:2px"></span>'; }
-          }, 3500);
-        } else {
-          setAutoFixRunning(false);
+          if(spinnerEl2){ spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; spinnerEl2.style.display='inline-flex'; }
+          if(autoFixPoll) clearTimeout(autoFixPoll);
+          autoFixPoll=setTimeout(pollAutoFix, 3000);
         }
         const btn=document.getElementById('autoFixBtn');
         if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
@@ -2033,6 +2128,7 @@ async function renderBug(){
     window._autoFixSetCollapsed=(v)=>{ autoFixCollapsed=v; try{ localStorage.setItem('devflow:autoFixCollapsed', String(v)); }catch{} apply(); };
   })();
   document.getElementById('autoFixBtn').addEventListener('click', async()=>{
+    window._autoFixDoneAt=null;
     const btn=document.getElementById('autoFixBtn'); const out=document.getElementById('autoFix-out');
     setAutoFixRunning(true);
     if(window._autoFixSetCollapsed) window._autoFixSetCollapsed(false);
@@ -2131,7 +2227,33 @@ function renderConfigSection(){
 }
 
 function cfgScanningHtml(){
-  return `<div class="config-card"><h4>Scan roots</h4><div class="meta" style="font-size:11px;margin-bottom:6px">One path per line. Paths in <span class="mono">repos[repo].path</span> override discovery. Scanned to depth 4.</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input" style="min-height:70px;resize:vertical">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>`;
+  const scan=configData.scan||{enabled:false,agent:'opencode',model:null,maxFindingsPerScan:5,daemon:{intervalMinutes:60,chunkSize:50},ignorePatterns:[],categories:{}};
+  const cats=scan.categories||{};
+  const catRows=Object.entries({'doc-drift':{label:'Doc drift',desc:'README vs code'},'dead-code':{label:'Dead code',desc:'Unused exports'}}).map(([k,meta])=>{
+    const v=cats[k]||{enabled:k==='doc-drift',schedule:k==='doc-drift'?'diff-and-full':'full-only'};
+    return `<tr><td style="padding:6px 8px"><span class="mono" style="font-size:12px;font-weight:700">${esc(k)}</span><div class="meta" style="font-size:10px">${esc(meta.desc)}</div></td><td style="padding:6px 8px;text-align:center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td style="padding:6px 8px"><select data-scan-cat-schedule="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td></tr>`;
+  }).join('');
+  const extraCats=Object.keys(cats).filter(k=>!['doc-drift','dead-code'].includes(k)).map(k=>{
+    const v=cats[k];
+    return `<tr><td style="padding:6px 8px"><span class="mono" style="font-size:12px">${esc(k)}</span></td><td style="padding:6px 8px;text-align:center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td style="padding:6px 8px"><select data-scan-cat-schedule="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td></tr>`;
+  }).join('');
+  const presets=agentPresetsCache.presets||{};
+  const scanAgentRaw=scan.agent||'opencode';
+  const scanAgentStr=typeof scanAgentRaw==='string'?scanAgentRaw:(scanAgentRaw.command||'opencode');
+  const isScanPreset=!!presets[scanAgentStr];
+  const scanPresetOpts=Object.entries(presets).map(([k,p])=>`<option value="${esc(k)}" ${scanAgentStr===k?'selected':''}>${esc(p.label||k)}</option>`).join('')+`<option value="custom" ${!isScanPreset?'selected':''}>custom…</option>`;
+  const scanAgentCmd=typeof scanAgentRaw==='string'?(presets[scanAgentRaw]?.command||scanAgentRaw):(scanAgentRaw.command||'opencode');
+  const scanAgentArgs=typeof scanAgentRaw==='string'?(presets[scanAgentRaw]?.args||['{prompt}']).join('\n'):(Array.isArray(scanAgentRaw.args)?scanAgentRaw.args.join('\n'):'{prompt}');
+  return `<div class="config-card"><h4>Scan roots</h4><div class="meta" style="font-size:11px;margin-bottom:6px">One path per line. Paths in <span class="mono">repos[repo].path</span> override discovery. Scanned to depth 4.</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input" style="min-height:70px;resize:vertical">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>
+  <div class="config-card" style="margin-top:12px"><h4>Local scan (Detail-like)</h4><div class="meta" style="font-size:11px;margin-bottom:10px">Progressive, chunked scan staged locally — promote to GitHub/Forgejo, autofix, or dismiss. Daemon runs inside <span class="mono">serve</span> (30s check, respects interval).</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><label class="switch"><input type="checkbox" id="cfg-scan-enabled" ${scan.enabled?'checked':''}><span class="switch-slider"></span></label><span style="font-size:13px;font-weight:600">${scan.enabled?'Enabled':'Disabled'}</span><span class="meta" style="margin-left:auto;font-size:11px">max per tick <input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan||5))}" class="config-input" style="width:80px;display:inline-block;margin:0 0 0 6px"></span></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><label class="switch"><input type="checkbox" id="cfg-scan-keepPromoted" ${scan.keepPromoted?'checked':''}><span class="switch-slider"></span></label><span style="font-size:13px;font-weight:600">Keep promoted in queue</span><span class="meta" style="margin-left:auto;font-size:11px">Detail repos keep GitHub promotions visible until closed/merged</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('agent preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div></div>
+    <div style="margin-top:8px">${cfgLabel('args (one per line, supports {prompt} {model} {title} etc)')}<textarea id="cfg-scan-args" class="config-input" style="min-height:60px">${esc(scanAgentArgs)}</textarea></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('model (cheap, e.g. anthropic/claude-haiku-4.5)')}<input id="cfg-scan-model" value="${esc(scan.model||'')}" placeholder="leave empty for agent default" class="config-input"></div><div>${cfgLabel('ignore patterns (one per line, e.g. vendor/**)')}<textarea id="cfg-scan-ignore" class="config-input" style="min-height:56px">${esc((scan.ignorePatterns||[]).join('\n'))}</textarea></div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes||60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize||50))}" class="config-input"></div></div>
+    <div style="margin-top:10px"><h4 style="margin:0 0 6px;font-size:12px">Categories</h4><table style="width:100%;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;border-collapse:collapse"><thead><tr style="background:#F9FAFB"><th style="padding:6px 8px;text-align:left;font-size:11px">Category</th><th style="padding:6px 8px;text-align:center;font-size:11px">Enabled</th><th style="padding:6px 8px;text-align:left;font-size:11px">Schedule</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta" style="font-size:10px;margin-top:6px">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports.</div></div>
+  </div>`;
 }
 
 function cfgNetworkHtml(){
@@ -2287,7 +2409,17 @@ function cfgRepoDetailHtml(repo){
   const v=(configData.repos||{})[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
   const dflts=configData.defaults||{}; const dBugs=dflts.bugs||'github'; const dScm=dflts.scm||'github';
   const bugsVal=v.bugs||''; const scmVal=v.scm||''; const prioStr=v.priorityLabels?JSON.stringify(v.priorityLabels):''; const enabled=v.enabled!==false;
-  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div><div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
+  const scanV=v.scan||null;
+  const scanEnabledSel = scanV==null||scanV.enabled==null?'':String(scanV.enabled);
+  const scanKeepSel = scanV==null||scanV.keepPromoted==null?'':String(scanV.keepPromoted);
+  const globalScanEnabled = configData.scan?.enabled?'enabled':'disabled';
+  const globalKeep = configData.scan?.keepPromoted?'on':'off';
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
+<div style="margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;padding:10px;background:#F9FAFB"><h4 style="margin:0 0 8px;font-size:12px">Scan override for this repo</h4>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel==''?'selected':''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel==='true'?'selected':''}>enabled</option><option value="false" ${scanEnabledSel==='false'?'selected':''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel==''?'selected':''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel==='true'?'selected':''}>keep in queue</option><option value="false" ${scanKeepSel==='false'?'selected':''}>hide after promote</option></select></div></div>
+<div class="meta" style="font-size:10px;margin-top:6px">Per-repo scan inherits global scan when set to inherit. Use enabled to opt a repo in/out, keep promoted to keep its GitHub promotions visible in Queue (Detail repos).</div>
+</div>
+<div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
 }
 
 function cfgAdvancedHtml(){
@@ -2343,6 +2475,11 @@ function wireConfigSection(){
     document.getElementById('cfg-agent-command').value=p.command;
     document.getElementById('cfg-agent-args').value=(p.args||[]).join('\n');
     document.getElementById('cfg-agent-cwd').value=p.cwd||'';
+  });
+  document.getElementById('cfg-scan-preset')?.addEventListener('change', e=>{
+    const p=(agentPresetsCache.presets||{})[e.target.value]; if(!p) return;
+    document.getElementById('cfg-scan-command').value=p.command;
+    document.getElementById('cfg-scan-args').value=(p.args||[]).join('\n');
   });
   pane.querySelectorAll('[data-save-repo]').forEach(btn=>{
     btn.addEventListener('click', async()=>{
@@ -2453,6 +2590,23 @@ async function saveConfigGlobal(opts={}){
       if(pathVal) e.path=pathVal; if(merge) e.merge=merge; if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
       if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed&&typeof parsed==='object'&&Object.keys(parsed).length) e.priorityLabels=parsed; }catch{ e.priorityLabels=prioRaw; } }
       if(dtype&&dtype!=='none'){ e.deploy={type:dtype}; if(host) e.deploy.host=host; if(dir) e.deploy.dir=dir; if(post) e.deploy.post=post; if(cmd) e.deploy.cmd=cmd; if(statusProbe) e.deploy.statusProbe=statusProbe; }
+      // per-repo scan override (lightswitch)
+      const scanEnabledVal=card.querySelector('[data-f="scan.enabled"]')?.value;
+      const scanKeepVal=card.querySelector('[data-f="scan.keepPromoted"]')?.value;
+      const existingScan = (configData.repos?.[repo]?.scan) || null;
+      if(scanEnabledVal!==''||scanKeepVal!==''){
+        e.scan={...(existingScan||{})};
+        if(scanEnabledVal==='true') e.scan.enabled=true;
+        else if(scanEnabledVal==='false') e.scan.enabled=false;
+        else if(scanEnabledVal==='' && e.scan) delete e.scan.enabled;
+        if(scanKeepVal==='true') e.scan.keepPromoted=true;
+        else if(scanKeepVal==='false') e.scan.keepPromoted=false;
+        else if(scanKeepVal==='' && e.scan) delete e.scan.keepPromoted;
+        if(e.scan && Object.keys(e.scan).length===0) delete e.scan;
+      } else if(existingScan) {
+        // preserve existing scan if user didn't touch it and it was there
+        e.scan=existingScan;
+      }
       base[repo]=e;
     }
     // hosts / serve / notify (network & notifications)
@@ -2490,6 +2644,48 @@ async function saveConfigGlobal(opts={}){
     if(notifyTypeEl){
       notify=getNotifyFormValues();
     }
+    // scan global (visible only on scanning tab, but always save if present)
+    let scan={...(configData.scan||{enabled:false,agent:'opencode',model:null,maxFindingsPerScan:5,daemon:{intervalMinutes:60,chunkSize:50},ignorePatterns:[],categories:{}})};
+    const scanEnabledEl=document.getElementById('cfg-scan-enabled');
+    if(scanEnabledEl) scan.enabled=scanEnabledEl.checked;
+    const scanKeepEl=document.getElementById('cfg-scan-keepPromoted');
+    if(scanKeepEl) scan.keepPromoted=scanKeepEl.checked;
+    const scanMaxEl=document.getElementById('cfg-scan-max');
+    if(scanMaxEl){ const v=parseInt(scanMaxEl.value,10); if(!isNaN(v)&&v>=1) scan.maxFindingsPerScan=v; }
+    const scanModelEl=document.getElementById('cfg-scan-model');
+    if(scanModelEl) scan.model=scanModelEl.value.trim()||null;
+    const scanIgnoreEl=document.getElementById('cfg-scan-ignore');
+    if(scanIgnoreEl) scan.ignorePatterns=scanIgnoreEl.value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+    const scanIntervalEl=document.getElementById('cfg-scan-interval');
+    const scanChunkEl=document.getElementById('cfg-scan-chunk');
+    if(scanIntervalEl||scanChunkEl){
+      scan.daemon={...(scan.daemon||{intervalMinutes:60,chunkSize:50})};
+      if(scanIntervalEl){ const v=parseInt(scanIntervalEl.value,10); if(!isNaN(v)) scan.daemon.intervalMinutes=v; }
+      if(scanChunkEl){ const v=parseInt(scanChunkEl.value,10); if(!isNaN(v)) scan.daemon.chunkSize=v; }
+    }
+    const scanCmdEl=document.getElementById('cfg-scan-command');
+    const scanArgsEl=document.getElementById('cfg-scan-args');
+    const scanPresetEl=document.getElementById('cfg-scan-preset');
+    if(scanCmdEl){
+      const cmd=scanCmdEl.value.trim();
+      const args=(scanArgsEl?.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean);
+      const sel=scanPresetEl?.value;
+      const p=sel&&sel!=='custom'?(agentPresetsCache.presets||{})[sel]:null;
+      if(p&&p.command===cmd&&JSON.stringify(p.args||[])===JSON.stringify(args)) scan.agent=sel;
+      else if(cmd) scan.agent={command:cmd,args:args};
+      else scan.agent='opencode';
+    }
+    // categories
+    const catEls=document.querySelectorAll('[data-scan-cat-enabled]');
+    if(catEls.length){
+      scan.categories={...(scan.categories||{})};
+      catEls.forEach(el=>{
+        const k=el.dataset.scanCatEnabled;
+        const enabled=el.checked;
+        const sched=document.querySelector(`[data-scan-cat-schedule="${k}"]`)?.value||'off';
+        scan.categories[k]={enabled,schedule:sched};
+      });
+    }
     // per-repo notify in detail card (data-f="notify")
     const perNotifyEl=pane? pane.querySelector('[data-f="notify"]') : null;
     if(perNotifyEl && card){
@@ -2505,7 +2701,7 @@ async function saveConfigGlobal(opts={}){
         if(base[repo]) delete base[repo].notify;
       }
     }
-    payload={scanRoots, hosts, serve, notify, repos:base, defaults};
+    payload={scanRoots, hosts, serve, notify, repos:base, defaults, scan};
   }
   try{
     const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});

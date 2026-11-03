@@ -1,0 +1,103 @@
+# devflow — Agent Guidelines
+
+## Project overview
+
+devflow is a one-place queue: `bugs → fix → PR → merge → deploy → close`. It joins a bug source (`detail` or `github`/`forgejo` issues) with a code host (`github`, `gitlab`, `bitbucket`, `forgejo`) and your local checkouts, then tells you what's next. CLI lives in `bin/devflow`, dashboard is vanilla HTML served by `lib/server.mjs`.
+
+Default bug/scm is `github` so a fresh clone works with just `gh`. Per-repo overrides in `~/.config/devflow/config.json` let you mix — e.g. `defaults.bugs=github` globally, one `repos["myco/detail-repo"].bugs=detail`.
+
+## Commands
+
+```sh
+npm test                          # node --test "test/*.test.mjs" — quoted glob, 79 tests
+npm link                          # makes `devflow` available locally
+devflow init                      # writes ~/.config/devflow/config.json from config.example.json
+devflow status --json
+devflow repos --json
+devflow doctor --json              # config + token + local discovery diagnostics
+devflow serve --port 4747          # dashboard at http://127.0.0.1:4747
+```
+
+No build step. Plain ESM, Node >=20.
+
+CLI entry is `bin/devflow` → `lib/cmd/*.mjs` dispatch. `lib/cmd/shared.mjs` owns arg parsing and help text.
+
+## Architecture
+
+```
+bin/devflow
+  └── lib/cmd/        each command (status, bugs, next, worktree, merge, deploy, close, watch, jobs, logs, autofix, ship, clean, repos, serve, init, doctor, scan) + shared.mjs (parseArgs, printHelp, getMatchedRepos)
+  └── lib/
+        config.mjs     load/save/validate, XDG paths, getScanConfig, ensureDefaultConfig
+        discover.mjs   parseRemote, getScmForHost, findLocalRepos, matchRepos, getTrackedRepos
+        overview.mjs   buildOverview — per-repo bugs + PRs + deploy probe, caches via state.mjs
+        state.mjs      file lock + atomic JSON for ~/.cache/devflow/{state,overview}.json
+        bugs/          base.mjs + github.mjs / detail.mjs / forgejo.mjs
+        scm/           base.mjs + github.mjs / gitlab.mjs / bitbucket.mjs / forgejo.mjs
+        agent/         presets + getAgentConfig / buildAgentInvocation / withScanModel
+        server.mjs     dashboard HTTP server + all /api/* handlers
+        deploy.mjs     buildDeployCommands / runDeploy / probeDeployedSha
+        worktree.mjs   createWorktree (git worktree lifecycle)
+        watch.mjs      PR CI watcher
+        close.mjs      closeBugAndIssues (detail + linked gh issues)
+        jobs.mjs / inflight.mjs / autofix.mjs / notify.mjs / clean.mjs
+        scan/          runner, chunker, diff, store, daemon, promote, dismiss
+  └── dashboard/index.html   SPA — no build, served raw
+  └── test/*.test.mjs   node:test suites
+  └── docs/brainstorms/ design notes (code-health split + state race matter for lib/state.mjs)
+```
+
+### Key flows
+
+- **Discovery**: `findLocalRepos(scanRoots)` scans `scanRoots` up to depth 4 for `.git` + `git remote get-url origin` → `parseRemote` → `fullName`. Then either `matchRepos` (when `defaults.bugs=detail`, detail's repo registry is the source of truth) or `getTrackedRepos` (hybrid: explicit `repos` keys + auto-discovered locals capped by `maxAutoDiscovered`).
+- **Overview**: `buildOverview(matched, config)` fans out per-repo: `bugs/base.mjs#getBugSourceForRepo` → `listBugs`, `scm/base.mjs#getScmProvider` → `listPRs`, then `probeDeployedSha`, `sortBugs`, and `saveOverview` (atomic file in `~/.cache/devflow/overview.json`). `GET /api/overview?cached=1` serves the cached copy for fast first paint, then the client re-fetches live.
+- **State**: `state.mjs` uses a file lock (`state.json.lock` with stale 2s / max wait 2s) and `mutateState(fn)` for race-safe read-modify-write. `overview` is split into its own `overview.json` — don't put it back into `state.json` (migrated, see docs/brainstorms state race note). Prefer `mutateState` over `saveState`/`loadState` + write.
+- **Scan**: `scan/` stores findings per-repo under `~/.cache/devflow/scan/<owner__repo>/` (`findings.json`, `history.json` with fingerprints, `daemon.json`). `store.mjs` does its own file lock. Doc-drift vs dead-code categories have separate schedules (`diff-only`/`full-only`/`diff-and-full`/`off`).
+
+## Config
+
+- Path: `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; `XDG_CACHE_HOME` for cache; Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). Don't hardcode `~/.config`.
+- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled}}`, `scan {enabled, agent, model, maxFindingsPerScan, daemon, ignorePatterns, categories}`, top-level `notify` + per-repo `notify`.
+- `validateConfig` is strict — check it before persisting. `ensureDefaultConfig` migrates old files (fills missing keys, normalizes `gitea`→`forgejo`).
+- Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. Never put secrets in `config.example.json` values.
+
+## Coding conventions
+
+- **Modules**: ESM only (`import`/`export`, `type: module`). No CommonJS.
+- **Style**: 2-space indent, single quotes, semicolons, K&R braces. Match the surrounding file — don't reformat unrelated lines.
+- **JS**: `const` by default, `let` when reassigning. Favor `async/await` over `.then()`. Use `??` for defaults, `?.` liberally.
+- **No build**: don't add bundlers, transpilers, or compiled output. Keep it `node ./bin/devflow`.
+- **Files**: break anything over ~300 lines into files by concern. `lib/server.mjs` is already large — add new API routes there but extract helpers to `lib/*.mjs` when they grow.
+- **Reuse**: before writing a new helper, search `lib/` and `lib/cmd/` for an existing one (`lib/discover.mjs` for URL parsing, `lib/priority.mjs` for bug sorting, `lib/agent/` for invocation, `lib/config.mjs` for path helpers). Don't duplicate `parseRemote`/`getScmForHost`/`getScanConfig`.
+- **Shell-outs**: `node:child_process execFile` with `timeout`, never `exec` with a shell string. Sanitize inputs that become args.
+- **Atomic writes**: use `atomicWriteJson` pattern (`tmp` + `renameSync`) for state files; don't `writeFileSync` directly to `state.json`/`overview.json`/`findings.json`.
+- **Errors**: throw `Error` with a human message; CLI `catch` in `bin/devflow` prints `e.message` + `e.stderr`.
+
+## Security & secrets
+
+- Never hardcode tokens/keys in source. Flag already-committed secrets and suggest rotation.
+- `Math.random()` is not for tokens/nonces — use `crypto.randomBytes`/`randomUUID`.
+- Dashboard auth: `GET /api/health` is open; everything else needs `Authorization: Bearer <token>` or `devflow_token` cookie when a token is set. Loopback without `X-Forwarded-*` bypasses so local CLI still works — don't weaken that check.
+- Validate `notify`/`deploy` configs (command vs exec vs webhook) — prefer `exec` over `command` to avoid shell injection; see `SECURITY.md`.
+
+## Testing
+
+```sh
+npm test                          # node --test "test/*.test.mjs" — quoted glob required (bare `node --test test/` breaks on node 25)
+node --test test/state.test.mjs   # single suite
+```
+
+- Suite files are `test/*.test.mjs` using `node:test` (`describe`/`it` + `assert`).
+- Add a regression test with any bug fix. Keep suites focused: `discover*.test.mjs` for URL/host logic, `auth.test.mjs` for token bypass, `priority.test.mjs` for queue sort, `scan` store tests for fingerprint dedup.
+- Run the relevant suite before claiming done; run `npm test` before a PR.
+
+## Git & docs
+
+- Don't commit/push/PR unless asked. Delegate prose (commit messages, PR bodies) to the `@git` subagent — it already loads `WRITING_STYLE.md` + `example_pr.txt`; review before publishing.
+- Keep commit messages lowercase, casual per `WRITING_STYLE.md` (e.g. `fix: dont wipe defaults when saving from scanning tabs`).
+- PR body structure per `example_pr.txt`: headline summary with test stats, grouped changes, testing/docs, cross-linked issue numbers.
+- Design notes go in `docs/brainstorms/` — read `code-health` and `state race` notes before touching `lib/state.mjs` or `lib/scan/`.
+
+## Keeping this file updated
+
+Any change to how the project works, is built, or should be built must be documented here — new commands, config keys, auth behavior, scan categories, file locations, or anything a fresh agent would need. Only distill a bug fix here if it reveals a standing convention — otherwise it belongs in `FIXES.md` in the repo root, not here. One-time fix write-ups go to `FIXES.md`; standing rules go here.
