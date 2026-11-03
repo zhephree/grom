@@ -1,0 +1,96 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { advanceCursor } from '../lib/scan/chunker.mjs';
+import { tick } from '../lib/scan/daemon.mjs';
+
+describe('advanceCursor', () => {
+  it('returns cursor with chunkIndex, totalChunks and ISO updatedAt', () => {
+    const c = advanceCursor(3, 12);
+    assert.equal(c.chunkIndex, 3);
+    assert.equal(c.totalChunks, 12);
+    assert.ok(!Number.isNaN(Date.parse(c.updatedAt)), 'updatedAt should be a parseable ISO timestamp');
+  });
+
+  it('returns a fresh object each call', () => {
+    const a = advanceCursor(0, 1);
+    const b = advanceCursor(1, 1);
+    a.chunkIndex = 99;
+    assert.equal(b.chunkIndex, 1);
+  });
+});
+
+describe('daemon tick advances cursor', () => {
+  let tmpCache;
+  let savedXdg;
+
+  before(() => {
+    savedXdg = process.env.XDG_CACHE_HOME;
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-test-'));
+    process.env.XDG_CACHE_HOME = tmpCache;
+  });
+
+  after(() => {
+    if (savedXdg === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = savedXdg;
+    try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
+  });
+
+  it('writes advanced cursor to history.json after a full tick', async () => {
+    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-repo-'));
+    try {
+      const config = {
+        scanRoots: [],
+        repos: { 'owner/repo': { path: repoPath } },
+        scan: {
+          enabled: true,
+          daemon: { intervalMinutes: 60, chunkSize: 50 },
+          categories: { 'dead-code': { enabled: true, schedule: 'full-only' } },
+        },
+      };
+      const results = await tick(config, {
+        repoPath,
+        listFilesFn: async () => ['a.js', 'b.js'],
+        runScanFn: async () => ({ findings: [] }),
+      });
+      assert.equal(results.length, 1);
+      assert.equal(results[0].chunkIndex, 0);
+      const historyPath = path.join(tmpCache, 'devflow/scan/owner__repo/history.json');
+      const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+      assert.equal(history.cursor.chunkIndex, 0);
+      assert.equal(history.cursor.totalChunks, 1);
+      assert.ok(!Number.isNaN(Date.parse(history.cursor.updatedAt)), 'cursor.updatedAt should be a parseable ISO timestamp');
+    } finally {
+      try { fs.rmSync(repoPath, { recursive: true, force: true }); } catch {}
+    }
+  });
+
+  it('advances cursor on empty file list too', async () => {
+    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-repo-'));
+    try {
+      const config = {
+        scanRoots: [],
+        repos: { 'owner/repo2': { path: repoPath } },
+        scan: {
+          enabled: true,
+          daemon: { intervalMinutes: 60, chunkSize: 50 },
+          categories: { 'dead-code': { enabled: true, schedule: 'full-only' } },
+        },
+      };
+      const results = await tick(config, {
+        repoPath,
+        listFilesFn: async () => [],
+        runScanFn: async () => { throw new Error('should not scan on empty chunk'); },
+      });
+      assert.equal(results[0].skipped, 'empty');
+      const historyPath = path.join(tmpCache, 'devflow/scan/owner__repo2/history.json');
+      const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
+      assert.equal(history.cursor.totalChunks, 0);
+      assert.ok(!Number.isNaN(Date.parse(history.cursor.updatedAt)), 'cursor.updatedAt should be a parseable ISO timestamp');
+    } finally {
+      try { fs.rmSync(repoPath, { recursive: true, force: true }); } catch {}
+    }
+  });
+});
