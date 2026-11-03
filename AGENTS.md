@@ -9,7 +9,7 @@ Default bug/scm is `github` so a fresh clone works with just `gh`. Per-repo over
 ## Commands
 
 ```sh
-npm test                          # node --test test/*.test.mjs (unquoted in package.json) — 144 tests
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 144 tests
 npm link                          # makes `devflow` available locally
 devflow init                      # writes ~/.config/devflow/config.json from config.example.json
 devflow status --json
@@ -83,7 +83,7 @@ bin/devflow
 ## Testing
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted in package.json, 144 tests (bare `node --test test/` breaks on node 25)
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json, 144 tests (npm's shell expands it; quoted dies on node 20, bare `node --test test/` breaks on node 25)
 node --test test/state.test.mjs   # single suite
 ```
 
