@@ -261,6 +261,7 @@ let configSection='scanning', configRepo=null, configDirty=false, configSnapshot
 let agentPresetsCache={presets:{},placeholders:[]};
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
+let bugPollGen = 0; // bumped on every renderBug(); stale pollAutoFix chains check this and bail without touching the DOM
 let autoFixCollapsed = localStorage.getItem('devflow:autoFixCollapsed') === 'true';
 let globalRepo = null;        // null = All, string "owner/repo" — only setGlobalRepo() writes this
 let pendingGlobalRepo = null; // ?repo= parsed before overview loads, re-validated after first load()
@@ -2053,11 +2054,14 @@ function ansiToHtml(str){
 
 async function renderBug(){
   const bugId=selectedBugId;
+  const myGen=++bugPollGen;
   $app.innerHTML=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px"><div class="card"><div class="card-b">Loading bug ${esc(bugId)}…</div></div></div>`;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   let bug=null;
   if(overview){ for(const r of overview.repos){ const f=(r.pendingBugs||[]).find(b=>b.id===bugId); if(f){ bug={...f, repo:r.repo}; break; } } }
   if(!bug){ try{ const r=await fetch(`/api/bugs/${encodeURIComponent(bugId)}`); if(r.ok) bug=await r.json(); }catch{} }
+  // user navigated away (or into another bug) while the fetch was in flight — don't clobber the new view
+  if(myGen!==bugPollGen || view!=='bug' || selectedBugId!==bugId) return;
   if(!bug){ $app.innerHTML=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px"><div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:12px;color:#991B1B">Bug ${esc(bugId)} not found</div></div>`; document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();}); return; }
   let repoName = bug.repo;
   if(!repoName || String(repoName).startsWith('repo_')){
@@ -2237,10 +2241,17 @@ async function renderBug(){
     else setBugActionButtons('idle');
   }
   async function pollAutoFix(){
+    // stale poll from a previous bug detail (user navigated away and into another bug)?
+    // bail without touching the DOM and without scheduling another tick.
+    if(myGen!==bugPollGen || view!=='bug' || selectedBugId!==bugId) return;
     try{
       const r=await fetch(`/api/autofix/${encodeURIComponent(bug.id)}`);
+      // navigated while the fetch was in flight — drop the result
+      if(myGen!==bugPollGen || view!=='bug' || selectedBugId!==bugId) return;
       if(!r.ok) { setAutoFixRunning(false); return; }
       const j=await r.json();
+      // navigated while parsing — drop before touching the DOM
+      if(myGen!==bugPollGen || view!=='bug' || selectedBugId!==bugId) return;
       const out=document.getElementById('autoFix-out');
       const banner=document.getElementById('autoFix-banner');
       if(!out) return;
@@ -2326,6 +2337,8 @@ async function renderBug(){
         let prNow2 = null;
         try{
           await load();
+          // navigated while load() was in flight — drop the result
+          if(myGen!==bugPollGen || view!=='bug' || selectedBugId!==bugId) return;
           prNow2 = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}`);
         }catch{}
         if(prNow2){
