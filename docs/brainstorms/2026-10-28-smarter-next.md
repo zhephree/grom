@@ -39,7 +39,8 @@ Partition the sorted queue into **actionable** vs **skipped**:
 - No actionable bugs but some in flight → `Nothing actionable — N bugs in
   flight.` (instead of "No pending bugs").
 - `--json`: existing fields (`repo`, `path`, `bug`, `issueId`, `issueUrl`,
-  `hint`) unchanged for the skill; add `skipped: [{id, repo, reason, pr?}]`.
+  `bugUrl`, `hint`) unchanged for the skill; add `skipped: [{id, repo,
+  reason, pr?}]`.
   If everything is skipped, `bug: null` + `skipped` populated.
 
 `devflow bugs` gets the same signals as a suffix on each line —
