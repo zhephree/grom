@@ -952,7 +952,7 @@ function openBulkMergeModal(){
   h+=`<div style="border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;max-height:240px;overflow:auto;margin-bottom:12px">`;
   for(const pr of selected){
     const isConflict = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
-    const ciColor = pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
+    const ciColor = ciDot(pr.ci);
     h+=`<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #E5E7EB;background:${isConflict?'#FEF2F2':'#FFFFFF'}"><span class="mono" style="font-size:11px">#${pr.number}</span><span style="flex:1;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</span><span class="mono" style="font-size:10px;color:#6B7280">${esc(pr.repo)}</span>${isConflict?`<span style="background:#FEE2E2;border:1px solid #FECACA;border-radius:999px;padding:1px 6px;font-size:10px;color:#991B1B">conflicts</span>`:`<span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span><span class="mono" style="font-size:10px;color:#6B7280">${esc(pr.ci||'unknown')}</span>`}</div>`;
   }
   h+=`</div>`;
@@ -1079,7 +1079,7 @@ function renderPRsList(){
   else if(!all.length){ h+='<div style="padding:24px;text-align:center;color:#6B7280">No PRs match filters — <button class="btn" id="prFilterClear2" style="padding:6px 12px">Clear filters</button></div>'; }
   else {
     for(const pr of all){
-      const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
+      const ciColor=ciDot(pr.ci);
       const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
       const sel = bulkSelected.has(bulkKey(pr));
       const rowBg = sel ? '#EFF6FF' : '#FFFFFF';
@@ -1367,7 +1367,7 @@ function renderRepo(){
   for(let i=0;i<openPRsOnly.length;i++){
     const pr=openPRsOnly[i];
     const isLast=i===openPRsOnly.length-1;
-    const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
+    const ciColor=ciDot(pr.ci);
     const ciPill=(pr.ci && pr.ci!=='unknown')?`<span style="display:flex;gap:6px;align-items:center;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()):''}</span>`:(String(pr.mergeable||'').toUpperCase()==='CONFLICTING'?`<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#DC2626;white-space:nowrap;flex-shrink:0">⚠ conflicts</span>`:'');
     const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}) : fmtAge(pr.updatedAt);
     h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;${isLast?'':'border-bottom:1px solid #E5E7EB;'}background:#FFFFFF;cursor:pointer" data-pr-row="${esc(r.repo)}:${pr.number}"><span class="mono" style="font-size:12px;color:#111111;flex-shrink:0">#${pr.number}</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="font-family:Space Grotesk;font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · ${esc(updatedStr)}</div></div>${ciPill}<button class="btn" data-pr="${pr.number}" data-repo="${esc(r.repo)}" style="padding:6px 12px;font-weight:600;flex-shrink:0">Review →</button></div>`;
