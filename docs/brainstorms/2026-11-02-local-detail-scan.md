@@ -120,8 +120,8 @@ all under `lib/scan/`.
 ```js
 listTrackedFiles(repoPath, ignorePatterns) // git ls-files --cached --others --exclude-standard, filtered by .gitignore + scan.ignorePatterns, stable sorted
 getChunks(files, chunkSize) // sliced, stable
-getNextChunk(repoKey, scanState) // reads history.json cursor, returns { chunkIndex, files, totalChunks }
-advanceCursor(repoKey, nextIndex)
+getNextChunkInfo(files, chunkSize, cursor) // pure — caller reads history.json cursor; computes next index modulo totalChunks, returns { chunkIndex, files, totalChunks, chunks }
+advanceCursor(cursor, nextIndex, totalChunks) // returns new cursor { chunkIndex, totalChunks, updatedAt }
 ```
 
 Chunking is stable-sorted so adding a file only affects its chunk — like detail's sharding.
