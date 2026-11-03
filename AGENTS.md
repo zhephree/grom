@@ -1,5 +1,7 @@
 # devflow — Agent Guidelines
 
+> **Status: pre-release — not live, not released, not in production.** No prod data or backward-compat guarantees yet. Breaking changes to config, cache, or APIs are expected; optimize for the cleanest design, not migration shims.
+
 ## Project overview
 
 devflow is a one-place queue: `bugs → fix → PR → merge → deploy → close`. It joins a bug source (`detail` or `github`/`forgejo` issues) with a code host (`github`, `gitlab`, `bitbucket`, `forgejo`) and your local checkouts, then tells you what's next. CLI lives in `bin/devflow`, dashboard is vanilla HTML served by `lib/server.mjs`.

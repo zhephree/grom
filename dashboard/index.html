@@ -2046,11 +2046,24 @@ async function renderBug(){
   let h=`<div style="padding:10px 28px;display:flex;gap:8px;align-items:center"><button class="btn" id="backBtn">← Queue</button><span style="display:flex;align-items:center;gap:6px;background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 12px;font-family:Space Grotesk;font-size:11px;font-weight:600;cursor:pointer" id="bugRepoBtn"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repoName)}</span><a href="https://github.com/${esc(repoName)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">View repo ↗</a></div>`;
   h+=`<div style="padding:14px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:16px;align-items:flex-start"><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badgeHtml}<span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(repoName)} · ${esc(bug.filePath||'no file')} · ${esc(age)}</span></div><div style="font-family:Space Grotesk;font-size:22px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(bug.title||'Bug')}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(bug.id)}</span><span style="color:#E5E7EB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${esc(fileAge)}${introducedHtml ? ' · introduced '+introducedHtml : ''}</span></div></div><div style="flex-shrink:0">${badgeHtml}</div></div>`;
   const isScanBug = bug.source==='scan' || String(bug.id).startsWith('scan-');
-  h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}${isScanBug? `<button class="btn primary" id="scanPromoteBtn" style="padding:6px 12px;background:#111111;color:#FFFFFF;border-color:#111111">Promote to issue</button><button class="btn" id="scanDismissBtn" style="padding:6px 12px">Dismiss</button><button class="btn" id="scanFixedBtn" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669">Mark fixed</button>` : `<button class="btn" id="bugWorktreeBtn" style="padding:6px 12px">Create worktree</button>`}<button class="btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111">Auto-fix</button><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${isScanBug? `SCAN · ${esc(bug.category||'')} · ${esc(bug.confidence||'')} · fingerprint ${esc(String(bug.fingerprint||'').slice(7,13))}` : (linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue')}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
+  const _isAutofixing = autofixRunning.has(bug.id);
+  const _autoFixBtnHtml = _isAutofixing
+    ? `<button class="btn" id="autoFixBtn" disabled title="Autofix is running" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111;opacity:0.6;cursor:not-allowed"><span class="spinner"></span> Autofixing…</button>`
+    : `<button class="btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111">Auto-fix</button>`;
+  const _markFixedHtml = isScanBug
+    ? (_isAutofixing
+        ? `<button class="btn" id="scanFixedBtn" disabled title="Autofix is running — wait for it to finish" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669;opacity:0.45;cursor:not-allowed">Mark fixed</button>`
+        : `<button class="btn" id="scanFixedBtn" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669">Mark fixed</button>`)
+    : '';
+  const _scanActions = isScanBug
+    ? `<button class="btn primary" id="scanPromoteBtn" ${_isAutofixing?'disabled style="opacity:0.45;cursor:not-allowed"':''} style="padding:6px 12px;background:#111111;color:#FFFFFF;border-color:#111111">Promote to issue</button><button class="btn" id="scanDismissBtn" ${_isAutofixing?'disabled style="opacity:0.45;cursor:not-allowed"':''} style="padding:6px 12px">Dismiss</button>${_markFixedHtml}`
+    : `<button class="btn" id="bugWorktreeBtn" ${_isAutofixing?'disabled style="opacity:0.45;cursor:not-allowed"':''} style="padding:6px 12px">Create worktree</button>`;
+  h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}${_scanActions}${_autoFixBtnHtml}<span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${isScanBug? `SCAN · ${esc(bug.category||'')} · ${esc(bug.confidence||'')} · fingerprint ${esc(String(bug.fingerprint||'').slice(7,13))}` : (linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue')}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
   const renderedMd = mdToHtml(bug.summary||'');
   const isScanDetail = bug.source==='scan' || String(bug.id).startsWith('scan-');
   const evidenceHtml = isScanDetail && bug.raw?.evidence ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Evidence</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(bug.raw.evidence.slice(0,120))}${bug.raw.evidence.length>120?'…':''}</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:10px;color:#9CA3AF">confidence ${esc(bug.raw.confidence||bug.confidence||'')}</span></div><div style="font-family:JetBrains Mono;font-size:11px;line-height:16px;white-space:pre-wrap;word-break:break-word;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:6px;padding:8px">${esc(bug.raw.evidence)}</div><div style="font-family:JetBrains Mono;font-size:10px;color:#9CA3AF;margin-top:6px">${esc(bug.raw.file||bug.filePath||'')}:${esc(String(bug.raw.line||''))} · fingerprint ${esc(String(bug.raw.fingerprint||bug.fingerprint||'').slice(7,13))}</div></div>` : (isScanDetail && bug.fingerprint ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">Evidence: ${esc(bug.fingerprint)} · ${esc(bug.filePath||'')} ${esc(String(bug.confidence||''))}</div></div>` : '');
-  h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div>${evidenceHtml}</div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
+  const skippedHtml = (isScanDetail && bug.raw?.skippedDueToManualPR) ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#92400E">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(bug.raw.file||bug.filePath||'')}</span><button class="btn primary" id="forcePrBtn" style="margin-left:auto;padding:5px 10px;font-size:11px;background:#111111;color:#FFFFFF;border-color:#111111">Force PR</button></div>` : '';
+  h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div>${evidenceHtml}${skippedHtml}</div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
   h+=`<div style="margin:16px 28px 32px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;position:sticky;bottom:24px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,0.07)"><div id="autoFix-header" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;cursor:pointer"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span id="autoFix-spinner" style="display:none;align-items:center"><span class="spinner" style="width:12px;height:12px;border-width:2px"></span></span><span id="autoFix-step" style="display:none;font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280"></span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><span id="autoFix-toggle" style="width:20px;height:20px;border:1px solid #E5E7EB;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6B7280;cursor:pointer;flex-shrink:0">−</span></div><div id="autoFix-body"><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap;padding:14px 16px"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
   $app.innerHTML=h;
   // fill in which agent Auto-fix will run (per-repo > defaults > opencode)
@@ -2081,12 +2094,103 @@ async function renderBug(){
     const btn=document.getElementById('scanFixedBtn'); btn.textContent='Marking fixed…'; btn.disabled=true;
     try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id, closeState:'resolved', repo: bug.repo})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||j.errors||'failed'); showToast('Marked fixed'); view='queue'; pushUrl(); await load(); render(); }catch(e){ alert('Mark fixed failed: '+e.message); btn.textContent='Mark fixed'; btn.disabled=false; }
   });
+  document.getElementById('forcePrBtn')?.addEventListener('click', async()=>{
+    const btn=document.getElementById('forcePrBtn'); btn.textContent='Opening PR…'; btn.disabled=true;
+    try{ const r=await fetch('/api/autofix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||'failed'); showToast('Force PR started — watching log'); await load(); renderBug(); }catch(e){ alert('Force PR failed: '+e.message); btn.textContent='Force PR'; btn.disabled=false; }
+  });
   // auto-fix with animation
   let autoFixPoll=null;
+  window._autofixFinalMode=null;
+  function setBugActionButtons(mode, opts={}){
+    // once we reach a terminal state (pr_opened / already_fixed) ignore stray 'running' updates until next autofix start
+    if(window._autofixFinalMode && mode==='running') return;
+    if(mode==='pr_opened' || mode==='already_fixed' || mode==='no_pr' || mode==='failed') window._autofixFinalMode=mode;
+    else if(mode==='running') window._autofixFinalMode=null;
+    else if(mode==='idle') window._autofixFinalMode=null;
+    const btn=document.getElementById('autoFixBtn');
+    const mf=document.getElementById('scanFixedBtn');
+    const promote=document.getElementById('scanPromoteBtn');
+    const dismiss=document.getElementById('scanDismissBtn');
+    const worktree=document.getElementById('bugWorktreeBtn');
+    const hdrSpinner=document.getElementById('autoFix-spinner');
+    const hdrStep=document.getElementById('autoFix-step');
+    const hdrStatus=document.getElementById('autoFix-status');
+    // helper to set disabled+opacity
+    function setEl(el, disabled, opacity){
+      if(!el) return;
+      el.disabled=disabled;
+      el.style.opacity= disabled ? (opacity!=null? String(opacity):'0.45') : '1';
+      el.style.cursor= disabled ? 'not-allowed' : 'pointer';
+    }
+    if(mode==='running'){
+      if(btn){ btn.disabled=true; btn.innerHTML='<span class="spinner"></span> Autofixing…'; btn.style.opacity='0.6'; btn.style.cursor='not-allowed'; btn.title='Autofix is running'; }
+      setEl(mf,true,0.45); if(mf) mf.title='Autofix is running — wait for it to finish';
+      setEl(promote,true,0.45); setEl(dismiss,true,0.45); setEl(worktree,true,0.45);
+      if(hdrSpinner) hdrSpinner.style.display='inline-flex';
+      if(hdrStatus) hdrStatus.textContent='running';
+    } else if(mode==='pr_opened'){
+      const n=opts.prNumber||'';
+      if(btn){
+        btn.disabled=true;
+        btn.innerHTML=`PR #${n} opened ✓`;
+        btn.style.background='#ECFDF5'; btn.style.color='#059669'; btn.style.borderColor='#A7F3D0';
+        btn.style.opacity='1'; btn.style.cursor='default'; btn.title='PR opened — review it in the Next steps card';
+      }
+      if(mf){
+        mf.disabled=true; mf.textContent='Mark fixed — after merge'; mf.style.background='#F3F4F6'; mf.style.color='#9CA3AF'; mf.style.borderColor='#E5E7EB';
+        mf.style.opacity='0.65'; mf.style.cursor='not-allowed'; mf.title='Fix is in PR #'+n+' — merge it first, then mark fixed if needed';
+      }
+      setEl(promote,true,0.45); setEl(dismiss,true,0.45); // promote/dismiss not needed once PR exists
+      if(worktree) setEl(worktree,false,1);
+      if(hdrSpinner){ hdrSpinner.style.display='inline-flex'; hdrSpinner.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; }
+      if(hdrStatus) hdrStatus.textContent='done';
+      if(hdrStep){ hdrStep.textContent=`PR #${n} opened`; hdrStep.style.display='inline'; }
+    } else if(mode==='already_fixed'){
+      if(btn){
+        btn.disabled=true; btn.innerHTML='Already fixed ✓'; btn.style.background='#F3F4F6'; btn.style.color='#9CA3AF'; btn.style.borderColor='#E5E7EB';
+        btn.style.opacity='1'; btn.style.cursor='default'; btn.title='Nothing to change — already fixed on main';
+      }
+      if(mf){
+        mf.disabled=false; mf.textContent='Mark fixed ✓'; mf.style.background='#059669'; mf.style.color='#FFFFFF'; mf.style.borderColor='#059669';
+        mf.style.opacity='1'; mf.style.cursor='pointer'; mf.title='Agent found nothing to change — already fixed on main, you can mark it fixed';
+      }
+      setEl(promote,false,1); setEl(dismiss,false,1); if(worktree) setEl(worktree,false,1);
+      if(hdrSpinner) hdrSpinner.style.display='none';
+      if(hdrStatus) hdrStatus.textContent='done';
+      if(hdrStep){ hdrStep.textContent='Already fixed — no PR needed'; hdrStep.style.display='inline'; }
+    } else if(mode==='no_pr' || mode==='failed'){
+      if(btn){
+        btn.disabled=false;
+        btn.innerHTML= mode==='failed' ? 'Retry auto-fix' : 'Auto-fix';
+        btn.style.background='#111111'; btn.style.color='#FFFFFF'; btn.style.borderColor='#111111';
+        btn.style.opacity='1'; btn.style.cursor='pointer'; btn.title= mode==='failed' ? 'Previous run failed — try again' : 'Creates worktree if needed, then runs your configured agent to fix & open a PR';
+      }
+      if(mf){
+        mf.disabled=false; mf.textContent='Mark fixed'; mf.style.background='#ECFDF5'; mf.style.color='#059669'; mf.style.borderColor='#A7F3D0';
+        mf.style.opacity='1'; mf.style.cursor='pointer'; mf.title='';
+      }
+      setEl(promote,false,1); setEl(dismiss,false,1); if(worktree) setEl(worktree,false,1);
+      if(hdrSpinner) hdrSpinner.style.display='none';
+      if(hdrStatus) hdrStatus.textContent='done';
+      if(hdrStep){ hdrStep.textContent= mode==='failed' ? 'PR check failed' : 'Done — no PR opened'; hdrStep.style.display='inline'; }
+    } else { // idle
+      if(btn){
+        btn.disabled=false; btn.innerHTML='Auto-fix'; btn.style.background='#111111'; btn.style.color='#FFFFFF'; btn.style.borderColor='#111111';
+        btn.style.opacity='1'; btn.style.cursor='pointer'; btn.title='Creates worktree if needed, then runs your configured agent to fix & open a PR';
+      }
+      if(mf){
+        mf.disabled=false; mf.textContent='Mark fixed'; mf.style.background='#ECFDF5'; mf.style.color='#059669'; mf.style.borderColor='#A7F3D0';
+        mf.style.opacity='1'; mf.style.cursor='pointer'; mf.title='';
+      }
+      setEl(promote,false,1); setEl(dismiss,false,1); if(worktree) setEl(worktree,false,1);
+      if(hdrSpinner) hdrSpinner.style.display='none';
+      if(hdrStatus) hdrStatus.textContent='idle';
+      if(hdrStep) hdrStep.style.display='none';
+    }
+  }
   function setAutoFixRunning(running){
     const spinner=document.getElementById('autoFix-spinner');
     const step=document.getElementById('autoFix-step');
-    const btn=document.getElementById('autoFixBtn');
     const idle=document.getElementById('autoFix-idle');
     const status=document.getElementById('autoFix-status');
     const out=document.getElementById('autoFix-out');
@@ -2094,10 +2198,8 @@ async function renderBug(){
     if(step) step.style.display = running ? 'inline' : 'none';
     if(idle) idle.style.display = running ? 'none' : (out && out.style.display==='block' && out.textContent.trim() ? 'none' : 'block');
     if(status) status.textContent = running ? 'running' : 'idle';
-    if(btn){
-      btn.disabled = running;
-      btn.innerHTML = running ? '<span class="spinner"></span> Autofixing…' : 'Auto-fix';
-    }
+    if(running) setBugActionButtons('running');
+    else setBugActionButtons('idle');
   }
   async function pollAutoFix(){
     try{
@@ -2166,7 +2268,7 @@ async function renderBug(){
         autoFixPoll=setTimeout(pollAutoFix, 2000);
       } else {
         const hasJob = j.pid || (j.log && j.log.length);
-        if(!hasJob){ setAutoFixRunning(false); if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return; }
+        if(!hasJob){ setBugActionButtons('idle'); if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return; }
         if(!window._autoFixDoneAt) window._autoFixDoneAt = Date.now();
         const statusEl=document.getElementById('autoFix-status');
         const stepEl2=document.getElementById('autoFix-step');
@@ -2200,7 +2302,7 @@ async function renderBug(){
             ns2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${prNow2.number} opened</span><button class="btn" data-next-pr="${prNow2.number}" data-next-repo="${esc(prNow2.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(prNow2.repo)}#${prNow2.number} · ${esc(prNow2.title||'').slice(0,48)}</div>`;
             ns2.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{ const b=e.currentTarget; selectedRepo=b.dataset.nextRepo; selectedPR=b.dataset.nextPr; view='pr'; pushUrl(); render(); });
           }
-          setTimeout(()=>{ if(statusEl) statusEl.textContent='idle'; if(stepEl2) stepEl2.style.display='none'; if(spinnerEl2){ spinnerEl2.style.display='none'; spinnerEl2.innerHTML='<span class="spinner" style="width:12px;height:12px;border-width:2px"></span>'; } window._autoFixDoneAt=null; }, 4000);
+          setBugActionButtons('pr_opened', {prNumber: prNow2.number, repo: prNow2.repo});
           if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null;
         } else if(monitor && monitor.status==='handed-off' && monitor.prFound){
           if(statusEl) statusEl.textContent='done';
@@ -2208,20 +2310,21 @@ async function renderBug(){
           if(spinnerEl2){ spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; spinnerEl2.style.display='inline-flex'; }
           const ns2=document.getElementById('nextStepsCard');
           if(ns2) ns2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${esc(monitor.prFound)} opened</span></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">monitor handed off — refresh to see in PRs</div>`;
+          setBugActionButtons('pr_opened', {prNumber: monitor.prFound});
           if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=setTimeout(pollAutoFix, 4000);
         } else if(monitor && monitor.status==='no-pr'){
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent=isAlreadyFixed?'Already fixed — no PR needed':'Done — no PR opened'; stepEl2.style.display='inline'; }
           if(spinnerEl2) spinnerEl2.style.display='none';
           renderNoPr(isAlreadyFixed?'Already fixed on origin/main — nothing to change.':'No PR was opened.','monitor: no PR found for fix/'+bug.id.slice(0,8));
-          const btn=document.getElementById('autoFixBtn'); if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
+          setBugActionButtons(isAlreadyFixed ? 'already_fixed' : 'no_pr');
           if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
         } else if(monitor && monitor.status==='lookup-failed'){
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent='PR check failed'; stepEl2.style.display='inline'; }
           if(spinnerEl2) spinnerEl2.style.display='none';
           renderLookupFailed(monitor.error||'monitor lookup failed');
-          const btn=document.getElementById('autoFixBtn'); if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
+          setBugActionButtons('failed');
           if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
         } else {
           const elapsed = Date.now() - (window._autoFixDoneAt || Date.now());
@@ -2231,7 +2334,7 @@ async function renderBug(){
             if(stepEl2){ stepEl2.textContent=isAlreadyFixed?'Already fixed — no PR needed':'Done — no PR opened'; stepEl2.style.display='inline'; }
             if(spinnerEl2) spinnerEl2.style.display='none';
             renderNoPr(isAlreadyFixed?'Already fixed on origin/main — nothing to change.':`No PR appeared after ${Math.round(elapsed/1000)}s.`,'check log for errors or “nothing to commit”');
-            const btn=document.getElementById('autoFixBtn'); if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
+            setBugActionButtons(isAlreadyFixed ? 'already_fixed' : 'no_pr');
             if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
           }
           if(statusEl) statusEl.textContent='done';
@@ -2244,9 +2347,10 @@ async function renderBug(){
           if(spinnerEl2){ spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; spinnerEl2.style.display='inline-flex'; }
           if(autoFixPoll) clearTimeout(autoFixPoll);
           autoFixPoll=setTimeout(pollAutoFix, 3000);
+          // still pending — keep buttons in running state until confirmed
+          setBugActionButtons('running');
+          return;
         }
-        const btn=document.getElementById('autoFixBtn');
-        if(btn){ btn.innerHTML='Auto-fix'; btn.disabled=false; }
       }
     } catch { setAutoFixRunning(false); }
   }
@@ -2374,15 +2478,21 @@ function renderConfigSection(){
 }
 
 function cfgScanningHtml(){
-  const scan=configData.scan||{enabled:false,agent:'opencode',model:null,maxFindingsPerScan:5,daemon:{intervalMinutes:60,chunkSize:50},ignorePatterns:[],categories:{}};
+  const scan=configData.scan||{enabled:false,agent:'opencode',model:null,maxFindingsPerScan:5,limits:{maxPRsPerDay:3,maxPRsPerTick:2},daemon:{intervalMinutes:60,chunkSize:50},ignorePatterns:[],categories:{}};
+  const limits=scan.limits||{maxPRsPerDay:3,maxPRsPerTick:2};
   const cats=scan.categories||{};
-  const catRows=Object.entries({'doc-drift':{label:'Doc drift',desc:'README vs code'},'dead-code':{label:'Dead code',desc:'Unused exports'}}).map(([k,meta])=>{
-    const v=cats[k]||{enabled:k==='doc-drift',schedule:k==='doc-drift'?'diff-and-full':'full-only'};
-    return `<tr><td style="padding:6px 8px"><span class="mono" style="font-size:12px;font-weight:700">${esc(k)}</span><div class="meta" style="font-size:10px">${esc(meta.desc)}</div></td><td style="padding:6px 8px;text-align:center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td style="padding:6px 8px"><select data-scan-cat-schedule="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td></tr>`;
-  }).join('');
+  function catRow(k,meta){
+    const v=cats[k]||{enabled:k==='doc-drift',schedule:k==='doc-drift'?'diff-and-full':'full-only',action:k==='doc-drift'?'pr':'pr',minConfidence:k==='doc-drift'?'medium':'high'};
+    const action=v.action||(k==='doc-drift'?'pr':'pr');
+    const minConf=v.minConfidence||(k==='doc-drift'?'medium':'high');
+    return `<tr><td style="padding:6px 8px"><span class="mono" style="font-size:12px;font-weight:700">${esc(k)}</span><div class="meta" style="font-size:10px">${esc(meta.desc)}</div></td><td style="padding:6px 8px;text-align:center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td style="padding:6px 8px"><select data-scan-cat-schedule="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td><td style="padding:6px 8px"><select data-scan-cat-action="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="pr" ${action==='pr'?'selected':''}>pr</option><option value="issue" ${action==='issue'?'selected':''}>issue</option></select></td><td style="padding:6px 8px"><select data-scan-cat-minconf="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="high" ${minConf==='high'?'selected':''}>high</option><option value="medium" ${minConf==='medium'?'selected':''}>medium</option><option value="low" ${minConf==='low'?'selected':''}>low</option></select></td></tr>`;
+  }
+  const catRows=[['doc-drift',{label:'Doc drift',desc:'README vs code'}],['dead-code',{label:'Dead code',desc:'Unused exports'}]].map(([k,meta])=>catRow(k,meta)).join('');
   const extraCats=Object.keys(cats).filter(k=>!['doc-drift','dead-code'].includes(k)).map(k=>{
     const v=cats[k];
-    return `<tr><td style="padding:6px 8px"><span class="mono" style="font-size:12px">${esc(k)}</span></td><td style="padding:6px 8px;text-align:center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td style="padding:6px 8px"><select data-scan-cat-schedule="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td></tr>`;
+    const action=v.action||'issue';
+    const minConf=v.minConfidence||'medium';
+    return `<tr><td style="padding:6px 8px"><span class="mono" style="font-size:12px">${esc(k)}</span></td><td style="padding:6px 8px;text-align:center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td style="padding:6px 8px"><select data-scan-cat-schedule="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td><td style="padding:6px 8px"><select data-scan-cat-action="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="pr" ${action==='pr'?'selected':''}>pr</option><option value="issue" ${action==='issue'?'selected':''}>issue</option></select></td><td style="padding:6px 8px"><select data-scan-cat-minconf="${esc(k)}" class="config-input" style="margin:0;padding:4px 8px;font-size:11px"><option value="high" ${minConf==='high'?'selected':''}>high</option><option value="medium" ${minConf==='medium'?'selected':''}>medium</option><option value="low" ${minConf==='low'?'selected':''}>low</option></select></td></tr>`;
   }).join('');
   const presets=agentPresetsCache.presets||{};
   const scanAgentRaw=scan.agent||'opencode';
@@ -2399,7 +2509,8 @@ function cfgScanningHtml(){
     <div style="margin-top:8px">${cfgLabel('args (one per line, supports {prompt} {model} {title} etc)')}<textarea id="cfg-scan-args" class="config-input" style="min-height:60px">${esc(scanAgentArgs)}</textarea></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('model (cheap, e.g. anthropic/claude-haiku-4.5)')}<input id="cfg-scan-model" value="${esc(scan.model||'')}" placeholder="leave empty for agent default" class="config-input"></div><div>${cfgLabel('ignore patterns (one per line, e.g. vendor/**)')}<textarea id="cfg-scan-ignore" class="config-input" style="min-height:56px">${esc((scan.ignorePatterns||[]).join('\n'))}</textarea></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes||60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize||50))}" class="config-input"></div></div>
-    <div style="margin-top:10px"><h4 style="margin:0 0 6px;font-size:12px">Categories</h4><table style="width:100%;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;border-collapse:collapse"><thead><tr style="background:#F9FAFB"><th style="padding:6px 8px;text-align:left;font-size:11px">Category</th><th style="padding:6px 8px;text-align:center;font-size:11px">Enabled</th><th style="padding:6px 8px;text-align:left;font-size:11px">Schedule</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta" style="font-size:10px;margin-top:6px">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports.</div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay||3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick||2))}" class="config-input"></div></div><div class="meta" style="font-size:10px;margin-top:4px">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
+    <div style="margin-top:10px"><h4 style="margin:0 0 6px;font-size:12px">Categories</h4><table style="width:100%;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;border-collapse:collapse"><thead><tr style="background:#F9FAFB"><th style="padding:6px 8px;text-align:left;font-size:11px">Category</th><th style="padding:6px 8px;text-align:center;font-size:11px">Enabled</th><th style="padding:6px 8px;text-align:left;font-size:11px">Schedule</th><th style="padding:6px 8px;text-align:left;font-size:11px">Action</th><th style="padding:6px 8px;text-align:left;font-size:11px">Min confidence</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta" style="font-size:10px;margin-top:6px">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox.</div></div>
   </div>`;
 }
 
@@ -2564,6 +2675,24 @@ function cfgRepoDetailHtml(repo){
   return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
 <div style="margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;padding:10px;background:#F9FAFB"><h4 style="margin:0 0 8px;font-size:12px">Scan override for this repo</h4>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel==''?'selected':''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel==='true'?'selected':''}>enabled</option><option value="false" ${scanEnabledSel==='false'?'selected':''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel==''?'selected':''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel==='true'?'selected':''}>keep in queue</option><option value="false" ${scanKeepSel==='false'?'selected':''}>hide after promote</option></select></div></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('limits: max PRs/day')}<input data-f="scan.limits.maxPRsPerDay" type="number" min="1" placeholder="inherit (global ${esc(String(configData.scan?.limits?.maxPRsPerDay||3))})" value="${esc(scanV?.limits?.maxPRsPerDay!=null?String(scanV.limits.maxPRsPerDay):'')}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input data-f="scan.limits.maxPRsPerTick" type="number" min="1" placeholder="inherit (global ${esc(String(configData.scan?.limits?.maxPRsPerTick||2))})" value="${esc(scanV?.limits?.maxPRsPerTick!=null?String(scanV.limits.maxPRsPerTick):'')}" class="config-input"></div></div>
+<div style="margin-top:8px"><h4 style="margin:0 0 6px;font-size:12px">Categories (per-repo override)</h4><table style="width:100%;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;border-collapse:collapse"><thead><tr style="background:#F9FAFB"><th style="padding:4px 6px;text-align:left;font-size:10px">Category</th><th style="padding:4px 6px;text-align:center;font-size:10px">Enabled</th><th style="padding:4px 6px;text-align:left;font-size:10px">Schedule</th><th style="padding:4px 6px;text-align:left;font-size:10px">Action</th><th style="padding:4px 6px;text-align:left;font-size:10px">Min conf</th></tr></thead><tbody>${(() => {
+  const globalCats = configData.scan?.categories || {};
+  const catsForTable = ['doc-drift','dead-code', ...Object.keys(globalCats).filter(k=>!['doc-drift','dead-code'].includes(k))];
+  // also include any per-repo custom categories
+  const perRepoCats = scanV?.categories || {};
+  const allKeys = [...new Set([...catsForTable, ...Object.keys(perRepoCats)])];
+  return allKeys.map(k => {
+    const gv = globalCats[k] || {enabled:true,schedule:'off',action:'issue',minConfidence:'medium'};
+    const pv = perRepoCats[k] || {};
+    const enabledVal = pv.enabled==null ? '' : String(pv.enabled);
+    const enabledSel = enabledVal==='' ? `inherit (global ${gv.enabled?'on':'off'})` : (enabledVal==='true'?'on':'off');
+    const schedVal = pv.schedule ?? '';
+    const actionVal = pv.action ?? '';
+    const minConfVal = pv.minConfidence ?? '';
+    return `<tr><td style="padding:4px 6px"><span class="mono" style="font-size:11px">${esc(k)}</span></td><td style="padding:4px 6px;text-align:center"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input" style="margin:0;padding:3px 6px;font-size:11px"><option value="" ${enabledVal===''?'selected':''}>inherit (${esc(String(gv.enabled?'on':'off'))})</option><option value="true" ${enabledVal==='true'?'selected':''}>on</option><option value="false" ${enabledVal==='false'?'selected':''}>off</option></select></td><td style="padding:4px 6px"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input" style="margin:0;padding:3px 6px;font-size:11px"><option value="" ${!schedVal?'selected':''}>inherit (global ${esc(gv.schedule||'off')})</option><option value="diff-and-full" ${schedVal==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${schedVal==='full-only'?'selected':''}>full only</option><option value="diff-only" ${schedVal==='diff-only'?'selected':''}>diff only</option><option value="off" ${schedVal==='off'?'selected':''}>off</option></select></td><td style="padding:4px 6px"><select data-f="scan.categories.${esc(k)}.action" class="config-input" style="margin:0;padding:3px 6px;font-size:11px"><option value="" ${!actionVal?'selected':''}>inherit (global ${esc(gv.action||'issue')})</option><option value="pr" ${actionVal==='pr'?'selected':''}>pr</option><option value="issue" ${actionVal==='issue'?'selected':''}>issue</option></select></td><td style="padding:4px 6px"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input" style="margin:0;padding:3px 6px;font-size:11px"><option value="" ${!minConfVal?'selected':''}>inherit (global ${esc(gv.minConfidence||'medium')})</option><option value="high" ${minConfVal==='high'?'selected':''}>high</option><option value="medium" ${minConfVal==='medium'?'selected':''}>medium</option><option value="low" ${minConfVal==='low'?'selected':''}>low</option></select></td></tr>`;
+  }).join('');
+})()}</tbody></table><div class="meta" style="font-size:10px;margin-top:4px">Inherit uses global Scanning settings. Empty = inherit.</div></div>
 <div class="meta" style="font-size:10px;margin-top:6px">Per-repo scan inherits global scan when set to inherit. Use enabled to opt a repo in/out, keep promoted to keep its GitHub promotions visible in Queue (Detail repos).</div>
 </div>
 <div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
@@ -2737,21 +2866,56 @@ async function saveConfigGlobal(opts={}){
       if(pathVal) e.path=pathVal; if(merge) e.merge=merge; if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
       if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed&&typeof parsed==='object'&&Object.keys(parsed).length) e.priorityLabels=parsed; }catch{ e.priorityLabels=prioRaw; } }
       if(dtype&&dtype!=='none'){ e.deploy={type:dtype}; if(host) e.deploy.host=host; if(dir) e.deploy.dir=dir; if(post) e.deploy.post=post; if(cmd) e.deploy.cmd=cmd; if(statusProbe) e.deploy.statusProbe=statusProbe; }
-      // per-repo scan override (lightswitch)
+      // per-repo scan override (including limits + per-category with inherit)
       const scanEnabledVal=card.querySelector('[data-f="scan.enabled"]')?.value;
       const scanKeepVal=card.querySelector('[data-f="scan.keepPromoted"]')?.value;
+      const scanLimitDayVal=card.querySelector('[data-f="scan.limits.maxPRsPerDay"]')?.value.trim();
+      const scanLimitTickVal=card.querySelector('[data-f="scan.limits.maxPRsPerTick"]')?.value.trim();
+      // collect per-category overrides from this card
+      const perCatNodes = card.querySelectorAll('[data-f^="scan.categories."]');
+      let hasPerCatOverride = false;
+      const perCatOverride = {};
+      perCatNodes.forEach(el=>{
+        const attr=el.getAttribute('data-f'); // e.g. scan.categories.doc-drift.enabled
+        const m=attr.match(/^scan\.categories\.(.+)\.(enabled|schedule|action|minConfidence)$/);
+        if(!m) return;
+        const cat=m[1], field=m[2];
+        const val=el.value;
+        if(val!=='' && val!=null){
+          hasPerCatOverride=true;
+          if(!perCatOverride[cat]) perCatOverride[cat]={};
+          if(field==='enabled') perCatOverride[cat][field]= val==='true';
+          else perCatOverride[cat][field]=val;
+        }
+      });
+      const hasScanOverride = scanEnabledVal!==''||scanKeepVal!==''||(scanLimitDayVal!==''&&scanLimitDayVal!=null)||(scanLimitTickVal!==''&&scanLimitTickVal!=null)||hasPerCatOverride;
       const existingScan = (configData.repos?.[repo]?.scan) || null;
-      if(scanEnabledVal!==''||scanKeepVal!==''){
-        e.scan={...(existingScan||{})};
+      if(hasScanOverride){
+        e.scan={};
+        // start from existingScan only if we want to preserve other keys? But spec says only non-inherit keys written.
+        // So we only write what user explicitly set; don't copy stale keys.
         if(scanEnabledVal==='true') e.scan.enabled=true;
         else if(scanEnabledVal==='false') e.scan.enabled=false;
-        else if(scanEnabledVal==='' && e.scan) delete e.scan.enabled;
         if(scanKeepVal==='true') e.scan.keepPromoted=true;
         else if(scanKeepVal==='false') e.scan.keepPromoted=false;
-        else if(scanKeepVal==='' && e.scan) delete e.scan.keepPromoted;
-        if(e.scan && Object.keys(e.scan).length===0) delete e.scan;
+        if(scanLimitDayVal!=='' && scanLimitDayVal!=null){
+          const n=parseInt(scanLimitDayVal,10); if(!isNaN(n)&&n>=1){ e.scan.limits={...(e.scan.limits||{}),maxPRsPerDay:n}; }
+        }
+        if(scanLimitTickVal!=='' && scanLimitTickVal!=null){
+          const n=parseInt(scanLimitTickVal,10); if(!isNaN(n)&&n>=1){ e.scan.limits={...(e.scan.limits||{}),maxPRsPerTick:n}; }
+        }
+        // also preserve the other limit side if one side was inherited but we set the other? Already handled via e.scan.limits
+        // if both limits not set, don't create limits
+        if(hasPerCatOverride){
+          e.scan.categories={...perCatOverride};
+        }
+        if(Object.keys(e.scan).length===0) delete e.scan;
+        else {
+          // if limits has only one side set but existingScan had other side, we keep existing? No — inherit means global, so don't carry over.
+          // keep as is.
+        }
       } else if(existingScan) {
-        // preserve existing scan if user didn't touch it and it was there
+        // preserve existing scan if user didn't touch it and it was there and card not showing scan overrides? But if hasScanOverride is false and we didn't touch, keep existing.
         e.scan=existingScan;
       }
       base[repo]=e;
@@ -2792,7 +2956,7 @@ async function saveConfigGlobal(opts={}){
       notify=getNotifyFormValues();
     }
     // scan global (visible only on scanning tab, but always save if present)
-    let scan={...(configData.scan||{enabled:false,agent:'opencode',model:null,maxFindingsPerScan:5,daemon:{intervalMinutes:60,chunkSize:50},ignorePatterns:[],categories:{}})};
+    let scan={...(configData.scan||{enabled:false,agent:'opencode',model:null,maxFindingsPerScan:5,limits:{maxPRsPerDay:3,maxPRsPerTick:2},daemon:{intervalMinutes:60,chunkSize:50},ignorePatterns:[],categories:{}})};
     const scanEnabledEl=document.getElementById('cfg-scan-enabled');
     if(scanEnabledEl) scan.enabled=scanEnabledEl.checked;
     const scanKeepEl=document.getElementById('cfg-scan-keepPromoted');
@@ -2810,6 +2974,13 @@ async function saveConfigGlobal(opts={}){
       if(scanIntervalEl){ const v=parseInt(scanIntervalEl.value,10); if(!isNaN(v)) scan.daemon.intervalMinutes=v; }
       if(scanChunkEl){ const v=parseInt(scanChunkEl.value,10); if(!isNaN(v)) scan.daemon.chunkSize=v; }
     }
+    const scanLimitDayEl=document.getElementById('cfg-scan-maxPRsPerDay');
+    const scanLimitTickEl=document.getElementById('cfg-scan-maxPRsPerTick');
+    if(scanLimitDayEl||scanLimitTickEl){
+      scan.limits={...(scan.limits||{maxPRsPerDay:3,maxPRsPerTick:2})};
+      if(scanLimitDayEl){ const v=parseInt(scanLimitDayEl.value,10); if(!isNaN(v)&&v>=1) scan.limits.maxPRsPerDay=v; }
+      if(scanLimitTickEl){ const v=parseInt(scanLimitTickEl.value,10); if(!isNaN(v)&&v>=1) scan.limits.maxPRsPerTick=v; }
+    }
     const scanCmdEl=document.getElementById('cfg-scan-command');
     const scanArgsEl=document.getElementById('cfg-scan-args');
     const scanPresetEl=document.getElementById('cfg-scan-preset');
@@ -2822,16 +2993,42 @@ async function saveConfigGlobal(opts={}){
       else if(cmd) scan.agent={command:cmd,args:args};
       else scan.agent='opencode';
     }
-    // categories
-    const catEls=document.querySelectorAll('[data-scan-cat-enabled]');
-    if(catEls.length){
-      scan.categories={...(scan.categories||{})};
-      catEls.forEach(el=>{
-        const k=el.dataset.scanCatEnabled;
-        const enabled=el.checked;
-        const sched=document.querySelector(`[data-scan-cat-schedule="${k}"]`)?.value||'off';
-        scan.categories[k]={enabled,schedule:sched};
-      });
+    // categories (global scanning tab uses data-scan-cat-* attributes; per-repo also uses data-f but we handle global here)
+    // detect if we're on global scanning tab (no data-f categories); otherwise per-repo save handled below
+    const isGlobalScanning = !!document.getElementById('cfg-scan-enabled');
+    if(isGlobalScanning){
+      const catEls=document.querySelectorAll('[data-scan-cat-enabled]:not([data-f])');
+      if(catEls.length){
+        scan.categories={...(scan.categories||{})};
+        catEls.forEach(el=>{
+          const k=el.dataset.scanCatEnabled;
+          const enabled=el.checked;
+          const sched=document.querySelector(`[data-scan-cat-schedule="${k}"]:not([data-f])`)?.value||el.closest('tr')?.querySelector('[data-scan-cat-schedule]')?.value||'off';
+          const action=document.querySelector(`[data-scan-cat-action="${k}"]`)?.value||'pr';
+          const minConf=document.querySelector(`[data-scan-cat-minconf="${k}"]`)?.value||'medium';
+          scan.categories[k]={enabled,schedule:sched,action,minConfidence:minConf};
+        });
+        // also capture any extraCats that weren't in the checkbox set but have schedule/action/minConf
+        document.querySelectorAll('[data-scan-cat-schedule]:not([data-f])').forEach(el=>{
+          const k=el.dataset.scanCatSchedule;
+          if(!scan.categories[k]) scan.categories[k]={enabled:true,schedule:el.value,action:document.querySelector(`[data-scan-cat-action="${k}"]`)?.value||'issue',minConfidence:document.querySelector(`[data-scan-cat-minconf="${k}"]`)?.value||'medium'};
+        });
+      } else {
+        // fallback for global tab when categories rendered with data-scan-cat-* but not :not filter
+        const fallbackEls=document.querySelectorAll('[data-scan-cat-enabled]');
+        if(fallbackEls.length && !card){
+          scan.categories={...(scan.categories||{})};
+          fallbackEls.forEach(el=>{
+            const k=el.dataset.scanCatEnabled;
+            if(card && card.contains(el)) return; // skip per-repo rows when saving global but per-repo card present?
+            const enabled=el.checked;
+            const sched=document.querySelector(`[data-scan-cat-schedule="${k}"]`)?.value||'off';
+            const action=document.querySelector(`[data-scan-cat-action="${k}"]`)?.value||'pr';
+            const minConf=document.querySelector(`[data-scan-cat-minconf="${k}"]`)?.value||'medium';
+            scan.categories[k]={enabled,schedule:sched,action,minConfidence:minConf};
+          });
+        }
+      }
     }
     // per-repo notify in detail card (data-f="notify")
     const perNotifyEl=pane? pane.querySelector('[data-f="notify"]') : null;
