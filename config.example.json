@@ -41,6 +41,20 @@
       },
       "scan": {
         "enabled": true,
+        "agent": {
+          "command": "opencode",
+          "args": [
+            "run",
+            "--auto",
+            "--title",
+            "{title}",
+            "--model",
+            "{model}",
+            "{prompt}",
+            "{worktree}"
+          ],
+          "cwd": ""
+        },
         "model": "anthropic/claude-haiku-4.5"
       }
     },
