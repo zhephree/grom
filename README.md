@@ -49,6 +49,10 @@ devflow repos [--json]
 devflow serve [--port 4747] [--host 127.0.0.1] [restart|stop|status]
 devflow doctor [--json]
 devflow init [--force] [--json]
+devflow scan [--repo <owner/repo>] [--category <name>] [--dry-run] [--full] [--json]
+devflow scan promote <id> [--repo <owner/repo>] [--to <provider>]
+devflow scan dismiss <id> [--repo <owner/repo>] [--reason <r>]
+devflow scan history --repo <owner/repo> [--json]
 ```
 
 `ship` is the happy path — green gate, merge, close detail + linked issues, deploy hint, clean the worktree. add `--deploy` if you actually want it to deploy.
