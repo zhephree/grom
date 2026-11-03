@@ -81,7 +81,7 @@ no build. plain esm.
 npm test
 ```
 
-runs `node --test "test/*.test.mjs"` — 79 tests at last count. quoted glob matters, bare `node --test test/` blows up on node 25.
+runs `node --test "test/*.test.mjs"` — 134 tests in 33 suites at last count. quoted glob matters, bare `node --test test/` blows up on node 25.
 
 ## docs
 
