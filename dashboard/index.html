@@ -1452,9 +1452,11 @@ async function renderPR(){
         if(!el) return;
         if(j.error) el.innerHTML=`<span style="color:#991B1B">${esc(j.error)}</span>`;
         else if(j.conflicts && j.conflicts.length) {
-          let h=`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px;min-width:0"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">${j.conflicts.length} file${j.conflicts.length===1?'':'s'} with conflict markers</div>` + j.conflicts.map(f=> `<div style="display:flex;gap:6px;align-items:center;min-width:0"><span style="color:#DC2626;flex-shrink:0">≠</span><span class="mono" style="font-size:12px;font-weight:700;color:#111111;overflow-wrap:anywhere;word-break:normal;min-width:0;flex:1;white-space:normal">${esc(f)}</span></div>`).join('') + `</div>`;
-          if(j.rawPreview) h+=`<div style="display:block;clear:both;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin-top:10px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;overflow-wrap:anywhere;word-break:normal">Conflicted hunks — ${j.conflicts.length} file${j.conflicts.length===1?'':'s'}${j.conflicts.length<=3 ? ' · ' + esc(j.conflicts.join(', ')) : ''}</div><div style="max-height:320px;overflow:auto;background:#FFFFFF;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;word-break:normal">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
+          let h=`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:2px;min-width:0"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">${j.conflicts.length} file${j.conflicts.length===1?'':'s'} with conflict markers</div>` + j.conflicts.map(f=> `<div style="display:flex;gap:6px;align-items:center;min-width:0;justify-content:space-between;padding:6px 8px;background:#FFFFFF;border:1px solid #FECACA;border-radius:8px"><div style="display:flex;gap:6px;align-items:center;min-width:0;flex:1"><span style="color:#DC2626;flex-shrink:0">≠</span><span class="mono" style="font-size:12px;font-weight:700;color:#111111;overflow-wrap:anywhere;word-break:normal;min-width:0;flex:1;white-space:normal">${esc(f)}</span></div><button class="btn" data-conflict-file="${esc(f)}" style="padding:4px 8px;font-size:11px;flex-shrink:0;white-space:nowrap;background:#FFFFFF">View →</button></div>`).join('') + `</div><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-bottom:8px">tap View to see hunks split by file</div>`;
           el.innerHTML=h;
+          el.querySelectorAll('[data-conflict-file]').forEach(btn=>{
+            btn.addEventListener('click', ()=> openConflictDetailModal(j, btn.dataset.conflictFile));
+          });
         } else if(j.allChangedInBoth && j.allChangedInBoth.length) {
           let h=`<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px;min-width:0">` + j.allChangedInBoth.map(f=> `<div class="mono" style="font-size:11px;font-weight:700;color:#111111;overflow-wrap:anywhere;word-break:normal;min-width:0;white-space:normal">${esc(f)}</div>`).join('') + `</div><div style="font-family:Space Grotesk;font-size:10px;font-weight:500;color:#9CA3AF">changed in both — check locally</div>`;
           if(j.rawPreview) h+=`<div style="margin-top:8px;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;width:100%;max-width:100%;min-width:0;box-sizing:border-box"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;padding:6px 10px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;overflow-wrap:anywhere;word-break:normal">Preview — ${esc(j.allChangedInBoth[0])}${j.allChangedInBoth.length>1 ? ' +'+(j.allChangedInBoth.length-1)+' more' : ''}</div><div style="max-height:320px;overflow:auto;background:#FFFFFF;width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere;word-break:normal">${renderConflictPreview(j.rawPreview.slice(0,6000))}</div></div>`;
@@ -1466,6 +1468,72 @@ async function renderPR(){
       }
     })();
   }
+  // modal for per-file conflict detail — split files into separate code boxes
+  function openConflictDetailModal(conflictsData, initialFile){
+    const box=document.getElementById('modalBox');
+    const modalEl=document.getElementById('modal');
+    const files = (conflictsData.fileDetails?.filter(fd=>fd.hasConflicts).map(fd=>fd.file).length ? conflictsData.fileDetails.filter(fd=>fd.hasConflicts).map(fd=>fd.file) : (conflictsData.conflicts||[]));
+    const details = conflictsData.fileDetails || [];
+    const activeFile = initialFile || files[0] || '';
+    // build modal
+    let html=`<div style="display:flex;flex-direction:column;max-height:85vh;min-height:320px">`;
+    html+=`<div style="padding:14px 16px;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:12px;background:#FFFFFF"><div style="flex:1;min-width:0"><div style="font-family:Space Grotesk;font-size:13px;font-weight:700;color:#111111">Conflicts — ${files.length} file${files.length===1?'':'s'}</div><div class="mono" style="font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(conflictsData.repo||repo)}#${esc(String(conflictsData.pr||prNum))} · ${esc(conflictsData.baseRef||pr.baseRefName||'main')} ← ${esc(conflictsData.headRef||pr.headRefName||'')}</div></div><button class="btn" id="conflictDetailClose" style="padding:6px 10px;flex-shrink:0">✕</button></div>`;
+    if(files.length>1){
+      html+=`<div style="padding:10px 16px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;display:flex;gap:6px;flex-wrap:wrap">`;
+      for(const f of files){
+        const isActive = f===activeFile;
+        const style = isActive ? 'background:#111111;color:#FFFFFF;border-color:#111111' : 'background:#FFFFFF;color:#111111';
+        html+=`<button class="btn" data-conflict-tab="${esc(f)}" style="padding:6px 10px;font-size:11px;${style}">${esc(f)}</button>`;
+      }
+      html+=`</div>`;
+    } else if(files.length===1){
+      html+=`<div style="padding:8px 16px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#6B7280">${esc(files[0])}</div>`;
+    }
+    html+=`<div style="flex:1;overflow:auto;background:#FFFFFF;min-height:200px">`;
+    if(details.length && details.some(d=>d.hasConflicts)){
+      for(const fd of details.filter(d=>d.hasConflicts)){
+        const isActive = fd.file===activeFile;
+        const paneStyle = isActive ? '' : 'display:none';
+        const preview = (fd.preview || fd.rawBlock || '').slice(0, 8000) || 'no preview';
+        html+=`<div data-conflict-pane="${esc(fd.file)}" style="${paneStyle}"><div style="padding:10px 16px;background:#FEF2F2;border-bottom:1px solid #FECACA;display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:999px;background:#DC2626"></span><span class="mono" style="font-size:11px;font-weight:700;color:#991B1B">${esc(fd.file)}</span><span style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF">has conflict markers</span></div><div style="padding:0">${renderConflictPreview(preview)}</div></div>`;
+      }
+    } else {
+      const raw = (conflictsData.rawPreview||'').slice(0,8000);
+      html+=`<div style="padding:0">${renderConflictPreview(raw)}</div>`;
+    }
+    html+=`</div>`;
+    html+=`<div style="padding:12px 16px;border-top:1px solid #E5E7EB;display:flex;gap:8px;justify-content:flex-end;background:#FFFFFF;flex-shrink:0"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix conflict</button></div>`;
+    html+=`</div>`;
+    box.innerHTML=html;
+    box.style.maxWidth='900px';
+    box.style.width='90vw';
+    box.style.maxHeight='85vh';
+    modalEl.classList.add('open');
+    const close = ()=> { modalEl.classList.remove('open'); box.style.maxWidth=''; box.style.width=''; box.style.maxHeight=''; };
+    document.getElementById('conflictDetailClose')?.addEventListener('click', close);
+    document.getElementById('conflictDetailClose2')?.addEventListener('click', close);
+    modalEl.addEventListener('click', (e)=>{ if(e.target===modalEl) close(); }, {once:true});
+    // tabs
+    box.querySelectorAll('[data-conflict-tab]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const target=btn.dataset.conflictTab;
+        box.querySelectorAll('[data-conflict-tab]').forEach(b=>{
+          const isActive=b.dataset.conflictTab===target;
+          b.style.background=isActive?'#111111':'#FFFFFF';
+          b.style.color=isActive?'#FFFFFF':'#111111';
+          b.style.borderColor=isActive?'#111111':'#E5E7EB';
+        });
+        box.querySelectorAll('[data-conflict-pane]').forEach(pane=>{
+          pane.style.display = pane.dataset.conflictPane===target ? '' : 'none';
+        });
+      });
+    });
+    document.getElementById('conflictDetailAutofix')?.addEventListener('click',()=>{
+      close();
+      document.getElementById('autofixConflictBtn')?.click();
+    });
+  }
+  window.openConflictDetailModal = openConflictDetailModal;
   // diff cache + abort guard: don't re-fetch same PR if already painted, abort in-flight if re-entered
   const _diffKey = `${repo}:${prNum}`;
   // if we already have this diff cached, keep the initially-rendered HTML and just bind toggles
