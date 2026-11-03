@@ -1932,7 +1932,7 @@ async function renderBug(){
   });
   document.getElementById('scanFixedBtn')?.addEventListener('click', async()=>{
     const btn=document.getElementById('scanFixedBtn'); btn.textContent='Marking fixed…'; btn.disabled=true;
-    try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id, closeState:'resolved'})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||j.errors||'failed'); showToast('Marked fixed'); view='queue'; pushUrl(); await load(); render(); }catch(e){ alert('Mark fixed failed: '+e.message); btn.textContent='Mark fixed'; btn.disabled=false; }
+    try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id, closeState:'resolved', repo: bug.repo})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||j.errors||'failed'); showToast('Marked fixed'); view='queue'; pushUrl(); await load(); render(); }catch(e){ alert('Mark fixed failed: '+e.message); btn.textContent='Mark fixed'; btn.disabled=false; }
   });
   // auto-fix with animation
   let autoFixPoll=null;
