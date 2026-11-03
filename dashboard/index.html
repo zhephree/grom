@@ -1666,16 +1666,19 @@ function renderConflictPreview(text, opts={}){
   const base='white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;max-width:100%;min-width:0;box-sizing:border-box;font-family:JetBrains Mono,monospace;font-size:11px;line-height:16px';
   return text.split('\n').map(l=>{
     const e=esc(l);
-    if(l.startsWith('<<<<<<<')){
+    // handle optional leading +/-/space before markers (merge-tree prefixes markers with + in some views)
+    const trimmedStart = l.trimStart();
+    const core = trimmedStart.replace(/^[+\-]/, '').trimStart();
+    if(core.startsWith('<<<<<<<')){
       inConflict=true; side='our';
       const id=`${prefix}-${conflictIdx++}`;
       return `<div id="${id}" data-conflict-start="${conflictIdx-1}" style="background:#FEE2E2;color:#991B1B;padding:3px 8px 3px 12px;font-weight:700;${base};border-left:3px solid #DC2626;margin-top:8px">${e}</div>`;
     }
-    if(l.startsWith('=======')){
+    if(core.startsWith('=======')){
       side='their';
       return `<div style="background:#FEF3C7;color:#92400E;padding:3px 8px;font-weight:700;text-align:center;${base};border-left:3px solid #F59E0B">${e}</div>`;
     }
-    if(l.startsWith('>>>>>>>')){
+    if(core.startsWith('>>>>>>>')){
       const out=`<div style="background:#DCFCE7;color:#065F46;padding:3px 8px 3px 12px;font-weight:700;${base};border-left:3px solid #059669;margin-bottom:8px">${e}</div>`;
       inConflict=false; side=null;
       return out;
