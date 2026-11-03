@@ -197,6 +197,8 @@ input.config-input{font-family:'JetBrains Mono',monospace}
 
 <div id="authBanner" style="display:none;padding:12px 28px;background:#FEF2F2;border-bottom:1px solid #FECACA;align-items:center;gap:12px"><span style="font-size:14px">🔒</span><span style="font-size:13px;font-weight:600;color:#991B1B">Authentication required</span><input id="authTokenInput" type="password" placeholder="DEVFLOW_TOKEN" style="margin-left:12px;border:1px solid #FECACA;border-radius:8px;padding:6px 10px;font-family:JetBrains Mono;font-size:12px;flex:1;max-width:360px"><button class="btn primary" id="authLoginBtn" style="padding:6px 14px;font-size:12px">Login</button><button class="btn" id="authLogoutBtn" style="padding:6px 14px;font-size:12px;display:none">Logout</button><span id="authMsg" style="font-size:12px;color:#991B1B"></span></div>
 
+<div id="diagnosticsBanner" style="display:none;padding:10px 28px;background:#FFFBEB;border-bottom:1px solid #FDE68A;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px"></div>
+
 <div class="queue-controls" id="queueControls">
   <div class="queue-controls-left">
     <span class="ctrl-label">Sort:</span><span class="ctrl-pill">P1 → P3 → none</span>
@@ -247,6 +249,7 @@ input.config-input{font-family:'JetBrains Mono',monospace}
 <div class="footer" id="queueFooter"><div style="display:flex;gap:8px;align-items:center"><span class="dot" style="background:#059669;width:7px;height:7px"></span><span class="meta" id="footerLeft">—</span></div></div>
 
 <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
+<div id="toast" style="position:fixed;bottom:20px;right:20px;background:#111111;color:#FFFFFF;padding:10px 14px;border-radius:10px;font-size:12px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.15);display:none;z-index:60;max-width:360px"></div>
 
 <script>
 const $app = document.getElementById('app');
@@ -615,6 +618,301 @@ function updateChrome(){
   document.getElementById('tableHead').style.display = isQueue ? 'flex' : 'none';
   document.getElementById('queueFooter').style.display = isQueue ? 'flex' : 'none';
   renderHeaderSelector();
+  renderDiagnosticsBanner();
+}
+
+function showToast(msg, ms=2500){
+  const el=document.getElementById('toast');
+  if(!el) return;
+  el.textContent=msg;
+  el.style.display='block';
+  clearTimeout(el._t);
+  el._t=setTimeout(()=> el.style.display='none', ms);
+}
+
+function renderDiagnosticsBanner(){
+  const banner=document.getElementById('diagnosticsBanner');
+  if(!banner || !overview) { if(banner) banner.style.display='none'; return; }
+  const d=overview.diagnostics;
+  if(!d){ banner.style.display='none'; return; }
+  const dismissed = sessionStorage.getItem('devflow:diagDismissed')==='1';
+  if(dismissed){ banner.style.display='none'; return; }
+  const parts=[];
+  let hasIssue=false;
+
+  if(d.detailMode && !d.detailAvailable){
+    hasIssue=true;
+    const err = d.detailError ? ` — ${esc(d.detailError.slice(0,120))}` : '';
+    parts.push(`<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:7px;height:7px;border-radius:999px;background:#DC2626"></span><span style="font-weight:700;color:#991B1B">Detail unavailable — showing discovered repos${esc(err)}.</span> <span style="color:#6B7280">Install \`detail\` or set <span class="mono" style="background:#FFFFFF;border:1px solid #FECACA;border-radius:4px;padding:1px 4px">defaults.bugs=github</span></span></span>`);
+  }
+  if(d.missingRoots && d.missingRoots.length){
+    hasIssue=true;
+    parts.push(`<span style="font-weight:600;color:#92400E">Scan root missing:</span> <span class="mono" style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:4px;padding:1px 4px">${esc(d.missingRoots.join(', '))}</span> <a href="#" id="diagEditScan" style="font-weight:600;color:#2563EB">Edit in Config →</a>`);
+  }
+  if(d.gaps && d.gaps.length){
+    hasIssue=true;
+    const first=esc(d.gaps[0].fullName);
+    const more=d.gaps.length>1 ? ` +${d.gaps.length-1} more` : '';
+    const reason=esc(d.gaps[0].reason||'no local checkout found');
+    const scanHint = d.scanRoots && d.scanRoots.length ? `Scan roots: ${esc(d.scanRoots.join(', '))}` : 'No scan roots configured';
+    parts.push(`<span style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-weight:700;color:#92400E">${d.gaps.length} Detail repo${d.gaps.length===1?'':'s'} without local checkout:</span> <span class="mono" style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:6px;padding:2px 6px;font-weight:700">${first}${more}</span> <span style="color:#6B7280">${reason}</span> <span style="color:#9CA3AF">· ${scanHint}</span> <span style="color:#9CA3AF">may be outside scan roots</span> <button class="btn primary" id="diagAddRepo" style="padding:4px 10px;font-size:11px">+ Add repo</button> <a href="#" id="diagViewGaps" style="font-weight:600;color:#2563EB">View all →</a></span>`);
+  }
+  if(d.truncated){
+    hasIssue=true;
+    parts.push(`<span style="font-weight:600;color:#92400E">${esc(String(d.truncated.totalDiscovered))} repos discovered, showing ${esc(String(d.truncated.shown))} (maxAutoDiscovered=${esc(String(d.truncated.maxAutoDiscovered))})</span> <span style="color:#6B7280">— narrow <span class="mono">scanRoots</span> or raise <span class="mono">maxAutoDiscovered</span> in Config</span>`);
+  }
+  if(!hasIssue){
+    banner.style.display='none';
+    return;
+  }
+  banner.innerHTML = parts.join('<span style="margin:0 8px;color:#FDE68A">·</span>') + ` <button class="btn" id="diagDismiss" style="margin-left:auto;padding:4px 10px;font-size:11px;background:#FFFFFF">Dismiss</button>`;
+  banner.style.display='flex';
+  document.getElementById('diagDismiss')?.addEventListener('click',()=>{ sessionStorage.setItem('devflow:diagDismissed','1'); banner.style.display='none'; });
+  document.getElementById('diagEditScan')?.addEventListener('click',(e)=>{ e.preventDefault(); view='config'; configSection='scanning'; pushUrl(); render(); });
+  document.getElementById('diagViewGaps')?.addEventListener('click',(e)=>{ e.preventDefault(); view='repos'; pushUrl(); render(); });
+  document.getElementById('diagAddRepo')?.addEventListener('click',(e)=>{ e.preventDefault(); openAddRepoModal(d.gaps?.[0]?.fullName || null); });
+}
+
+function openAddRepoModal(prefillFullName){
+  const d=overview?.diagnostics;
+  const defaultBugs = overview ? null : null; // will fetch config
+  const box=document.getElementById('modalBox');
+  const modal=document.getElementById('modal');
+  const suggestedPath = prefillFullName ? '' : '';
+  // we need config to know defaults.bugs/scm — fetch it
+  box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 4px">Add repo</h3><div class="mono" style="font-size:11px;color:#6B7280;margin-bottom:12px">Pin a local checkout so it appears in the queue. Works for Detail gaps or any git checkout.</div><div style="display:flex;flex-direction:column;gap:10px">
+    <label style="display:flex;flex-direction:column;gap:4px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#374151">Local path *</span><input id="addRepoPath" class="config-input" placeholder="~/tools/devflow" value="${esc(suggestedPath)}" autofocus><div id="addRepoPathHint" class="mono" style="font-size:11px;color:#6B7280"></div></label>
+    <div id="addRepoDetected" style="display:none;border:1px solid #E5E7EB;border-radius:8px;padding:8px 10px;background:#F9FAFB;font-size:11px"></div>
+    <label style="display:flex;flex-direction:column;gap:4px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#374151">Repo name *</span><input id="addRepoFullName" class="config-input" placeholder="owner/repo" value="${esc(prefillFullName||'')}"><div class="mono" style="font-size:10px;color:#9CA3AF">owner/repo for github, or group/subgroup/repo for gitlab/forgejo</div></label>
+    <div style="display:flex;gap:10px">
+      <label style="flex:1;display:flex;flex-direction:column;gap:4px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#374151">Bug source</span><select id="addRepoBugs" class="config-input"><option value="">default</option><option value="detail">detail</option><option value="github">github</option><option value="forgejo">forgejo</option></select></label>
+      <label style="flex:1;display:flex;flex-direction:column;gap:4px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#374151">SCM</span><select id="addRepoScm" class="config-input"><option value="">auto</option><option value="github">github</option><option value="gitlab">gitlab</option><option value="bitbucket">bitbucket</option><option value="forgejo">forgejo</option></select></label>
+    </div>
+    <div style="border:1px solid #E5E7EB;border-radius:8px;padding:8px 10px;background:#FFFFFF;display:flex;flex-direction:column;gap:6px">
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer"><input type="radio" name="addRepoMode" value="pin" checked> <span style="font-weight:600">Pin explicit path</span> <span style="color:#6B7280">— repos["owner/repo"].path</span></label>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer"><input type="radio" name="addRepoMode" value="scanRoot"> <span style="font-weight:600">Add scan root</span> <span style="color:#6B7280">— scanRoots += parent dir</span></label>
+      <div id="addRepoModeHint" class="mono" style="font-size:10px;color:#9CA3AF">Pin is best for one-offs outside scanRoots (like ~/tools/devflow).</div>
+    </div>
+    <div id="addRepoError" style="display:none;background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:8px 10px;font-size:11px;color:#991B1B"></div>
+  </div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="btn" id="addRepoCancel">Cancel</button><button class="btn primary" id="addRepoDo" disabled>Add repo</button></div></div>`;
+  modal.classList.add('open');
+  // close on backdrop
+  // fetch defaults for selects
+  (async()=>{
+    try{
+      const rc=await fetch('/api/config'); const j=await rc.json(); const cfg=j.config||{};
+      const defBugs=cfg.defaults?.bugs||'github';
+      const defScm=cfg.defaults?.scm||'github';
+      document.getElementById('addRepoBugs').value='';
+      document.getElementById('addRepoScm').value='';
+      // set hint
+      const hintEl=document.getElementById('addRepoPathHint');
+      if(d) hintEl.textContent = d.scanRoots?.length ? `Current scan roots: ${d.scanRoots.join(', ')}` : 'No scan roots configured';
+      // if prefill gap, suggest path hint
+      if(prefillFullName && d?.scanRoots){
+        hintEl.textContent += ` · this Detail repo has no local checkout — enter its path`;
+      }
+      // if prefill path from gap? try to suggest ~/tools/devflow style for devflow gap
+      if(prefillFullName==='zhephree/devflow' && !document.getElementById('addRepoPath').value){
+        // leave empty, hint will show
+      }
+    }catch{}
+  })();
+
+  const pathInput=document.getElementById('addRepoPath');
+  const fullNameInput=document.getElementById('addRepoFullName');
+  const bugsSel=document.getElementById('addRepoBugs');
+  const scmSel=document.getElementById('addRepoScm');
+  const errorEl=document.getElementById('addRepoError');
+  const detectedEl=document.getElementById('addRepoDetected');
+  const doBtn=document.getElementById('addRepoDo');
+  const modeHint=document.getElementById('addRepoModeHint');
+  let lastValidated=null;
+  let debounce=null;
+
+  function updateModeHint(){
+    const mode=document.querySelector('input[name="addRepoMode"]:checked')?.value;
+    if(mode==='scanRoot'){
+      modeHint.textContent='Will add parent dir to scanRoots — other repos there will be auto-discovered too.';
+    } else {
+      modeHint.textContent='Pin is best for one-offs outside scanRoots (like ~/tools/devflow).';
+    }
+  }
+  document.querySelectorAll('input[name="addRepoMode"]').forEach(r=> r.addEventListener('change', updateModeHint));
+
+  function setError(msg){
+    if(!msg){ errorEl.style.display='none'; errorEl.textContent=''; return; }
+    errorEl.textContent=msg;
+    errorEl.style.display='block';
+  }
+  function updateDoBtn(){
+    const ok = pathInput.value.trim() && fullNameInput.value.trim();
+    doBtn.disabled = !ok;
+  }
+  pathInput.addEventListener('input', ()=>{ updateDoBtn(); scheduleValidate(); });
+  fullNameInput.addEventListener('input', updateDoBtn);
+
+  function scheduleValidate(){
+    clearTimeout(debounce);
+    const v=pathInput.value.trim();
+    if(!v){ detectedEl.style.display='none'; return; }
+    debounce=setTimeout(async()=>{
+      detectedEl.style.display='block';
+      detectedEl.innerHTML=`<span class="spinner" style="width:10px;height:10px;border-width:1.5px;display:inline-block;vertical-align:middle;margin-right:6px"></span> checking…`;
+      try{
+        const r=await fetch('/api/repos/validate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:v})});
+        const j=await r.json();
+        lastValidated=j;
+        if(j.ok){
+          let html=`<div style="display:flex;flex-direction:column;gap:4px"><div><span style="font-weight:600">Detected:</span> <span class="mono">${esc(j.fullName||'—')}</span> <span style="color:#6B7280">· ${esc(j.scm||'—')} · ${esc(j.host||'—')}</span></div><div class="mono" style="color:#6B7280;word-break:break-all">${esc(j.origin||'no origin')}</div><div class="mono" style="color:#6B7280">${esc(j.path||'')}</div>`;
+          if(j.alreadyTracked) html+=`<div style="color:#92400E;font-weight:600">Already tracked — saving will update its path.</div>`;
+          if(j.warning) html+=`<div style="color:#92400E">${esc(j.warning)}</div>`;
+          html+=`</div>`;
+          detectedEl.innerHTML=html;
+          if(j.fullName && (!fullNameInput.value.trim() || fullNameInput.dataset.auto==='1')){
+            fullNameInput.value=j.fullName;
+            fullNameInput.dataset.auto='1';
+            updateDoBtn();
+          }
+          if(j.scm && !scmSel.value) scmSel.value=j.scm;
+          // auto-select mode: if parent dir not in scanRoots, default to pin
+          const parent = j.path ? j.path.split('/').slice(0,-1).join('/') : '';
+          const d2=overview?.diagnostics;
+          const inRoot = d2?.scanRootsResolved?.some(r=> j.path.startsWith(r+'/') || j.path===r);
+          if(!inRoot){
+            document.querySelector('input[name="addRepoMode"][value="pin"]').checked=true;
+          } else {
+            document.querySelector('input[name="addRepoMode"][value="scanRoot"]').checked=true;
+          }
+          updateModeHint();
+          setError(null);
+        } else {
+          detectedEl.innerHTML=`<span style="color:#991B1B">${esc(j.error||'invalid')}</span>`;
+          setError(j.error);
+          // still allow manual repo name if origin bad
+        }
+      }catch(e){
+        detectedEl.innerHTML=`<span style="color:#991B1B">validate failed: ${esc(e.message)}</span>`;
+      }
+    }, 350);
+  }
+  // if prefill path empty, don't validate yet; if prefill fullName, user will type path
+  pathInput.focus();
+
+  document.getElementById('addRepoCancel').onclick=()=> modal.classList.remove('open');
+  doBtn.onclick=async()=>{
+    const p=pathInput.value.trim();
+    const fullName=fullNameInput.value.trim();
+    if(!p || !fullName){ setError('Path and repo name required'); return; }
+    // validate fullName shape lightly
+    const parts=fullName.split('/').filter(Boolean);
+    if(parts.length<2){ setError('Repo name must be owner/repo (or group/sub/repo)'); return; }
+    const mode=document.querySelector('input[name="addRepoMode"]:checked')?.value||'pin';
+    doBtn.disabled=true; doBtn.innerHTML='<span class="spinner" style="width:10px;height:10px;border-width:1.5px;display:inline-block;vertical-align:middle;margin-right:6px"></span>Saving…'; setError(null);
+    try{
+      const rc=await fetch('/api/config'); const j=await rc.json(); const cfg=j.config||{};
+      cfg.repos=cfg.repos||{};
+      let storePathForOptimistic = lastValidated?.path || p;
+      if(mode==='pin'){
+        cfg.repos[fullName]=cfg.repos[fullName]||{};
+        // store path as ~/... if under homedir for portability
+        let storePath=p;
+        try{
+          const home=await (async()=>{ const r=await fetch('/api/config'); const jj=await r.json(); return jj.config; })();
+        }catch{}
+        // keep as user typed (with ~) if it started with ~/
+        if(p.startsWith('~/')) storePath=p;
+        else {
+          // try to make ~/ if under homedir
+          const r2=await fetch('/api/overview'); const ov=await r2.json().catch(()=>({}));
+          const diag=ov.diagnostics;
+          // simple: if path starts with /Users, convert to ~ for storage
+          const homedir = p.startsWith('/Users/') ? p.split('/').slice(0,3).join('/') : null;
+          if(homedir && p.startsWith(homedir+'/')) storePath='~'+p.slice(homedir.length);
+          else storePath=p;
+        }
+        cfg.repos[fullName].path=storePath;
+        storePathForOptimistic = storePath;
+        if(bugsSel.value) cfg.repos[fullName].bugs=bugsSel.value; else delete cfg.repos[fullName].bugs;
+        if(scmSel.value) cfg.repos[fullName].scm=scmSel.value; else delete cfg.repos[fullName].scm;
+        // ensure enabled not forgotten
+        if(cfg.repos[fullName].enabled===false) delete cfg.repos[fullName].enabled;
+      } else {
+        // scanRoot mode — add parent dir to scanRoots
+        const expanded=p.replace(/^~/, '');
+        // we need to derive parent dir from validated path if available
+        const validatedPath = lastValidated?.path || p.replace(/^~/, '/tmp');
+        const parent = validatedPath.split('/').slice(0,-1).join('/') || validatedPath;
+        // convert parent back to ~/ if under homedir
+        let storeRoot=parent;
+        // try to use ~ again
+        if(parent.startsWith('/Users/')){
+          const homedir = parent.split('/').slice(0,3).join('/');
+          if(parent===homedir) storeRoot='~';
+          else if(parent.startsWith(homedir+'/')) storeRoot='~'+parent.slice(homedir.length);
+        }
+        cfg.scanRoots=cfg.scanRoots||[];
+        if(!cfg.scanRoots.includes(storeRoot)) cfg.scanRoots.push(storeRoot);
+        // also ensure repos entry not needed — but if user wants both, pin will also track; scanRoot alone is enough for discovered
+      }
+      const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+      const jr=await r.json();
+      if(!r.ok) throw new Error((jr.errors||[jr.error]).join(', '));
+      modal.classList.remove('open');
+      showToast(`Added ${fullName} — syncing…`);
+      sessionStorage.removeItem('devflow:diagDismissed');
+      // optimistic: update UI instantly so it doesn't look broken while load() fetches Detail+GitHub
+      const optimisticPath = storePathForOptimistic || (lastValidated?.path || p);
+      try{
+        if(overview){
+          if(overview.diagnostics?.gaps) overview.diagnostics.gaps = overview.diagnostics.gaps.filter(g=>g.fullName!==fullName);
+          if(overview.diagnostics) overview.diagnostics.localFindingsCount = (overview.diagnostics.localFindingsCount||0)+1;
+          if(!overview.repos.some(rr=>rr.repo===fullName)){
+            overview.repos.push({repo: fullName, path: optimisticPath, pendingBugs:[], openPRs:[], source:'config', enabled:true, mainSha:null, deployedSha:null, lastRun:null, deployConfigured:false, deployInfo:null, _optimistic:true});
+            overview.repos.sort((a,b)=>a.repo.localeCompare(b.repo));
+          }
+          // if we added a scanRoot, also optimistically add it to diagnostics
+          if(mode==='scanRoot'){
+            const parentForDiag = optimisticPath.split('/').slice(0,-1).join('/') || optimisticPath;
+            let storeRootDiag=parentForDiag;
+            if(parentForDiag.startsWith('/Users/')){
+              const homedirDiag = parentForDiag.split('/').slice(0,3).join('/');
+              if(parentForDiag===homedirDiag) storeRootDiag='~';
+              else if(parentForDiag.startsWith(homedirDiag+'/')) storeRootDiag='~'+parentForDiag.slice(homedirDiag.length);
+            }
+            if(overview.diagnostics && !overview.diagnostics.scanRoots.includes(storeRootDiag)){
+              overview.diagnostics.scanRoots.push(storeRootDiag);
+            }
+          }
+          renderDiagnosticsBanner();
+          render();
+          setTimeout(()=>{
+            const row=document.querySelector(`[data-repo-row="${CSS.escape(fullName)}"]`);
+            if(row){
+              row.style.background='#FFFBEB';
+              row.style.transition='background 0.3s';
+              row.scrollIntoView({behavior:'smooth', block:'center'});
+              if(!row.querySelector('.optimistic-pill')){
+                const pill=document.createElement('span');
+                pill.className='optimistic-pill';
+                pill.style.cssText='background:#FFFBEB;border:1px solid #FDE68A;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:10px;color:#92400E;margin-left:6px;display:inline-flex;align-items:center;gap:4px';
+                pill.innerHTML='<span class="spinner" style="width:8px;height:8px;border-width:1.5px;display:inline-block"></span>syncing…';
+                // insert after repo name mono
+                const target=row.querySelector('.mono');
+                if(target) target.insertAdjacentElement('afterend', pill);
+                else row.appendChild(pill);
+              }
+            }
+          }, 80);
+        }
+      }catch{}
+      // background refresh — replaces optimistic with real data
+      load().then(()=>{ render(); showToast(`✓ ${fullName} synced`, 1600); }).catch(()=>{ showToast('Sync failed — refresh to retry', 2500); });
+    }catch(e){
+      setError(e.message);
+      doBtn.disabled=false; doBtn.textContent='Add repo';
+    }
+  };
 }
 
 function render(){
@@ -743,8 +1041,8 @@ function renderPRsList(){
 
 function renderReposList(){
   if(!overview){ $app.innerHTML='<div style="padding:40px;text-align:center;color:#9CA3AF">Loading…</div>'; return; }
-  let h='<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px;display:flex;flex-direction:column;gap:0;background:#FFFFFF"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden">';
-  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repos · '+overview.repos.length+'</div>';
+  let h='<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px;display:flex;flex-direction:column;gap:16px;background:#FFFFFF"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden">';
+  h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;align-items:center;justify-content:space-between"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repos · '+overview.repos.length+'</span><button class="btn primary" id="addRepoBtn" style="padding:6px 12px;font-size:11px">+ Add repo</button></div>';
   for(const r of overview.repos){
     const dep=r.deployConfigured? '<span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#059669">deploy</span>' : '<span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 7px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">no deploy</span>';
     const enabled=r.enabled!==false;
@@ -757,9 +1055,44 @@ function renderReposList(){
     const bugsLabel = enabled ? `${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs` : `disabled`;
     h+=`<div style="${rowStyle}" data-repo-row="${esc(r.repo)}"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(r.repo)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(r.path||'no path')}</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn" data-repo="${esc(r.repo)}" style="padding:6px 12px">Open</button></div>`;
   }
-  h+='</div></div>';
+  h+='</div>';
+  // diagnostics sections — gaps / ignored / scan roots
+  const d=overview.diagnostics;
+  if(d){
+    if(d.detailMode && d.gaps && d.gaps.length){
+      h+=`<div style="border:1px solid #FDE68A;border-radius:14px;overflow:hidden;background:#FFFBEB"><div style="padding:10px 14px;background:#FFFBEB;border-bottom:1px solid #FDE68A;display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:999px;background:#D97706"></span><span style="font-family:Space Grotesk;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#92400E">Gaps — Detail without local checkout · ${d.gaps.length}</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#92400E">no local checkout found</span></div>`;
+      for(const g of d.gaps){
+        h+=`<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #FDE68A;background:#FFFFFF"><span class="mono" style="flex:1;font-size:13px;font-weight:600">${esc(g.fullName)}</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">${esc(g.reason||'no local checkout found')}</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">Add in Config → Repos</span></div>`;
+      }
+      h+=`</div>`;
+    } else if(d.detailMode){
+      h+=`<div style="border:1px solid #A7F3D0;border-radius:14px;overflow:hidden;background:#ECFDF5"><div style="padding:10px 14px;display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:999px;background:#059669"></span><span style="font-family:Space Grotesk;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#065F46">All Detail repos have a local checkout ✓</span></div></div>`;
+    }
+    if(d.detailMode && d.ignored && d.ignored.length){
+      h+=`<div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden;background:#FFFFFF"><div style="padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;display:flex;align-items:center;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Local checkouts not in Detail scope · ${d.ignoredCount}</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">hybrid mode would track these</span></div>`;
+      for(const ig of d.ignored){
+        h+=`<div style="display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid #E5E7EB;background:#FFFFFF"><span class="mono" style="flex:1;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ig.path)}</span><span class="mono" style="font-size:11px;color:#6B7280">${esc(ig.fullName||ig.origin||'')}</span></div>`;
+      }
+      if(d.ignoredCount > d.ignored.length) h+=`<div style="padding:8px 14px;background:#F9FAFB;font-family:Space Grotesk;font-size:11px;color:#6B7280">…and ${d.ignoredCount - d.ignored.length} more</div>`;
+      h+=`</div>`;
+    }
+    if(d.truncated){
+      h+=`<div style="border:1px solid #FDE68A;border-radius:10px;padding:10px 14px;background:#FFFBEB;display:flex;align-items:center;gap:8px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:700;color:#92400E">${esc(String(d.truncated.totalDiscovered))} repos discovered, showing ${esc(String(d.truncated.shown))} (maxAutoDiscovered=${esc(String(d.truncated.maxAutoDiscovered))})</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280">— narrow scanRoots or raise limit in Config</span></div>`;
+    }
+    if(d.missingRoots && d.missingRoots.length){
+      h+=`<div style="border:1px solid #FECACA;border-radius:10px;padding:10px 14px;background:#FEF2F2;display:flex;align-items:center;gap:8px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:700;color:#991B1B">Scan root missing:</span><span class="mono" style="font-size:11px;background:#FFFFFF;border:1px solid #FECACA;border-radius:6px;padding:2px 6px">${esc(d.missingRoots.join(', '))}</span></div>`;
+    }
+    if(!d.detailMode && d.detailError){
+      h+=`<div style="border:1px solid #FECACA;border-radius:10px;padding:10px 14px;background:#FEF2F2;display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:999px;background:#DC2626"></span><span style="font-family:Space Grotesk;font-size:11px;font-weight:700;color:#991B1B">Detail unavailable — ${esc(d.detailError.slice(0,160))}</span></div>`;
+    }
+    // scan roots footer
+    h+=`<div style="border:1px solid #E5E7EB;border-radius:10px;padding:10px 14px;background:#F9FAFB;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Scan</span><span class="mono" style="font-size:11px;color:#6B7280">${d.scanRoots.length ? esc(d.scanRoots.join(', ')) : 'no scan roots'}</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">· ${d.localFindingsCount} checkouts found</span><a href="#" id="editScanRoots" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB">Edit in Config →</a></div>`;
+  }
+  h+='</div>';
   $app.innerHTML=h;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
+  document.getElementById('editScanRoots')?.addEventListener('click',(e)=>{ e.preventDefault(); view='config'; configSection='scanning'; pushUrl(); render(); });
+  document.getElementById('addRepoBtn')?.addEventListener('click',()=> openAddRepoModal(null));
   $app.querySelectorAll('[data-repo]').forEach(b=> b.addEventListener('click',()=>{ selectedRepo=b.dataset.repo; view='repo';pushUrl();render(); }));
   $app.querySelectorAll('[data-repo-row]').forEach(row=>{
     row.addEventListener('click', (e)=>{
@@ -2049,7 +2382,14 @@ async function saveConfigGlobal(opts={}){
     return true;
   }catch(e){ setStatus(`Save failed: ${esc(e.message)}`,true); return false; }
 }
-document.getElementById('refreshBtn').addEventListener('click', load);
+document.getElementById('refreshBtn').addEventListener('click', async()=>{
+  const btn=document.getElementById('refreshBtn');
+  const prev=btn.textContent;
+  btn.textContent='⟳ Refreshing…';
+  btn.disabled=true;
+  try{ await load(); showToast('Refreshed — '+ (overview?.diagnostics?.gaps?.length ? overview.diagnostics.gaps.length+' gap'+(overview.diagnostics.gaps.length===1?'':'s') : (overview?.repos?.length||0)+' repos') ); }
+  finally{ btn.textContent=prev; btn.disabled=false; }
+});
 document.getElementById('devflowNextBtn').addEventListener('click', async()=>{ const b=topBug(); if(b){ selectedBugId=b.id; view='bug'; pushUrl(); render(); } else alert(globalRepo? 'No pending bugs in '+globalRepo : 'No pending bugs'); });
 document.getElementById('navQueue').addEventListener('click',()=>{ view='queue'; pushUrl(); render(); });
 document.getElementById('navRepos').addEventListener('click',()=>{ view='repos'; pushUrl(); render(); });
