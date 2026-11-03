@@ -1,7 +1,7 @@
 # Queue cleanup — Approach B — spec
 
 **Date:** 2026-11-01
-**Status:** brainstorm → ready for Plan
+**Status:** partially shipped — mono→sans swaps (§5/§6) and spacing fixes landed in `aed03d2`; token classes (§3) and row restructure (§9.3) still open
 **Approach:** B — Idiomatic / spacing + hierarchy cleanup (recommended)
 **Scope:** Queue page only, visual cleanup, header stats frozen
 **Decisions:** Mono = technical only (branches, file paths, dirs, bug IDs, code, worktree paths, SHAs). All labels/headers/counts/age → sans. Repo name is mono in rows, sans when acting as header/filter title.
