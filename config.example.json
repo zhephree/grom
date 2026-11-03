@@ -100,6 +100,8 @@
     "enabled": false,
     "agent": "opencode",
     "model": null,
+    "verifierModel": null,
+    "verifierBatch": true,
     "maxFindingsPerScan": 5,
     "daemon": {
       "intervalMinutes": 60,
@@ -109,11 +111,15 @@
     "categories": {
       "doc-drift": {
         "enabled": true,
-        "schedule": "diff-and-full"
+        "schedule": "diff-and-full",
+        "verifierModel": null,
+        "verifierBatch": true
       },
       "dead-code": {
         "enabled": true,
-        "schedule": "full-only"
+        "schedule": "full-only",
+        "verifierModel": null,
+        "verifierBatch": true
       }
     }
   }

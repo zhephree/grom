@@ -45,7 +45,7 @@ bin/devflow
         watch.mjs      PR CI watcher
         close.mjs      closeBugAndIssues (detail + linked gh issues)
         jobs.mjs / inflight.mjs / autofix.mjs / notify.mjs / clean.mjs
-        scan/          runner, chunker, diff, store, daemon, promote, dismiss
+        scan/          runner, chunker, diff, store, daemon, promote, dismiss, detectors/*, verifier, prompts/verifier
   └── dashboard/index.html   SPA — no build, served raw
   └── test/*.test.mjs   node:test suites
   └── docs/brainstorms/ design notes (code-health split + state race matter for lib/state.mjs)
@@ -61,10 +61,10 @@ bin/devflow
 ## Config
 
 - Path: `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; `XDG_CACHE_HOME` for cache; Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). Don't hardcode `~/.config`.
-- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, maxFindingsPerScan, daemon, ignorePatterns, categories}`, top-level `notify` + per-repo `notify`.
+- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, verifierModel, verifierBatch, maxFindingsPerScan, daemon, ignorePatterns, categories}`, `scan.categories[cat] {enabled, schedule, action, minConfidence, verifierModel, verifierBatch}`, top-level `notify` + per-repo `notify`.
 - New config keys: surface in UI — update `dashboard/index.html` (`cfgDefaultsHtml` for defaults, `cfgRepoDetailHtml` for per-repo detail, plus `saveConfigGlobal` wiring) and `config.example.json`; add per-repo variant if applicable and document in this file.
 - `validateConfig` is strict — check it before persisting. `ensureDefaultConfig` migrates old files (fills missing keys, normalizes `gitea`→`forgejo`).
-- Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. Never put secrets in `config.example.json` values.
+- Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. `TYPESAFE_API_KEY` env for BYOJ Jev verifier (`scan.verifierModel: "jev-latest"` with direct `api.typesafe.ai` call; else `jev-latest` via `opencode` if already routed). Never put secrets in `config.example.json` values.
 
 ## Coding conventions
 
