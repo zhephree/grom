@@ -1,0 +1,100 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseRemote, getScmForHost } from '../lib/discover.mjs';
+import { getScmProvider } from '../lib/scm/base.mjs';
+import { getBugSource } from '../lib/bugs/base.mjs';
+
+describe('forgejo host mapping', () => {
+  it('getScmForHost maps forgejo', () => {
+    const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
+    assert.equal(getScmForHost('git.myco.com', cfg), 'forgejo');
+  });
+
+  it('getScmForHost normalizes gitea alias', () => {
+    const cfg = { hosts: { 'gitea.example.com': 'gitea' }, defaults: { scm: 'github' } };
+    assert.equal(getScmForHost('gitea.example.com', cfg), 'forgejo');
+  });
+
+  it('getScmForHost case-insensitive', () => {
+    const cfg = { hosts: { 'GIT.MYCO.COM': 'ForgeJo' }, defaults: { scm: 'github' } };
+    assert.equal(getScmForHost('git.myco.com', cfg), 'forgejo');
+  });
+
+  it('getScmProvider returns forgejo', () => {
+    const p = getScmProvider('forgejo');
+    assert.equal(p.name, 'forgejo');
+    assert.ok(typeof p.listPRs === 'function');
+  });
+
+  it('getScmProvider gitea alias', () => {
+    const p = getScmProvider('gitea');
+    assert.equal(p.name, 'forgejo');
+  });
+
+  it('getBugSource returns forgejo', () => {
+    const p = getBugSource('forgejo');
+    assert.equal(p.name, 'forgejo');
+  });
+
+  it('getBugSource gitea alias', () => {
+    const p = getBugSource('gitea');
+    assert.equal(p.name, 'forgejo');
+  });
+});
+
+describe('parseRemote with forgejo N-part', () => {
+  it('keeps 3-part for forgejo', () => {
+    const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
+    const r = parseRemote('git@git.myco.com:group/subgroup/repo.git', cfg);
+    assert.ok(r);
+    assert.equal(r.host, 'git.myco.com');
+    assert.equal(r.fullName, 'group/subgroup/repo');
+  });
+
+  it('keeps 2-part for forgejo', () => {
+    const cfg = { hosts: { 'codeberg.org': 'forgejo' }, defaults: { scm: 'github' } };
+    const r = parseRemote('https://codeberg.org/owner/repo.git', cfg);
+    assert.ok(r);
+    assert.equal(r.fullName, 'owner/repo');
+  });
+
+  it('forgejo https with subgroup', () => {
+    const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
+    const r = parseRemote('https://git.myco.com/team/group/project', cfg);
+    assert.ok(r);
+    assert.equal(r.fullName, 'team/group/project');
+  });
+
+  it('github still rejects 3-part', () => {
+    const cfg = { hosts: {}, defaults: { scm: 'github' } };
+    const r = parseRemote('git@github.com:org/team/repo.git', cfg);
+    assert.equal(r, null);
+  });
+});
+
+describe('forgejo providers mocked fetch', () => {
+  it('listPRs shape with mocked fetch', async () => {
+    const origFetch = global.fetch;
+    const fakePrs = [{ number: 1, title: 'hello', head_branch: 'feat/x', base_branch: 'main', body: 'bug_abc', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/1' }];
+    global.fetch = async () => ({ ok: true, json: async () => fakePrs });
+    const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
+    const prs = await forgejoProvider.listPRs('o/r');
+    assert.equal(prs.length, 1);
+    assert.equal(prs[0].number, 1);
+    assert.equal(prs[0].branch, 'feat/x');
+    global.fetch = origFetch;
+  });
+
+  it('listBugs shape with mocked fetch', async () => {
+    const origFetch = global.fetch;
+    const fakeIssues = [{ number: 42, title: 'oops', body: 'body', labels: [{ name: 'p0' }, { name: 'security' }], html_url: 'https://codeberg.org/o/r/issues/42', created_at: '2024-01-01T00:00:00Z' }];
+    global.fetch = async () => ({ ok: true, json: async () => fakeIssues });
+    const { forgejoProvider } = await import('../lib/bugs/forgejo.mjs');
+    const bugs = await forgejoProvider.listBugs('o/r');
+    assert.equal(bugs.length, 1);
+    assert.equal(bugs[0].id, 'forgejo-42');
+    assert.equal(bugs[0].priority, 'P1');
+    assert.equal(bugs[0].isSecurityVulnerability, true);
+    global.fetch = origFetch;
+  });
+});

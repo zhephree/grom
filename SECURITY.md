@@ -2,10 +2,11 @@
 
 ## Threat model
 
-devflow is a single-user, local dashboard for your own repos. By default it binds to `127.0.0.1:4747` (loopback only). This is intentional:
+devflow is a single-user dashboard for your own repos. By default it binds to `127.0.0.1:4747` (loopback only). This is intentional:
 
-- No authentication built in. Anyone who can reach the HTTP port can read overview, trigger merges, deploys, closes, and write config.
-- Treat the dashboard like `gh` on your laptop: trusted local user, untrusted network.
+- With no token set, anyone who can reach the HTTP port can read overview, trigger merges, deploys, closes, and write config.
+- Treat it like `gh` on your laptop: trusted local user, untrusted network.
+- When `DEVFLOW_TOKEN` / `serve.token` is set, all routes except `GET /api/health` require authentication.
 
 ## Loopback-only default
 
@@ -15,20 +16,62 @@ devflow is a single-user, local dashboard for your own repos. By default it bind
 - or `DEVFLOW_HOST=0.0.0.0 DEVFLOW_PORT=4747 devflow serve`
 - or `devflow serve --host 0.0.0.0 --port 4747`
 
-On a shared host / VPS, keep `127.0.0.1` and put a reverse proxy in front.
+On a shared host / VPS, keep `127.0.0.1` behind a reverse proxy, or bind `0.0.0.0` with `DEVFLOW_TOKEN`.
 
-## Reverse proxy auth pattern (recommended for VPS)
+## Token auth (C)
 
-Use your existing proxy (Caddy, Nginx, Traefik) to terminate TLS and gate access.
+Single shared token. Suitable for a personal VPS / homelab behind one TLS proxy.
 
-Example — Caddy:
+- Source: `DEVFLOW_TOKEN` env var wins over `config.json` `serve.token`. If both are set, file token is ignored and a warning is logged — prefer env.
+- Generate: `openssl rand -hex 32` (64 hex chars — must be ≥16).
+- File storage: `serve.token` in `~/.config/devflow/config.json` is `0600` but still on disk. Prefer env and rotate by restarting `devflow serve`.
+- Validation: `validateConfig` rejects `serve.token` shorter than 16 chars. `devflow doctor` warns when token comes from file.
+- Rotation: set new `DEVFLOW_TOKEN` and `devflow serve restart`. Cookies expire in 30 days (`devflow_token`).
+
+### How auth works
+
+- Middleware checks `Authorization: Bearer <token>` or `devflow_token` cookie (HttpOnly, SameSite=Lax, Path=/, Secure when `X-Forwarded-Proto: https`).
+- `POST /api/auth/login` with `Authorization: Bearer <token>` sets the cookie (`Max-Age=30d`). `POST /api/auth/logout` clears it.
+- Dashboard: when `GET /api/health` reports `{auth:true}`, a 🔒 banner appears. Login does `fetch('/api/auth/login', {headers:{Authorization:'Bearer '+token}})` then relies on `credentials: 'same-origin'` (cookie automatically sent). No token in `localStorage`.
+- CLI / `curl`: `curl -H "Authorization: Bearer $TOKEN" http://host/api/overview` or login to get cookie: `curl -c jar -H "Authorization: Bearer $TOKEN" http://host/api/auth/login` then `curl -b jar http://host/api/overview`.
+
+### Loopback bypass (direct only)
+
+When a token is set, requests from loopback (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`) **without** any `X-Forwarded-For` or `X-Forwarded-Proto` header bypass auth. This lets local `devflow` CLI and `devflow doctor` work without a token.
+
+Any proxy header present disables the bypass — so `nginx → 127.0.0.1:4747` on the same box still requires a token. Forging `X-Forwarded-For` from localhost only makes the check stricter, never looser.
+
+- Direct `curl http://127.0.0.1:4747/api/overview` → 200 (bypass).
+- Proxied `curl -H "X-Forwarded-For: 1.2.3.4" http://127.0.0.1:4747/api/overview` → 401 without token, 200 with `Authorization` or cookie.
+
+`/api/health` is always open (load-balancer checks) and returns `{ok:true, version, auth: !!token}`.
+
+### Proxy notes
+
+- `X-Forwarded-For` is logged but never trusted for bypass (except to *disable* bypass). `X-Forwarded-Proto` controls `Secure` on the cookie.
+- Do not forward client `Authorization` unless the client provided the correct `DEVFLOW_TOKEN`.
+
+## Reverse proxy pattern
+
+Use your proxy to terminate TLS and forward to `127.0.0.1:4747` with `X-Forwarded-*`.
+
+Caddy with devflow token (proxy forwards transparently, devflow checks token itself):
 
 ```caddy
 devflow.example.com {
     reverse_proxy 127.0.0.1:4747
+}
+# client: curl -H "Authorization: Bearer $DEVFLOW_TOKEN" https://devflow.example.com/api/overview
+```
+
+Optional extra basic-auth at the proxy (defense in depth):
+
+```caddy
+devflow.example.com {
     basicauth {
         you $2a$14$...
     }
+    reverse_proxy 127.0.0.1:4747
 }
 ```
 
@@ -39,27 +82,35 @@ server {
     listen 443 ssl;
     server_name devflow.example.com;
     location / {
-        auth_basic "devflow";
-        auth_basic_user_file /etc/nginx/.htpasswd;
         proxy_pass http://127.0.0.1:4747;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
 
-No `DEVFLOW_TOKEN` in B. If you need token auth, add it in the proxy layer (e.g. `Authorization: Bearer …` + `forward_auth`) until C lands `DEVFLOW_TOKEN`.
+Docker: set `DEVFLOW_TOKEN` in `docker-compose.yml` (see `docker-compose.example.yml`).
 
 ## Config and secrets
 
-- `notify.webhook.headers.Authorization` is allowed but discouraged. Prefer a wrapper script that reads a secret from env (`notify` `command`/`exec` can expand env via shell) rather than storing tokens in plain `config.json` (which is `0600` but still on disk).
+- `notify.webhook.headers.Authorization` is allowed but discouraged. Prefer a wrapper script that reads a secret from env (`notify` `command`/`exec` can expand env via shell) rather than storing tokens in plain `config.json`.
 - `deploy.ssh` uses your local `ssh` agent/config — no secrets in devflow config.
-- `notify.command` is shell (`bash -c`). We recommend `exec` over `command` to avoid injection; docs warn accordingly.
+- `notify.command` is shell (`bash -c`). Recommend `exec` over `command` to avoid injection.
+- `FORGEJO_TOKEN` / `GITEA_TOKEN` (alias) for Forgejo/Gitea API. Same `0600` file warning applies if you store it in config — prefer env.
+
+## Forgejo / Gitea
+
+- `hosts` → `forgejo` (or `gitea` alias normalized to `forgejo`): `{"git.myco.com":"forgejo", "codeberg.org":"forgejo"}`.
+- API: `https://<host>/api/v1/repos/:owner/:repo/...` with `Authorization: token <FORGEJO_TOKEN>`. No hard-coded hosts.
+- Bugs and PRs are mapped to the same `bug`/`pr` shapes as GitHub (priorities via labels, `security` label).
 
 ## Network
 
 - Dashboard fetches `/api/overview` which shells out to `gh`/`glab`/`detail` and `git`. It does not expose raw shell.
+- All responses include `X-Content-Type-Options: nosniff`.
 - `/api/health` is unauthenticated by design; use proxy ACLs if you need to hide it.
 
 ## Reporting
 
-If you find a bypass that exposes loopback to network without `--host`, open an issue. No bounty, but we’ll fix fast.
+If you find a bypass that exposes loopback to network without `--host` or token, open an issue. No bounty, but we’ll fix fast.

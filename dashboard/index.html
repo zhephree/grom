@@ -195,6 +195,8 @@ input.config-input{font-family:'JetBrains Mono',monospace}
   </div>
 </div>
 
+<div id="authBanner" style="display:none;padding:12px 28px;background:#FEF2F2;border-bottom:1px solid #FECACA;align-items:center;gap:12px"><span style="font-size:14px">🔒</span><span style="font-size:13px;font-weight:600;color:#991B1B">Authentication required</span><input id="authTokenInput" type="password" placeholder="DEVFLOW_TOKEN" style="margin-left:12px;border:1px solid #FECACA;border-radius:8px;padding:6px 10px;font-family:JetBrains Mono;font-size:12px;flex:1;max-width:360px"><button class="btn primary" id="authLoginBtn" style="padding:6px 14px;font-size:12px">Login</button><button class="btn" id="authLogoutBtn" style="padding:6px 14px;font-size:12px;display:none">Logout</button><span id="authMsg" style="font-size:12px;color:#991B1B"></span></div>
+
 <div class="queue-controls" id="queueControls">
   <div class="queue-controls-left">
     <span class="ctrl-label">Sort:</span><span class="ctrl-pill">P1 → P3 → none</span>
@@ -431,7 +433,67 @@ function fmtDate(ts){ if(!ts) return '—'; return new Date(ts).toLocaleDateStri
 function badge(b){ const p=b.priority||'none'; const sec=b.isSecurityVulnerability; if(p==='P1'){ return `<div class="badge p1">P1${sec?' · SECURITY':''}</div>${sec?'<div style="display:flex;align-items:center;gap:4px"><span class="dot" style="background:#DC2626;width:6px;height:6px"></span><span class="meta" style="font-size:10px;color:#991B1B">exploitable</span></div>':''}` } if(p==='P2') return `<div class="badge p2">P2${sec?' · SEC':''}</div>`; if(p==='P3') return `<div class="badge p3">P3</div>`; return `<div class="badge none">none${sec?' · SEC':''}</div>`; }
 function ciDot(ci){ if(ci==='pass') return '#059669'; if(ci==='fail') return '#DC2626'; if(ci==='pending') return '#F59E0B'; return '#9CA3AF'; }
 
-async function fetchOverview(cached=false){ const qs=cached?'?cached=1':''; const r=await fetch('/api/overview'+qs); if(!r.ok) throw new Error('overview failed '+r.status); return r.json(); }
+async function fetchOverview(cached=false){
+  const qs=cached?'?cached=1':'';
+  const r=await fetch('/api/overview'+qs, { credentials: 'same-origin' });
+  if(r.status===401) { showAuthBanner(true); throw new Error('unauthorized — enter token'); }
+  if(!r.ok) throw new Error('overview failed '+r.status);
+  return r.json();
+}
+async function checkAuth(){
+  try{
+    const r=await fetch('/api/health', { credentials: 'same-origin' });
+    if(!r.ok) return;
+    const j=await r.json();
+    const banner=document.getElementById('authBanner');
+    if(!banner) return;
+    banner.style.display=j.auth ? 'flex' : 'none';
+    // update banner text to reflect enabled state vs needs login
+    const title=banner.querySelector('span:nth-child(2)');
+    if(title) title.textContent=j.auth ? '🔒 Auth enabled — direct loopback bypasses, proxied requests need token' : 'Authentication required';
+  }catch{}
+}
+function showAuthBanner(show){ const el=document.getElementById('authBanner'); if(el) el.style.display=show?'flex':'none'; }
+ // credentials wrapper — ensure cookies sent
+(function(){
+  const orig=window.fetch;
+  window.fetch=function(url, opts){
+    opts=opts||{};
+    if(!opts.credentials) opts.credentials='same-origin';
+    return orig.call(this, url, opts).then(r=>{
+      if(r.status===401 && String(url).startsWith('/api/') && url!=='/api/health') showAuthBanner(true);
+      return r;
+    });
+  };
+})();
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  checkAuth();
+  const loginBtn=document.getElementById('authLoginBtn');
+  const input=document.getElementById('authTokenInput');
+  const msg=document.getElementById('authMsg');
+  const logoutBtn=document.getElementById('authLogoutBtn');
+  async function doLogin(){
+    const t=(input.value||'').trim();
+    if(!t){ msg.textContent='enter token'; return; }
+    msg.textContent='…';
+    try{
+      const r=await fetch('/api/auth/login',{method:'POST', headers:{Authorization:'Bearer '+t}});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok && j.ok){ msg.textContent='ok — reloading'; location.reload(); }
+      else { msg.textContent=j.error||'login failed ('+r.status+')'; }
+    }catch(e){ msg.textContent=e.message; }
+  }
+  loginBtn?.addEventListener('click', doLogin);
+  input?.addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
+  logoutBtn?.addEventListener('click', async ()=>{
+    await fetch('/api/auth/logout',{method:'POST'});
+    location.reload();
+  });
+  // show logout if cookie present (best-effort)
+  if(document.cookie.includes('devflow_token')) { if(logoutBtn) logoutBtn.style.display=''; }
+});
+
 async function refreshAutofixRunning(){
   try{
     const r=await fetch('/api/autofix');
@@ -1605,7 +1667,9 @@ function cfgNetworkHtml(){
   const serve=configData.serve||{host:'127.0.0.1',port:4747};
   const hosts=configData.hosts||{};
   const hostsLines=Object.entries(hosts).map(([h,s])=>`${h}=${s}`).join('\n');
-  return `<div class="config-card"><h4>Network</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host||'127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">DEVFLOW_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port||4747))}" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px"><span class="mono">DEVFLOW_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div></div><div class="config-card" style="margin-top:12px"><h4>Custom hosts</h4><div class="meta" style="font-size:11px;margin-bottom:6px">Map custom git hosts to SCM. One per line: <span class="mono">host=scm</span> where scm is <span class="mono">github|gitlab|bitbucket</span>. Example: <span class="mono">gitlab.myco.com=gitlab</span>, <span class="mono">ghe.myco.com=github</span>. Unknown hosts warn and fall back to <span class="mono">defaults.scm</span>.</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;ghe.myco.com=github" class="config-input" style="min-height:70px;resize:vertical">${esc(hostsLines)}</textarea></div>`;
+  const tokenMasked = serve.token ? '••••••••••••••••' : '';
+  const tokenHasValue = !!serve.token;
+  return `<div class="config-card"><h4>Network</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host||'127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">DEVFLOW_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port||4747))}" class="config-input"><div class="meta" style="font-size:11px;margin-top:4px"><span class="mono">DEVFLOW_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div><div style="margin-top:12px">${cfgLabel('serve.token')} <div style="display:flex;gap:8px;align-items:center"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? tokenMasked + ' (saved) — enter new to replace' : 'leave empty to disable — prefer DEVFLOW_TOKEN env (≥16 chars)'}" class="config-input" autocomplete="off" style="flex:1;margin-top:4px"><button class="btn" id="cfg-serve-token-generate" type="button" style="padding:6px 10px;font-size:11px;white-space:nowrap">Generate</button>${tokenHasValue ? `<label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#6B7280;white-space:nowrap"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}</div><div class="meta" style="font-size:11px;margin-top:4px">${tokenHasValue ? '<span style="color:#059669">● token set in file</span> — env <span class="mono">DEVFLOW_TOKEN</span> wins if set. Check clear + save to remove. <span class="mono">Generate</span> fills a 64-hex token — save to persist.' : 'Opt-in auth for VPS: all <span class="mono">/api/*</span> + dashboard require bearer or cookie except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates 64-hex (same as <span class="mono">openssl rand -hex 32</span>). Prefer <span class="mono">DEVFLOW_TOKEN</span> env over file.'} Direct loopback without proxy headers still bypasses.</div></div></div><div class="config-card" style="margin-top:12px"><h4>Custom hosts</h4><div class="meta" style="font-size:11px;margin-bottom:6px">Map custom git hosts to SCM. One per line: <span class="mono">host=scm</span> where scm is <span class="mono">github|gitlab|bitbucket|forgejo</span> (<span class="mono">gitea</span> alias → <span class="mono">forgejo</span>). Example: <span class="mono">gitlab.myco.com=gitlab</span>, <span class="mono">codeberg.org=forgejo</span>, <span class="mono">ghe.myco.com=github</span>. Unknown hosts warn and fall back to <span class="mono">defaults.scm</span>.</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo&#10;ghe.myco.com=github" class="config-input" style="min-height:70px;resize:vertical">${esc(hostsLines)}</textarea></div>`;
 }
 
 function cfgNotifyHtml(){
@@ -1707,7 +1771,7 @@ function updateNotifyFields(){
 
 function cfgDefaultsHtml(){
   const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50;
-  return `<div class="config-card"><h4>Defaults (used when per-repo not set)</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('autoDiscover')}<select id="cfg-defaults-autoDiscover" class="config-input"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="meta" style="font-size:11px;margin-top:6px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3.</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
+  return `<div class="config-card"><h4>Defaults (used when per-repo not set)</h4><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option><option value="forgejo" ${dBugs==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${dScm==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('autoDiscover')}<select id="cfg-defaults-autoDiscover" class="config-input"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="meta" style="font-size:11px;margin-top:6px">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3.</div><div style="margin-top:10px;display:flex;gap:8px;align-items:center"><button class="btn" id="cfg-apply-all" style="border-color:#111111;color:#111111">Apply defaults to all repos</button><span class="meta" style="font-size:11px">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
 }
 
 function cfgAgentHtml(){
@@ -1752,7 +1816,7 @@ function cfgRepoDetailHtml(repo){
   const v=(configData.repos||{})[repo]||{}; const dep=v.deploy||{}; const type=dep.type||'none';
   const dflts=configData.defaults||{}; const dBugs=dflts.bugs||'github'; const dScm=dflts.scm||'github';
   const bugsVal=v.bugs||''; const scmVal=v.scm||''; const prioStr=v.priorityLabels?JSON.stringify(v.priorityLabels):''; const enabled=v.enabled!==false;
-  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div><div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
+  return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:2px;flex-wrap:wrap"><button class="btn" id="cfg-back-repos" style="padding:5px 11px;font-size:12px">← Repos</button><span class="mono" style="font-size:14px;font-weight:700">${esc(repo)}</span><label style="display:flex;align-items:center;gap:6px;font-size:11px;cursor:pointer;user-select:none;margin-left:auto"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono" style="font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:${enabled?'#059669':'#9CA3AF'}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary" data-save-repo="${esc(repo)}" style="padding:5px 11px;font-size:12px">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div data-deploy-fields style="display:grid;gap:8px;margin-top:8px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:4px">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div style="border-top:1px solid #F3F4F6;padding-top:8px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div><div style="margin-top:8px">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono" style="font-size:11px;color:#DC2626;margin-top:4px;display:none"></div></div><div style="margin-top:8px">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input" style="min-height:60px">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta" style="font-size:10px;margin-top:4px">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div><div class="meta" style="font-size:11px;color:#6B7280;margin-top:6px" data-save-out></div></div>`;
 }
 
 function cfgAdvancedHtml(){
@@ -1843,6 +1907,21 @@ function wireConfigSection(){
   });
   const raw=document.getElementById('cfg-raw');
   if(raw){ raw.addEventListener('input',()=>{ const b=document.getElementById('cfg-raw-banner'); if(b) b.style.display=raw.value.trim()?'block':'none'; markConfigDirty(); }); }
+  const genBtn=document.getElementById('cfg-serve-token-generate');
+  if(genBtn){
+    genBtn.addEventListener('click', ()=>{
+      const input=document.getElementById('cfg-serve-token');
+      const clearCb=document.getElementById('cfg-serve-token-clear');
+      if(clearCb) clearCb.checked=false;
+      const bytes=new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      const hex=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');
+      if(input){ input.value=hex; input.type='text'; input.focus(); input.select(); markConfigDirty(); }
+      try{ navigator.clipboard.writeText(hex); }catch{}
+      genBtn.textContent='Copied';
+      setTimeout(()=>genBtn.textContent='Generate',1200);
+    });
+  }
   const depSel=pane.querySelector('[data-f="deploy.type"]');
   if(depSel){ const f=pane.querySelector('[data-deploy-fields]'); const t=()=>{ if(f) f.style.opacity=depSel.value==='none'?'0.4':'1'; }; depSel.addEventListener('change',t); t(); }
   const en=pane.querySelector('[data-f="enabled"]');
@@ -1919,8 +1998,22 @@ async function saveConfigGlobal(opts={}){
     let serve={...(configData.serve||{host:'127.0.0.1',port:4747})};
     const serveHostEl=document.getElementById('cfg-serve-host');
     const servePortEl=document.getElementById('cfg-serve-port');
+    const serveTokenEl=document.getElementById('cfg-serve-token');
     if(serveHostEl) serve.host=serveHostEl.value.trim()||'127.0.0.1';
     if(servePortEl){ const p=parseInt(servePortEl.value,10); if(!isNaN(p)) serve.port=p; }
+    if(serveTokenEl){
+      const v=serveTokenEl.value;
+      // empty + was masked means unchanged — keep existing; explicit empty when no token means null; if user typed, use it; if user cleared a previously set token (input empty but no longer masked?) we need to allow clearing.
+      // We treat: if input has value → set to that value; else if previously had token and input is empty → check if user cleared intentionally via a data attribute? Simple: empty with existing token means keep — to clear, user must delete and we provide a clear button. For now: empty means keep existing.
+      // Instead we use: if input value is non-empty → new token; if input is empty and there was no token → null; if input empty and there was token → keep.
+      if(v && v.trim()) serve.token=v.trim();
+      else if(!v && !configData.serve?.token) serve.token=null;
+      else if(!v && configData.serve?.token) { /* keep existing — to clear, handle below */ }
+      // allow explicit clear via a future clear checkbox — for now if user wants to clear, they can enter a single space? We add handling for empty + input was focused and cleared: if they delete the masked placeholder? Simpler: if they want to clear, they can manually edit config file or we add a checkbox.
+    }
+    // handle explicit clear: if token input is empty and user checked a clear flag (we add a tiny link)
+    const clearCb=document.getElementById('cfg-serve-token-clear');
+    if(clearCb && clearCb.checked) serve.token=null;
     let notify=configData.notify;
     const notifyTypeEl=document.getElementById('cfg-notify-type');
     if(notifyTypeEl){
@@ -1950,8 +2043,9 @@ async function saveConfigGlobal(opts={}){
     if(j.config) configData=j.config;
     configSnapshot=JSON.parse(JSON.stringify(configData));
     configDirty=false;
-    setStatus('Saved ✓');
+    setStatus('Saved ✓ — auth ' + (configData.serve?.token ? 'enabled' : 'disabled') + ' (reload to apply)');
     updateConfigSaveBar();
+    checkAuth();
     return true;
   }catch(e){ setStatus(`Save failed: ${esc(e.message)}`,true); return false; }
 }

@@ -13,6 +13,10 @@ services:
       # bind inside container; compose maps 127.0.0.1 on host
       DEVFLOW_HOST: "0.0.0.0"
       DEVFLOW_PORT: "4747"
+      # opt-in auth for VPS exposure — generate with: openssl rand -hex 32
+      # DEVFLOW_TOKEN: "${DEVFLOW_TOKEN}"
+      # forgejo/codeberg — uncomment if you use forgejo hosts
+      # FORGEJO_TOKEN: "${FORGEJO_TOKEN}"
       # optional: pass gh token for private repos
       # GH_TOKEN: "${GH_TOKEN}"
       # GH_HOST: "github.myco.com"  # for GH Enterprise

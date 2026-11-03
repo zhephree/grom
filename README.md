@@ -12,6 +12,7 @@ pick your bug source (`detail` or `github` issues) and your host (`github`, `git
 | `github` | `github` | `gh issue list` (mapped to bugs, priority via labels) | `gh pr` | `gh-123` in branch/pr body |
 | `github` | `gitlab` | `gh` or `glab` issues | `glab mr` | same, host inferred from remote |
 | `github` | `bitbucket` | `gh`/`bb` issues | `bb pr` | same |
+| `forgejo` | `forgejo` | forgejo `/api/v1/repos/:owner/:repo/issues` (via `FORGEJO_TOKEN`) | forgejo `POST /pulls/:n/merge` | `forgejo-123` |
 
 per-repo overrides in `~/.config/devflow/config.json` (see `config.example.json`) let you mix — e.g. `defaults.bugs=github` globally, one `repos["myco/jira-repo"].bugs=detail` for the detail repo.
 
@@ -66,7 +67,9 @@ devflow repos --json
 devflow status
 ```
 
-config lives at `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; cache at `~/.cache/devflow` / `XDG_CACHE_HOME`). `scanRoots` + `defaults.autoDiscover`/`maxAutoDiscovered` controls whether local checkouts are auto-tracked or only `repos` keys are. priority for github issues comes from labels via `repos["owner/repo"].priorityLabels` (e.g. `{"p0":"P1"}`) — defaults map `p0→P1, p1→P2, p2→P3`.
+config lives at `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; cache at `~/.cache/devflow` / `XDG_CACHE_HOME` — on Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). `scanRoots` + `defaults.autoDiscover`/`maxAutoDiscovered` controls whether local checkouts are auto-tracked or only `repos` keys are. priority for github issues comes from labels via `repos["owner/repo"].priorityLabels` (e.g. `{"p0":"P1"}`) — defaults map `p0→P1, p1→P2, p2→P3`. `hosts` maps a git host to `github|gitlab|bitbucket|forgejo` (`gitea` alias → `forgejo`).
+
+self-host hardening: `serve.token` or `DEVFLOW_TOKEN` env (≥16 chars, env wins, `openssl rand -hex 32`) enables bearer + cookie auth; loopback without proxy headers bypasses so local `devflow` still works. `FORGEJO_TOKEN` / `GITEA_TOKEN` for forgejo hosts. see `SECURITY.md` and `config.example.json`.
 
 ## building
 
