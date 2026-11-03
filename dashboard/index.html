@@ -264,6 +264,8 @@ let autofixRunning = new Set();
 let autoFixCollapsed = localStorage.getItem('devflow:autoFixCollapsed') === 'true';
 let globalRepo = null;        // null = All, string "owner/repo" — only setGlobalRepo() writes this
 let pendingGlobalRepo = null; // ?repo= parsed before overview loads, re-validated after first load()
+let bulkSelected = new Set(); // keys "owner/repo:number"
+let bulkMerging = false;
 
 // --- history / deep-linking ---
 function prFilterStateToQuery(){
@@ -928,6 +930,97 @@ function render(){
   else if(view==='prs') renderPRsList();
   updateChrome();
 }
+function bulkKey(pr){ return `${pr.repo}:${pr.number}`; }
+function isBulkSelected(pr){ return bulkSelected.has(bulkKey(pr)); }
+function openBulkMergeModal(){
+  const selected = getFilteredPRs().filter(pr=> bulkSelected.has(bulkKey(pr)));
+  // if some selected are outside filtered (e.g. after filter change), also include them from overview
+  if(selected.length !== bulkSelected.size){
+    const all = overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo})));
+    for(const k of bulkSelected){
+      if(!selected.some(p=> bulkKey(p)===k)){
+        const found = all.find(p=> bulkKey(p)===k);
+        if(found) selected.push(found);
+      }
+    }
+  }
+  if(!selected.length){ showToast('No PRs selected'); return; }
+  const mergeable = selected.filter(pr=> String(pr.mergeable||'').toUpperCase()!=='CONFLICTING' && String(pr.state||'OPEN').toUpperCase()==='OPEN');
+  const conflicting = selected.filter(pr=> String(pr.mergeable||'').toUpperCase()==='CONFLICTING');
+  const box=document.getElementById('modalBox');
+  let h=`<div style="padding:16px"><h3 style="margin:0 0 4px">Merge ${selected.length} PRs?</h3><div class="mono" style="font-size:11px;color:#6B7280;margin-bottom:8px">${mergeable.length} mergeable · ${conflicting.length} conflicting${conflicting.length? ' (blocked unless force)':''}</div>`;
+  h+=`<div style="border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;max-height:240px;overflow:auto;margin-bottom:12px">`;
+  for(const pr of selected){
+    const isConflict = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
+    const ciColor = pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
+    h+=`<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #E5E7EB;background:${isConflict?'#FEF2F2':'#FFFFFF'}"><span class="mono" style="font-size:11px">#${pr.number}</span><span style="flex:1;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</span><span class="mono" style="font-size:10px;color:#6B7280">${esc(pr.repo)}</span>${isConflict?`<span style="background:#FEE2E2;border:1px solid #FECACA;border-radius:999px;padding:1px 6px;font-size:10px;color:#991B1B">conflicts</span>`:`<span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span><span class="mono" style="font-size:10px;color:#6B7280">${esc(pr.ci||'unknown')}</span>`}</div>`;
+  }
+  h+=`</div>`;
+  h+=`<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;margin:8px 0"><input type="checkbox" id="bulkForce"> Force (ignore CI / conflicts)</label><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;margin:8px 0"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label>`;
+  h+=`<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="bulkCancel">Cancel</button><button class="btn primary" id="bulkDo">Merge ${selected.length} PRs</button></div><div id="bulkOut" class="stream" style="display:none;margin-top:12px;max-height:220px;overflow:auto"></div></div>`;
+  box.innerHTML=h;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('bulkCancel').onclick=()=> document.getElementById('modal').classList.remove('open');
+  document.getElementById('bulkDo').onclick=async()=>{
+    const force=document.getElementById('bulkDeleteBranch') ? document.getElementById('bulkForce').checked : false;
+    const deleteBranch=document.getElementById('bulkDeleteBranch').checked;
+    const btn=document.getElementById('bulkDo');
+    const out=document.getElementById('bulkOut');
+    bulkMerging=true;
+    btn.disabled=true; btn.innerHTML='<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> Merging…';
+    out.style.display='block'; out.innerHTML=`<div style="display:flex;align-items:center;gap:8px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Merging ${selected.length} PRs…</span></div>`;
+    try{
+      const merges = selected.map(pr=> ({ repo: pr.repo, pr: String(pr.number) }));
+      const r=await fetch('/api/merge/bulk',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ merges, force, deleteBranch })});
+      const j=await r.json();
+      if(!r.ok && !j.results) throw new Error(j.error||'bulk merge failed');
+      const results=j.results||[];
+      let html=`<div style="display:flex;flex-direction:column;gap:6px">`;
+      for(const rr of results){
+        const ok=rr.ok;
+        const label=`${esc(rr.repo)}#${esc(String(rr.pr))}`;
+        if(ok) html+=`<div style="display:flex;gap:8px;align-items:center;color:#059669"><span>✓</span><span class="mono" style="font-size:11px">${label}</span><span style="font-size:11px">${rr.alreadyMerged?'already merged':'merged ✓'}${rr.warning? ' · '+esc(rr.warning):''}</span></div>`;
+        else html+=`<div style="display:flex;gap:8px;align-items:center;color:#DC2626"><span>✗</span><span class="mono" style="font-size:11px">${label}</span><span style="font-size:11px">${esc(rr.error||'failed')}</span></div>`;
+      }
+      html+=`</div><div style="margin-top:10px;font-size:11px;color:#6B7280">${j.summary? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}`:''}</div>`;
+      out.innerHTML=html;
+      // optimistic list update — remove merged PRs immediately so the PR list reflects success before the next autorefresh ticks
+      const succeededKeys = new Set(results.filter(r=> r.ok).map(r=> `${r.repo}:${r.pr}`));
+      if(succeededKeys.size && overview){
+        for(const repo of overview.repos){
+          repo.openPRs = (repo.openPRs||[]).filter(pr=> !succeededKeys.has(`${repo.repo}:${pr.number}`));
+        }
+        // keep failures selected, drop successes
+        for(const k of [...bulkSelected]) if(succeededKeys.has(k)) bulkSelected.delete(k);
+        bulkMerging=false;
+      }
+      if(j.summary && j.summary.failed===0){
+        btn.innerHTML='Done ✓';
+        // update list instantly, then revalidate in background — don't wait for the 60s autorefresh
+        setTimeout(()=>{
+          document.getElementById('modal').classList.remove('open');
+          render(); updateChrome();
+          showToast(`Merged ${j.summary.succeeded} PRs ✓`);
+          // background revalidation to reconcile with GitHub (in case GH hasn't indexed yet)
+          load().then(()=>{ render(); updateChrome(); });
+        }, 450);
+      } else {
+        // partial success: show the updated list immediately (merged ones gone, failed still selected)
+        if(succeededKeys.size){ render(); updateChrome(); }
+        btn.disabled=false; btn.textContent=`Retry ${selected.length} PRs`;
+        if(j.summary) showToast(`${j.summary.succeeded} merged, ${j.summary.failed} failed`);
+        bulkMerging=false;
+        // revalidate in background even on partial failure so CI/conflict state is fresh
+        if(succeededKeys.size) load().then(()=>{ render(); updateChrome(); });
+      }
+    }catch(e){
+      out.innerHTML=`<span style="color:#DC2626">Failed: ${esc(e.message)}</span>`;
+      btn.disabled=false; btn.textContent=`Retry`;
+      bulkMerging=false;
+    }
+  };
+}
+
 function renderPRsList(){
   if(!overview){ $app.innerHTML='<div style="padding:40px;text-align:center;color:#9CA3AF">Loading…</div>'; return; }
   const wasSearchFocused = document.activeElement && document.activeElement.id === 'prFilterSearch';
@@ -936,9 +1029,32 @@ function renderPRsList(){
   const prevRepoScroll = document.getElementById('prFilterRepoList')?.scrollTop ?? 0;
   const allRaw=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path})));
   const all=getFilteredPRs();
+  // prune selections that no longer exist (e.g. after merge they drop from overview)
+  const allKeys = new Set(overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> `${r.repo}:${pr.number}`)));
+  for(const k of [...bulkSelected]) if(!allKeys.has(k)) bulkSelected.delete(k);
+  const selectedCount = bulkSelected.size;
+  const filteredSelectedCount = all.filter(pr=> bulkSelected.has(bulkKey(pr))).length;
+  const allFilteredKeys = all.map(pr=> bulkKey(pr));
+  const allFilteredSelected = all.length>0 && all.every(pr=> bulkSelected.has(bulkKey(pr)));
+  const someFilteredSelected = !allFilteredSelected && all.some(pr=> bulkSelected.has(bulkKey(pr)));
   let h='<div style="padding:10px 28px;display:flex;align-items:center;gap:10px"><button class="btn" id="backBtn">← Queue</button><div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280" id="prFilterCount"></span><button class="btn" id="prFilterBtn" style="padding:6px 12px;border-radius:999px;background:#F9FAFB">Filter</button></div></div>';
   h+='<div style="padding:0 28px 20px"><div style="border:1px solid #E5E7EB;border-radius:14px;overflow:hidden;background:#FFFFFF">';
   h+='<div style="padding:12px 14px;border-bottom:1px solid #E5E7EB;background:#F9FAFB;display:flex;justify-content:space-between;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div style="display:flex;gap:8px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">Sort:</span><select id="prSort" style="border:1px solid #E5E7EB;border-radius:999px;padding:4px 10px;font-size:11px;font-family:Space Grotesk;background:#FFFFFF"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select></div></div>';
+  // bulk action bar
+  h+='<div style="padding:8px 14px;border-bottom:1px solid #E5E7EB;background:'+(selectedCount?'#111111':'#FFFFFF')+';display:flex;align-items:center;gap:10px;flex-wrap:wrap">';
+  h+='<label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;flex-shrink:0;color:'+(selectedCount?'#FFFFFF':'#111111')+'"><input type="checkbox" id="bulkSelectAll" '+(allFilteredSelected?'checked':'')+'> <span style="font-weight:600">Select all</span> <span style="font-family:Space Grotesk;font-size:11px;opacity:'+(selectedCount?0.7:0.6)+'">· '+all.length+' filtered · '+filteredSelectedCount+' / '+selectedCount+' selected</span></label>';
+  if(all.length) h+='<span style="font-family:Space Grotesk;font-size:11px;color:'+(selectedCount?'rgba(255,255,255,0.6)':'#9CA3AF')+'">'+(someFilteredSelected?'some selected':'')+'</span>';
+  if(selectedCount){
+    const mergeableCount = (()=>{ let c=0; for(const k of bulkSelected){ const pr=overview.repos.flatMap(r=> (r.openPRs||[]).map(p=> ({...p, repo:r.repo}))).find(p=> bulkKey(p)===k); if(pr && String(pr.mergeable||'').toUpperCase()!=='CONFLICTING') c++; } return c; })();
+    h+='<div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap">';
+    h+='<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#FFFFFF;background:rgba(255,255,255,0.15);border-radius:999px;padding:4px 10px">'+selectedCount+' selected'+(mergeableCount!==selectedCount? ` · ${mergeableCount} mergeable`:'')+'</span>';
+    h+='<button class="btn" id="bulkClear" style="padding:6px 12px;background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,0.3)">Clear</button>';
+    h+='<button class="btn primary" id="bulkMergeBtn" style="padding:6px 14px;background:#FFFFFF;color:#111111;border-color:#FFFFFF;font-weight:700" '+(bulkMerging?'disabled':'')+'>'+(bulkMerging?'<span class="spinner" style="width:12px;height:12px"></span> Merging…':'Merge selected →')+'</button>';
+    h+='</div>';
+  } else {
+    h+='<span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">tick PRs to merge multiple at once — green gate applies unless you force</span>';
+  }
+  h+='</div>';
   h+='<div id="prFilterPanel" style="display:'+(prFilterPanelOpen?'flex':'none')+';padding:12px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;gap:16px;flex-wrap:wrap;align-items:start">';
   h+='<div style="display:flex;flex-direction:column;gap:6px;min-width:110px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">State</span>';
   h+='<label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" data-pr-filter-state="OPEN" checked> open</label>';
@@ -965,8 +1081,12 @@ function renderPRsList(){
     for(const pr of all){
       const ciColor=pr.ci==='pass'?'#059669':pr.ci==='fail'?'#DC2626':pr.ci==='pending'?'#F59E0B':'#9CA3AF';
       const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
+      const sel = bulkSelected.has(bulkKey(pr));
+      const rowBg = sel ? '#EFF6FF' : '#FFFFFF';
+      const rowBorder = sel ? '1px solid #BFDBFE' : '1px solid #E5E7EB';
 
-      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #E5E7EB;" data-pr-row="${pr.repo}:${pr.number}">`+
+      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:${rowBorder};background:${rowBg};" data-pr-row="${pr.repo}:${pr.number}">`+
+        `<input type="checkbox" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel?'checked':''} style="width:16px;height:16px;flex-shrink:0;accent-color:#111111">`+
         `<span class="mono" style="font-size:12px">#${pr.number}</span>`+
         `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;font-weight:500;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="font-family:Space Grotesk;font-weight:500;color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
         ((pr.ci && pr.ci!=='unknown') ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()) : ''}</span>` : (String(pr.mergeable||'').toUpperCase()==='CONFLICTING' ? `<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#DC2626;white-space:nowrap">⚠ conflicts</span>` : ''))+
@@ -1023,6 +1143,32 @@ function renderPRsList(){
   };
   document.getElementById('prFilterClear')?.addEventListener('click',resetPrFilters);
   document.getElementById('prFilterClear2')?.addEventListener('click',resetPrFilters);
+  // bulk selection handlers
+  const bulkAllCb=document.getElementById('bulkSelectAll');
+  if(bulkAllCb){
+    // indeterminate when partially selected
+    bulkAllCb.indeterminate = someFilteredSelected;
+    bulkAllCb.addEventListener('change',()=>{
+      if(bulkAllCb.checked){
+        for(const pr of all) bulkSelected.add(bulkKey(pr));
+      } else {
+        for(const pr of all) bulkSelected.delete(bulkKey(pr));
+      }
+      render();
+    });
+  }
+  document.getElementById('bulkClear')?.addEventListener('click',()=>{ bulkSelected.clear(); render(); });
+  document.getElementById('bulkMergeBtn')?.addEventListener('click',()=> openBulkMergeModal());
+  $app.querySelectorAll('[data-bulk]').forEach(cb=>{
+    cb.addEventListener('change',(e)=>{
+      e.stopPropagation();
+      const k=cb.dataset.bulk;
+      if(cb.checked) bulkSelected.add(k); else bulkSelected.delete(k);
+      render();
+    });
+    cb.addEventListener('click',e=> e.stopPropagation());
+  });
+  // shift-click range selection for bulk checkboxes — track last clicked index
   syncPRFilterPanel();
   if(wasSearchFocused){
     const el=document.getElementById('prFilterSearch');
@@ -1036,7 +1182,7 @@ function renderPRsList(){
   const repoList2=document.getElementById('prFilterRepoList');
   if(repoList2) repoList2.scrollTop=prevRepoScroll;
   $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
-  $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
+  $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button') || e.target.closest('input[type="checkbox"]')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
 }
 
 function renderReposList(){
@@ -1315,13 +1461,14 @@ async function renderPR(){
   if(!repoState) repoState=overview?.repos.find(r=>r.repo===repo) || { repo, deployedSha: null, lastRun: null, openPRs: [] };
   let h=`<div style="display:flex;align-items:center;gap:10px;padding:10px 28px;border-bottom:1px solid #E5E7EB;background:#FFFFFF"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span style="color:#D1D5DB">→</span><span style="font-weight:700;font-size:13px">PR review</span><a class="btn" href="https://github.com/${repo}/pull/${prNum}" target="_blank" style="margin-left:auto">View on GitHub ↗</a></div>`;
   h+=`<div style="padding:20px 28px 18px;display:flex;gap:16px;border-bottom:1px solid #E5E7EB;background:#FFFFFF"><div style="flex:1;display:flex;flex-direction:column;gap:10px">`;
-  h+=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="prRepoBtn" style="background:#111111;color:#FFFFFF;border-radius:999px;padding:5px 12px;font-family:JetBrains Mono;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repo)}</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${pr.detailBugId? `<span style="background:#DC2626;color:#FFFFFF;border-radius:6px;padding:2px 6px;font-family:Space Grotesk;font-size:11px;font-weight:700">P1 · SECURITY</span><a href="https://github.com/${esc(repo)}/pull/${pr.number}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none">${esc(pr.detailBugId)} ↗</a>` : ''}<a href="https://github.com/${esc(repo)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">View repo ↗</a></div><div style="font-family:Space Grotesk;font-size:20px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(pr.title)}</div><div style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
+  h+=`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span id="prRepoBtn" style="background:#111111;color:#FFFFFF;border-radius:999px;padding:5px 12px;font-family:JetBrains Mono;font-size:11px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repo)}</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${(() => { if (!pr.detailBugId) return ''; const bug = (overview?.queue||[]).find(b=>b.id===pr.detailBugId) || (overview?.repos||[]).flatMap(r=>r.pendingBugs||[]).find(b=>b.id===pr.detailBugId); let badgeHtml=''; if (bug) { const p=bug.priority||'none'; const sec=!!bug.isSecurityVulnerability; let style='', label=''; if (p==='P1'){ style='background:#DC2626;color:#FFFFFF;'; label='P1'+(sec?' · SECURITY':''); } else if(p==='P2'){ style='background:#111111;color:#FFFFFF;'; label='P2'+(sec?' · SEC':''); } else if(p==='P3'){ style='background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;'; label='P3'; } else { style='background:#F3F4F6;color:#6B7280;border:1px solid #E5E7EB;'; label='none'+(sec?' · SEC':''); } if (bug.source==='scan' && bug.category) label=bug.category; badgeHtml=`<span style="${style}border-radius:6px;padding:2px 6px;font-family:Space Grotesk;font-size:11px;font-weight:700">${esc(label)}</span>`; } else { badgeHtml=`<span style="background:#F3F4F6;color:#6B7280;border:1px solid #E5E7EB;border-radius:6px;padding:2px 6px;font-family:Space Grotesk;font-size:11px;font-weight:600">linked</span>`; } return badgeHtml + `<a href="https://github.com/${esc(repo)}/pull/${pr.number}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none">${esc(pr.detailBugId)} ↗</a>`; })()}<a href="https://github.com/${esc(repo)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">View repo ↗</a></div><div style="font-family:Space Grotesk;font-size:20px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(pr.title)}</div><div style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
   h+=`</div></div>`;
-  // PR body (markdown) — designed to match diff header / meta cards, not a slap-in
+  // build description card for left column (alongside rail, below header)
+  let descHtml = '';
   if(pr.body){
     const isLong = pr.body.length > 1800;
     const previewId = 'pr-body-'+pr.number;
-    h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;margin:12px 28px 0">`+
+    descHtml = `<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;margin:16px 20px 0">`+
       `<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB">`+
         `<span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span>`+
         `<span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">rendered markdown · ${pr.body.length} chars</span>`+
@@ -1334,7 +1481,7 @@ async function renderPR(){
     `</div>`;
   }
   const _cacheKey = `${repo}:${prNum}`; const _cached = window._diffCache && window._diffCache[_cacheKey]; const _cachedHtml = _cached ? renderDiff(_cached.text, _cached.conflicted) : null;
-  h+=`<div class="split" style="padding-bottom:32px"><div class="diff-pane"><div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB"><div style="display:flex;gap:10px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span></div></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
+  h+=`<div class="split" style="padding-bottom:32px"><div class="diff-pane">${descHtml}<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;margin-top:${descHtml ? '16px' : '0'};border-top:${descHtml ? '1px solid #E5E7EB' : 'none'}"><div style="display:flex;gap:10px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span></div></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
   const isMerged = String(pr.state||'OPEN').toUpperCase()==='MERGED';
   const ciOk = pr.ci==='pass' || pr.ci==='unknown';
   const ciDisplay = pr.ci==='unknown' ? 'no checks' : ciOk ? 'CI passing' : 'CI '+pr.ci;

@@ -52,7 +52,7 @@ async function main() {
       case 'bugs': await cmdBugs(flags, repoFilter); break;
       case 'next': await cmdNext(flags); break;
       case 'worktree': await cmdWorktree(positionals[1], flags); break;
-      case 'merge': await cmdMerge(positionals[1], positionals[2], flags, strategy); break;
+      case 'merge': await cmdMerge(positionals[1], positionals[2], flags, strategy, positionals.slice(3)); break;
       case 'deploy': await cmdDeploy(positionals[1], flags); break;
       case 'close': await cmdClose(positionals[1], flags, closeState); break;
       case 'watch': await cmdWatch(positionals[1], positionals[2], flags, timeout, interval); break;
