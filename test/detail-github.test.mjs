@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBugIdFromBody, extractPrLinksFromBugBody } from '../lib/detail.mjs';
+import { parseBugIdFromBody } from '../lib/detail.mjs';
 import { extractBugId, extractClosesIssueIds } from '../lib/github.mjs';
 
 describe('PR body ↔ bug extraction', () => {
@@ -20,7 +20,8 @@ describe('PR body ↔ bug extraction', () => {
   });
   it('combined parser', () => {
     const body = 'Detail: bug_3ce67615-8132-448a-a9a1-82e5a0a7ce77\nCloses #182';
-    const { bugId, issueIds } = extractPrLinksFromBugBody(body);
+    const bugId = parseBugIdFromBody(body);
+    const issueIds = extractClosesIssueIds(body);
     assert.equal(bugId, 'bug_3ce67615-8132-448a-a9a1-82e5a0a7ce77');
     assert.deepEqual(issueIds, ['182']);
   });
