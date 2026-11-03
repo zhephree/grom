@@ -4,7 +4,7 @@ one place for bugs → fix → pr → merge → deploy → close. i was tired of
 
 ## why
 
-pick your bug source (`detail` or `github` issues) and your host (`github`, `gitlab`, `bitbucket`) per repo. devflow joins them with your local checkouts and deploy and tells you the queue. most days i just run `devflow next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a fresh clone works with just `gh`.
+pick your bug source (`detail`, `github`, or `forgejo` issues) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. devflow joins them with your local checkouts and deploy and tells you the queue. most days i just run `devflow next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a fresh clone works with just `gh`.
 
 | bug source | scm | how it finds bugs | pr/mr | link convention |
 |---|---|---|---|---|
