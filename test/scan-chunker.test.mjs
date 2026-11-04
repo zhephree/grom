@@ -1,8 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import * as chunker from '../lib/scan/chunker.mjs';
 
-const { getChunks, getNextChunkInfo, isIgnored } = chunker;
+const execFileAsync = promisify(execFile);
+
+const { getChunks, getNextChunkInfo, isIgnored, listTrackedFiles } = chunker;
 
 describe('chunker exports', () => {
   it('exports only the documented helpers', () => {
@@ -44,5 +51,55 @@ describe('isIgnored', () => {
     assert.equal(isIgnored('lib/index.mjs', ['node_modules/**']), false);
     assert.equal(isIgnored('dist', ['dist/**']), true); // dir itself matches /** pattern
     assert.equal(isIgnored('anything.log', ['*.log']), true);
+  });
+});
+
+describe('listTrackedFiles', () => {
+  async function initRepoWithOddNames() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-chunker-'));
+    await execFileAsync('git', ['init', dir]);
+    await execFileAsync('git', ['-C', dir, 'config', 'user.email', 'test@test.com']);
+    await execFileAsync('git', ['-C', dir, 'config', 'user.name', 'test']);
+    fs.writeFileSync(path.join(dir, 'файл.txt'), 'cyrillic\n');
+    fs.writeFileSync(path.join(dir, ' leadspace.js'), 'space\n');
+    fs.writeFileSync(path.join(dir, 'plain.js'), 'plain\n');
+    await execFileAsync('git', ['-C', dir, 'add', '.']);
+    await execFileAsync('git', ['-C', dir, 'commit', '-m', 'init']);
+    // untracked non-ascii file should be listed too
+    fs.writeFileSync(path.join(dir, 'новый.mjs'), 'untracked\n');
+    return dir;
+  }
+
+  it('returns real paths for non-ascii names (no quotepath octal escapes)', async () => {
+    const dir = await initRepoWithOddNames();
+    try {
+      const files = await listTrackedFiles(dir);
+      assert.ok(files.includes('файл.txt'), `missing файл.txt in ${JSON.stringify(files)}`);
+      assert.ok(files.includes('новый.mjs'), `missing новый.mjs in ${JSON.stringify(files)}`);
+      assert.ok(!files.some(f => f.includes('\\321') || f.startsWith('"')), `quoted path leaked: ${JSON.stringify(files)}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves leading/trailing spaces in filenames', async () => {
+    const dir = await initRepoWithOddNames();
+    try {
+      const files = await listTrackedFiles(dir);
+      assert.ok(files.includes(' leadspace.js'), `space-prefixed name mangled: ${JSON.stringify(files)}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('still applies ignorePatterns', async () => {
+    const dir = await initRepoWithOddNames();
+    try {
+      const files = await listTrackedFiles(dir, ['*.mjs']);
+      assert.ok(files.includes('файл.txt'));
+      assert.ok(!files.includes('новый.mjs'));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
