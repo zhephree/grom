@@ -51,3 +51,12 @@ without a `detail` binary crashed with `spawn detail ENOENT`). Now resolves
 via `getBugSourceForRepo` per matched repo (`getBug`, then `listBugs`
 fallback) and the detail-registry fallback is guarded. Regression tests in
 `test/worktree.test.mjs`.
+
+## 2026-11-04 — scan history --repo never wired (detail bug_a24df565)
+
+`parseArgs` returns `--repo` as top-level `repoFilter`, not `flags.repoFilter`,
+but `cmdScan` read `flags.repoFilter` and the `scan` dispatch in `bin/devflow`
+dropped `repoFilter` (only `cmdBugs` got it). So `scan history --repo ...`
+always threw its usage error. Fixed by threading `repoFilter` into `cmdScan`
+as a third arg (`flags.repoFilter ?? repoFilter`) and forwarding it at the
+dispatch site. Regression test: `test/scan-history.test.mjs`.
