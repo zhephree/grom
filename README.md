@@ -75,7 +75,7 @@ devflow status
 
 config lives at `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; cache at `~/.cache/devflow` / `XDG_CACHE_HOME` — on Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). `scanRoots` + `defaults.autoDiscover`/`maxAutoDiscovered` controls whether local checkouts are auto-tracked or only `repos` keys are. priority for github/forgejo issues comes from labels via `repos["owner/repo"].priorityLabels` (e.g. `{"p0":"P1"}`) — built-ins map `p0/critical/high/priority:high→P1, p1/medium/priority:medium→P2, p2/low/priority:low→P3` (per-repo `priorityLabels` replaces the whole map). `hosts` maps a git host to `github|gitlab|bitbucket|forgejo` (`gitea` alias → `forgejo`).
 
-self-host hardening: `serve.token` or `DEVFLOW_TOKEN` env (≥16 chars, env wins, `openssl rand -hex 32`) enables bearer + cookie auth; loopback without proxy headers bypasses so local `devflow` still works. `FORGEJO_TOKEN` / `GITEA_TOKEN` for forgejo hosts. see `SECURITY.md` and `config.example.json`.
+self-host hardening: `serve.token` or `DEVFLOW_TOKEN` env (≥16 chars, env wins, `openssl rand -hex 32`) enables bearer + cookie auth; loopback without proxy headers bypasses so local `devflow` still works. `FORGEJO_TOKEN` / `GITEA_TOKEN` for forgejo hosts. scan verifier: Jev is System One — auto `TYPESAFE_API_KEY` → `api.typesafe.ai` (`jev-latest`) or `OPENCODE_API_KEY` → `opencode.ai/inference/systemone` (`jev-1.13` / `jev-1.13-free`), any gateway via `scan.verifierEndpoint` + `scan.verifierApiKeyEnv` + `scan.verifierModel` (e.g. OpenRouter `typesafe/jev-1.13`). see `SECURITY.md` and `config.example.json`.
 
 ## building
 

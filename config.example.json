@@ -20,7 +20,9 @@
     "scm": "github",
     "agent": "opencode",
     "autoDiscover": true,
-    "maxAutoDiscovered": 50
+    "maxAutoDiscovered": 50,
+    "autofixModel": "anthropic/claude-haiku-4.5",
+    "autofixTimeout": "15m"
   },
   "repos": {
     "myco/forgejo-app": {
@@ -81,7 +83,9 @@
           "{prompt}"
         ],
         "cwd": "{worktree}"
-      }
+      },
+      "autofixModel": "anthropic/claude-haiku-4.5",
+      "autofixTimeout": "15m"
     },
     "myco/script-deploy-repo": {
       "path": "~/code/script-deploy-repo",
@@ -96,6 +100,10 @@
     "enabled": false,
     "agent": "opencode",
     "model": null,
+    "verifierModel": null,
+    "verifierBatch": true,
+    "verifierEndpoint": null,
+    "verifierApiKeyEnv": null,
     "maxFindingsPerScan": 5,
     "daemon": {
       "intervalMinutes": 60,
@@ -105,12 +113,21 @@
     "categories": {
       "doc-drift": {
         "enabled": true,
-        "schedule": "diff-and-full"
+        "schedule": "diff-and-full",
+        "verifierModel": null,
+        "verifierBatch": true,
+        "verifierEndpoint": null,
+        "verifierApiKeyEnv": null
       },
       "dead-code": {
         "enabled": true,
-        "schedule": "full-only"
+        "schedule": "full-only",
+        "verifierModel": null,
+        "verifierBatch": true,
+        "verifierEndpoint": null,
+        "verifierApiKeyEnv": null
       }
-    }
+    },
+    "_comment_verifier": "Jev is System One, not generative. Auto: verifierModel='jev-latest' + TYPESAFE_API_KEY → api.typesafe.ai, or 'jev-1.13' + OPENCODE_API_KEY → opencode.ai/inference/systemone (jev-1.13-free also via OpenCode). Any gateway: set verifierEndpoint (e.g. https://openrouter.ai/api/alpha/decisions) + verifierApiKeyEnv (e.g. OPENROUTER_API_KEY) + verifierModel (e.g. typesafe/jev-1.13, typesafe-ai/jev). Non-Jev models (e.g. anthropic/claude-haiku-4.5) use opencode run with JSON prompt."
   }
 }

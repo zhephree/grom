@@ -1,5 +1,7 @@
 # devflow — Agent Guidelines
 
+> **Status: pre-release — not live, not released, not in production.** No prod data or backward-compat guarantees yet. Breaking changes to config, cache, or APIs are expected; optimize for the cleanest design, not migration shims.
+
 ## Project overview
 
 devflow is a one-place queue: `bugs → fix → PR → merge → deploy → close`. It joins a bug source (`detail` or `github`/`forgejo` issues) with a code host (`github`, `gitlab`, `bitbucket`, `forgejo`) and your local checkouts, then tells you what's next. CLI lives in `bin/devflow`, dashboard is vanilla HTML served by `lib/server.mjs`.
@@ -16,6 +18,8 @@ devflow status --json
 devflow repos --json
 devflow doctor --json              # config + token + local discovery diagnostics
 devflow serve --port 4747          # dashboard at http://127.0.0.1:4747
+devflow autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)
+devflow jobs kill <id>             # kill a running job (autofix or watch)
 ```
 
 No build step. Plain ESM, Node >=20.
@@ -41,7 +45,7 @@ bin/devflow
         watch.mjs      PR CI watcher
         close.mjs      closeBugAndIssues (detail + linked gh issues)
         jobs.mjs / inflight.mjs / autofix.mjs / notify.mjs / clean.mjs
-        scan/          runner, chunker, diff, store, daemon, promote, dismiss
+        scan/          runner, chunker, diff, store, daemon, promote, dismiss, detectors/*, verifier, prompts/verifier
   └── dashboard/index.html   SPA — no build, served raw
   └── test/*.test.mjs   node:test suites
   └── docs/brainstorms/ design notes (code-health split + state race matter for lib/state.mjs)
@@ -57,9 +61,10 @@ bin/devflow
 ## Config
 
 - Path: `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; `XDG_CACHE_HOME` for cache; Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). Don't hardcode `~/.config`.
-- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled}}`, `scan {enabled, agent, model, maxFindingsPerScan, daemon, ignorePatterns, categories}`, top-level `notify` + per-repo `notify`.
+- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv, maxFindingsPerScan, daemon, ignorePatterns, categories}`, `scan.categories[cat] {enabled, schedule, action, minConfidence, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv}`, top-level `notify` + per-repo `notify`.
+- New config keys: surface in UI — update `dashboard/index.html` (`cfgDefaultsHtml` for defaults, `cfgRepoDetailHtml` for per-repo detail, plus `saveConfigGlobal` wiring) and `config.example.json`; add per-repo variant if applicable and document in this file.
 - `validateConfig` is strict — check it before persisting. `ensureDefaultConfig` migrates old files (fills missing keys, normalizes `gitea`→`forgejo`).
-- Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. Never put secrets in `config.example.json` values.
+- Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. Jev verifier: auto `scan.verifierModel: "jev-latest"` + `TYPESAFE_API_KEY` → `api.typesafe.ai`, or `"jev-1.13"` + `OPENCODE_API_KEY` → `opencode.ai/inference/systemone` (System One, not `opencode run`); any gateway via `scan.verifierEndpoint` + `scan.verifierApiKeyEnv` + `scan.verifierModel` (e.g. endpoint `https://openrouter.ai/api/alpha/decisions` + env `OPENROUTER_API_KEY` + model `typesafe/jev-1.13`). `jev-1.13-free` also via OpenCode via `OPENCODE_API_KEY`. Never put secrets in `config.example.json` values.
 
 ## Coding conventions
 
