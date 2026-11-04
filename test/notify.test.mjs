@@ -48,3 +48,25 @@ describe('notify auto probe (mocked)', () => {
     __resetProbeCache();
   });
 });
+
+describe('notifySync webhook', () => {
+  it('awaiting notifySync delivers before resolve (no dwell needed)', async () => {
+    const { createServer } = await import('node:http');
+    const { notifySync } = await import('../lib/notify.mjs');
+    let hits = 0;
+    const server = createServer((req, res) => {
+      hits++;
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('ok');
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const port = server.address().port;
+    try {
+      const cfg = { notify: { type: 'webhook', url: `http://127.0.0.1:${port}/hook` }, repos: {} };
+      await notifySync({ title: 'devflow', message: 'watch for #42 timed out', repo: 'a/b', pr: '42' }, cfg);
+      assert.equal(hits, 1);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
+});

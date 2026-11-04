@@ -2,6 +2,26 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-04 — watch timeout/gh-failure exits dropped final notification (detail bug_828690a7-d97c-4844-bed9-bfb741d7fed2)
+
+`lib/watch.mjs` called fire-and-forget `notify()` then `process.exit()` on
+the timeout and gh-failure paths. The default `auto` notifier starts with
+`await probeAuto()` and `webhook` is fully-async `fetch()`, so the event
+loop was torn down before anything was spawned/sent — user got no
+"watch timed out / failed" notice and thought CI was still watched.
+
+Fixed:
+- `lib/watch.mjs`: both exit paths now `await notifySync(...)` (try/catch)
+  before `process.exit()`. CI-transition call site stays fire-and-forget
+  since the loop continues.
+- `lib/notify.mjs`: webhook branch now `await fetch()` instead of
+  fire-and-forget `.then()`, so `notifySync` only resolves after the
+  request is sent. Other types already spawn before `dispatch()` resolves.
+
+Regression tests in `test/notify.test.mjs` (local webhook server gets 1 hit
+right after `await notifySync`) and `test/watch.test.mjs` (both exit paths
+await notifySync). Full suite: 174 pass.
+
 ## 2026-11-04 — scan daemon overlapping duplicate scans (detail bug_f764b70b)
 
 `devflow serve` fired `tick()` every 30s with no reentrancy guard while a

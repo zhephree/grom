@@ -65,3 +65,21 @@ describe('deriveCi export parity', () => {
     assert.equal(deriveCi(null), 'unknown');
   });
 });
+
+describe('watch exit paths notify', () => {
+  it('timeout and gh-failure paths await notifySync before exit', async () => {
+    const fs = await import('node:fs');
+    const src = fs.readFileSync(new URL('../lib/watch.mjs', import.meta.url), 'utf8');
+    assert.ok(src.includes('notifySync'), 'watch.mjs should use notifySync');
+    // timeout path: writeJob reason timeout -> await notifySync -> exit
+    const timeoutIdx = src.indexOf("reason: 'timeout'");
+    assert.ok(timeoutIdx !== -1);
+    const timeoutSlice = src.slice(timeoutIdx, timeoutIdx + 500);
+    assert.ok(timeoutSlice.includes('await notifySync'), 'timeout path must await notifySync');
+    // gh-failures path: same
+    const ghIdx = src.indexOf("reason: 'gh-failures'");
+    assert.ok(ghIdx !== -1);
+    const ghSlice = src.slice(ghIdx, ghIdx + 500);
+    assert.ok(ghSlice.includes('await notifySync'), 'gh-failures path must await notifySync');
+  });
+});
