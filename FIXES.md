@@ -22,3 +22,12 @@ Fixed with two layers:
 
 Regression tests in `test/scan.test.mjs`: overlapping `tick()` calls run
 exactly one scan; locked writers round-trip. Full suite: 146 pass.
+
+## 2026-11-04 — `devflow worktree` ignored provider dispatch
+
+`lib/cmd/worktree.mjs` shelled to the `detail` CLI for every repo, so
+github/forgejo-tracked bugs could never resolve (and github-only setups
+without a `detail` binary crashed with `spawn detail ENOENT`). Now resolves
+via `getBugSourceForRepo` per matched repo (`getBug`, then `listBugs`
+fallback) and the detail-registry fallback is guarded. Regression tests in
+`test/worktree.test.mjs`.
