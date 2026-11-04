@@ -1,0 +1,34 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { extractBugId as githubExtract } from '../lib/scm/github.mjs';
+import { extractBugId as gitlabExtract } from '../lib/scm/gitlab.mjs';
+import { extractBugId as bitbucketExtract } from '../lib/scm/bitbucket.mjs';
+import { extractBugId as forgejoExtract } from '../lib/scm/forgejo.mjs';
+
+const providers = {
+  github: githubExtract,
+  gitlab: gitlabExtract,
+  bitbucket: bitbucketExtract,
+  forgejo: forgejoExtract,
+};
+
+describe('scm extractBugId parity', () => {
+  it('all providers extract scan- finding ids', () => {
+    const body = 'Fixes scan-dead-code-a3f9c2';
+    for (const [name, fn] of Object.entries(providers)) {
+      assert.equal(fn(body), 'scan-dead-code-a3f9c2', name);
+    }
+  });
+  it('all providers still extract legacy bug_ ids', () => {
+    const body = 'Fixes bug_72f0e824-6f89-43f6-ad63-fe35a7c46219';
+    for (const [name, fn] of Object.entries(providers)) {
+      assert.equal(fn(body), 'bug_72f0e824-6f89-43f6-ad63-fe35a7c46219', name);
+    }
+  });
+  it('returns null when no id present', () => {
+    for (const [name, fn] of Object.entries(providers)) {
+      assert.equal(fn(null), null, name);
+      assert.equal(fn('no bug here'), null, name);
+    }
+  });
+});
