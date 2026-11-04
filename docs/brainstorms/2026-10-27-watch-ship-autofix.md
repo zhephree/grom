@@ -128,7 +128,8 @@ same data as `greenPRs`.
 
 ## Out of scope
 
-- Worktree cleanup (`removeWorktree` is still dead code — separate concern)
+- Worktree cleanup (was: `removeWorktree` is still dead code — since implemented
+  via `lib/clean.mjs` + `devflow clean`, see the worktree-lifecycle note)
 - Adaptive background polling for hand-opened PRs (revisit only if the status
   nudge isn't enough)
 - Dashboard UI for watchers (job files exist; the dashboard can read them
