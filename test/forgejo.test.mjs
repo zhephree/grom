@@ -78,13 +78,38 @@ describe('parseRemote with forgejo N-part', () => {
 describe('forgejo providers mocked fetch', () => {
   it('listPRs shape with mocked fetch', async () => {
     const origFetch = global.fetch;
-    const fakePrs = [{ number: 1, title: 'hello', head_branch: 'feat/x', base_branch: 'main', body: 'bug_abc', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/1' }];
+    const fakePrs = [{ number: 1, title: 'hello', head: { ref: 'feat/x' }, base: { ref: 'trunk' }, body: 'bug_abc', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/1' }];
     global.fetch = async () => ({ ok: true, json: async () => fakePrs });
     const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
     const prs = await forgejoProvider.listPRs('o/r');
     assert.equal(prs.length, 1);
     assert.equal(prs[0].number, 1);
     assert.equal(prs[0].branch, 'feat/x');
+    assert.equal(prs[0].headRefName, 'feat/x');
+    assert.equal(prs[0].baseRefName, 'trunk');
+    global.fetch = origFetch;
+  });
+
+  it('listPRs falls back to flat fields', async () => {
+    const origFetch = global.fetch;
+    const fakePrs = [{ number: 2, title: 'legacy', head_branch: 'feat/legacy', base_branch: 'main', body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/2' }];
+    global.fetch = async () => ({ ok: true, json: async () => fakePrs });
+    const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
+    const prs = await forgejoProvider.listPRs('o/r');
+    assert.equal(prs[0].headRefName, 'feat/legacy');
+    assert.equal(prs[0].baseRefName, 'main');
+    assert.equal(prs[0].branch, 'feat/legacy');
+    global.fetch = origFetch;
+  });
+
+  it('getPR reads nested head/base refs', async () => {
+    const origFetch = global.fetch;
+    const fakePr = { number: 3, title: 'view', head: { ref: 'fix/bug_abc123' }, base: { ref: 'trunk' }, body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/3' };
+    global.fetch = async () => ({ ok: true, json: async () => fakePr });
+    const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
+    const pr = await forgejoProvider.getPR('o/r', 3);
+    assert.equal(pr.headRefName, 'fix/bug_abc123');
+    assert.equal(pr.baseRefName, 'trunk');
     global.fetch = origFetch;
   });
 
