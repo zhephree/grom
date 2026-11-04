@@ -19,7 +19,9 @@ services:
       # FORGEJO_TOKEN: "${FORGEJO_TOKEN}"
       # optional: pass gh token for private repos
       # GH_TOKEN: "${GH_TOKEN}"
-      # GH_HOST: "github.myco.com"  # for GH Enterprise
+      # github enterprise / alt hosts are not configured here — add them
+      # to the `hosts` map in config.json, e.g. {"ghe.myco.com":"github"}
+      # (see config.example.json); the host is resolved from the git remote URL.
     volumes:
       # persist config + cache (overview, worktrees, serve.pid)
       - devflow-config:/root/.config/devflow
