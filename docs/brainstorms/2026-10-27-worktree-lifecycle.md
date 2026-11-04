@@ -1,16 +1,14 @@
 # devflow: worktree lifecycle — ship cleanup, `devflow clean`
 
-Brainstormed 2026-10-27. Status: implemented — `lib/clean.mjs`, `devflow clean`, ship step 5.
+Brainstormed 2026-10-27. Status: shipped — ship step-5 cleanup (`cleanupWorktreeAfterShip` in `lib/clean.mjs`, wired in `lib/cmd/ship.mjs`) and `devflow clean` (`classifyWorktree` / `planClean` / `executeClean` in `lib/clean.mjs`, `lib/cmd/clean.mjs`) both landed; dead `removeWorktree` export dropped in #21 instead of gaining a non-force mode. Kept as design history.
 
-> Update 2026-11-04: the dead `removeWorktree` export this note refers to was
-> removed in #21, and the lifecycle below shipped (`classifyWorktree` /
-> `executeClean` / `cleanupWorktreeAfterShip` in `lib/clean.mjs`). References
-> below to `removeWorktree` being dead code describe the pre-#21 state.
+> Update 2026-11-04: references below to `removeWorktree` being dead code describe the pre-#21 state.
 
 ## The actual problem
 
-Worktrees never get cleaned up. `removeWorktree` in `lib/worktree.mjs` is dead
-code — nothing calls it. Every fix leaves `~/.cache/devflow/worktrees/<repo>/<bug_id>`
+Worktrees never get cleaned up. `removeWorktree` in `lib/worktree.mjs` was dead
+code — nothing called it (removed in #21; cleanup now inlines
+`git worktree remove` in `lib/clean.mjs`). Every fix leaves `~/.cache/devflow/worktrees/<repo>/<bug_id>`
 and a local `fix/<bug_id>` branch behind forever, even though `ship` already
 deletes the *remote* branch. Right now all four worktrees on disk have merged
 PRs and zero uncommitted changes: pure cruft that `devflow clean` would reclaim
@@ -87,8 +85,9 @@ Report grouped: `worktrees: N removed, M kept` / `jobs: X removed, Y kept`.
 - `lib/clean.mjs` — `classifyWorktree({isWorktree, dirty, prState})` as a pure
   function (`'remove' | 'keep:dirty' | 'keep:pr-open' | 'keep:no-pr'`), plus
   `classifyJob({status, pid})`, and the orchestration that runs git/gh/fs.
-- `removeWorktree` in `worktree.mjs` gains a non-force mode (current `--force`
-  stays for the stale-dir path in `createWorktree`).
+- `removeWorktree` in `worktree.mjs` was dropped in #21 instead of gaining a
+  non-force mode — `executeClean`/`cleanupWorktreeAfterShip` in `lib/clean.mjs`
+  inline `git worktree remove` directly.
 - `bin/devflow` — `clean` command wired into the dispatcher, `--yes`/`--dry-run`
   flags, help text.
 
