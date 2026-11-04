@@ -61,7 +61,7 @@ reason as ship).
 
 ## 3. Job dir pruning (in `devflow clean`)
 
-`~/.cache/devflow/autofix/<bug_id>/` and `~/.cache/devflow/watch/<owner>__<pr>/`
+`~/.cache/devflow/autofix/<bug_id>/` and `~/.cache/devflow/watch/<owner>__<repo>__<pr>/`
 accumulate logs from finished jobs forever. Same command, same plan-plus-`--yes`
 pattern:
 
