@@ -34,6 +34,9 @@ async function makeInitFetchLocal(defaultBranch) {
   await execFileAsync('git', ['init', local]);
   await git(local, 'remote', 'add', 'origin', remote);
   await git(local, 'fetch', '-q', 'origin');
+  try {
+    await git(local, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  } catch {}
   return { tmp, remote, local };
 }
 
