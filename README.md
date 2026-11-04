@@ -91,4 +91,4 @@ runs `node --test test/*.test.mjs` — 144 tests in 39 suites at last count. the
 
 ## docs
 
-design notes live in `docs/brainstorms/` — the code health split and state race fix are the ones that matter if you're touching `lib/state.mjs` or `bin/devflow`. pending specs sit in there too: `config-left-nav-2026-11-01.md` (config page left-nav redesign) is brainstormed and ready for a Plan agent.
+design notes live in `docs/brainstorms/` — the code health split and state race fix are the ones that matter if you're touching `lib/state.mjs` or `bin/devflow`.
