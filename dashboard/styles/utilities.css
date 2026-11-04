@@ -1,0 +1,30 @@
+.is-hidden{display:none}
+.auth-banner{display:none;padding:12px 28px;background:var(--banner-error-background);border-bottom:1px solid var(--banner-error-border-color);align-items:center;gap:12px}
+.auth-banner.is-visible{display:flex}
+.diagnostics-banner{display:none;padding:10px 28px;background:var(--banner-warn-background);border-bottom:1px solid var(--banner-warn-border-color);align-items:center;gap:10px;flex-wrap:wrap;font-size:12px}
+.diagnostics-banner.is-visible{display:flex}
+@media(max-width:980px){
+  .bug-detail-layout{flex-direction:column}
+  .bug-detail-rail{width:auto;position:static;max-height:none;overflow:visible}
+  .repo-detail-layout{flex-direction:column}
+  .repo-detail-rail{width:auto;position:static;max-height:none;overflow:visible}
+  .config-wrap{flex-direction:column}
+  .config-rail{width:auto;position:static;flex-direction:row;align-items:center;overflow-x:auto;border-right:none;border-bottom:1px solid var(--border-default);min-height:0;padding:8px}
+  .config-rail-group{display:none}
+  .config-rail-item{white-space:nowrap}
+  .config-rail-item.active{background:var(--black)}
+  .stats{flex-wrap:wrap}
+  .stat-card.dark{width:100%}
+  .queue-controls{flex-wrap:wrap;gap:8px}
+  .split{flex-direction:column}
+  .right-rail{width:auto;position:static;max-height:none;overflow:visible}
+}
+
+/* generated fallbacks — exact declarations moved from inline style="" */
+.x-misc-01{font-size:12px;padding:6px 14px}
+.x-misc-02{color:var(--text-muted);display:none;font-family:Space Grotesk;font-size:10px;font-weight:500}
+.x-misc-03{color:var(--text-muted);font-size:11px}
+
+.hint-conditional{display:none}
+.hint-conditional.is-visible{display:block}
+.pr-row.row-flash,.repo-row.row-flash,.bug-row.row-flash,.queue-row.row-flash{background:var(--amber-50);transition:background .3s}
