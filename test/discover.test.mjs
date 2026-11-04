@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseOrigin, matchRepos } from '../lib/discover.mjs';
+import { parseOrigin, matchRepos, getTrackedRepos } from '../lib/discover.mjs';
 
 describe('parseOrigin', () => {
   it('https with .git', () => assert.equal(parseOrigin('https://github.com/zhephree/sideboard.git'), 'zhephree/sideboard'));
@@ -47,5 +47,26 @@ describe('matchRepos', () => {
     const { ignored } = matchRepos(detailRepos, withExtra, {});
     assert.equal(ignored.length, 1);
     assert.equal(ignored[0].fullName, 'zhephree/ripoff-buttons');
+  });
+});
+
+describe('getTrackedRepos gaps', () => {
+  it('emits a gap for a config repo with no local checkout', () => {
+    const config = { defaults: { bugs: 'github' }, repos: { 'ghost/missing-repo': {} } };
+    const { matched, gaps } = getTrackedRepos([], config);
+    assert.equal(matched.length, 1);
+    assert.equal(matched[0].path, null);
+    assert.equal(gaps.length, 1);
+    assert.equal(gaps[0].fullName, 'ghost/missing-repo');
+    assert.equal(gaps[0].reason, 'no local checkout found');
+  });
+  it('no gap when the config repo has a path or a discovered checkout', () => {
+    const config = {
+      defaults: { bugs: 'github' },
+      repos: { 'ghost/has-path': { path: '/a/has-path' }, 'ghost/found': {} },
+    };
+    const locals = [{ path: '/a/found', fullName: 'ghost/found' }];
+    const { gaps } = getTrackedRepos(locals, config);
+    assert.equal(gaps.length, 0);
   });
 });
