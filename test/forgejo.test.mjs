@@ -1,5 +1,8 @@
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { parseRemote, getScmForHost } from '../lib/discover.mjs';
 import { getScmProvider } from '../lib/scm/base.mjs';
 import { getBugSource } from '../lib/bugs/base.mjs';
@@ -96,5 +99,73 @@ describe('forgejo providers mocked fetch', () => {
     assert.equal(bugs[0].priority, 'P1');
     assert.equal(bugs[0].isSecurityVulnerability, true);
     global.fetch = origFetch;
+  });
+});
+
+describe('forgejo close routing (regression: forgejo ids must not fall through to detail)', () => {
+  // closeBugAndIssues runs discovery + caches an (empty) overview — point the
+  // cache at a temp dir so tests never touch the real ~/.cache/devflow.
+  let tmpCache;
+  let origCache;
+  before(() => {
+    origCache = process.env.XDG_CACHE_HOME;
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-test-'));
+    process.env.XDG_CACHE_HOME = tmpCache;
+  });
+  after(() => {
+    if (origCache === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = origCache;
+    fs.rmSync(tmpCache, { recursive: true, force: true });
+  });
+
+  const forgejoConfig = { scanRoots: [], repos: {}, defaults: { bugs: 'forgejo', scm: 'forgejo' } };
+
+  it('dry-run reports forgejo source, not detail', async () => {
+    const { closeBugAndIssues } = await import('../lib/close.mjs');
+    const res = await closeBugAndIssues('forgejo-42', 'resolved', { dryRun: true, config: forgejoConfig });
+    assert.equal(res.source, 'forgejo');
+    assert.equal(res.commands.length, 1);
+    assert.ok(res.commands[0].includes('/api/v1/repos/REPO/issues/42'), `unexpected command: ${res.commands[0]}`);
+    assert.ok(!res.commands[0].includes('detail bugs close'), `must not route to detail CLI: ${res.commands[0]}`);
+  });
+
+  it('forgejo- prefix wins even when defaults are github', async () => {
+    const { closeBugAndIssues } = await import('../lib/close.mjs');
+    const cfg = { scanRoots: [], repos: {}, defaults: { bugs: 'github', scm: 'github' } };
+    const res = await closeBugAndIssues('forgejo-42', 'resolved', { dryRun: true, config: cfg });
+    assert.equal(res.source, 'forgejo');
+  });
+
+  it('real close PATCHes state=closed via the forgejo api', async () => {
+    const origFetch = global.fetch;
+    let seen = null;
+    global.fetch = async (url, opts = {}) => {
+      seen = { url, opts };
+      return { ok: true, json: async () => ({ id: 42, state: 'closed' }) };
+    };
+    try {
+      const { closeBugAndIssues } = await import('../lib/close.mjs');
+      const res = await closeBugAndIssues('forgejo-42', 'resolved', { config: forgejoConfig, repo: 'o/r' });
+      assert.equal(res.source, 'forgejo');
+      assert.ok(seen.url.includes('/api/v1/repos/o/r/issues/42'), `unexpected url: ${seen.url}`);
+      assert.equal(seen.opts.method, 'PATCH');
+      assert.ok(String(seen.opts.body).includes('"closed"'), `unexpected body: ${seen.opts.body}`);
+      assert.equal(res.forgejoResult.closed, true);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
+
+  it('already-closed forgejo error is swallowed', async () => {
+    const origFetch = global.fetch;
+    global.fetch = async () => ({ ok: false, status: 422, text: async () => 'already closed' });
+    try {
+      const { closeBugAndIssues } = await import('../lib/close.mjs');
+      const res = await closeBugAndIssues('forgejo-42', 'resolved', { config: forgejoConfig, repo: 'o/r' });
+      assert.equal(res.source, 'forgejo');
+      assert.equal(res.forgejoResult.alreadyClosed, true);
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 });
