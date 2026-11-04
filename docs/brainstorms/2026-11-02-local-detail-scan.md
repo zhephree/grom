@@ -1,6 +1,7 @@
 # local detail scan — staged findings + progressive chunking
 
-Brainstormed 2026-11-02. Status: design agreed, ready for the Plan agent.
+**Date:** 2026-11-02
+**Status:** shipped — scan feature landed in `lib/scan/` (runner, chunker, diff, store, daemon, promote, dismiss), `lib/cmd/scan.mjs`, scan config in `lib/config.mjs`, scan daemon in `lib/cmd/serve.mjs`. Kept as design history, not Plan work.
 
 ## the actual problem
 
