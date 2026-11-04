@@ -1,6 +1,25 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyWorktree, classifyJob, isAlive } from '../lib/clean.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { classifyWorktree, classifyJob, isAlive, isDirty, executeClean } from '../lib/clean.mjs';
+
+const execFileAsync = promisify(execFile);
+
+async function initParentRepo(tmp, name) {
+  const parent = path.join(tmp, name);
+  fs.mkdirSync(parent, { recursive: true });
+  await execFileAsync('git', ['init', parent]);
+  await execFileAsync('git', ['-C', parent, 'config', 'user.email', 'test@test.com']);
+  await execFileAsync('git', ['-C', parent, 'config', 'user.name', 'test']);
+  fs.writeFileSync(path.join(parent, 'f.txt'), 'hi\n');
+  await execFileAsync('git', ['-C', parent, 'add', '.']);
+  await execFileAsync('git', ['-C', parent, 'commit', '-m', 'init']);
+  return parent;
+}
 
 describe('classifyWorktree', () => {
   it('stale dir (not a worktree) → remove', () => {
@@ -50,5 +69,37 @@ describe('classifyJob', () => {
     assert.equal(isAlive(999999), false);
     assert.equal(isAlive(null), false);
     assert.equal(isAlive(undefined), false);
+  });
+});
+
+describe('executeClean fail-closed', () => {
+  it('isDirty fails closed when git status cannot run', async () => {
+    assert.equal(await isDirty('/nonexistent/path/that/is/not/a/repo'), true);
+  });
+
+  it('keeps a dirty worktree marked remove — no force, no rm', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-clean-dirty-'));
+    const parent = await initParentRepo(tmp, 'parent');
+    const wpath = path.join(tmp, 'wt');
+    await execFileAsync('git', ['-C', parent, 'worktree', 'add', wpath, '-b', 'fix/testdirty123']);
+    const dirtyFile = path.join(wpath, 'uncommitted.txt');
+    fs.writeFileSync(dirtyFile, 'work in progress\n');
+    const res = await executeClean({ worktrees: [{ wpath, bugId: 'testdirty123', parent, repo: null, isWorktree: true, decision: 'remove' }], jobs: [] });
+    assert.equal(res.removedW, 0);
+    assert.ok(fs.existsSync(wpath), 'dirty worktree dir must survive');
+    assert.equal(fs.readFileSync(dirtyFile, 'utf8'), 'work in progress\n');
+    await execFileAsync('git', ['-C', parent, 'worktree', 'remove', wpath, '--force']);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('removes a clean worktree marked remove', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-clean-ok-'));
+    const parent = await initParentRepo(tmp, 'parent');
+    const wpath = path.join(tmp, 'wt');
+    await execFileAsync('git', ['-C', parent, 'worktree', 'add', wpath, '-b', 'fix/testclean123']);
+    const res = await executeClean({ worktrees: [{ wpath, bugId: 'testclean123', parent, repo: null, isWorktree: true, decision: 'remove' }], jobs: [] });
+    assert.equal(res.removedW, 1);
+    assert.ok(!fs.existsSync(wpath), 'clean worktree dir should be gone');
+    fs.rmSync(tmp, { recursive: true, force: true });
   });
 });
