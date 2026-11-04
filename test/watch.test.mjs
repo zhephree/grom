@@ -56,6 +56,11 @@ describe('deriveCi export parity', () => {
     assert.equal(deriveCi([{conclusion:'ACTION_REQUIRED'}]), 'pending');
     assert.equal(deriveCi([{conclusion:'SUCCESS'}, {conclusion:'SKIPPED'}]), 'pass');
     assert.equal(deriveCi([{conclusion:'FAILURE'}]), 'fail');
+    assert.equal(deriveCi([{conclusion:'TIMED_OUT'}]), 'fail');
+    assert.equal(deriveCi([{conclusion:'STARTUP_FAILURE'}]), 'fail');
+    assert.equal(deriveCi([{conclusion:'STALE'}]), 'fail');
+    assert.equal(deriveCi([{conclusion:'CANCELLED'}]), 'fail');
+    assert.equal(deriveCi([{conclusion:'SUCCESS'}, {conclusion:'TIMED_OUT'}]), 'fail');
     assert.equal(deriveCi([]), 'unknown');
     assert.equal(deriveCi(null), 'unknown');
   });
