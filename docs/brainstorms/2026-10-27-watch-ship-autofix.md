@@ -27,10 +27,10 @@ notification on CI transition.
 Job files:
 
 ```
-~/.cache/devflow/watch/<owner>__<pr>/job.json   # type, repo, pr, pid, status,
+~/.cache/devflow/watch/<owner>__<repo>__<pr>/job.json   # type, repo, pr, pid, status,
                                                 # startedAt, timeoutAt, lastCi,
                                                 # notified[], logPath
-~/.cache/devflow/watch/<owner>__<pr>/log.txt
+~/.cache/devflow/watch/<owner>__<repo>__<pr>/log.txt
 ```
 
 Lifecycle rules:
