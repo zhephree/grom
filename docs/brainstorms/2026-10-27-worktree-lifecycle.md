@@ -1,6 +1,11 @@
 # devflow: worktree lifecycle — ship cleanup, `devflow clean`
 
-Brainstormed 2026-10-27. Status: design agreed, ready for the Plan agent.
+Brainstormed 2026-10-27. Status: implemented — `lib/clean.mjs`, `devflow clean`, ship step 5.
+
+> Update 2026-11-04: the dead `removeWorktree` export this note refers to was
+> removed in #21, and the lifecycle below shipped (`classifyWorktree` /
+> `executeClean` / `cleanupWorktreeAfterShip` in `lib/clean.mjs`). References
+> below to `removeWorktree` being dead code describe the pre-#21 state.
 
 ## The actual problem
 
