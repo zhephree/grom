@@ -182,4 +182,35 @@ describe('daemon tick empty chunk', () => {
       try { fs.rmSync(repoPath, { recursive: true, force: true }); } catch {}
     }
   });
+
+  it('forwards discovered checkout path to runScan for pathless repos', async () => {
+    const discovered = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-discovered-'));
+    try {
+      const config = {
+        scanRoots: [],
+        repos: { 'owner/nopath': {} },
+        scan: {
+          enabled: true,
+          daemon: { intervalMinutes: 60, chunkSize: 50 },
+          categories: {
+            'security': { enabled: true, schedule: 'full-only' },
+            'doc-drift': { enabled: false },
+            'dead-code': { enabled: false },
+          },
+        },
+      };
+      let got = null;
+      const results = await tick(config, {
+        localByName: new Map([['owner/nopath', discovered]]),
+        listFilesFn: async () => ['a.js'],
+        runScanFn: async (args) => { got = args; return { findings: [] }; },
+      });
+      assert.ok(got, 'runScan should be called for LLM category');
+      assert.equal(got.repo, 'owner/nopath');
+      assert.equal(got.repoPath, discovered);
+      assert.equal(results[0].repo, 'owner/nopath');
+    } finally {
+      try { fs.rmSync(discovered, { recursive: true, force: true }); } catch {}
+    }
+  });
 });
