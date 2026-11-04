@@ -25,6 +25,12 @@ describe('scm extractBugId parity', () => {
       assert.equal(fn(body), 'bug_72f0e824-6f89-43f6-ad63-fe35a7c46219', name);
     }
   });
+  it('all providers extract gh-<n> issue ids', () => {
+    const body = 'Fixes gh-123 — see https://github.com/o/r/issues/123';
+    for (const [name, fn] of Object.entries(providers)) {
+      assert.equal(fn(body), 'gh-123', name);
+    }
+  });
   it('returns null when no id present', () => {
     for (const [name, fn] of Object.entries(providers)) {
       assert.equal(fn(null), null, name);
