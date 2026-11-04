@@ -22,6 +22,20 @@ Regression tests in `test/notify.test.mjs` (local webhook server gets 1 hit
 right after `await notifySync`) and `test/watch.test.mjs` (both exit paths
 await notifySync). Full suite: 174 pass.
 
+## 2026-11-04 — scan skipped non-ascii filenames via quoted git ls-files (detail bug_843b2a4b)
+
+`listTrackedFiles` (`lib/scan/chunker.mjs`) and `getChangedFiles` (`lib/scan/diff.mjs`)
+ran `git ls-files` / `git diff --name-only` without `-z` or `core.quotepath=false`,
+so git's default quotepath returned C-style quoted octal escapes (e.g. literally
+`"\321\204..."`) for non-ascii names. Those fake paths went verbatim into the scan
+prompt, the agent couldn't open them, and the files were silently skipped. The old
+`.trim()` also mangled legit space-prefixed/suffixed filenames.
+
+Fixed by passing `-c core.quotepath=false` + `-z` and splitting on `\0` with no trim,
+in both `ls-files` calls and the three `git diff --name-only` calls in `diff.mjs`.
+Regression tests in `test/scan-chunker.test.mjs` + new `test/scan-diff.test.mjs`
+build temp repos with cyrillic + space-prefixed names. Full suite: 176 pass.
+
 ## 2026-11-04 — scan daemon overlapping duplicate scans (detail bug_f764b70b)
 
 `devflow serve` fired `tick()` every 30s with no reentrancy guard while a
