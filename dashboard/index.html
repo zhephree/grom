@@ -934,7 +934,7 @@ function render(){
 function bulkKey(pr){ return `${pr.repo}:${pr.number}`; }
 function isBulkSelected(pr){ return bulkSelected.has(bulkKey(pr)); }
 function openBulkMergeModal(){
-  const selected = getFilteredPRs().filter(pr=> bulkSelected.has(bulkKey(pr)));
+  let selected = getFilteredPRs().filter(pr=> bulkSelected.has(bulkKey(pr)));
   // if some selected are outside filtered (e.g. after filter change), also include them from overview
   if(selected.length !== bulkSelected.size){
     const all = overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo})));
@@ -985,34 +985,56 @@ function openBulkMergeModal(){
       }
       html+=`</div><div style="margin-top:10px;font-size:11px;color:#6B7280">${j.summary? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}`:''}</div>`;
       out.innerHTML=html;
-      // optimistic list update — remove merged PRs immediately so the PR list reflects success before the next autorefresh ticks
+      // optimistic list update — remove merged PRs immediately and patch failed PRs' conflict/CI status so the list reflects reality before the next autorefresh
       const succeededKeys = new Set(results.filter(r=> r.ok).map(r=> `${r.repo}:${r.pr}`));
-      if(succeededKeys.size && overview){
-        for(const repo of overview.repos){
-          repo.openPRs = (repo.openPRs||[]).filter(pr=> !succeededKeys.has(`${repo.repo}:${pr.number}`));
+      const failedResults = results.filter(r=> !r.ok);
+      let didPatchFailed = false;
+      if(overview){
+        if(succeededKeys.size){
+          for(const repo of overview.repos){
+            repo.openPRs = (repo.openPRs||[]).filter(pr=> !succeededKeys.has(`${repo.repo}:${pr.number}`));
+          }
+          // keep failures selected, drop successes
+          for(const k of [...bulkSelected]) if(succeededKeys.has(k)) bulkSelected.delete(k);
         }
-        // keep failures selected, drop successes
-        for(const k of [...bulkSelected]) if(succeededKeys.has(k)) bulkSelected.delete(k);
-        bulkMerging=false;
+        // patch failed PRs that are now conflicted (or CI changed) so the row flips to "⚠ conflicts" instantly
+        for(const r of failedResults){
+          if(!r.mergeable && !r.ci && !r.state) continue;
+          const repo = overview.repos.find(rr=> rr.repo===r.repo);
+          if(!repo) continue;
+          const pr = (repo.openPRs||[]).find(p=> String(p.number)===String(r.pr));
+          if(!pr) continue;
+          if(r.mergeable && pr.mergeable !== r.mergeable){ pr.mergeable = r.mergeable; didPatchFailed=true; }
+          if(r.ci && pr.ci !== r.ci){ pr.ci = r.ci; didPatchFailed=true; }
+          if(r.state && pr.state !== r.state){ pr.state = r.state; didPatchFailed=true; }
+        }
       }
+      bulkMerging=false;
       if(j.summary && j.summary.failed===0){
         btn.innerHTML='Done ✓';
         // update list instantly, then revalidate in background — don't wait for the 60s autorefresh
         setTimeout(()=>{
           document.getElementById('modal').classList.remove('open');
+          // render already reflects removal; re-render to sync counts
           render(); updateChrome();
           showToast(`Merged ${j.summary.succeeded} PRs ✓`);
           // background revalidation to reconcile with GitHub (in case GH hasn't indexed yet)
           load().then(()=>{ render(); updateChrome(); });
         }, 450);
       } else {
-        // partial success: show the updated list immediately (merged ones gone, failed still selected)
-        if(succeededKeys.size){ render(); updateChrome(); }
-        btn.disabled=false; btn.textContent=`Retry ${selected.length} PRs`;
-        if(j.summary) showToast(`${j.summary.succeeded} merged, ${j.summary.failed} failed`);
+        // partial/failure: show the updated list immediately (merged gone, failed patched to conflicted if needed, still selected)
+        if(succeededKeys.size || didPatchFailed){ render(); updateChrome(); }
+        // keep only failed PRs for retry
+        const failedKeys = new Set(failedResults.map(r=> `${r.repo}:${r.pr}`));
+        selected = selected.filter(pr=> failedKeys.has(bulkKey(pr)));
+        // update modal header to reflect remaining
+        const hdr = document.querySelector('#modalBox h3');
+        if(hdr) hdr.textContent = `Merge ${selected.length} PRs? (retry)`;
+        btn.disabled=false; btn.textContent=`Retry ${j.summary.failed} PRs`;
+        if(j.summary) showToast(`${j.summary.succeeded} merged, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`);
         bulkMerging=false;
-        // revalidate in background even on partial failure so CI/conflict state is fresh
-        if(succeededKeys.size) load().then(()=>{ render(); updateChrome(); });
+        // revalidate in background so CI/conflict state is fresh even when nothing succeeded
+        load().then(()=>{ render(); updateChrome(); });
       }
     }catch(e){
       out.innerHTML=`<span style="color:#DC2626">Failed: ${esc(e.message)}</span>`;
@@ -1083,15 +1105,18 @@ function renderPRsList(){
       const ciColor=ciDot(pr.ci);
       const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
       const sel = bulkSelected.has(bulkKey(pr));
-      const rowBg = sel ? '#EFF6FF' : '#FFFFFF';
-      const rowBorder = sel ? '1px solid #BFDBFE' : '1px solid #E5E7EB';
+      const isConflict = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
+      const rowBg = isConflict ? (sel ? '#FEE2E2' : '#FEF2F2') : (sel ? '#EFF6FF' : '#FFFFFF');
+      const rowBottom = sel ? '1px solid #BFDBFE' : (isConflict ? '1px solid #FECACA' : '1px solid #E5E7EB');
+      const rowLeft = isConflict ? 'border-left:3px solid #DC2626;' : '';
 
-      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:${rowBorder};background:${rowBg};" data-pr-row="${pr.repo}:${pr.number}">`+
-        `<input type="checkbox" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel?'checked':''} style="width:16px;height:16px;flex-shrink:0;accent-color:#111111">`+
-        `<span class="mono" style="font-size:12px">#${pr.number}</span>`+
-        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;font-weight:500;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="font-family:Space Grotesk;font-weight:500;color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
-        ((pr.ci && pr.ci!=='unknown') ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()) : ''}</span>` : (String(pr.mergeable||'').toUpperCase()==='CONFLICTING' ? `<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#DC2626;white-space:nowrap">⚠ conflicts</span>` : ''))+
-        `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px;font-weight:600">Review →</button></div>`;
+      h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:${rowBottom};${rowLeft}background:${rowBg};" data-pr-row="${pr.repo}:${pr.number}">`+
+        `<input type="checkbox" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel?'checked':''} style="width:16px;height:16px;flex-shrink:0;accent-color:${isConflict?'#DC2626':'#111111'}">`+
+        (isConflict ? `<span style="width:8px;height:8px;border-radius:999px;background:#DC2626;flex-shrink:0;box-shadow:0 0 0 3px #FEE2E2"></span>` : '')+
+        `<span class="mono" style="font-size:12px;${isConflict?'color:#991B1B;font-weight:700':''}">#${pr.number}</span>`+
+        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;${isConflict?'color:#991B1B':'color:#111111'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;font-weight:500;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="font-family:Space Grotesk;font-weight:500;color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
+        (isConflict ? `<span style="background:#DC2626;color:#FFFFFF;border:1px solid #DC2626;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:#FFFFFF;flex-shrink:0"></span>conflicts</span>` : ((pr.ci && pr.ci!=='unknown') ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}</span>` : ''))+
+        `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px;font-weight:600;${isConflict?'border-color:#FECACA;color:#991B1B':''}">Review →</button></div>`;
     }
   }
   h+='</div></div>';
@@ -1368,10 +1393,14 @@ function renderRepo(){
   for(let i=0;i<openPRsOnly.length;i++){
     const pr=openPRsOnly[i];
     const isLast=i===openPRsOnly.length-1;
+    const isConflict = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
     const ciColor=ciDot(pr.ci);
-    const ciPill=(pr.ci && pr.ci!=='unknown')?`<span style="display:flex;gap:6px;align-items:center;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()):''}</span>`:(String(pr.mergeable||'').toUpperCase()==='CONFLICTING'?`<span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#DC2626;white-space:nowrap;flex-shrink:0">⚠ conflicts</span>`:'');
+    const ciPill= isConflict ? `<span style="display:flex;gap:6px;align-items:center;background:#DC2626;color:#FFFFFF;border:1px solid #DC2626;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:#FFFFFF;flex-shrink:0"></span>conflicts</span>` : (pr.ci && pr.ci!=='unknown'?`<span style="display:flex;gap:6px;align-items:center;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()):''}</span>`:'');
     const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}) : fmtAge(pr.updatedAt);
-    h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;${isLast?'':'border-bottom:1px solid #E5E7EB;'}background:#FFFFFF;cursor:pointer" data-pr-row="${esc(r.repo)}:${pr.number}"><span class="mono" style="font-size:12px;color:#111111;flex-shrink:0">#${pr.number}</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="font-family:Space Grotesk;font-size:13px;font-weight:600;color:#111111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · ${esc(updatedStr)}</div></div>${ciPill}<button class="btn" data-pr="${pr.number}" data-repo="${esc(r.repo)}" style="padding:6px 12px;font-weight:600;flex-shrink:0">Review →</button></div>`;
+    const rowBg = isConflict ? '#FEF2F2' : '#FFFFFF';
+    const rowBottom = isLast ? '' : `border-bottom:1px solid ${isConflict ? '#FECACA' : '#E5E7EB'};`;
+    const rowLeft = isConflict ? 'border-left:3px solid #DC2626;' : '';
+    h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;${rowBottom}${rowLeft}background:${rowBg};cursor:pointer" data-pr-row="${esc(r.repo)}:${pr.number}">${isConflict?`<span style="width:8px;height:8px;border-radius:999px;background:#DC2626;flex-shrink:0;box-shadow:0 0 0 3px #FEE2E2"></span>`:''}<span class="mono" style="font-size:12px;${isConflict?'color:#991B1B;font-weight:700':'color:#111111'};flex-shrink:0">#${pr.number}</span><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><div style="font-family:Space Grotesk;font-size:13px;font-weight:600;${isConflict?'color:#991B1B':'color:#111111'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · ${esc(updatedStr)}</div></div>${ciPill}<button class="btn" data-pr="${pr.number}" data-repo="${esc(r.repo)}" style="padding:6px 12px;font-weight:600;flex-shrink:0;${isConflict?'border-color:#FECACA;color:#991B1B':''}">Review →</button></div>`;
   }
   h+=`</div>`;
   h+=`</div>`;
@@ -2595,7 +2624,8 @@ function cfgScanningHtml(){
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('model (cheap, e.g. anthropic/claude-haiku-4.5)')}<input id="cfg-scan-model" value="${esc(scan.model||'')}" placeholder="leave empty for agent default" class="config-input"></div><div>${cfgLabel('ignore patterns (one per line, e.g. vendor/**)')}<textarea id="cfg-scan-ignore" class="config-input" style="min-height:56px">${esc((scan.ignorePatterns||[]).join('\n'))}</textarea></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes||60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize||50))}" class="config-input"></div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay||3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick||2))}" class="config-input"></div></div><div class="meta" style="font-size:10px;margin-top:4px">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><div>${cfgLabel('verifier model (e.g. jev-latest, anthropic/claude-haiku-4.5)')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel||'')}" placeholder="null = off — e.g. jev-latest" class="config-input"></div><div>${cfgLabel('verifier batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch!==false?'selected':''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch===false?'selected':''}>per-candidate (coming later — still batch 5)</option></select></div></div><div class="meta" style="font-size:10px;margin-top:4px">BYOJ: <span class="mono">export TYPESAFE_API_KEY=ts_xxx</span> to use <span class="mono">jev-latest</span> directly; else set Verifier model to <span class="mono">jev-latest</span> via opencode. Empty = off, inherits to both categories unless overridden.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px"><div>${cfgLabel('verifier model (e.g. jev-1.13, anthropic/claude-haiku-4.5)')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel||'')}" placeholder="null = off — e.g. jev-1.13" class="config-input"></div><div>${cfgLabel('verifier batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch!==false?'selected':''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch===false?'selected':''}>per-candidate (coming later — still batch 5)</option></select></div></div><div class="meta" style="font-size:10px;margin-top:4px">Jev is System One (not text): <span class="mono">export TYPESAFE_API_KEY=ts_xxx</span> → <span class="mono">api.typesafe.ai</span> with <span class="mono">jev-latest</span>, or <span class="mono">export OPENCODE_API_KEY=oc_xxx</span> → <span class="mono">opencode.ai/inference/systemone</span> with <span class="mono">jev-1.13</span> / <span class="mono">jev-1.13-free</span>. Empty = off, inherits to both categories. Non-Jev models use <span class="mono">opencode run</span> with JSON prompt.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px"><div>${cfgLabel('verifier endpoint (System One URL, blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint||'')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input"></div><div>${cfgLabel('verifier api key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv||'')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input"></div></div><div class="meta" style="font-size:10px;margin-top:4px">Any gateway: set endpoint + key env + model. Examples: OpenRouter <span class="mono">https://openrouter.ai/api/alpha/decisions</span> + <span class="mono">OPENROUTER_API_KEY</span> + <span class="mono">typesafe/jev-1.13</span>; Vercel <span class="mono">typesafe-ai/jev</span>; Zen <span class="mono">https://opencode.ai/zen/v1/systemone</span>. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div>
     <div style="margin-top:10px"><h4 style="margin:0 0 6px;font-size:12px">Categories</h4><table style="width:100%;border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;border-collapse:collapse"><thead><tr style="background:#F9FAFB"><th style="padding:6px 8px;text-align:left;font-size:11px">Category</th><th style="padding:6px 8px;text-align:center;font-size:11px">Enabled</th><th style="padding:6px 8px;text-align:left;font-size:11px">Schedule</th><th style="padding:6px 8px;text-align:left;font-size:11px">Action</th><th style="padding:6px 8px;text-align:left;font-size:11px">Min conf</th><th style="padding:6px 8px;text-align:left;font-size:11px">Verifier</th><th style="padding:6px 8px;text-align:left;font-size:11px">Batch</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta" style="font-size:10px;margin-top:6px">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox. Verifier model empty = inherit global.</div></div>
   </div>`;
 }
@@ -3081,6 +3111,10 @@ async function saveConfigGlobal(opts={}){
     if(scanVerifierEl) scan.verifierModel=scanVerifierEl.value.trim()||null;
     const scanVBatchEl=document.getElementById('cfg-scan-verifierBatch');
     if(scanVBatchEl) scan.verifierBatch=scanVBatchEl.value==='true';
+    const scanVerifierEpEl=document.getElementById('cfg-scan-verifierEndpoint');
+    if(scanVerifierEpEl) scan.verifierEndpoint=scanVerifierEpEl.value.trim()||null;
+    const scanVerifierKeyEl=document.getElementById('cfg-scan-verifierApiKeyEnv');
+    if(scanVerifierKeyEl) scan.verifierApiKeyEnv=scanVerifierKeyEl.value.trim()||null;
     const scanIgnoreEl=document.getElementById('cfg-scan-ignore');
     if(scanIgnoreEl) scan.ignorePatterns=scanIgnoreEl.value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
     const scanIntervalEl=document.getElementById('cfg-scan-interval');
