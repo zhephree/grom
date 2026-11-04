@@ -74,3 +74,20 @@ dropped `repoFilter` (only `cmdBugs` got it). So `scan history --repo ...`
 always threw its usage error. Fixed by threading `repoFilter` into `cmdScan`
 as a third arg (`flags.repoFilter ?? repoFilter`) and forwarding it at the
 dispatch site. Regression test: `test/scan-history.test.mjs`.
+## 2026-11-04 repo count dropping to 1 during scan
+
+Root cause: `findLocalRepos` runs `git remote get-url` with a 2 s timeout for every
+checkout. Under load (daemon scan, `gh` calls, or just a lot of repos) some
+`git` calls timed out, pushing findings with `fullName: null`. `matchRepos`
+then treated those repos as gaps, so the overview shrank from 14 → 1. The
+dashboard polls `/api/overview` every 60 s and writes `overview.json` on every
+build, so the cached overview was immediately overwritten with the tiny set.
+Next poll a few more `git` calls would succeed, so the count slowly climbed
+back — classic transient-discovery flapping.
+
+Change:
+- `lib/discover.mjs`: bump `git remote get-url` timeout 2 s → 5 s (still bounded, but less flaky under load).
+- `lib/server.mjs`: `buildLiveOverview` now runs `stabilizeMatched()` before calling `buildOverview`. If the new matched set is drastically smaller than the cached overview (`cached >=5 && next <=2`, or `drop >=3 && ratio < 0.6`), missing repos whose `path` still exists on disk or that are pinned in `config.repos` are re-injected as stale entries instead of being deleted. Diagnostics surface `_stabilized` so the banner can explain.
+- `lib/state.mjs`: `saveOverview` has the same guard as a last resort — it refuses to shrink `14 → 1` and merges stale repos on `14 → ~5` drops, so a direct `buildOverview` caller can't wipe the cache either. One-repo legitimate removals (`14 → 13`) still go through.
+
+Notes: real repo deletions (checkout removed, `config.repos` entry removed, or `scanRoots` narrowed) will eventually win once the ratio stays < 0.6 across polls and the cached path no longer exists. The fix is about not deleting repos while a scan is in progress.

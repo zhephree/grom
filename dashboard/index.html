@@ -92,6 +92,11 @@ a{color:#2563EB;text-decoration:none} a:hover{text-decoration:underline}
 .bug-detail-rail{position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
 .repo-detail-rail{position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
 .repo-detail-layout{flex-direction:row}
+.bug-detail-layout{max-width:100%;box-sizing:border-box}
+.bug-detail-layout > div{min-width:0}
+.markdown{overflow-wrap:anywhere;word-break:break-word}
+.markdown pre{max-width:100%;overflow-x:auto;box-sizing:border-box}
+.markdown table{display:block;max-width:100%;overflow-x:auto}
 @media(max-width:980px){.bug-detail-layout{flex-direction:column}.bug-detail-rail{width:auto;position:static;max-height:none;overflow:visible}.repo-detail-layout{flex-direction:column}.repo-detail-rail{width:auto;position:static;max-height:none;overflow:visible}}
 .footer{padding:12px 28px;background:#F9FAFB;border-top:1px solid #E5E7EB;display:flex;justify-content:space-between;align-items:center}
 .wrap{max-width:none}
@@ -172,7 +177,7 @@ input.config-input{font-family:'JetBrains Mono',monospace}
     <div class="nav" id="globalNav" style="padding:0;gap:4px;margin-left:8px">
       <div class="nav-pill active" id="navQueue"><span>Queue</span><span class="count" id="queueCount">—</span></div>
       <div class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">13</span></div>
-      <div class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span></div>
+      <div class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span><span id="prsFailBadge" style="display:none;background:#DC2626;color:#FFFFFF;border-radius:999px;padding:2px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700;line-height:1;align-items:center;gap:4px;flex-shrink:0"></span></div>
     </div>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
 
@@ -261,7 +266,29 @@ let configSection='scanning', configRepo=null, configDirty=false, configSnapshot
 let agentPresetsCache={presets:{},placeholders:[]};
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
+let bugPollGen = 0; // bumped on every renderBug(); stale pollAutoFix chains check this and bail without touching the DOM
+let autofixJobs = [];
+let autofixPrKeys = new Set();
+let _optimisticAutofix = new Map(); // bugId|prKey -> {ts, job}
 let autoFixCollapsed = localStorage.getItem('devflow:autoFixCollapsed') === 'true';
+
+function isPrAutofixing(pr){
+  if(!pr || !pr.repo) return false;
+  if(!autofixJobs || !autofixJobs.length) return false;
+  // Direct PR key is the most precise — use the PrKeys set first (covers conflict autofix where pr is known)
+  if(autofixPrKeys.has(`${pr.repo}:${pr.number}`)) return true;
+  for(const job of autofixJobs){
+    if(job.repo !== pr.repo) continue;
+    // If job already has a PR, it should only match via PrKeys above. Don't fall through to bugId/headRefName
+    // matches which would incorrectly mark a different PR in same repo as autofixing (e.g. PR B showing as
+    // autofixing because job for PR A shares the same detailBugId/headRefName).
+    if(job.pr) continue;
+    if(job.bugId && pr.headRefName===`fix/${job.bugId}`) return true;
+    if(job.bugId && pr.detailBugId===job.bugId) return true;
+    if(job.bugId===`${pr.repo.replaceAll('/', '__')}__${pr.number}`) return true;
+  }
+  return false;
+}
 let globalRepo = null;        // null = All, string "owner/repo" — only setGlobalRepo() writes this
 let pendingGlobalRepo = null; // ?repo= parsed before overview loads, re-validated after first load()
 let bulkSelected = new Set(); // keys "owner/repo:number"
@@ -506,14 +533,72 @@ async function refreshAutofixRunning(){
     const data=await r.json();
     const jobs=data.jobs||[];
     const next=new Set();
+    const nextJobs=[];
+    const nextPrKeys=new Set();
     for(const job of jobs){
       // server's listJobs doesn't currently send `running` — status is the source
-      if(job.status==='running') next.add(job.bugId);
+      if(job.status==='running'){
+        next.add(job.bugId);
+        nextJobs.push(job);
+        if(job.pr && job.repo) nextPrKeys.add(`${job.repo}:${job.pr}`);
+      }
     }
-    // only re-render if set changed and we're on queue
-    const same = next.size===autofixRunning.size && [...next].every(id=> autofixRunning.has(id));
+    // Keep optimistic entries that haven't yet appeared in server list (grace 30s) so queue doesn't flicker and allows immediate double-click prevention
+    const now = Date.now();
+    for(const [key, entry] of _optimisticAutofix.entries()){
+      if(now - entry.ts > 30000){
+        _optimisticAutofix.delete(key);
+        continue;
+      }
+      // key is bugId for bug autofix or repo:pr for conflict
+      if(key.includes(':')){
+        // prKey
+        if(!nextPrKeys.has(key)){
+          nextPrKeys.add(key);
+          // also ensure job exists for isPrAutofixing
+          if(!nextJobs.some(j=> `${j.repo}:${j.pr}`===key)){
+            nextJobs.push(entry.job);
+          }
+        }
+      } else {
+        // bugId
+        if(!next.has(key)){
+          next.add(key);
+          if(!nextJobs.some(j=> j.bugId===key)){
+            nextJobs.push(entry.job);
+          }
+        }
+      }
+    }
+    // Clean up optimistic entries that are now confirmed in server list
+    for(const key of [..._optimisticAutofix.keys()]){
+      if(key.includes(':')){
+        if(nextPrKeys.has(key) && nextJobs.some(j=> `${j.repo}:${j.pr}`===key && j.status==='running')){
+          // check if server actually has it (not just optimistic) - if server has it, remove optimistic
+          const serverHas = jobs.some(j=> j.status==='running' && `${j.repo}:${j.pr}`===key);
+          if(serverHas) _optimisticAutofix.delete(key);
+        }
+      } else {
+        if(next.has(key)){
+          const serverHas = jobs.some(j=> j.status==='running' && j.bugId===key);
+          if(serverHas) _optimisticAutofix.delete(key);
+        }
+      }
+    }
+    const same = next.size===autofixRunning.size && [...next].every(id=> autofixRunning.has(id))
+      && nextPrKeys.size===autofixPrKeys.size && [...nextPrKeys].every(k=> autofixPrKeys.has(k))
+      && nextJobs.length===autofixJobs.length;
+    const prevSize = autofixRunning.size;
     autofixRunning=next;
-    if(!same && view==='queue') render();
+    autofixJobs=nextJobs;
+    autofixPrKeys=nextPrKeys;
+    if(!same){
+      if(view==='queue' || view==='prs' || view==='pr') render();
+      // A job finished (or new one started) — the set of open PRs may have changed
+      // (autofix creates a new PR on success). Refresh overview promptly so the
+      // nav PR count doesn't stay stale until the next 60s auto-refresh.
+      if(prevSize !== next.size) load({isAuto:true});
+    }
   }catch{}
 }
 async function load(opts={}){
@@ -521,16 +606,24 @@ async function load(opts={}){
   const isDetailAtStart = ['bug','pr','config','repo','repos','prs'].includes(viewAtStart);
   const hadOverview = !!overview;
   const isAuto = !!opts.isAuto;
-  try{
-    const cached=await fetchOverview(true);
-    if(cached && cached.queue){
-      overview=cached; lastGeneratedAt=cached.generatedAt;
-      validateGlobalRepo();
-      // don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
-      if(!isAuto && (!isDetailAtStart || !hadOverview) && !(viewAtStart==='config' && configDirty)) render();
-      updateChrome();
-    }
-  }catch{}
+  // Use cached overview only for the initial paint (no overview yet). On subsequent
+  // loads the in-memory overview may contain optimistic patches (e.g. bulk-merge
+  // removals or add-repo inserts) that haven't been written to overview.json yet.
+  // Fetching cached here would clobber those patches with stale disk state and
+  // make the nav PR count (and queue count) flicker back to the old value until
+  // the live fetch completes — that's the "doesn't update all the time" bug.
+  if(!hadOverview){
+    try{
+      const cached=await fetchOverview(true);
+      if(cached && cached.queue){
+        overview=cached; lastGeneratedAt=cached.generatedAt;
+        validateGlobalRepo();
+        // don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
+        if(!isAuto && (!isDetailAtStart || !hadOverview) && !(viewAtStart==='config' && configDirty)) render();
+        updateChrome();
+      }
+    }catch{}
+  }
   try{
     const live=await fetchOverview(false);
     overview=live; lastGeneratedAt=live.generatedAt;
@@ -582,11 +675,27 @@ function updateChrome(){
   document.getElementById('reposCount').textContent=overview.repos.length;
   const totalPRs=scopedRepos.reduce((a,r)=>a+(r.openPRs?.filter(pr=> String(pr.state).toUpperCase()==='OPEN').length||0),0);
   document.getElementById('prsCount').textContent=totalPRs+' open';
+  const ciCounts={pass:0,pending:0,fail:0,unknown:0}; for(const r of scopedRepos) for(const pr of (r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN')) ciCounts[pr.ci||'unknown']++;
+  // surface failing CI on the PR nav pill so it's visible from queue/config without opening PR list
+  const prsFailBadge=document.getElementById('prsFailBadge');
+  if(prsFailBadge){
+    const failN=ciCounts.fail;
+    if(failN>0){
+      prsFailBadge.textContent='● '+failN;
+      prsFailBadge.title=failN+' PR'+(failN===1?'':'s')+' with failing CI — click PRs to view';
+      prsFailBadge.style.display='inline-flex';
+      // keep badge red even when pill is active (active .count gets white bg, but this stays red)
+      document.getElementById('navPRs')?.setAttribute('data-has-fail','1');
+    } else {
+      prsFailBadge.style.display='none';
+      prsFailBadge.title='';
+      document.getElementById('navPRs')?.removeAttribute('data-has-fail');
+    }
+  }
   document.getElementById('pendingBig').textContent=qScoped.length;
   document.getElementById('acrossRepos').textContent= focused ? `in ${shortName}` : `across ${new Set(overview.queue.map(b=>b.repo)).size} repos`;
   const pCounts={P1:0,P2:0,P3:0,none:0}; for(const b of qScoped) pCounts[b.priority||'none']++;
   document.getElementById('prioChips').innerHTML=`<span style="background:#DC2626;color:#FFFFFF;border-radius:999px;padding:3px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P1 ×${pCounts.P1}</span><span style="background:#111111;color:#FFFFFF;border-radius:999px;padding:3px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P2 ×${pCounts.P2}</span><span style="background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;border-radius:999px;padding:2px 7px;font-family:'JetBrains Mono';font-size:10px;font-weight:700">P3 ×${pCounts.P3}</span>`;
-  const ciCounts={pass:0,pending:0,fail:0,unknown:0}; for(const r of scopedRepos) for(const pr of (r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN')) ciCounts[pr.ci||'unknown']++;
   document.getElementById('prStats').innerHTML=`<span style="color:#111111">${totalPRs}</span><span style="font-size:12px;color:#059669">${ciCounts.pass} passing</span><span style="font-size:12px;color:#F59E0B">${ciCounts.pending} pending</span><span style="font-size:12px;color:#DC2626">${ciCounts.fail} failing</span>`;
   const live=scopedRepos.filter(r=>r.deployedSha || r.lastRun?.ok).length, unknown=scopedRepos.filter(r=>!r.deployedSha && !r.lastRun?.ok && !r.deployConfigured).length, none=scopedRepos.filter(r=>r.deployConfigured===false).length;
   document.getElementById('deployStats').innerHTML=`<span style="color:#111111">${live} live</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${unknown} unknown</span><span style="font-family:'JetBrains Mono';font-size:11px;color:#6B7280">· ${none} none</span>`;
@@ -918,7 +1027,28 @@ function openAddRepoModal(prefillFullName){
   };
 }
 
+let _lastRenderView=null, _lastRenderPR=null, _lastRenderBug=null, _lastRenderRepo=null;
 function render(){
+  // When navigating to a new view/PR/bug/repo, start at top — don't preserve scroll from previous page (e.g. scrolled PR list → PR detail should not stay scrolled).
+  const navChanged = view!==_lastRenderView || selectedPR!==_lastRenderPR || selectedBugId!==_lastRenderBug || selectedRepo!==_lastRenderRepo;
+  if(navChanged){
+    // Kill inflight PR diff fetch and bug/PR autofix timers so they don't land on the wrong view
+    if(window._prDiffPending){ try{ window._prDiffPending.abort(); }catch{} window._prDiffPending=null; }
+    if(window._bugAutoFixPoll){ clearTimeout(window._bugAutoFixPoll); window._bugAutoFixPoll=null; }
+    if(window._prAutofixPoll){ clearInterval(window._prAutofixPoll); window._prAutofixPoll=null; }
+    if(window._prPrPoll){ clearInterval(window._prPrPoll); window._prPrPoll=null; }
+    if(navChanged && ['pr','bug','repo','repos','prs','config','queue'].includes(view)){
+      window.scrollTo(0,0);
+    }
+  }
+  _lastRenderView=view; _lastRenderPR=selectedPR; _lastRenderBug=selectedBugId; _lastRenderRepo=selectedRepo;
+  // Clear stale PR-detail autofix intervals when navigating away from pr detail —
+  // otherwise the old closure keeps polling for the old prNum and overwrites the
+  // new PR's button (bug: PR B shows autofixing because PR A's job is still running).
+  if(view!=='pr'){
+    if(window._prAutofixPoll){ clearInterval(window._prAutofixPoll); window._prAutofixPoll=null; }
+    if(window._prPrPoll){ clearInterval(window._prPrPoll); window._prPrPoll=null; }
+  }
   if(view==='config'){ document.getElementById('app').setAttribute('data-config-density','linear'); renderConfig(); updateChrome(); return; }
   document.getElementById('app').removeAttribute('data-config-density');
   if(view==='repos'){ renderReposList(); updateChrome(); return; }
@@ -1106,17 +1236,25 @@ function renderPRsList(){
       const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+fmtAge(pr.updatedAt) : '—';
       const sel = bulkSelected.has(bulkKey(pr));
       const isConflict = String(pr.mergeable||'').toUpperCase()==='CONFLICTING';
-      const rowBg = isConflict ? (sel ? '#FEE2E2' : '#FEF2F2') : (sel ? '#EFF6FF' : '#FFFFFF');
-      const rowBottom = sel ? '1px solid #BFDBFE' : (isConflict ? '1px solid #FECACA' : '1px solid #E5E7EB');
-      const rowLeft = isConflict ? 'border-left:3px solid #DC2626;' : '';
+      const isAutofix = isPrAutofixing(pr);
+      const isDraft = !!pr.isDraft;
+      const rowBg = isAutofix ? (sel ? '#FFFBEB' : '#FFFBEB') : isDraft ? (sel ? '#FFFBEB' : '#FFFBEB') : isConflict ? (sel ? '#FEE2E2' : '#FEF2F2') : (sel ? '#EFF6FF' : '#FFFFFF');
+      const rowBottom = sel ? '1px solid #BFDBFE' : isAutofix ? '1px solid #FDE68A' : isDraft ? '1px solid #FDE68A' : isConflict ? '1px solid #FECACA' : '1px solid #E5E7EB';
+      const rowLeft = isAutofix ? 'border-left:3px solid #F59E0B;' : isDraft ? 'border-left:3px solid #F59E0B;' : isConflict ? 'border-left:3px solid #DC2626;' : '';
+      const autofixPill = isAutofix ? `<span style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#92400E;white-space:nowrap;flex-shrink:0"><span class="spinner" style="width:10px;height:10px;border-width:1.5px"></span>autofix</span>` : '';
+      const draftPill = !isAutofix && isDraft ? `<span style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0;color:#92400E">◐ draft</span>` : '';
+      const dot = isAutofix ? `` : isDraft ? `<span style="width:8px;height:8px;border-radius:999px;background:#F59E0B;flex-shrink:0;box-shadow:0 0 0 3px #FFFBEB"></span>` : isConflict ? `<span style="width:8px;height:8px;border-radius:999px;background:#DC2626;flex-shrink:0;box-shadow:0 0 0 3px #FEE2E2"></span>` : '';
+      const numberStyle = isAutofix ? 'color:#92400E;font-weight:700' : isDraft ? 'color:#92400E;font-weight:700' : isConflict ? 'color:#991B1B;font-weight:700' : '';
+      const titleColor = isAutofix ? 'color:#92400E' : isDraft ? 'color:#92400E' : isConflict ? 'color:#991B1B' : 'color:#111111';
+      const ciPill = isConflict ? `<span style="background:#DC2626;color:#FFFFFF;border:1px solid #DC2626;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:#FFFFFF;flex-shrink:0"></span>conflicts</span>` : ((pr.ci && pr.ci!=='unknown') ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}</span>` : '');
 
       h+=`<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:${rowBottom};${rowLeft}background:${rowBg};" data-pr-row="${pr.repo}:${pr.number}">`+
-        `<input type="checkbox" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel?'checked':''} style="width:16px;height:16px;flex-shrink:0;accent-color:${isConflict?'#DC2626':'#111111'}">`+
-        (isConflict ? `<span style="width:8px;height:8px;border-radius:999px;background:#DC2626;flex-shrink:0;box-shadow:0 0 0 3px #FEE2E2"></span>` : '')+
-        `<span class="mono" style="font-size:12px;${isConflict?'color:#991B1B;font-weight:700':''}">#${pr.number}</span>`+
-        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;${isConflict?'color:#991B1B':'color:#111111'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;font-weight:500;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="font-family:Space Grotesk;font-weight:500;color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
-        (isConflict ? `<span style="background:#DC2626;color:#FFFFFF;border:1px solid #DC2626;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:700;white-space:nowrap;flex-shrink:0"><span style="width:7px;height:7px;border-radius:999px;background:#FFFFFF;flex-shrink:0"></span>conflicts</span>` : ((pr.ci && pr.ci!=='unknown') ? `<span style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:999px;padding:3px 10px;display:flex;gap:6px;align-items:center;font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;white-space:nowrap"><span style="width:7px;height:7px;border-radius:999px;background:${ciColor};flex-shrink:0"></span>${esc(pr.ci)}</span>` : ''))+
-        `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px;font-weight:600;${isConflict?'border-color:#FECACA;color:#991B1B':''}">Review →</button></div>`;
+        `<input type="checkbox" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel?'checked':''} style="width:16px;height:16px;flex-shrink:0;accent-color:${isAutofix?'#F59E0B':isDraft?'#F59E0B':isConflict?'#DC2626':'#111111'}">`+
+        dot+
+        `<span class="mono" style="font-size:12px;${numberStyle}">#${pr.number}</span>`+
+        `<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;${titleColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(pr.title)}</div><div class="mono" style="font-size:11px;font-weight:500;color:#6B7280">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span style="font-family:Space Grotesk;font-weight:500;color:#9CA3AF">${esc(updatedStr)}</span></div></div>`+
+        autofixPill + draftPill + ciPill+
+        `<button class="btn" data-pr="${pr.number}" data-repo="${esc(pr.repo)}" style="padding:6px 12px;font-weight:600;${isAutofix?'border-color:#FDE68A;color:#92400E':isDraft?'border-color:#FDE68A;color:#92400E':isConflict?'border-color:#FECACA;color:#991B1B':''}">Review →</button></div>`;
     }
   }
   h+='</div></div>';
@@ -1513,20 +1651,62 @@ async function renderPR(){
   const _cacheKey = `${repo}:${prNum}`; const _cached = window._diffCache && window._diffCache[_cacheKey]; const _cachedHtml = _cached ? renderDiff(_cached.text, _cached.conflicted) : null;
   h+=`<div class="split" style="padding-bottom:32px"><div class="diff-pane">${descHtml}<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;margin-top:${descHtml ? '16px' : '0'};border-top:${descHtml ? '1px solid #E5E7EB' : 'none'}"><div style="display:flex;gap:10px;align-items:center"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase">Diff</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">3 files</span><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#059669">+18</span><span style="background:#FEF2F2;border:1px solid #FECACA;border-radius:999px;padding:2px 7px;font-family:JetBrains Mono;font-size:11px;color:#DC2626">−7</span></div></div><div id="diffWrap" style="padding:0" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div style="display:flex;align-items:center;gap:10px;padding:20px;color:#9CA3AF;font-family:JetBrains Mono;font-size:11px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Loading diff…</span></div>`}</div></div>`;
   const isMerged = String(pr.state||'OPEN').toUpperCase()==='MERGED';
+  const isDraft = !!pr.isDraft;
   const ciOk = pr.ci==='pass' || pr.ci==='unknown';
   const ciDisplay = pr.ci==='unknown' ? 'no checks' : ciOk ? 'CI passing' : 'CI '+pr.ci;
   const ciColor = pr.ci==='unknown' ? '#9CA3AF' : ciOk ? '#059669' : '#F59E0B';
-  const canMerge = !isMerged && pr.mergeable!=='CONFLICTING';
+  const canMerge = !isMerged && !isDraft && pr.mergeable!=='CONFLICTING';
   const hasConflict = !isMerged && pr.mergeable==='CONFLICTING';
   h+=`<div class="right-rail">`;
   // Checks + Deploy moved to rail (diff-first, per mockup — no deploy command here, modal only)
-  h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Checks</div>`;
-  for(const chk of (pr.statusCheckRollup||[]).slice(0,3)){ h+=`<div style="display:flex;gap:6px;align-items:center"><span style="color:#059669">✓</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(chk.name||'test')}</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${esc(chk.conclusion||chk.state||'')}</span></div>`; }
-  if(!pr.statusCheckRollup?.length) h+=`<div style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">No checks</div>`;
-  h+=`</div>`;
+  // Surface CI failures explicitly so user doesn't need to open GitHub
+  {
+    const rollup = pr.statusCheckRollup || [];
+    const isFail = pr.ci === 'fail';
+    const isPending = pr.ci === 'pending';
+    const cardBorder = isFail ? '#FECACA' : isPending ? '#FDE68A' : '#E5E7EB';
+    const cardBg = isFail ? '#FEF2F2' : '#FFFFFF';
+    const headerColor = isFail ? '#991B1B' : isPending ? '#92400E' : '#9CA3AF';
+    const failCount = rollup.filter(c=>{const v=(c.conclusion||c.state||'').toUpperCase(); return v==='FAILURE'||v==='FAILED'||v==='ERROR';}).length;
+    const headerText = !rollup.length ? 'Checks \u00b7 no checks' : isFail ? `Checks \u00b7 ${failCount} failing` : isPending ? 'Checks \u00b7 pending' : `Checks \u00b7 ${rollup.length} passing`;
+    h+=`<div style="background:${cardBg};border:1px solid ${cardBorder};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><div style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${headerColor};display:flex;align-items:center;gap:6px">${esc(headerText)}${isFail ? `<span style="background:#DC2626;color:#FFFFFF;border-radius:999px;padding:1px 6px;font-size:10px;letter-spacing:0">fail</span>` : isPending ? `<span style="background:#F59E0B;color:#FFFFFF;border-radius:999px;padding:1px 6px;font-size:10px;letter-spacing:0">pending</span>` : ''}<span style="margin-left:auto;font-family:Space Grotesk;font-size:10px;font-weight:500;color:#9CA3AF">${esc(pr.ci||'unknown')}</span></div>`;
+    if(!rollup.length){
+      h+=`<div style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#9CA3AF">No checks reported</div>`;
+    } else {
+      const orderForCheck = (c)=>{ const s=(c.conclusion||c.state||'').toUpperCase(); if(s==='FAILURE'||s==='FAILED'||s==='ERROR') return 0; if(s==='PENDING'||s==='IN_PROGRESS'||s==='QUEUED'||s==='WAITING'||s==='ACTION_REQUIRED') return 1; if(s==='SUCCESS'||s==='SKIPPED'||s==='NEUTRAL') return 2; return 1; };
+      const sorted=[...rollup].sort((a,b)=> orderForCheck(a)-orderForCheck(b) || (a.name||'').localeCompare(b.name||''));
+      const toShow = sorted.slice(0,8);
+      for(const chk of toShow){
+        const raw=(chk.conclusion||chk.state||'').toUpperCase();
+        const isChkFail = raw==='FAILURE'||raw==='FAILED'||raw==='ERROR';
+        const isChkPending = raw==='PENDING'||raw==='IN_PROGRESS'||raw==='QUEUED'||raw==='WAITING'||raw==='ACTION_REQUIRED';
+        const isChkPass = raw==='SUCCESS'||raw==='SKIPPED'||raw==='NEUTRAL';
+        const icon = isChkFail ? '\u2715' : isChkPending ? '\u25CF' : isChkPass ? '\u2713' : '\u00b7';
+        const iconBg = isChkFail ? '#DC2626' : isChkPending ? '#F59E0B' : isChkPass ? '#059669' : '#9CA3AF';
+        const rowBg = isChkFail ? '#FFFFFF' : 'transparent';
+        const rowBorder = isChkFail ? '1px solid #FECACA' : '1px solid transparent';
+        const name = esc(chk.name||chk.workflowName||'check');
+        const conclusion = esc(chk.conclusion||chk.state||'');
+        const url = chk.detailsUrl || chk.targetUrl || chk.url || '';
+        const nameHtml = url ? `<a href="${esc(url)}" target="_blank" style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">${name} \u2197</a>` : `<span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${name}</span>`;
+        h+=`<div style="display:flex;gap:8px;align-items:center;background:${rowBg};border:${rowBorder};border-radius:8px;padding:6px 8px"><span style="width:16px;height:16px;border-radius:999px;background:${iconBg};color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;flex-shrink:0;line-height:1">${icon}</span>${nameHtml}<span style="margin-left:auto;font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:${isChkFail?'#991B1B':isChkPending?'#92400E':'#059669'}">${conclusion}</span></div>`;
+      }
+      if(sorted.length>8){
+        const remaining=sorted.length-8;
+        const failedRemaining=sorted.slice(8).filter(c=>{const s=(c.conclusion||c.state||'').toUpperCase(); return s==='FAILURE'||s==='FAILED'||s==='ERROR';}).length;
+        h+=`<div style="font-family:Space Grotesk;font-size:11px;color:#6B7280;text-align:center">+${remaining} more${failedRemaining? ` (${failedRemaining} failing)` : ''} \u2014 <a href="https://github.com/${esc(repo)}/pull/${esc(String(pr.number))}/checks" target="_blank" style="color:#2563EB">view on GitHub \u2197</a></div>`;
+      } else if(isFail){
+        h+=`<div style="font-family:Space Grotesk;font-size:10px;color:#991B1B;text-align:center"><a href="https://github.com/${esc(repo)}/pull/${esc(String(pr.number))}/checks" target="_blank" style="color:#DC2626">View logs on GitHub \u2197</a></div>`;
+      }
+    }
+    h+=`</div>`;
+  }
   h+=`<div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px"><div style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Deploy</div><div style="font-family:Space Grotesk;font-size:11px;color:#6B7280">${repoState.deployedSha? esc(repoState.deployedSha)+' ✓' : 'unknown — last run Oct 21'}</div></div>`;
   if(!isMerged && pr.mergeable==='CONFLICTING'){
-    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px;min-width:0;box-sizing:border-box"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1;min-width:0;width:100%;box-sizing:border-box"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;margin-top:6px;min-width:0;word-break:break-word;overflow-wrap:anywhere"></div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;width:100%;box-sizing:border-box;min-width:0"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;max-width:100%;justify-content:center;box-sizing:border-box;min-width:0;flex-shrink:0">Autofix conflict</button><span style="font-family:Space Grotesk;font-size:10px;font-weight:500;color:#9CA3AF;text-align:center;word-break:break-word;overflow-wrap:anywhere">rebase ${esc(pr.headRefName)} onto ${esc(pr.baseRefName||'main')} — must resolve before merge</span></div></div></div>`;
+    h+=`<div id="conflictWrap" style="background:#FEF2F2;border:1px solid #FECACA;border-radius:12px;padding:12px 14px;display:flex;gap:10px;min-width:0;box-sizing:border-box"><span style="width:26px;height:26px;border-radius:999px;background:#DC2626;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">0</span><div style="flex:1;min-width:0;width:100%;box-sizing:border-box"><div style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#991B1B">Conflicts with ${esc(pr.baseRefName||'main')}</div><div id="conflictBody" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280;margin-top:6px;min-width:0;word-break:break-word;overflow-wrap:anywhere"></div><div style="display:flex;flex-direction:column;gap:6px;margin-top:10px;width:100%;box-sizing:border-box;min-width:0"><button class="btn primary" id="autofixConflictBtn" style="padding:8px 12px;font-size:12px;width:100%;max-width:100%;justify-content:center;box-sizing:border-box;min-width:0;flex-shrink:0">Autofix conflict</button></div></div></div>`;
+  }
+  if(!isMerged && isDraft){
+    h+=`<div id="draftWrap" style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:12px 14px;display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:#F59E0B;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">◐</span><div style="flex:1"><div style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#92400E">Draft — not mergeable</div><div style="font-family:Space Grotesk;font-size:12px;font-weight:500;color:#6B7280;margin-top:4px">GitHub blocks merge until this PR is marked <b>Ready for review</b>. PR #${pr.number} is still a draft.</div><button class="btn primary" id="markReadyBtn" style="margin-top:10px;width:100%;justify-content:center;background:#111111;color:#FFFFFF">Mark ready for review</button><div style="font-family:Space Grotesk;font-size:10px;color:#9CA3AF;margin-top:6px;text-align:center">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span> · then you can merge</div></div></div>`;
   }
   if(isMerged){
     h+=`<div id="railStep1" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">✓</span><div style="flex:1"><div style="font-size:13px;font-weight:700">Merged</div><div class="mono" style="font-size:11px;color:#6B7280">PR #${pr.number} · ${esc(pr.state||'merged')} · ${esc(pr.headRefName||'')}</div><div class="mono" style="font-size:10px;color:#9CA3AF;margin-top:2px">gh pr merge ${pr.number} --squash</div></div></div>`;
@@ -1542,7 +1722,7 @@ async function renderPR(){
     const btnBg = canMerge ? '#111111' : '#F3F4F6';
     const btnColor = canMerge ? '#FFFFFF' : '#9CA3AF';
     const btnBorder = canMerge ? '#111111' : '#E5E7EB';
-    h+=`<div id="railStep1" style="background:${cardBg};border:1px solid ${cardBorder};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;opacity:${cardOpacity}"><div style="display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:${stepBg};color:${stepColor};border:1px solid ${stepBorder};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">1</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:${isDisabled?'#6B7280':'#111111'}">${ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:${isDisabled?'#9CA3AF':ciColor}">${ciDisplay} · ${esc(pr.mergeable||'unknown')}</div><div class="mono" style="font-size:10px;font-weight:500;color:#9CA3AF;margin-top:2px">${canMerge ? 'gh pr merge '+pr.number+' --squash' : (pr.mergeable==='CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks')}</div></div></div><button class="btn" id="mergeBtn2" style="width:100%;justify-content:center;background:${btnBg};color:${btnColor};border-color:${btnBorder}" ${canMerge?'':'disabled'}>Merge</button><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;opacity:${isDisabled?'0.62':1}"><input type="checkbox" id="deleteBranchRail" ${isDisabled?'disabled':''}> Delete branch after merge</label></div>`;
+    h+=`<div id="railStep1" style="background:${cardBg};border:1px solid ${cardBorder};border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;opacity:${cardOpacity}"><div style="display:flex;gap:10px"><span style="width:26px;height:26px;border-radius:999px;background:${stepBg};color:${stepColor};border:1px solid ${stepBorder};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">1</span><div style="flex:1"><div style="font-size:13px;font-weight:700;color:${isDisabled?'#6B7280':'#111111'}">${isDraft ? 'Draft' : (ciOk ? 'Ready to merge' : 'Checks pending')} · PR #${pr.number}</div><div style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:${isDisabled?'#9CA3AF':ciColor}">${isDraft ? 'draft · mark ready first' : ciDisplay+' · '+esc(pr.mergeable||'unknown')}</div><div class="mono" style="font-size:10px;font-weight:500;color:#9CA3AF;margin-top:2px">${canMerge ? 'gh pr merge '+pr.number+' --squash' : (isDraft ? 'Draft — mark ready for review first' : (pr.mergeable==='CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'))}</div></div></div><button class="btn" id="mergeBtn2" style="width:100%;justify-content:center;background:${btnBg};color:${btnColor};border-color:${btnBorder}" ${canMerge?'':'disabled'}>Merge</button><label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;opacity:${isDisabled?'0.62':1}"><input type="checkbox" id="deleteBranchRail" ${isDisabled?'disabled':''}> Delete branch after merge</label></div>`;
   }
   const deployEnabled = isMerged;
   const deployBg = deployEnabled ? '#111111' : '#FFFFFF';
@@ -1556,46 +1736,97 @@ async function renderPR(){
   $app.innerHTML=h;
   document.getElementById('backBtn')?.addEventListener('click',()=>{view='prs';pushUrl();render();});
   document.getElementById('prRepoBtn')?.addEventListener('click',()=>{ selectedRepo=repo; view='repo'; pushUrl(); render(); });
+  document.getElementById('markReadyBtn')?.addEventListener('click', async()=>{
+    const btn=document.getElementById('markReadyBtn');
+    if(!btn) return;
+    btn.disabled=true;
+    const prev=btn.innerHTML;
+    btn.innerHTML='<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> marking ready…';
+    try{
+      const r=await fetch(`/api/prs/${repo}/${prNum}/ready`,{method:'POST'});
+      const j=await r.json();
+      if(!r.ok) throw new Error(j.error||'failed');
+      showToast(j.alreadyReady ? 'Already ready for review' : 'Marked ready for review ✓');
+      await load();
+      await renderPR();
+      updateChrome();
+      btn.innerHTML='Ready ✓';
+    }catch(e){
+      btn.disabled=false;
+      btn.innerHTML=prev;
+      showToast('Mark ready failed: '+e.message, 3500);
+    }
+  });
   document.getElementById('mergeBtn2')?.addEventListener('click',()=> openMergeModal(repo, prNum, pr.detailBugId));
   document.getElementById('railDeploy')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railDry')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railClose')?.addEventListener('click',()=> openCloseModal(pr.detailBugId));
   const autofixBtn=document.getElementById('autofixConflictBtn');
+  // Clear any intervals leaked from a previous PR detail render (stale closure would
+  // otherwise keep polling for the old prNum/repo and overwrite the new PR's button
+  // with the old PR's autofixing state — the bug where visiting PR B after starting
+  // autofix on PR A shows B as autofixing).
+  if(window._prAutofixPoll){ clearInterval(window._prAutofixPoll); window._prAutofixPoll=null; }
+  if(window._prPrPoll){ clearInterval(window._prPrPoll); window._prPrPoll=null; }
   let autofixPoll=null;
+  let prPoll=null;
   async function refreshAutofixConflictState(){
-    if(!pr.detailBugId) return;
+    // Guard against stale closure: if user navigated to a different PR while this async fetch was in-flight,
+    // don't overwrite the new PR's button with the old PR's job. Captured repo/prNum must still match globals.
+    const expectedRepo = repo;
+    const expectedPrNum = prNum;
+    const isStale = ()=> view!=='pr' || selectedRepo!==expectedRepo || selectedPR!==expectedPrNum;
+    if(isStale()) return;
+    const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
+    const candidates = [];
+    async function tryFetch(id){
+      if(!id) return;
+      try{
+        const r=await fetch(`/api/autofix/${encodeURIComponent(id)}`);
+        if(r.ok){ const j=await r.json(); candidates.push(j); }
+      }catch{}
+    }
+    await tryFetch(pr.detailBugId);
+    if(fallbackKey !== pr.detailBugId) await tryFetch(fallbackKey);
     try{
-      const r=await fetch(`/api/autofix/${encodeURIComponent(pr.detailBugId)}`);
-      if(!r.ok) return;
-      const j=await r.json();
-      const btn=document.getElementById('autofixConflictBtn');
-      if(!btn) return;
-      if(j.status==='running' || j.running){
+      const r=await fetch('/api/autofix');
+      if(r.ok){
+        const data=await r.json();
+        const jobs=data.jobs||[];
+        for(const j of jobs){
+          if(String(j.pr)===String(prNum) && j.repo===repo){
+            if(!candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
+          } else if(!j.pr && pr.detailBugId && j.bugId===pr.detailBugId && !candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
+        }
+      }
+    }catch{}
+    let job = candidates.find(j=> j.status==='running' || j.running) || candidates[0] || null;
+    const btn=document.getElementById('autofixConflictBtn');
+    if(!btn) return;
+    if(isStale()) return;
+    if(job && (job.status==='running' || job.running)){
         btn.disabled=true;
         btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> autofixing…`;
         if(!autofixPoll){
-          autofixPoll=setInterval(refreshAutofixConflictState, 5000);
-          // also poll PR mergeable while autofixing
-          const prPoll=setInterval(async()=>{
-            try{
-              const rr=await fetch(`/api/prs/${repo}/${prNum}`);
-              const jj=await rr.json();
-              if(jj.mergeable && jj.mergeable!=='CONFLICTING'){
-                clearInterval(prPoll); clearInterval(autofixPoll); autofixPoll=null;
-                await load(); await renderPR(); updateChrome();
-              }
-            }catch{}
-          }, 7000);
-          // stop polling after 10m
-          setTimeout(()=>{ clearInterval(autofixPoll); autofixPoll=null; clearInterval(prPoll); }, 600000);
+          autofixPoll=setInterval(refreshAutofixConflictState, 5000); window._prAutofixPoll=autofixPoll;
+          if(!prPoll){
+            prPoll=setInterval(async()=>{
+              if(isStale()) return;
+              try{
+                const rr=await fetch(`/api/prs/${repo}/${prNum}`);
+                const jj=await rr.json();
+                if(jj.mergeable && jj.mergeable!=='CONFLICTING'){
+                  clearInterval(prPoll); window._prPrPoll=null; prPoll=null; clearInterval(autofixPoll); window._prAutofixPoll=null; autofixPoll=null;
+                  await load(); await renderPR(); updateChrome();
+                }
+              }catch{}
+            }, 7000); window._prPrPoll=prPoll;
+            setTimeout(()=>{ if(autofixPoll){ clearInterval(autofixPoll); window._prAutofixPoll=null; autofixPoll=null; } if(prPoll){ clearInterval(prPoll); window._prPrPoll=null; prPoll=null; } }, 600000);
+          }
         }
-      } else if(j.status==='done' || j.status==='handed-off' || j.status==='no-pr'){
-        const btn2=document.getElementById('autofixConflictBtn');
-        if(btn2){
-          btn2.disabled=false;
-          btn2.innerHTML=`Autofix conflict`;
-        }
-        // job finished — refresh PR to see if it's now mergeable
+      } else if(job && (job.status==='done' || job.status==='handed-off' || job.status==='no-pr' || job.status==='lookup-failed')){
+        btn.disabled=false;
+        btn.innerHTML=`Autofix conflict`;
         try{
           const rr=await fetch(`/api/prs/${repo}/${prNum}`);
           const jj=await rr.json();
@@ -1603,19 +1834,56 @@ async function renderPR(){
             await load(); await renderPR(); updateChrome();
           }
         }catch{}
-        if(autofixPoll){ clearInterval(autofixPoll); autofixPoll=null; }
+        if(autofixPoll){ clearInterval(autofixPoll); window._prAutofixPoll=null; autofixPoll=null; }
+        if(prPoll){ clearInterval(prPoll); window._prPrPoll=null; prPoll=null; }
+      } else {
+        btn.disabled=false;
+        btn.innerHTML=`Autofix conflict`;
+        if(autofixPoll){ clearInterval(autofixPoll); window._prAutofixPoll=null; autofixPoll=null; }
+        if(prPoll){ clearInterval(prPoll); window._prPrPoll=null; prPoll=null; }
       }
-    }catch{}
   }
-  // on load, if there's already a running autofix for this bug, show spinner
+  // on load, show spinner if an autofix is already running for this PR/bug (covers navigate-away-and-back)
   refreshAutofixConflictState();
   autofixBtn?.addEventListener('click', async()=>{
     const btn=document.getElementById('autofixConflictBtn');
     btn.disabled=true; btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> starting…`;
+    // Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
+    const _optKey=`${repo}:${prNum}`;
+    const _optBId=pr.detailBugId||`${repo.replaceAll('/', '__')}__${prNum}`;
+    try{ autofixPrKeys.add(_optKey); }catch{}
+    try{
+      if(!autofixJobs.some(x=> x.repo===repo && String(x.pr)===String(prNum))) autofixJobs.push({repo, pr:String(prNum), bugId:_optBId, status:'running'});
+      autofixRunning.add(_optBId);
+      _optimisticAutofix.set(_optKey, {ts: Date.now(), job: {repo, pr:String(prNum), bugId:_optBId, status:'running'}});
+      _optimisticAutofix.set(_optBId, {ts: Date.now(), job: {bugId:_optBId, repo, pr:String(prNum), status:'running'}});
+      if(view==='prs' || view==='pr') render();
+      updateChrome();
+      // fire-and-forget refresh to confirm server state quickly
+      refreshAutofixRunning();
+    }catch{}
     try{
       const r=await fetch('/api/autofix-conflict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr: prNum, bugId: pr.detailBugId})});
       const j=await r.json();
       if(!r.ok) throw new Error(j.error||'failed');
+      // Reconcile optimistic with server's actual bugId (may differ)
+      try{
+        const bId=j.bugId||_optBId;
+        if(bId!==_optBId){
+          // replace optimistic entry with server's real id
+          autofixRunning.delete(_optBId);
+          autofixRunning.add(bId);
+          // update job
+          const idx = autofixJobs.findIndex(x=> x.repo===repo && String(x.pr)===String(prNum));
+          if(idx!==-1) autofixJobs[idx].bugId=bId;
+          _optimisticAutofix.delete(_optBId);
+          _optimisticAutofix.delete(_optKey);
+          _optimisticAutofix.set(`${repo}:${prNum}`, {ts: Date.now(), job: {repo, pr:String(prNum), bugId:bId, status:'running'}});
+          _optimisticAutofix.set(bId, {ts: Date.now(), job: {bugId:bId, repo, pr:String(prNum), status:'running'}});
+          if(view==='prs' || view==='pr') render();
+          updateChrome();
+        }
+      }catch{}
       btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> autofixing…`;
       const el=document.getElementById('conflictBody');
       if(el) el.innerHTML+=`<div style="margin-top:8px;padding:8px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;font-size:11px">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||pr.detailBugId||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
@@ -1833,7 +2101,7 @@ function openMergeModal(repo, pr, bugId){ const railDel=document.getElementById(
     const suffix=deleteBranch?' --delete-branch':'';
     stepEl.innerHTML=`<span style="width:26px;height:26px;border-radius:999px;background:#FFFFFF;border:1px solid #FDE68A;display:flex;align-items:center;justify-content:center;flex-shrink:0"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span></span><div style="flex:1"><div style="font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px">Merging...</div><div class="mono" style="font-size:11px;color:#92400E">gh pr merge ${pr} --squash${suffix}</div><div class="shimmer-bar" style="margin-top:6px"></div></div>`;
   }
-  try{ const r=await fetch('/api/merge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr, deleteBranch})}); const j=await r.json(); if(j.ok){ if(j.alreadyMerged) out.innerHTML = ansiToHtml((j.warning||'PR already merged — treating as success.')+"\n\n"+JSON.stringify(j,null,2)); else out.innerHTML = ansiToHtml('Merged ✓\n'+(j.result?.stdout||'')+"\n"+JSON.stringify(j,null,2)); const chk=document.getElementById('check-merge'); if(chk){ chk.classList.add('done'); chk.innerHTML = ansiToHtml('✓'); } setTimeout(async ()=>{ document.getElementById('modal').classList.remove('open'); await load(); view='pr'; await renderPR(); updateChrome(); }, 600); btn.innerHTML = ansiToHtml('Merged'); return; } let msg=j.error||'Merge failed'; if(j.retryable) msg+='\n\nThis was a transient GitHub 504 (Unicorn) — retry in a few seconds, or check https://github.com/'+repo+'/pull/'+pr; out.innerHTML = ansiToHtml(msg+"\n\n"+(j.raw?j.raw.slice(0,1200):JSON.stringify(j,null,2))); btn.disabled=false; btn.innerHTML = ansiToHtml('Retry merge'); }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; btn.innerHTML = ansiToHtml('Retry merge'); } }; }
+  try{ const r=await fetch('/api/merge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr, deleteBranch})}); const j=await r.json(); if(j.ok){ if(j.alreadyMerged) out.innerHTML = ansiToHtml((j.warning||'PR already merged — treating as success.')+"\n\n"+JSON.stringify(j,null,2)); else out.innerHTML = ansiToHtml('Merged ✓\n'+(j.result?.stdout||'')+"\n"+JSON.stringify(j,null,2)); const chk=document.getElementById('check-merge'); if(chk){ chk.classList.add('done'); chk.innerHTML = ansiToHtml('✓'); } setTimeout(async ()=>{ document.getElementById('modal').classList.remove('open'); await load(); view='pr'; await renderPR(); updateChrome(); }, 600); btn.innerHTML = ansiToHtml('Merged'); return; } let msg=j.error||'Merge failed'; const isConflict = String(j.mergeable||'').toUpperCase()==='CONFLICTING' || /conflict|conflicting|merge conflicts|is a draft|draft —/i.test(j.error||'') || /conflict/i.test(j.raw||''); if(j.retryable) msg+='\n\nThis was a transient GitHub 504 (Unicorn) — retry in a few seconds, or check https://github.com/'+repo+'/pull/'+pr; if(isConflict) msg+='\n\nFix conflicts or mark ready before retrying — "Retry" would fail again.'; out.innerHTML = ansiToHtml(msg+"\n\n"+(j.raw?j.raw.slice(0,1200):JSON.stringify(j,null,2))); btn.disabled=false; if(isConflict){ btn.innerHTML = ansiToHtml('Close'); btn.onclick = ()=> document.getElementById('modal').classList.remove('open'); } else { btn.innerHTML = ansiToHtml('Retry merge'); } }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; const isConflictErr = /conflict|draft/i.test(e.message||''); if(isConflictErr){ btn.innerHTML = ansiToHtml('Close'); btn.onclick = ()=> document.getElementById('modal').classList.remove('open'); } else { btn.innerHTML = ansiToHtml('Retry merge'); } } }; }
 function openDeployModal(repo){ const rInfo=overview?.repos.find(x=>x.repo===repo); const cmd=rInfo?.deployInfo?.sshCmd || rInfo?.deployInfo?.cmd || 'no deploy configured'; const box=document.getElementById('modalBox'); box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Deploy ${esc(repo)}?</h3><div class="mono" style="font-size:11px;color:#6B7280;word-break:break-all;background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:8px">${esc(cmd)}</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div><div id="dOut" class="stream" style="display:none;margin-top:12px"></div></div>`; document.getElementById('modal').classList.add('open'); document.getElementById('dCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('dDry').onclick=async()=>{ const out=document.getElementById('dOut'); out.style.display='block'; out.innerHTML = ansiToHtml('Dry run — no changes.'); const r=overview?.repos.find(x=>x.repo===repo); out.innerHTML = ansiToHtml('Deploy type: '+(r?.deployConfigured?'configured':'none')+' — '+ (r?.deployConfigured? JSON.stringify(overview.repos.find(x=>x.repo===repo),null,2) : 'no deploy configured')); }; document.getElementById('dDo').onclick=async()=>{ const out=document.getElementById('dOut'); const btn=document.getElementById('dDo'); const cancelBtn=document.getElementById('dCancel'); const dryBtn=document.getElementById('dDry'); out.style.display='block'; out.innerHTML = `<div style="display:flex;align-items:center;gap:8px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Deploying…</span></div><div class="shimmer-bar" style="margin-top:8px"></div><div class="mono" style="font-size:11px;color:#9CA3AF;margin-top:6px">${esc(cmd)}</div><div id="dLive" style="margin-top:10px;white-space:pre-wrap;word-break:break-word"></div>`; const live=document.getElementById('dLive'); btn.disabled=true; btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> Deploying…`; if(cancelBtn) cancelBtn.disabled=true; if(dryBtn) dryBtn.disabled=true; let all=''; try{ const r=await fetch('/api/deploy?stream=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo})}); const ct=r.headers.get('content-type')||''; if(!r.ok && ct.includes('application/json')){ const j=await r.json(); throw new Error(j.error||'deploy failed'); } if(!r.body || !ct.includes('text/event-stream')){ const j=await r.json(); if(j.ok){ all=(j.result?.stdout||'')+(j.result?.stderr||''); if(live) live.innerHTML=ansiToHtml(all||JSON.stringify(j,null,2)); out.innerHTML = `<div style="display:flex;align-items:center;gap:8px;color:#059669"><span style="width:14px;height:14px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:10px">✓</span> Deployed ✓</div>` + ansiToHtml(all||JSON.stringify(j,null,2)); btn.innerHTML=`Deployed ✓`; const closeBtn=document.getElementById('railClose'); if(closeBtn){ closeBtn.disabled=false; closeBtn.textContent='Close now'; closeBtn.style.background='#111111'; closeBtn.style.color='#FFFFFF'; closeBtn.style.borderColor='#111111'; const card=closeBtn.closest('div[style*="border-radius:12px"]'); if(card) card.style.opacity='1'; } } else { throw new Error(j.error||JSON.stringify(j)); } return; } const reader=r.body.getReader(); const decoder=new TextDecoder(); let buf=''; const liveEl=document.getElementById('dLive')||live; const append=(s)=>{ all+=s; if(liveEl) { liveEl.innerHTML=ansiToHtml(all); liveEl.scrollTop=liveEl.scrollHeight; out.scrollTop=out.scrollHeight; } }; while(true){ const {done,value}=await reader.read(); if(done) break; buf+=decoder.decode(value,{stream:true}); let parts=buf.split('\n\n'); buf=parts.pop()||''; for(const part of parts){ if(!part.startsWith('data: ')) continue; try{ const data=JSON.parse(part.slice(6)); if(data.type==='stdout'||data.type==='stderr'){ append(data.chunk); } else if(data.type==='error'){ append('\n\n✗ '+data.error+'\n'); throw new Error(data.error); } else if(data.type==='done'){ append('\n\n✓ Done\n'); } }catch(e){ if(e.message && e.message.includes('✗')) throw e; } } } if(buf.startsWith('data: ')){ try{ const data=JSON.parse(buf.slice(6)); if(data.type==='stdout'||data.type==='stderr') append(data.chunk); }catch{} } btn.innerHTML=`Deployed ✓`; out.innerHTML = `<div style="display:flex;align-items:center;gap:8px;color:#059669"><span style="width:14px;height:14px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:10px">✓</span> Deployed ✓</div>` + ansiToHtml(all); const closeBtn2=document.getElementById('railClose'); if(closeBtn2){ closeBtn2.disabled=false; closeBtn2.textContent='Close now'; closeBtn2.style.background='#111111'; closeBtn2.style.color='#FFFFFF'; closeBtn2.style.borderColor='#111111'; const card2=closeBtn2.closest('div[style*="border-radius:12px"]'); if(card2) card2.style.opacity='1'; } }catch(e){ const live3=document.getElementById('dLive'); if(all){ if(live3) live3.innerHTML=ansiToHtml(all+'\n\n✗ '+e.message); else out.innerHTML=ansiToHtml(all+'\n\n✗ '+e.message); } else { out.innerHTML = ansiToHtml('Deploy failed:\n'+e.message); } btn.disabled=false; btn.innerHTML=`Deploy now`; if(cancelBtn) cancelBtn.disabled=false; if(dryBtn) dryBtn.disabled=false; } }; }
 function openCloseModal(bugId){ if(!bugId){ alert('No linked bug id on this PR — cannot close.'); return; } const box=document.getElementById('modalBox'); box.innerHTML=`<div style="padding:16px"><h3 style="margin:0 0 8px">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues (idempotent).</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream" style="display:none;margin-top:12px"></div></div>`; document.getElementById('modal').classList.add('open'); document.getElementById('cCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('cDo').onclick=async()=>{ const out=document.getElementById('cOut'); const btn=document.getElementById('cDo'); const cancelBtn=document.getElementById('cCancel'); out.style.display='block'; out.innerHTML=`<div style="display:flex;align-items:center;gap:8px"><span class="spinner" style="width:14px;height:14px;border-width:2px"></span><span>Closing…</span></div><div class="shimmer-bar" style="margin-top:8px"></div>`; btn.disabled=true; btn.innerHTML=`<span class="spinner" style="width:12px;height:12px;border-width:2px"></span> Closing…`; if(cancelBtn) cancelBtn.disabled=true; try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId})}); const j=await r.json(); if(j.error) throw new Error(j.error); out.innerHTML = `<div style="display:flex;align-items:center;gap:8px;color:#059669"><span style="width:14px;height:14px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:10px">✓</span> Closed ✓</div>` + ansiToHtml(JSON.stringify(j,null,2)); btn.innerHTML=`Closed ✓`; const railBtn=document.getElementById('railClose'); if(railBtn){ railBtn.disabled=true; railBtn.textContent='Closed ✓'; railBtn.style.background='#F3F4F6'; railBtn.style.color='#9CA3AF'; railBtn.style.borderColor='#E5E7EB'; const card=railBtn.closest('div[style*="border-radius:12px"]'); if(card) card.style.opacity='0.55'; } }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; btn.innerHTML=`Close now`; if(cancelBtn) cancelBtn.disabled=false; } }; }
 
@@ -2053,11 +2321,14 @@ function ansiToHtml(str){
 
 async function renderBug(){
   const bugId=selectedBugId;
+  const myGen=++bugPollGen;
   $app.innerHTML=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px 20px"><div class="card"><div class="card-b">Loading bug ${esc(bugId)}…</div></div></div>`;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
   let bug=null;
   if(overview){ for(const r of overview.repos){ const f=(r.pendingBugs||[]).find(b=>b.id===bugId); if(f){ bug={...f, repo:r.repo}; break; } } }
   if(!bug){ try{ const r=await fetch(`/api/bugs/${encodeURIComponent(bugId)}`); if(r.ok) bug=await r.json(); }catch{} }
+  // user navigated away (or into another bug) while the fetch was in flight — don't clobber the new view
+  if(myGen!==bugPollGen || view!=='bug' || selectedBugId!==bugId) return;
   if(!bug){ $app.innerHTML=`<div style="padding:10px 28px"><button class="btn" id="backBtn">← Queue</button></div><div style="padding:0 28px"><div style="border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:12px;color:#991B1B">Bug ${esc(bugId)} not found</div></div>`; document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();}); return; }
   let repoName = bug.repo;
   if(!repoName || String(repoName).startsWith('repo_')){
@@ -2073,27 +2344,25 @@ async function renderBug(){
   const badgeHtml = badge(bug);
   const fileAge = `${esc(bug.filePath||'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}`;
   const introducedHtml = bug.introducedIn ? `${esc(bug.introducedIn.sha||'').slice(0,7)} by ${esc(bug.introducedIn.author||'')}` : '';
-  let h=`<div style="padding:10px 28px;display:flex;gap:8px;align-items:center"><button class="btn" id="backBtn">← Queue</button><span style="display:flex;align-items:center;gap:6px;background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 12px;font-family:Space Grotesk;font-size:11px;font-weight:600;cursor:pointer" id="bugRepoBtn"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF"></span>${esc(repoName)}</span><a href="https://github.com/${esc(repoName)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none">View repo ↗</a></div>`;
-  h+=`<div style="padding:14px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:16px;align-items:flex-start"><div style="flex:1;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${badgeHtml}<span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(repoName)} · ${esc(bug.filePath||'no file')} · ${esc(age)}</span></div><div style="font-family:Space Grotesk;font-size:22px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111">${esc(bug.title||'Bug')}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280">${esc(bug.id)}</span><span style="color:#E5E7EB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${esc(fileAge)}${introducedHtml ? ' · introduced '+introducedHtml : ''}</span></div></div><div style="flex-shrink:0">${badgeHtml}</div></div>`;
+  let h=`<div style="padding:10px 28px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:100%;box-sizing:border-box"><button class="btn" id="backBtn">← Queue</button><span style="display:flex;align-items:center;gap:6px;background:#111111;color:#FFFFFF;border-radius:999px;padding:6px 12px;font-family:Space Grotesk;font-size:11px;font-weight:600;cursor:pointer;flex-shrink:0;max-width:100%" id="bugRepoBtn"><span style="width:6px;height:6px;border-radius:999px;background:#FFFFFF;flex-shrink:0"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">${esc(repoName)}</span></span><a href="https://github.com/${esc(repoName)}" target="_blank" style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#2563EB;text-decoration:none;flex-shrink:0">View repo ↗</a></div>`;
+  h+=`<div style="padding:14px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:16px;align-items:flex-start;max-width:100%;box-sizing:border-box"><div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0">${badgeHtml}<span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280;overflow-wrap:anywhere;word-break:break-word;min-width:0">${esc(repoName)} · ${esc(bug.filePath||'no file')} · ${esc(age)}</span></div><div style="font-family:Space Grotesk;font-size:22px;font-weight:700;letter-spacing:-0.03em;line-height:26px;color:#111111;overflow-wrap:anywhere;word-break:break-word;min-width:0">${esc(bug.title||'Bug')}</div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280;overflow-wrap:anywhere;word-break:break-all;min-width:0">${esc(bug.id)}</span><span style="color:#E5E7EB;flex-shrink:0">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF;overflow-wrap:anywhere;word-break:break-word;min-width:0">${esc(fileAge)}${introducedHtml ? ' · introduced '+introducedHtml : ''}</span></div></div><div style="flex-shrink:0">${badgeHtml}</div></div>`;
   const isScanBug = bug.source==='scan' || String(bug.id).startsWith('scan-');
   const _isAutofixing = autofixRunning.has(bug.id);
   const _autoFixBtnHtml = _isAutofixing
     ? `<button class="btn" id="autoFixBtn" disabled title="Autofix is running" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111;opacity:0.6;cursor:not-allowed"><span class="spinner"></span> Autofixing…</button>`
     : `<button class="btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR" style="padding:6px 14px;background:#111111;color:#FFFFFF;border-color:#111111">Auto-fix</button>`;
-  const _markFixedHtml = isScanBug
-    ? (_isAutofixing
-        ? `<button class="btn" id="scanFixedBtn" disabled title="Autofix is running — wait for it to finish" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669;opacity:0.45;cursor:not-allowed">Mark fixed</button>`
-        : `<button class="btn" id="scanFixedBtn" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669">Mark fixed</button>`)
-    : '';
+  const _markFixedHtml = _isAutofixing
+    ? `<button class="btn" id="scanFixedBtn" disabled title="Autofix is running — wait for it to finish" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669;opacity:0.45;cursor:not-allowed">Mark fixed</button>`
+    : `<button class="btn" id="scanFixedBtn" style="padding:6px 12px;background:#ECFDF5;border-color:#A7F3D0;color:#059669">Mark fixed</button>`;
   const _scanActions = isScanBug
     ? `<button class="btn primary" id="scanPromoteBtn" ${_isAutofixing?'disabled style="opacity:0.45;cursor:not-allowed"':''} style="padding:6px 12px;background:#111111;color:#FFFFFF;border-color:#111111">Promote to issue</button><button class="btn" id="scanDismissBtn" ${_isAutofixing?'disabled style="opacity:0.45;cursor:not-allowed"':''} style="padding:6px 12px">Dismiss</button>${_markFixedHtml}`
-    : `<button class="btn" id="bugWorktreeBtn" ${_isAutofixing?'disabled style="opacity:0.45;cursor:not-allowed"':''} style="padding:6px 12px">Create worktree</button>`;
+    : `<button class="btn" id="bugWorktreeBtn" ${_isAutofixing?'disabled style="opacity:0.45;cursor:not-allowed"':''} style="padding:6px 12px">Create worktree</button>${_markFixedHtml}`;
   h+=`<div style="padding:10px 28px;background:#FFFFFF;border-bottom:1px solid #E5E7EB;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="copyBugId" style="padding:6px 12px">⧉ Copy ID</button>${linked[0]?.url? `<a class="btn" href="${esc(linked[0].url)}" target="_blank" style="padding:6px 12px">View issue ${esc(linked[0].issueId||'')} ↗</a>`:''}${_scanActions}${_autoFixBtnHtml}<span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">${isScanBug? `SCAN · ${esc(bug.category||'')} · ${esc(bug.confidence||'')} · fingerprint ${esc(String(bug.fingerprint||'').slice(7,13))}` : (linked.length? esc(linked.length)+' linked issue'+(linked.length>1?'s':'') : 'No linked issue')}</span><button class="btn" id="bugRefreshBtn" style="padding:6px 10px">Refresh</button></div>`;
   const renderedMd = mdToHtml(bug.summary||'');
   const isScanDetail = bug.source==='scan' || String(bug.id).startsWith('scan-');
   const evidenceHtml = isScanDetail && bug.raw?.evidence ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Evidence</span><span style="margin-left:auto;font-family:Space Grotesk;font-size:10px;color:#9CA3AF">confidence ${esc(bug.raw.confidence||bug.confidence||'')}</span></div><div style="font-family:JetBrains Mono;font-size:11px;line-height:16px;white-space:pre-wrap;word-break:break-word;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:6px;padding:8px">${esc(bug.raw.evidence)}</div><div style="font-family:JetBrains Mono;font-size:10px;color:#9CA3AF;margin-top:6px">${esc(bug.raw.file||bug.filePath||'')}:${esc(String(bug.raw.line||''))} · fingerprint ${esc(String(bug.raw.fingerprint||bug.fingerprint||'').slice(7,13))}</div></div>` : (isScanDetail && bug.fingerprint ? `<div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin-top:12px"><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">Evidence: ${esc(bug.fingerprint)} · ${esc(bug.filePath||'')} ${esc(String(bug.confidence||''))}</div></div>` : '');
   const skippedHtml = (isScanDetail && bug.raw?.skippedDueToManualPR) ? `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#92400E">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(bug.raw.file||bug.filePath||'')}</span><button class="btn primary" id="forcePrBtn" style="margin-left:auto;padding:5px 10px;font-size:11px;background:#111111;color:#FFFFFF;border-color:#111111">Force PR</button></div>` : '';
-  h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none">View raw ↗</a></div><div class="markdown">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div>${evidenceHtml}${skippedHtml}</div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">on demand</span></div><div id="wt-out" class="stream" style="display:none"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
+  h+=`<div style="display:flex;gap:24px;padding:16px 28px 32px;background:#F9FAFB;align-items:flex-start;max-width:100%;box-sizing:border-box" class="bug-detail-layout"><div style="flex:1;display:flex;flex-direction:column;gap:14px;min-width:0"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:20px 22px;min-width:0;max-width:100%;box-sizing:border-box"><div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap;min-width:0"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF;flex-shrink:0">Description</span><span style="font-family:Space Grotesk;font-size:11px;color:#D1D5DB;flex-shrink:0">·</span><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF;min-width:0;overflow-wrap:anywhere">rendered markdown · ${(bug.summary||'').length} chars</span><a href="https://github.com/${esc(repoName)}/issues" target="_blank" style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#2563EB;text-decoration:none;flex-shrink:0">View raw ↗</a></div><div class="markdown" style="min-width:0;max-width:100%">${renderedMd||'<span style="font-family:Space Grotesk;font-size:13px;color:#9CA3AF">No description</span>'}</div>${evidenceHtml}${skippedHtml}</div><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;min-width:0;max-width:100%;box-sizing:border-box"><span style="width:26px;height:26px;border-radius:999px;background:#F3F4F6;border:1px solid #E5E7EB;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0">◈</span><div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-family:Space Grotesk;font-size:12px;font-weight:600;color:#111111">Worktree</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280;overflow-wrap:anywhere;word-break:break-all;min-width:0">~/.cache/devflow/worktrees/${esc(repoName.split('/')[1]||repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0,8))}</span></div><span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF;flex-shrink:0">on demand</span></div><div id="wt-out" class="stream" style="display:none;max-width:100%;box-sizing:border-box;overflow-x:auto"></div></div><div style="width:240px;flex-shrink:0;display:flex;flex-direction:column;gap:14px;min-width:0" class="bug-detail-rail"><div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:12px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Properties</span><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">ID</span><div style="display:flex;align-items:center;gap:6px"><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.id)}</span><span style="border:1px solid #E5E7EB;border-radius:999px;padding:2px 6px;font-size:10px;color:#6B7280;cursor:pointer" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">File</span><span style="font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#111111">${esc(bug.filePath||'no file')}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Introduced</span><span style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${introducedHtml||'—'}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Linked issue</span>${linked.length? linked.map(li=>`<a style="font-family:Space Grotesk;font-size:11px;font-weight:600;color:#2563EB;text-decoration:none" href="${esc(li.url||'#')}" target="_blank">${esc(li.issueId||li.url)} ↗</a>`).join('') : '<span style="font-family:Space Grotesk;font-size:11px;color:#9CA3AF">No linked issue</span>'}</div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Age</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#6B7280">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div style="display:flex;flex-direction:column;gap:1px"><span style="font-family:Space Grotesk;font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Repo</span><span style="font-family:Space Grotesk;font-size:11px;font-weight:500;color:#111111">${esc(repoName)}</span></div></div><div id="nextStepsCard" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span>${linkedPR ? `<div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${linkedPR.number} opened</span><button class="btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title||'').slice(0,48)}</div>` : `<div style="font-family:Space Grotesk;font-size:11px;line-height:16px;color:#6B7280">No PR yet. Auto-fix will create <span style="font-family:JetBrains Mono;font-size:11px;color:#111111">fix/${esc(bug.id.slice(0,8))}</span> and open a PR.</div>`}</div></div></div>`;
   h+=`<div style="margin:16px 28px 32px;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:12px;overflow:hidden;position:sticky;bottom:24px;z-index:5;box-shadow:0 4px 16px rgba(0,0,0,0.07)"><div id="autoFix-header" style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:#F9FAFB;border-bottom:1px solid #E5E7EB;cursor:pointer"><span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Autofix</span><span style="font-family:Space Grotesk;font-size:11px;color:#6B7280" id="autoFix-status">idle</span><span id="autoFix-spinner" style="display:none;align-items:center"><span class="spinner" style="width:12px;height:12px;border-width:2px"></span></span><span id="autoFix-step" style="display:none;font-family:JetBrains Mono;font-size:11px;font-weight:500;color:#6B7280"></span><span style="margin-left:auto;font-family:Space Grotesk;font-size:11px;color:#9CA3AF">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><button id="autoFixKill" title="Stop autofix" style="display:none;width:20px;height:20px;border:1px solid #FECACA;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#DC2626;cursor:pointer;flex-shrink:0;line-height:1">⏹</button><span id="autoFix-toggle" style="width:20px;height:20px;border:1px solid #E5E7EB;background:#FFFFFF;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6B7280;cursor:pointer;flex-shrink:0">−</span></div><div id="autoFix-body"><div id="autoFix-out" class="stream" style="display:none;white-space:pre-wrap;padding:14px 16px"></div><div id="autoFix-idle" style="padding:14px 16px;font-family:JetBrains Mono;font-size:11px;line-height:16px;color:#9CA3AF">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
   $app.innerHTML=h;
   // fill in which agent Auto-fix will run (per-repo > defaults > opencode)
@@ -2131,6 +2400,8 @@ async function renderBug(){
   // auto-fix with animation
   let autoFixPoll=null;
   window._autofixFinalMode=null;
+  window._bugAutoFixPoll=null;
+  window._bugAutoFixPollBugId=null;
   function setBugActionButtons(mode, opts={}){
     // once we reach a terminal state (pr_opened / already_fixed) ignore stray 'running' updates until next autofix start
     if(window._autofixFinalMode && mode==='running') return;
@@ -2237,20 +2508,39 @@ async function renderBug(){
     else setBugActionButtons('idle');
   }
   async function pollAutoFix(){
+    const expectedBugId = bug.id;
+    const isStaleBug = ()=> view!=='bug' || selectedBugId!==expectedBugId;
+    if(isStaleBug()) return;
     try{
       const r=await fetch(`/api/autofix/${encodeURIComponent(bug.id)}`);
-      if(!r.ok) { setAutoFixRunning(false); return; }
+      if(!r.ok) {
+        // grace period: job file may not be visible for a few seconds after POST, don't flicker to idle
+        const startedAt = window._autoFixStartedAt || 0;
+        if(startedAt && Date.now() - startedAt < 30000){
+          // keep showing warming up / running, retry shortly
+          setAutoFixRunning(true);
+          const stepEl=document.getElementById('autoFix-step');
+          if(stepEl && !stepEl.textContent) stepEl.textContent='Agent is warming up…';
+          if(!isStaleBug()){ autoFixPoll=window._bugAutoFixPoll=setTimeout(pollAutoFix, 1000); window._bugAutoFixPollBugId=expectedBugId; }
+          return;
+        }
+        setAutoFixRunning(false); return;
+      }
       const j=await r.json();
+      if(isStaleBug()) return;
       const out=document.getElementById('autoFix-out');
       const banner=document.getElementById('autoFix-banner');
       if(!out) return;
+      if(isStaleBug()) return;
       const idle2=document.getElementById('autoFix-idle');
       if(idle2) idle2.style.display='none';
       out.style.display='block';
-      // live update Next Steps if PR was just created
+      // live update Next Steps if PR was just created — guard stale view
       try{
+        if(isStaleBug()) return;
         const prNow = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}`);
         const nsCard=document.getElementById('nextStepsCard');
+        if(isStaleBug()) return;
         if(prNow && nsCard && !nsCard.querySelector('[data-next-pr]')){
           nsCard.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${prNow.number} opened</span><button class="btn" data-next-pr="${prNow.number}" data-next-repo="${esc(prNow.repo)}" style="padding:4px 10px;font-size:11px">View PR →</button></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">${esc(prNow.repo)}#${prNow.number} · ${esc(prNow.title||'').slice(0,48)}</div>`;
           nsCard.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{
@@ -2264,8 +2554,10 @@ async function renderBug(){
         }
       }catch{}
       const head=`[${j.status}] pid ${j.pid||'?'} · ${j.startedAt||''} · ${j.running?'running':'done'}\nWorktree: ${j.worktreePath||''}\n---\n`;
+      if(isStaleBug()) return;
       out.innerHTML = ansiToHtml(head+(j.log||'')); out.scrollTop=out.scrollHeight;
       if(j.running){
+        if(isStaleBug()) return;
         window._autoFixDoneAt=null;
         setAutoFixRunning(true);
         // update banner with live step from log tail so it doesn't sit on "warming up"
@@ -2300,10 +2592,19 @@ async function renderBug(){
           stepEl.textContent=stripAnsi(step);
           stepEl.style.display='inline';
         }
-        autoFixPoll=setTimeout(pollAutoFix, 2000);
+        if(!isStaleBug()){ autoFixPoll=window._bugAutoFixPoll=setTimeout(pollAutoFix, 2000); window._bugAutoFixPollBugId=expectedBugId; }
       } else {
+        if(isStaleBug()) return;
         const hasJob = j.pid || (j.log && j.log.length);
-        if(!hasJob){ setBugActionButtons('idle'); if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return; }
+        if(!hasJob){
+          const startedAt = window._autoFixStartedAt || 0;
+          if(startedAt && Date.now() - startedAt < 30000){
+            setBugActionButtons('running');
+            if(!isStaleBug()){ autoFixPoll=window._bugAutoFixPoll=setTimeout(pollAutoFix, 1000); window._bugAutoFixPollBugId=expectedBugId; }
+            return;
+          }
+          setBugActionButtons('idle'); if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._bugAutoFixPoll=null; window._autoFixDoneAt=null; return;
+        }
         if(!window._autoFixDoneAt) window._autoFixDoneAt = Date.now();
         const statusEl=document.getElementById('autoFix-status');
         const stepEl2=document.getElementById('autoFix-step');
@@ -2325,10 +2626,13 @@ async function renderBug(){
         };
         let prNow2 = null;
         try{
+          if(isStaleBug()) return;
           await load();
+          if(isStaleBug()) return;
           prNow2 = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}`);
         }catch{}
         if(prNow2){
+          if(isStaleBug()) return;
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent='PR #' + prNow2.number + ' opened'; stepEl2.style.display='inline'; }
           if(spinnerEl2){ spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; spinnerEl2.style.display='inline-flex'; }
@@ -2338,7 +2642,7 @@ async function renderBug(){
             ns2.querySelector('[data-next-pr]')?.addEventListener('click', (e)=>{ const b=e.currentTarget; selectedRepo=b.dataset.nextRepo; selectedPR=b.dataset.nextPr; view='pr'; pushUrl(); render(); });
           }
           setBugActionButtons('pr_opened', {prNumber: prNow2.number, repo: prNow2.repo});
-          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null;
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._bugAutoFixPoll=null;
         } else if(monitor && monitor.status==='handed-off' && monitor.prFound){
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent='PR #' + monitor.prFound + ' opened'; stepEl2.style.display='inline'; }
@@ -2346,28 +2650,28 @@ async function renderBug(){
           const ns2=document.getElementById('nextStepsCard');
           if(ns2) ns2.innerHTML = `<span style="font-family:Space Grotesk;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#9CA3AF">Next steps</span><div style="display:flex;align-items:center;gap:8px"><span style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:999px;padding:3px 8px;font-family:Space Grotesk;font-size:11px;font-weight:600;color:#059669">PR #${esc(monitor.prFound)} opened</span></div><div style="font-family:JetBrains Mono;font-size:11px;color:#6B7280">monitor handed off — refresh to see in PRs</div>`;
           setBugActionButtons('pr_opened', {prNumber: monitor.prFound});
-          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=setTimeout(pollAutoFix, 4000);
+          if(autoFixPoll) clearTimeout(autoFixPoll); if(!isStaleBug()){ autoFixPoll=window._bugAutoFixPoll=setTimeout(pollAutoFix, 4000); window._bugAutoFixPollBugId=expectedBugId; }
         } else if(j.status==='killed' || monitor && monitor.status==='killed'){
           if(statusEl) statusEl.textContent='killed';
           if(stepEl2){ stepEl2.textContent='Killed by user'; stepEl2.style.display='inline'; }
           if(spinnerEl2) spinnerEl2.style.display='none';
           renderNoPr('Killed by user','autofix was killed — worktree kept at '+esc(j.worktreePath||''));
           setBugActionButtons('killed');
-          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._bugAutoFixPoll=null; window._autoFixDoneAt=null; return;
         } else if(monitor && monitor.status==='no-pr'){
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent=isAlreadyFixed?'Already fixed — no PR needed':'Done — no PR opened'; stepEl2.style.display='inline'; }
           if(spinnerEl2) spinnerEl2.style.display='none';
           renderNoPr(isAlreadyFixed?'Already fixed on origin/main — nothing to change.':'No PR was opened.','monitor: no PR found for fix/'+bug.id.slice(0,8));
           setBugActionButtons(isAlreadyFixed ? 'already_fixed' : 'no_pr');
-          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._bugAutoFixPoll=null; window._autoFixDoneAt=null; return;
         } else if(monitor && monitor.status==='lookup-failed'){
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent='PR check failed'; stepEl2.style.display='inline'; }
           if(spinnerEl2) spinnerEl2.style.display='none';
           renderLookupFailed(monitor.error||'monitor lookup failed');
           setBugActionButtons('failed');
-          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
+          if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._bugAutoFixPoll=null; window._autoFixDoneAt=null; return;
         } else {
           const elapsed = Date.now() - (window._autoFixDoneAt || Date.now());
           const isTimedOut = elapsed > 90000;
@@ -2377,7 +2681,7 @@ async function renderBug(){
             if(spinnerEl2) spinnerEl2.style.display='none';
             renderNoPr(isAlreadyFixed?'Already fixed on origin/main — nothing to change.':`No PR appeared after ${Math.round(elapsed/1000)}s.`,'check log for errors or “nothing to commit”');
             setBugActionButtons(isAlreadyFixed ? 'already_fixed' : 'no_pr');
-            if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._autoFixDoneAt=null; return;
+            if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._bugAutoFixPoll=null; window._autoFixDoneAt=null; return;
           }
           if(statusEl) statusEl.textContent='done';
           if(stepEl2){ stepEl2.textContent='Checking for PR…'; stepEl2.style.display='inline'; }
@@ -2388,7 +2692,7 @@ async function renderBug(){
           }
           if(spinnerEl2){ spinnerEl2.innerHTML='<span style="width:12px;height:12px;border-radius:999px;background:#059669;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:9px">✓</span>'; spinnerEl2.style.display='inline-flex'; }
           if(autoFixPoll) clearTimeout(autoFixPoll);
-          autoFixPoll=setTimeout(pollAutoFix, 3000);
+          if(!isStaleBug()){ autoFixPoll=window._bugAutoFixPoll=setTimeout(pollAutoFix, 3000); window._bugAutoFixPollBugId=expectedBugId; }
           // still pending — keep buttons in running state until confirmed
           setBugActionButtons('running');
           return;
@@ -2433,7 +2737,7 @@ async function renderBug(){
       showToast('Killed — was '+(j.killed?'running':'not running'));
       setBugActionButtons('killed');
       setAutoFixRunning(false);
-      if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null;
+      if(autoFixPoll) clearTimeout(autoFixPoll); autoFixPoll=null; window._bugAutoFixPoll=null;
       await load(); renderBug();
     }catch(e){ alert('Kill failed: '+e.message); if(killBtn){ killBtn.textContent='⏹'; killBtn.disabled=false; }
     }
@@ -2441,8 +2745,16 @@ async function renderBug(){
   document.getElementById('autoFixKill')?.addEventListener('click', handleKillAutoFix);
   document.getElementById('autoFixBtn').addEventListener('click', async()=>{
     window._autoFixDoneAt=null;
+    window._autoFixStartedAt=Date.now();
     const btn=document.getElementById('autoFixBtn'); const out=document.getElementById('autoFix-out');
     setAutoFixRunning(true);
+    // Optimistic: show in queue immediately so navigating back doesn't allow double-click
+    try{ autofixRunning.add(bug.id); }catch{}
+    try{ 
+      if(!autofixJobs.some(j=>j.bugId===bug.id)) autofixJobs.push({bugId:bug.id, repo: bug.repo||repoName, status:'running'});
+      _optimisticAutofix.set(bug.id, {ts: Date.now(), job: {bugId:bug.id, repo: bug.repo||repoName, status:'running'}});
+      render(); // immediately re-render queue if in background
+    }catch{}
     if(window._autoFixSetCollapsed) window._autoFixSetCollapsed(false);
     const stepEl3=document.getElementById('autoFix-step'); const spinnerEl3=document.getElementById('autoFix-spinner'); if(stepEl3){ stepEl3.textContent='Autofix starting… — agent is warming up'; stepEl3.style.display='inline'; } if(spinnerEl3) spinnerEl3.style.display='inline-flex';
     // scroll to autofix card (sticky will keep it visible 24px from bottom)
@@ -2456,7 +2768,7 @@ async function renderBug(){
       else { out.innerHTML = ansiToHtml(`Started (pid ${j.pid})\nWorktree: ${j.worktreePath}\nPolling log…\n`); }
       pollAutoFix();
       if(autoFixPoll) clearTimeout(autoFixPoll);
-      autoFixPoll=setTimeout(pollAutoFix, 1000);
+      if(!isStaleBug()){ autoFixPoll=window._bugAutoFixPoll=setTimeout(pollAutoFix, 1000); window._bugAutoFixPollBugId=expectedBugId; }
     }catch(e){
       out.innerHTML = ansiToHtml('Failed: '+e.message); setAutoFixRunning(false);
     }
@@ -3245,8 +3557,9 @@ function getFilteredQueue(){
   // security
   if(filterState.secOnly) q = q.filter(b => b.isSecurityVulnerability);
   if(filterState.excludeSec) q = q.filter(b => !b.isSecurityVulnerability);
-  // repo
-  if(filterState.repos.size) q = q.filter(b => filterState.repos.has(b.repo));
+  // repo — global focus wins over panel multi-select
+  if(globalRepo) q = q.filter(b => b.repo===globalRepo);
+  else if(filterState.repos.size) q = q.filter(b => filterState.repos.has(b.repo));
   // search
   if(filterState.search){
     const s = filterState.search.toLowerCase();
@@ -3386,8 +3699,9 @@ function getFilteredPRs(){
   let all=overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, path:r.path, _merge: normalizeMergeable(pr.mergeable), _review: normalizeReview(pr.reviewDecision), _state: normalizePRState(pr.state)})));
   // state filter — default to OPEN only so PR view doesn't show 100+ merged/closed
   if(prFilterState.state.size && prFilterState.state.size < 3) all = all.filter(pr=> prFilterState.state.has(pr._state));
-  // repo filter
-  if(prFilterState.repos.size) all = all.filter(pr=> prFilterState.repos.has(pr.repo));
+  // repo filter — global focus wins over panel multi-select so nav count and list stay in sync
+  if(globalRepo) all = all.filter(pr=> pr.repo===globalRepo);
+  else if(prFilterState.repos.size) all = all.filter(pr=> prFilterState.repos.has(pr.repo));
   // ci filter
   if(prFilterState.ci.size && prFilterState.ci.size < 4) all = all.filter(pr=> prFilterState.ci.has(pr.ci||'unknown'));
   // mergeable filter
@@ -3511,7 +3825,7 @@ window.addEventListener('keydown', (e)=>{
   }
 });
 setInterval(()=>{ load({isAuto:true}); },60000);
-setInterval(()=>{ refreshAutofixRunning(); },15000);
+setInterval(()=>{ refreshAutofixRunning(); },5000);
 setInterval(()=>{ if(lastGeneratedAt) document.getElementById('refreshedAgo').textContent=`refreshed ${Math.round((Date.now()-new Date(lastGeneratedAt))/1000)}s ago`; },1000);
 </script>
 </body>
