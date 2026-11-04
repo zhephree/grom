@@ -1,6 +1,6 @@
 .bug-detail-layout{max-width:100%;box-sizing:border-box}
 .bug-detail-layout > div{min-width:0}
-.bug-detail-rail{position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
+.bug-detail-rail{position:sticky;top:var(--header-height);align-self:flex-start;max-height:calc(100vh - var(--header-height));min-height:calc(100vh - var(--header-height));overflow:auto}
 .autofix-banner{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--banner-warn-background);border:1px solid var(--banner-warn-border-color);border-radius:var(--radius-control);margin:0 18px 12px}
 .autofix-banner.is-error{background:var(--banner-error-background);border-color:var(--banner-error-border-color)}
 .bug-empty{padding:40px;text-align:center;color:var(--text-faint)}

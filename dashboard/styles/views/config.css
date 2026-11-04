@@ -1,5 +1,5 @@
 .config-wrap{display:flex;min-height:60vh;align-items:stretch}
-.config-rail{width:220px;flex-shrink:0;background:var(--config-rail-background);border-right:1px solid var(--border-default);position:sticky;top:0;align-self:flex-start;display:flex;flex-direction:column;padding:14px 10px;gap:2px;min-height:60vh}
+.config-rail{width:220px;flex-shrink:0;background:var(--config-rail-background);border-right:1px solid var(--border-default);position:sticky;top:var(--header-height);align-self:flex-start;display:flex;flex-direction:column;padding:14px 10px;gap:2px;min-height:calc(100vh - var(--header-height))}
 .config-rail-group{font-family:'JetBrains Mono';font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-faint);padding:8px 10px 4px}
 .config-rail-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:var(--radius-input);cursor:pointer;font-size:13px;font-weight:600;color:var(--text-secondary);border:1px solid transparent;user-select:none}
 .config-rail-item:hover{background:var(--surface-raised-background)}

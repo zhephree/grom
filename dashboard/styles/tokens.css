@@ -63,6 +63,7 @@
   --radius-input: 8px;
   --radius-tag: 6px;
   --radius-small: 4px;
+  --header-height: 64px;
 
   /* semantic — reference raw only */
   --page-background: var(--white);

@@ -1,5 +1,5 @@
 .repo-detail-layout{flex-direction:row}
-.repo-detail-rail{position:sticky;top:0;align-self:flex-start;max-height:100vh;overflow:auto}
+.repo-detail-rail{position:sticky;top:var(--header-height);align-self:flex-start;max-height:calc(100vh - var(--header-height));min-height:calc(100vh - var(--header-height));overflow:auto}
 .deploy-card-ok{background:var(--green-50);border:1px solid var(--green-200);border-radius:var(--radius-box);padding:10px 14px;display:flex;align-items:center;gap:8px}
 .deploy-card-warn{background:var(--amber-50);border:1px solid var(--amber-200);border-radius:var(--radius-box);padding:10px 14px;display:flex;align-items:center;gap:8px}
 .deploy-card-err{background:var(--red-50);border:1px solid var(--red-200);border-radius:var(--radius-box);padding:10px 14px;display:flex;align-items:center;gap:8px}
