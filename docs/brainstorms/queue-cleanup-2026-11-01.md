@@ -76,7 +76,7 @@ Keep mono: repo value in row, filePath, bugId/branch, worktree paths, code snipp
 
 ## 8. Verification
 
-1. `npm test` — 93 pass
+1. `npm test` — 202 pass
 2. 1440px + 375px: mono only on technical, all labels sans
 3. a11y: #6B7280 on white passes 4.5:1, tab order intact
 4. Screenshots before/after — consistent 14px rows, no gap mismatch
