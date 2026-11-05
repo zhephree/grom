@@ -3,6 +3,8 @@
 **Date:** 2026-11-02
 **Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `devflow doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work.
 
+> **Update 2026-11-05:** Forgejo/Gitea support has since landed — full providers now exist at `lib/scm/forgejo.mjs` (PRs) and `lib/bugs/forgejo.mjs` (issues), with `hosts` mapping plus `gitea`→`forgejo` normalization in `lib/config.mjs` / `lib/forgejo-base.mjs`. The "defer to C / seam only" lines below were the original B scope, kept for history.
+
 ## Context
 devflow at `0.1.0` works for the author on macOS with `detail` + `gh` but has
 macOS-isms, Detail coupling, and no self-host story. Goal: a Linux homelab /
@@ -18,7 +20,7 @@ proxy, without code changes.
 
 **Out for B (defer to C):**
 - No built-in auth / multi-user. `127.0.0.1` only, proxy does auth.
-- No Forgejo/Gitea provider (seam only).
+- No Forgejo/Gitea provider (seam only). [superseded — full Forgejo providers shipped after B, see update note above].
 - No Windows support beyond `XDG_*` fallbacks.
 
 ## Decisions
@@ -42,7 +44,7 @@ proxy, without code changes.
   }
 }
 ```
-- `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket">`.
+- `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket"|"forgejo">` (`gitea` normalizes to `forgejo`).
 - `serve.host` string, `serve.port` number (env `DEVFLOW_HOST`/`DEVFLOW_PORT` / flags `--host`/`--port` override config).
 - `notify` = `"auto"|"off"|null|{"type":"command","cmd":"notify-send '{title}' '{message}'"}|{"type":"exec","command":"/bin/sh","args":["{title}"]}|{"type":"webhook","url":"https://...","method":"POST","headers":{},"body":"..."}|{"type":"script","path":"~/bin/hook.sh"}`.
 - Migration: `ensureDefaultConfig()` adds missing keys, preserves existing file.
