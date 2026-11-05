@@ -110,7 +110,7 @@ let overview=null;
 let view='queue';
 let selectedRepo=null, selectedPR=null, selectedBugId=null;
 let configData=null, configErrors=[];
-let configSection='scanning', configRepo=null, configDirty=false, configSnapshot=null, configReposSearch='';
+let configSection='discovery', configRepo=null, configDirty=false, configSnapshot=null, configReposSearch='', configTab='overview';
 let agentPresetsCache={presets:{},placeholders:[]};
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
@@ -194,13 +194,15 @@ function buildUrl(){
   else if(view==='bug' && selectedBugId) path='/bugs/'+selectedBugId;
   else if(view==='config'){
     if(configSection==='repos' && configRepo) path='/config/repos/'+encodeURIComponent(configRepo);
-    else if(configSection!=='scanning') path='/config/'+configSection;
-    else path='/config';
+    else if(configSection==='repos') path='/config/repos';
+    else if(configSection!=='discovery') path='/config/'+configSection;
+    else path='/config/discovery';
   }
   // ?repo= (global focus) rides along on every view; pr_repo comes from prFilterStateToQuery above
   // when focused (setter keeps prFilterState.repos in sync), so ?repo= wins on read and both stay in step
   const p=new URLSearchParams(query||'');
   if(globalRepo) p.set('repo', globalRepo);
+  if(view==='config'&&configSection==='repos'&&configRepo) p.set('tab', configTab);
   const s=p.toString();
   return path+(s?'?'+s:'');
 }
@@ -236,11 +238,13 @@ function parseUrl(){
   if(p.startsWith('/bug/')) { const id=p.slice('/bug/'.length); if(id){ view='bug'; selectedBugId=decodeURIComponent(id); return; } }
   if(p==='/config' || p.startsWith('/config/')) {
     view='config';
-    if(p==='/config'){ configSection='scanning'; configRepo=null; return; }
+    if(p==='/config'){ configSection='discovery'; configRepo=null; configTab='overview'; return; }
     const seg=p.slice('/config/'.length);
-    if(['scanning','network','notify','defaults','agent','repos'].includes(seg)){ configSection=seg; configRepo=null; return; }
-    if(seg.startsWith('repos/')){ configSection='repos'; configRepo=decodeURIComponent(seg.slice(6)); return; }
-    configSection='scanning'; configRepo=null; return;
+    if(['discovery','automation','scanning','notifications','notify','network','repos'].includes(seg)){ configSection=seg==='notify'?'notifications':seg; configRepo=null; configTab='overview'; return; }
+    if(seg==='defaults'){ configSection='discovery'; configRepo=null; configTab='overview'; return; }
+    if(seg==='agent'){ configSection='automation'; configRepo=null; configTab='overview'; return; }
+    if(seg.startsWith('repos/')){ configSection='repos'; configRepo=decodeURIComponent(seg.slice(6)); const tb=new URLSearchParams(search).get('tab'); configTab=(['overview','deploy','automation','scan'].includes(tb))?tb:'overview'; return; }
+    configSection='discovery'; configRepo=null; configTab='overview'; return;
   }
   // fallback
   view='queue';
@@ -1243,7 +1247,7 @@ function renderReposList(){
   h+='</div>';
   $app.innerHTML=h;
   document.getElementById('backBtn').addEventListener('click',()=>{view='queue';pushUrl();render();});
-  document.getElementById('editScanRoots')?.addEventListener('click',(e)=>{ e.preventDefault(); view='config'; configSection='scanning'; pushUrl(); render(); });
+  document.getElementById('editScanRoots')?.addEventListener('click',(e)=>{ e.preventDefault(); view='config'; configSection='discovery'; pushUrl(); render(); });
   document.getElementById('addRepoBtn')?.addEventListener('click',()=> openAddRepoModal(null));
   $app.querySelectorAll('[data-repo]').forEach(b=> b.addEventListener('click',()=>{ selectedRepo=b.dataset.repo; view='repo';pushUrl();render(); }));
   $app.querySelectorAll('[data-repo-row]').forEach(row=>{
@@ -2610,23 +2614,38 @@ async function renderConfig(){
 function renderConfigRail(){
   const rail=document.getElementById('configRail');
   if(!rail||!configData) return;
-  const repoCount = overview ? overview.repos.length : Object.keys(configData.repos||{}).length;
-  const items=[['scanning','Scanning'],['network','Network'],['notify','Notifications'],['defaults','Defaults'],['agent','Agent']];
-  let h=`<div class="config-rail-group">General</div>`;
-  for(const [id,label] of items){
-    h+=`<div class="config-rail-item ${configSection===id?'active':''}" data-config-section="${id}" role="tab" aria-selected="${configSection===id}" tabindex="0">${label}</div>`;
-  }
+  const railItem=(id,label)=>`<div class="config-rail-item ${configSection===id&&!configRepo?'active':''}" data-config-section="${id}" role="tab" aria-selected="${configSection===id&&!configRepo}" tabindex="0">${label}</div>`;
+  let h=`<div class="config-rail-group">Source</div>`;
+  h+=railItem('discovery','Discovery');
+  h+=`<div class="config-rail-group">Intelligence</div>`;
+  h+=railItem('automation','Automation');
+  h+=railItem('scanning','Scanning');
+  h+=`<div class="config-rail-group">Platform</div>`;
+  h+=railItem('notifications','Notifications');
+  h+=railItem('network','Network');
   h+=`<div class="config-rail-group">Repos</div>`;
-  h+=`<div class="config-rail-item ${configSection==='repos'?'active':''}" data-config-section="repos" role="tab" aria-selected="${configSection==='repos'}" tabindex="0">Repos<span class="rail-count">${repoCount}</span></div>`;
+  const counts={};
+  if(overview) for(const r of overview.repos) counts[r.repo]=((r.pendingBugs||[]).length)+((r.openPRs||[]).length);
+  const allKeys=overview ? overview.repos.map(r=>r.repo) : Object.keys(configData.repos||{});
+  const top=[...new Set(allKeys)].sort((a,b)=>(counts[b]||0)-(counts[a]||0) || (overview?a.localeCompare(b):String(a).localeCompare(String(b)))).slice(0,5);
+  for(const repo of top){
+    const active=configSection==='repos'&&configRepo===repo;
+    h+=`<div class="config-rail-item ${active?'active':''}" data-config-section="repos" data-config-repo="${esc(repo)}" role="tab" aria-selected="${active}" tabindex="0" title="${esc(repo)}"><span class="x-config-55" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(repo)}</span></div>`;
+  }
+  const total=overview ? overview.repos.length : Object.keys(configData.repos||{}).length;
+  const listActive=configSection==='repos'&&!configRepo;
+  if(total>5) h+=`<div class="config-rail-item ${listActive?'active':''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">More… →</div>`;
+  else h+=`<div class="config-rail-item ${listActive?'active':''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">All repos →</div>`;
   rail.innerHTML=h;
   rail.querySelectorAll('[data-config-section]').forEach(el=>{
-    const go=()=>configNavigate(el.dataset.configSection, null);
+    const go=()=>configNavigate(el.dataset.configSection, el.dataset.configRepo||null);
     el.addEventListener('click', go);
     el.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); go(); } });
   });
 }
 
 function configNavigate(section, repo){
+  if(section==='repos'&&repo) configTab='overview';
   if(configDirty){ showDirtyModal(()=>{ configDirty=false; configSection=section; configRepo=repo; replaceUrl(); renderConfig(); }); return; }
   configSection=section; configRepo=repo; replaceUrl(); renderConfig();
 }
@@ -2666,12 +2685,13 @@ function renderConfigSection(){
     });
   }
   let body='';
-  if(configSection==='scanning') body=cfgScanningHtml();
+  if(configSection==='discovery') body=cfgDiscoveryHtml();
+  else if(configSection==='automation') body=cfgAutomationHtml();
+  else if(configSection==='scanning') body=cfgScanningHtml();
   else if(configSection==='network') body=cfgNetworkHtml();
-  else if(configSection==='notify') body=cfgNotifyHtml();
-  else if(configSection==='defaults') body=cfgDefaultsHtml();
-  else if(configSection==='agent') body=cfgAgentHtml();
+  else if(configSection==='notifications'||configSection==='notify') body=cfgNotifyHtml();
   else if(configSection==='repos') body= configRepo ? cfgRepoDetailHtml(configRepo) : cfgReposListHtml();
+  else body=cfgDiscoveryHtml();
   const errorsHtml= configErrors.length? `<div class="x-config-03"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`:'';
   const focusHtml= globalRepo!=null? `<div class="x-config-04">Focused on <span class="mono x-config-05">${esc(globalRepo)}</span>. Clear the header selector to edit everything.</div>`:'';
   pane.innerHTML=errorsHtml+focusHtml+body+cfgAdvancedHtml()+`<div id="config-pane-out"></div>`;
@@ -2700,47 +2720,75 @@ function renderConfigSection(){
   }
 }
 
+function cfgDiscoveryHtml(){
+  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50;
+  const hosts=configData.hosts||{};
+  const hostsLines=Object.entries(hosts).map(([h,scm])=>`${h}=${scm}`).join('\n');
+  const scan=configData.scan||{};
+  return `<div class="config-section-head"><h2>Discovery</h2><div class="meta">Scan roots · hosts · defaults</div></div><div class="config-card"><h4>Scan roots</h4><div class="meta">one per line · depth 4</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input x-config-14">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>
+  <div class="config-card x-config-15"><h4>Hosts</h4><div class="meta">host = scm</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input x-config-14">${esc(hostsLines)}</textarea></div>
+  <div class="config-card x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option><option value="forgejo" ${dBugs==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${dScm==='forgejo'?'selected':''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" ${dAuto?'checked':''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto?'autoDiscover on':'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-repo-13"><button class="btn x-config-52" id="cfg-apply-all">Apply to all repos</button></div></div>
+  <div class="config-card x-config-15"><h4>Ignore</h4>${cfgLabel('scan.ignorePatterns')}<textarea id="cfg-scan-ignore" class="config-input x-config-24">${esc(((scan.ignorePatterns)||[]).join('\n'))}</textarea></div>`;
+}
+
+function cfgAutomationHtml(){
+  const presets=agentPresetsCache.presets||{};
+  const dflts=configData.defaults||{}; const rawAgent=dflts.agent;
+  const curAgent=typeof rawAgent==='string'
+    ? (presets[rawAgent]?{command:presets[rawAgent].command,args:[...presets[rawAgent].args],cwd:presets[rawAgent].cwd||''}:{command:rawAgent,args:['{prompt}'],cwd:'{worktree}'})
+    : {command:(rawAgent&&rawAgent.command)||'opencode',args:(rawAgent&&Array.isArray(rawAgent.args))?rawAgent.args:null,cwd:(rawAgent&&typeof rawAgent.cwd==='string')?rawAgent.cwd:null};
+  const matchKey=Object.entries(presets).find(([k,pr])=>pr.command===curAgent.command&&(!curAgent.args||JSON.stringify(pr.args)===JSON.stringify(curAgent.args))&&(curAgent.cwd==null||(pr.cwd||'')===(curAgent.cwd||'')))?.[0]||'custom';
+  const agentOpts=Object.entries(presets).map(([k,pr])=>`<option value="${esc(k)}" ${matchKey===k?'selected':''}>${esc(pr.label||k)}</option>`).join('')+`<option value="custom" ${matchKey==='custom'?'selected':''}>custom…</option>`;
+  const scan=configData.scan||{agent:'opencode',model:null,verifierModel:null,verifierBatch:true,verifierEndpoint:null,verifierApiKeyEnv:null};
+  const scanAgentRaw=scan.agent||'opencode';
+  const scanAgentStr=typeof scanAgentRaw==='string'?scanAgentRaw:(scanAgentRaw.command||'opencode');
+  const isScanPreset=!!presets[scanAgentStr];
+  const scanPresetOpts=Object.entries(presets).map(([k,pr])=>`<option value="${esc(k)}" ${scanAgentStr===k?'selected':''}>${esc(pr.label||k)}</option>`).join('')+`<option value="custom" ${!isScanPreset?'selected':''}>custom…</option>`;
+  const scanAgentCmd=typeof scanAgentRaw==='string'?(presets[scanAgentRaw]?.command||scanAgentRaw):(scanAgentRaw.command||'opencode');
+  const scanAgentArgs=typeof scanAgentRaw==='string'?(presets[scanAgentRaw]?.args||['{prompt}']).join('\n'):(Array.isArray(scanAgentRaw.args)?scanAgentRaw.args.join('\n'):'{prompt}');
+  const ph=(agentPresetsCache.placeholders||[]).map(v=>`<span class="x-config-39"><span class="x-pr-83">${esc(v)}</span> ${esc((agentPresetsCache.help||{})[v]||'')}</span>`).join('');
+  const scanHelp=agentPresetsCache.scanHelp||agentPresetsCache.help||{};
+  const scanPh=(agentPresetsCache.placeholders||[]).map(v=>`<span class="x-config-39"><span class="x-pr-83">${esc(v)}</span> ${esc(scanHelp[v]||'')}</span>`).join('');
+  const dAutofixModel=dflts.autofixModel||''; const dAutofixTimeout=dflts.autofixTimeout||'15m';
+  return `<div class="config-section-head"><h2>◈ Automation</h2><div class="meta">Agents, models, verifiers in one hub.</div></div>
+  <div class="x-config-86"><div class="config-card"><h4>Autofix agent</h4><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input x-config-49">${esc((curAgent.args||['{prompt}']).join('\n'))}</textarea></div><div class="x-repo-13">${cfgLabel('cwd (blank = inherit devflow’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd||'')}" placeholder="{worktree}" class="config-input"></div><div class="mono x-config-41">Placeholders:<br>${ph}</div><div class="x-config-21"><div>${cfgLabel('autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div></div>
+  <div class="config-card"><h4>Scan agent</h4><div>${cfgLabel('preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-scan-args" class="config-input x-config-22">${esc(scanAgentArgs)}</textarea></div><div class="mono x-config-41">Placeholders:<br>${scanPh}</div><div class="x-repo-13">${cfgLabel('scan model (dashed = inherit agent default)')}<input id="cfg-scan-model" value="${esc(scan.model||'')}" placeholder="agent default" class="config-input input--inherit"></div></div>
+  <div class="config-card"><h4>Verifier</h4><div class="x-config-21"><div>${cfgLabel('model')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel||'')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch!==false?'selected':''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch===false?'selected':''}>per-candidate (still batch 5)</option></select></div></div><div class="x-config-21"><div>${cfgLabel('endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint||'')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv||'')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta x-config-25">leave blank to disable. Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div></div>
+`;
+}
+
 function cfgScanningHtml(){
   const scan=configData.scan||{enabled:false,agent:'opencode',model:null,maxFindingsPerScan:5,limits:{maxPRsPerDay:3,maxPRsPerTick:2},daemon:{intervalMinutes:60,chunkSize:50},ignorePatterns:[],categories:{}};
   const limits=scan.limits||{maxPRsPerDay:3,maxPRsPerTick:2};
   const cats=scan.categories||{};
   function catRow(k,meta){
-    const v=cats[k]||{enabled:k==='doc-drift',schedule:k==='doc-drift'?'diff-and-full':'full-only',action:k==='doc-drift'?'pr':'pr',minConfidence:k==='doc-drift'?'medium':'high', verifierModel:null, verifierBatch:true};
+    const v=cats[k]||{enabled:k==='doc-drift',schedule:k==='doc-drift'?'diff-and-full':'full-only',action:k==='doc-drift'?'pr':'pr'};
     const action=v.action||(k==='doc-drift'?'pr':'pr');
-    const minConf=v.minConfidence||(k==='doc-drift'?'medium':'high');
-    const vModel=v.verifierModel||'';
-    const vBatch=v.verifierBatch!==false;
-    return `<tr><td class="x-config-06"><span class="mono x-config-07">${esc(k)}</span><div class="meta x-config-08">${esc(meta.desc)}</div></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action==='pr'?'selected':''}>pr</option><option value="issue" ${action==='issue'?'selected':''}>issue</option></select></td><td class="x-config-06"><select data-scan-cat-minconf="${esc(k)}" class="config-input x-config-10"><option value="high" ${minConf==='high'?'selected':''}>high</option><option value="medium" ${minConf==='medium'?'selected':''}>medium</option><option value="low" ${minConf==='low'?'selected':''}>low</option></select></td><td class="x-config-06"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit" class="config-input x-config-11"></td><td class="x-config-06"><select data-scan-cat-vbatch="${esc(k)}" class="config-input x-config-11"><option value="true" ${vBatch?'selected':''}>batch 5</option><option value="false" ${!vBatch?'selected':''}>per-candidate</option></select></td></tr>`;
+    return `<tr><td class="x-config-06"><span class="mono x-config-07">${esc(k)}</span><div class="meta x-config-08">${esc(meta.desc)}</div></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action==='pr'?'selected':''}>pr</option><option value="issue" ${action==='issue'?'selected':''}>issue</option></select></td></tr>`;
   }
   const catRows=[['doc-drift',{label:'Doc drift',desc:'README vs code'}],['dead-code',{label:'Dead code',desc:'Unused exports'}]].map(([k,meta])=>catRow(k,meta)).join('');
   const extraCats=Object.keys(cats).filter(k=>!['doc-drift','dead-code'].includes(k)).map(k=>{
     const v=cats[k];
     const action=v.action||'issue';
-    const minConf=v.minConfidence||'medium';
+    return `<tr><td class="x-config-06"><span class="mono x-config-12">${esc(k)}</span></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action==='pr'?'selected':''}>pr</option><option value="issue" ${action==='issue'?'selected':''}>issue</option></select></td></tr>`;
+  }).join('');
+  function advRow(k,labelHtml){
+    const v=cats[k]||{};
+    const minConf=v.minConfidence||(k==='doc-drift'?'medium':'high');
     const vModel=v.verifierModel||'';
     const vBatch=v.verifierBatch!==false;
-    return `<tr><td class="x-config-06"><span class="mono x-config-12">${esc(k)}</span></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled?'checked':''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule==='diff-and-full'?'selected':''}>diff + full</option><option value="full-only" ${v.schedule==='full-only'?'selected':''}>full only</option><option value="diff-only" ${v.schedule==='diff-only'?'selected':''}>diff only</option><option value="off" ${v.schedule==='off'?'selected':''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action==='pr'?'selected':''}>pr</option><option value="issue" ${action==='issue'?'selected':''}>issue</option></select></td><td class="x-config-06"><select data-scan-cat-minconf="${esc(k)}" class="config-input x-config-10"><option value="high" ${minConf==='high'?'selected':''}>high</option><option value="medium" ${minConf==='medium'?'selected':''}>medium</option><option value="low" ${minConf==='low'?'selected':''}>low</option></select></td><td class="x-config-06"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit" class="config-input x-config-11"></td><td class="x-config-06"><select data-scan-cat-vbatch="${esc(k)}" class="config-input x-config-11"><option value="true" ${vBatch?'selected':''}>batch 5</option><option value="false" ${!vBatch?'selected':''}>per-candidate</option></select></td></tr>`;
-  }).join('');
-  const presets=agentPresetsCache.presets||{};
-  const scanAgentRaw=scan.agent||'opencode';
-  const scanAgentStr=typeof scanAgentRaw==='string'?scanAgentRaw:(scanAgentRaw.command||'opencode');
-  const isScanPreset=!!presets[scanAgentStr];
-  const scanPresetOpts=Object.entries(presets).map(([k,p])=>`<option value="${esc(k)}" ${scanAgentStr===k?'selected':''}>${esc(p.label||k)}</option>`).join('')+`<option value="custom" ${!isScanPreset?'selected':''}>custom…</option>`;
-  const scanAgentCmd=typeof scanAgentRaw==='string'?(presets[scanAgentRaw]?.command||scanAgentRaw):(scanAgentRaw.command||'opencode');
-  const scanAgentArgs=typeof scanAgentRaw==='string'?(presets[scanAgentRaw]?.args||['{prompt}']).join('\n'):(Array.isArray(scanAgentRaw.args)?scanAgentRaw.args.join('\n'):'{prompt}');
-  return `<div class="config-card"><h4>Scan roots</h4><div class="meta x-config-13">One path per line. Paths in <span class="mono">repos[repo].path</span> override discovery. Scanned to depth 4.</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input x-config-14">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>
-  <div class="config-card x-config-15"><h4>Local scan (Detail-like)</h4><div class="meta x-config-16">Progressive, chunked scan staged locally — promote to GitHub/Forgejo, autofix, or dismiss. Daemon runs inside <span class="mono">serve</span> (30s check, respects interval).</div>
-    <div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-scan-enabled" ${scan.enabled?'checked':''}><span class="switch-slider"></span></label><span class="x-config-18">${scan.enabled?'Enabled':'Disabled'}</span><span class="meta x-config-19">max per tick <input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan||5))}" class="config-input x-config-20"></span></div>
+    return `<tr><td class="x-config-06">${labelHtml}</td><td class="x-config-06"><select data-scan-cat-minconf="${esc(k)}" class="config-input x-config-10"><option value="high" ${minConf==='high'?'selected':''}>high</option><option value="medium" ${minConf==='medium'?'selected':''}>medium</option><option value="low" ${minConf==='low'?'selected':''}>low</option></select></td><td class="x-config-06"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel||'off')})" class="config-input x-config-11"></td><td class="x-config-06"><select data-scan-cat-vbatch="${esc(k)}" class="config-input x-config-11"><option value="true" ${vBatch?'selected':''}>batch 5</option><option value="false" ${!vBatch?'selected':''}>per-candidate</option></select></td></tr>`;
+  }
+  const advRows=[['doc-drift',`<span class="mono x-config-07">doc-drift</span>`],['dead-code',`<span class="mono x-config-07">dead-code</span>`],...Object.keys(cats).filter(k=>!['doc-drift','dead-code'].includes(k)).map(k=>[k,`<span class="mono x-config-12">${esc(k)}</span>`])].map(([k,label])=>advRow(k,label)).join('');
+  return `
+  <div class="config-section-head"><h2>Scanning</h2><label class="switch"><input type="checkbox" id="cfg-scan-enabled" ${scan.enabled?'checked':''}><span class="switch-slider"></span></label><span class="x-config-18">${scan.enabled?'Enabled':'Disabled'}</span></div>
+  <div class="config-card x-config-15"><div class="meta x-config-16">Progressive, chunked scan staged locally — promote to GitHub/Forgejo, autofix, or dismiss. Daemon runs inside <span class="mono">serve</span> (30s check, respects interval).</div>
     <div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-scan-keepPromoted" ${scan.keepPromoted?'checked':''}><span class="switch-slider"></span></label><span class="x-config-18">Keep promoted in queue</span><span class="meta x-config-19">Detail repos keep GitHub promotions visible until closed/merged</span></div>
-    <div class="x-config-21"><div>${cfgLabel('agent preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div></div>
-    <div class="x-repo-13">${cfgLabel('args (one per line, supports {prompt} {model} {title} etc)')}<textarea id="cfg-scan-args" class="config-input x-config-22">${esc(scanAgentArgs)}</textarea></div>
-    <div class="x-config-23"><div>${cfgLabel('model (cheap, e.g. anthropic/claude-haiku-4.5)')}<input id="cfg-scan-model" value="${esc(scan.model||'')}" placeholder="leave empty for agent default" class="config-input"></div><div>${cfgLabel('ignore patterns (one per line, e.g. vendor/**)')}<textarea id="cfg-scan-ignore" class="config-input x-config-24">${esc((scan.ignorePatterns||[]).join('\n'))}</textarea></div></div>
-    <div class="x-config-23"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes||60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize||50))}" class="config-input"></div></div>
-    <div class="x-config-23"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay||3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick||2))}" class="config-input"></div></div><div class="meta x-config-25">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
-    <div class="x-config-26"><div>${cfgLabel('verifier model (e.g. jev-1.13, anthropic/claude-haiku-4.5)')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel||'')}" placeholder="null = off — e.g. jev-1.13" class="config-input"></div><div>${cfgLabel('verifier batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch!==false?'selected':''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch===false?'selected':''}>per-candidate (coming later — still batch 5)</option></select></div></div><div class="meta x-config-25">Jev is System One (not text): <span class="mono">export TYPESAFE_API_KEY=ts_xxx</span> → <span class="mono">api.typesafe.ai</span> with <span class="mono">jev-latest</span>, or <span class="mono">export OPENCODE_API_KEY=oc_xxx</span> → <span class="mono">opencode.ai/inference/systemone</span> with <span class="mono">jev-1.13</span> / <span class="mono">jev-1.13-free</span>. Empty = off, inherits to both categories. Non-Jev models use <span class="mono">opencode run</span> with JSON prompt.</div>
-    <div class="x-config-23"><div>${cfgLabel('verifier endpoint (System One URL, blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint||'')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input"></div><div>${cfgLabel('verifier api key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv||'')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input"></div></div><div class="meta x-config-25">Any gateway: set endpoint + key env + model. Examples: OpenRouter <span class="mono">https://openrouter.ai/api/alpha/decisions</span> + <span class="mono">OPENROUTER_API_KEY</span> + <span class="mono">typesafe/jev-1.13</span>; Vercel <span class="mono">typesafe-ai/jev</span>; Zen <span class="mono">https://opencode.ai/zen/v1/systemone</span>. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div>
-    <div class="x-config-27"><h4 class="x-config-28">Categories</h4><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-32">Enabled</th><th class="x-config-31">Schedule</th><th class="x-config-31">Action</th><th class="x-config-31">Min conf</th><th class="x-config-31">Verifier</th><th class="x-config-31">Batch</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta x-config-33">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox. Verifier model empty = inherit global.</div></div>
-  </div>`;
+    <div class="config-cols-3"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes||60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize||50))}" class="config-input"></div><div>${cfgLabel('max per tick')}<input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan||5))}" class="config-input"></div></div>
+    <div class="x-config-27"><h4 class="x-config-28">Categories</h4><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-32">On</th><th class="x-config-31">Schedule</th><th class="x-config-31">Action</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta x-config-33">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox.</div></div>
+  </div>
+  <details class="config-card x-config-15"><summary>Advanced — limits & per-category overrides</summary><div class="x-config-23"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay||3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick||2))}" class="config-input"></div></div><div class="meta x-config-25">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
+  <div class="x-config-27"><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-31">Min conf</th><th class="x-config-31">Verifier</th><th class="x-config-31">Batch</th></tr></thead><tbody>${advRows}</tbody></table><div class="meta x-config-33">Min confidence gates staging. Verifier empty = inherit Automation hub global.</div></div></details>`;
 }
 
 function cfgNetworkHtml(){
@@ -2749,7 +2797,7 @@ function cfgNetworkHtml(){
   const hostsLines=Object.entries(hosts).map(([h,s])=>`${h}=${s}`).join('\n');
   const tokenMasked = serve.token ? '••••••••••••••••' : '';
   const tokenHasValue = !!serve.token;
-  return `<div class="config-card"><h4>Network</h4><div class="x-config-21"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host||'127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta x-config-34">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">DEVFLOW_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port||4747))}" class="config-input"><div class="meta x-config-34"><span class="mono">DEVFLOW_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div><div class="x-config-15">${cfgLabel('serve.token')} <div class="x-repo-12"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? tokenMasked + ' (saved) — enter new to replace' : 'leave empty to disable — prefer DEVFLOW_TOKEN env (≥16 chars)'}" class="config-input x-config-35" autocomplete="off"><button class="btn x-config-36" id="cfg-serve-token-generate" type="button">Generate</button>${tokenHasValue ? `<label class="x-config-37"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}</div><div class="meta x-config-34">${tokenHasValue ? '<span class="x-config-38">● token set in file</span> — env <span class="mono">DEVFLOW_TOKEN</span> wins if set. Check clear + save to remove. <span class="mono">Generate</span> fills a 64-hex token — save to persist.' : 'Opt-in auth for VPS: all <span class="mono">/api/*</span> + dashboard require bearer or cookie except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates 64-hex (same as <span class="mono">openssl rand -hex 32</span>). Prefer <span class="mono">DEVFLOW_TOKEN</span> env over file.'} Direct loopback without proxy headers still bypasses.</div></div></div><div class="config-card x-config-15"><h4>Custom hosts</h4><div class="meta x-config-13">Map custom git hosts to SCM. One per line: <span class="mono">host=scm</span> where scm is <span class="mono">github|gitlab|bitbucket|forgejo</span> (<span class="mono">gitea</span> alias → <span class="mono">forgejo</span>). Example: <span class="mono">gitlab.myco.com=gitlab</span>, <span class="mono">codeberg.org=forgejo</span>, <span class="mono">ghe.myco.com=github</span>. Unknown hosts warn and fall back to <span class="mono">defaults.scm</span>.</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo&#10;ghe.myco.com=github" class="config-input x-config-14">${esc(hostsLines)}</textarea></div>`;
+  return `<div class="config-section-head"><h2>Network</h2></div><div class="config-card"><div class="x-config-21"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host||'127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta x-config-34">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">DEVFLOW_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port||4747))}" class="config-input"><div class="meta x-config-34"><span class="mono">DEVFLOW_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div><div class="x-config-15">${cfgLabel('serve.token')} <div class="x-repo-12"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? tokenMasked + ' (saved) — enter new to replace' : 'leave empty to disable — prefer DEVFLOW_TOKEN env (≥16 chars)'}" class="config-input x-config-35" autocomplete="off"><button class="btn x-config-36" id="cfg-serve-token-generate" type="button">Generate</button>${tokenHasValue ? `<label class="x-config-37"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}</div><div class="meta x-config-34">${tokenHasValue ? '<span class="x-config-38">● token set in file</span> — env <span class="mono">DEVFLOW_TOKEN</span> wins if set. Check clear + save to remove. <span class="mono">Generate</span> fills a 64-hex token — save to persist.' : 'Opt-in auth for VPS: all <span class="mono">/api/*</span> + dashboard require bearer or cookie except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates 64-hex (same as <span class="mono">openssl rand -hex 32</span>). Prefer <span class="mono">DEVFLOW_TOKEN</span> env over file.'} Direct loopback without proxy headers still bypasses.`;
 }
 
 function cfgNotifyHtml(){
@@ -2772,7 +2820,7 @@ function cfgNotifyHtml(){
   const rawJson=(isObj && !['command','exec','webhook','script'].includes(n.type)) || (typeof n==='string' && !['auto','off'].includes(n)) ? JSON.stringify(n,null,2) : '';
   const showRaw = !!rawJson;
   const notifyPlaceholders=[['{title}','title'],['{message}','message'],['{subtitle}','subtitle'],['{repo}','owner/repo'],['{pr}','PR number'],['{bugId}','bug id'],['{ci}','CI status']].map(([k,v])=>`<span class="x-config-39"><span class="x-pr-83">${esc(k)}</span> ${esc(v)}</span>`).join('');
-  return `<div class="config-card"><h4>Notifications</h4><div class="meta x-config-40">Global <span class="mono">notify</span>. Per-repo <span class="mono">repos[repo].notify</span> overrides. Precedence <span class="mono">repos[repo].notify ?? config.notify ?? "auto"</span>. Failures → <span class="mono">~/.cache/devflow/notify.log</span>.</div><div class="mono x-config-41">Placeholders:<br>${notifyPlaceholders}</div>${cfgLabel('type')}<select id="cfg-notify-type" class="config-input"><option value="auto" ${notifyType==='auto'?'selected':''}>auto — osascript → notify-send → noop</option><option value="off" ${notifyType==='off'?'selected':''}>off — disabled</option><option value="command" ${notifyType==='command'?'selected':''}>command — shell (bash -c)</option><option value="exec" ${notifyType==='exec'?'selected':''}>exec — direct binary</option><option value="webhook" ${notifyType==='webhook'?'selected':''}>webhook — HTTP POST</option><option value="script" ${notifyType==='script'?'selected':''}>script — file</option><option value="custom" ${showRaw?'selected':''}>custom — raw JSON</option></select><div class="x-config-27" id="cfg-notify-fields"></div><div id="cfg-notify-hints" class="meta x-pr-93"></div></div><div class="config-card x-config-15"><h4>Per-repo notify</h4><div class="meta x-config-13">Edit a repo → <span class="mono">notify</span> to override. Current global shown below — leave per-repo blank to inherit.</div><div class="mono x-config-42">Current global: <span class="x-pr-83">${esc(typeof n==='string'? n : (n==null?'null':JSON.stringify(n)))}</span></div></div>`;
+  return `<div class="config-section-head"><h2>Notifications</h2></div><div class="config-card"><div class="meta x-config-40">Global <span class="mono">notify</span>. Per-repo <span class="mono">repos[repo].notify</span> overrides. Precedence <span class="mono">repos[repo].notify ?? config.notify ?? "auto"</span>. Failures → <span class="mono">~/.cache/devflow/notify.log</span>.</div><div class="mono x-config-41">Placeholders:<br>${notifyPlaceholders}</div>${cfgLabel('type')}<select id="cfg-notify-type" class="config-input"><option value="auto" ${notifyType==='auto'?'selected':''}>auto — osascript → notify-send → noop</option><option value="off" ${notifyType==='off'?'selected':''}>off — disabled</option><option value="command" ${notifyType==='command'?'selected':''}>command — shell (bash -c)</option><option value="exec" ${notifyType==='exec'?'selected':''}>exec — direct binary</option><option value="webhook" ${notifyType==='webhook'?'selected':''}>webhook — HTTP POST</option><option value="script" ${notifyType==='script'?'selected':''}>script — file</option><option value="custom" ${showRaw?'selected':''}>custom — raw JSON</option></select><div class="x-config-27" id="cfg-notify-fields"></div><div id="cfg-notify-hints" class="meta x-pr-93"></div></div><div class="config-card x-config-15"><h4>Per-repo notify</h4><div class="meta x-config-13">Edit a repo → <span class="mono">notify</span> to override. Current global shown below — leave per-repo blank to inherit.</div><div class="mono x-config-42">Current global: <span class="x-pr-83">${esc(typeof n==='string'? n : (n==null?'null':JSON.stringify(n)))}</span></div></div>`;
 }
 function getNotifyFormValues(){
   const t=document.getElementById('cfg-notify-type')?.value||'auto';
@@ -2849,23 +2897,6 @@ function updateNotifyFields(){
   container.querySelectorAll('input, textarea, select').forEach(el=>{ el.addEventListener('input', markConfigDirty); el.addEventListener('change', markConfigDirty); });
 }
 
-function cfgDefaultsHtml(){
-  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50; const dAutofixModel=d.autofixModel||''; const dAutofixTimeout=d.autofixTimeout||'15m';
-  return `<div class="config-card"><h4>Defaults (used when per-repo not set)</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option><option value="forgejo" ${dBugs==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${dScm==='forgejo'?'selected':''}>forgejo</option></select></div></div><div class="x-config-23"><div>${cfgLabel('autoDiscover')}<select id="cfg-defaults-autoDiscover" class="config-input"><option value="true" ${dAuto?'selected':''}>on — scanRoots auto-tracked</option><option value="false" ${!dAuto?'selected':''}>off — only repos list</option></select></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-repo-13">${cfgLabel('autofix model (fast, e.g. anthropic/claude-haiku-4.5 — blank = use agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 30m, 1h, 0 to disable)')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div><div class="meta x-config-45">Per-repo <span class="mono">bugs</span>/<span class="mono">scm</span> override these. <span class="mono">priorityLabels</span> per-repo maps label → P1/P2/P3. <span class="mono">autofixModel</span> per-repo overrides the fast model (haiku/mini) for autofix.</div><div class="x-config-46"><button class="btn x-config-47" id="cfg-apply-all">Apply defaults to all repos</button><span class="meta x-pr-08">sets per-repo bugs/scm to match defaults (overwrites overrides)</span></div></div>`;
-}
-
-function cfgAgentHtml(){
-  const presets=agentPresetsCache.presets||{};
-  const dflts=configData.defaults||{}; const rawAgent=dflts.agent;
-  const curAgent=typeof rawAgent==='string'
-    ? (presets[rawAgent]?{command:presets[rawAgent].command,args:[...presets[rawAgent].args],cwd:presets[rawAgent].cwd||''}:{command:rawAgent,args:['{prompt}'],cwd:'{worktree}'})
-    : {command:(rawAgent&&rawAgent.command)||'opencode',args:(rawAgent&&Array.isArray(rawAgent.args))?rawAgent.args:null,cwd:(rawAgent&&typeof rawAgent.cwd==='string')?rawAgent.cwd:null};
-  const matchKey=Object.entries(presets).find(([k,p])=>p.command===curAgent.command&&(!curAgent.args||JSON.stringify(p.args)===JSON.stringify(curAgent.args))&&(curAgent.cwd==null||(p.cwd||'')===(curAgent.cwd||'')))?.[0]||'custom';
-  const agentOpts=Object.entries(presets).map(([k,p])=>`<option value="${esc(k)}" ${matchKey===k?'selected':''}>${esc(p.label||k)}</option>`).join('')+`<option value="custom" ${matchKey==='custom'?'selected':''}>custom…</option>`;
-  const ph=(agentPresetsCache.placeholders||[]).map(v=>`<span class="x-config-39"><span class="x-pr-83">${esc(v)}</span> ${esc((agentPresetsCache.help||{})[v]||'')}</span>`).join('');
-  return `<div class="config-card"><h4>Agent (AI CLI used by autofix)</h4><div class="meta x-config-40">Pick a preset to autofill, then edit freely. Per-repo <span class="mono">agent</span> overrides this.</div><div class="mono x-config-41">Placeholders:<br>${ph}</div><div class="x-config-48"><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input x-config-49">${esc((curAgent.args||['{prompt}']).join('\n'))}</textarea></div><div class="x-repo-13">${cfgLabel('cwd (blank = inherit devflow’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd||'')}" placeholder="{worktree}" class="config-input"></div></div>`;
-}
-
 function cfgReposListHtml(){
   const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
   const q=configReposSearch.toLowerCase();
@@ -2881,7 +2912,7 @@ function cfgReposListHtml(){
       const enabled=v.enabled!==false;
       const isFocus=globalRepo!=null&&repo===globalRepo;
       const dep=(v.deploy&&v.deploy.type&&v.deploy.type!=='none')?`<span class="x-pr-34">deploy</span>`:`<span class="x-config-54">no deploy</span>`;
-      rows+=`<div class="config-repo-row ${isFocus?'focused':''}" data-config-repo-row="${esc(repo)}"><span class="mono x-config-55">${esc(repo)}</span><span class="mono x-config-56">${esc(v.path||'')}</span>${dep}<span class="mono state-tag${enabled?' is-on':''}">${enabled?'On':'Off'}</span><span class="x-pr-84">›</span></div>`;
+      rows+=`<div class="config-repo-row ${isFocus?'focused':''}" data-config-repo-row="${esc(repo)}"><span class="mono x-config-55">${esc(repo)}</span><span class="mono x-config-56">${esc(v.path||'')}</span>${dep}<label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled?'checked':''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label><span class="x-pr-84">›</span></div>`;
     }
   }
   const hint=globalRepo!=null?`<div class="mono x-config-57">Focused on ${esc(globalRepo)} — clear the header selector to multi-search.</div>`:'';
@@ -2901,8 +2932,11 @@ function cfgRepoDetailHtml(repo){
   const scanKeepSel = scanV==null||scanV.keepPromoted==null?'':String(scanV.keepPromoted);
   const globalScanEnabled = configData.scan?.enabled?'enabled':'disabled';
   const globalKeep = configData.scan?.keepPromoted?'on':'off';
-  return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><label class="x-config-66"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="mono state-tag state-tag--lg${enabled?' is-on':''}">${enabled?'Enabled':'Disabled'}</span></label><button class="btn primary x-config-64" data-save-repo="${esc(repo)}">Save this repo</button></div><div class="config-card" data-repo="${esc(repo)}">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div class="x-config-67" data-deploy-fields><div class="x-config-21"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="x-config-68">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div><div class="x-repo-13">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel||'')}" placeholder="anthropic/claude-haiku-4.5" class="config-input"><div class="meta x-config-25">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout||'')}" placeholder="15m" class="config-input"><div class="meta x-config-25">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
-<div class="x-config-71"><h4 class="x-config-72">Scan override for this repo</h4>
+  const t=(['overview','deploy','automation','scan'].includes(configTab))?configTab:'overview';
+  const autoN=(v.autofixModel?1:0)+(v.autofixTimeout?1:0);
+  const scanN=scanV?((scanV.enabled!=null?1:0)+(scanV.keepPromoted!=null?1:0)+(scanV.verifierModel?1:0)+(scanV.verifierBatch!=null?1:0)+((scanV.limits&&Object.keys(scanV.limits).length)?1:0)+((scanV.ignorePatterns&&scanV.ignorePatterns.length)?1:0)+Object.keys(scanV.categories||{}).length):0;
+  return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><button class="btn btn--review x-config-64" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t==='overview'?' active':''}" data-config-tab="overview" role="tab" aria-selected="${t==='overview'}" tabindex="0">Overview</div><div class="config-tab${t==='deploy'?' active':''}" data-config-tab="deploy" role="tab" aria-selected="${t==='deploy'}" tabindex="0">Deploy</div><div class="config-tab${t==='automation'?' active':''}" data-config-tab="automation" role="tab" aria-selected="${t==='automation'}" tabindex="0">Automation</div><div class="config-tab${t==='scan'?' active':''}" data-config-tab="scan" role="tab" aria-selected="${t==='scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t==='overview'?'':' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div></div></div><div class="config-card"><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input${bugsVal?'':' input--inherit'}"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input${scmVal?'':' input--inherit'}"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div></div><div class="config-card"><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
+</div></div><div class="config-overview-col"><div class="config-card config-card--link" data-goto-tab="automation" role="link" tabindex="0"><h4>Automation</h4>${cfgLabel('autofix model')}<div class="config-input${v.autofixModel?'':' input--inherit'}">${v.autofixModel?esc(v.autofixModel):'inherit (global '+esc(dflts.autofixModel||'agent default')+')'}</div>${cfgLabel('autofix timeout')}<div class="config-input${v.autofixTimeout?'':' input--inherit'}">${v.autofixTimeout?esc(v.autofixTimeout):'inherit (global '+esc(dflts.autofixTimeout||'15m')+')'}</div><div class="meta">${autoN===1&&v.autofixModel?'only this field is overridden':(autoN?'overridden fields show values — rest inherits the hub':'inherits Automation hub')}</div></div><div class="config-card config-card--link input--inherit" data-goto-tab="scan" role="link" tabindex="0"><h4>Scan</h4><div class="meta">${scanN?scanN+' override'+(scanN===1?'':'s')+' — see Scan tab':'inherit'}</div></div></div></div></div><div data-config-tabpane="deploy"${t==='deploy'?'':' class="is-hidden"'}><div class="config-card"><div class="x-config-23"><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div class="x-config-67" data-deploy-fields><div class="x-config-21"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="x-config-68">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div></div></div><div data-config-tabpane="automation"${t==='automation'?'':' class="is-hidden"'}><div class="config-card"><div class="x-repo-13">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel||'')}" placeholder="inherit (global ${esc(dflts.autofixModel||'agent default')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout||'')}" placeholder="inherit (global ${esc(dflts.autofixTimeout||'15m')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div></div></div><div data-config-tabpane="scan"${t==='scan'?'':' class="is-hidden"'}><div class="x-config-71"><h4 class="x-config-72">Scan override for this repo</h4>
 <div class="x-config-21"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel==''?'selected':''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel==='true'?'selected':''}>enabled</option><option value="false" ${scanEnabledSel==='false'?'selected':''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel==''?'selected':''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel==='true'?'selected':''}>keep in queue</option><option value="false" ${scanKeepSel==='false'?'selected':''}>hide after promote</option></select></div></div>
 <div class="x-config-23"><div>${cfgLabel('verifier model')}<input data-f="scan.verifierModel" placeholder="inherit (global ${esc(configData.scan?.verifierModel||'off')})" value="${esc(scanV?.verifierModel||'')}" class="config-input"></div><div>${cfgLabel('verifier batch')}<select data-f="scan.verifierBatch" class="config-input"><option value="" ${scanV?.verifierBatch==null?'selected':''}>inherit (global ${configData.scan?.verifierBatch!==false?'batch 5':'per-candidate'})</option><option value="true" ${String(scanV?.verifierBatch)==='true'?'selected':''}>batch 5</option><option value="false" ${String(scanV?.verifierBatch)==='false'?'selected':''}>per-candidate (still batch 5)</option></select></div></div>
 <div class="x-config-23"><div>${cfgLabel('limits: max PRs/day')}<input data-f="scan.limits.maxPRsPerDay" type="number" min="1" placeholder="inherit (global ${esc(String(configData.scan?.limits?.maxPRsPerDay||3))})" value="${esc(scanV?.limits?.maxPRsPerDay!=null?String(scanV.limits.maxPRsPerDay):'')}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input data-f="scan.limits.maxPRsPerTick" type="number" min="1" placeholder="inherit (global ${esc(String(configData.scan?.limits?.maxPRsPerTick||2))})" value="${esc(scanV?.limits?.maxPRsPerTick!=null?String(scanV.limits.maxPRsPerTick):'')}" class="config-input"></div></div>
@@ -2925,6 +2959,7 @@ function cfgRepoDetailHtml(repo){
   }).join('');
 })()}</tbody></table><div class="meta x-config-25">Inherit uses global Scanning settings. Empty = inherit.</div></div>
 <div class="meta x-config-33">Per-repo scan inherits global scan when set to inherit. Use enabled to opt a repo in/out, keep promoted to keep its GitHub promotions visible in Queue (Detail repos).</div>
+</div>
 </div>
 <div class="meta x-config-78" data-save-out></div></div>`;
 }
@@ -2972,7 +3007,35 @@ function wireConfigSection(){
     });
   }
   pane.querySelectorAll('[data-config-repo-row]').forEach(row=>{
-    row.addEventListener('click',()=>{ configNavigate('repos', row.dataset.configRepoRow); });
+    row.addEventListener('click',(e)=>{ if(e.target.closest('[data-config-repo-switch]')) return; configNavigate('repos', row.dataset.configRepoRow); });
+  });
+  pane.querySelectorAll('[data-config-repo-enabled]').forEach(cb=>{
+    cb.addEventListener('click', e=>e.stopPropagation());
+    cb.addEventListener('change', async ()=>{
+      const repo=cb.dataset.configRepoEnabled;
+      const had=repo in (configData.repos||{});
+      const prev=had?JSON.parse(JSON.stringify(configData.repos[repo])):null;
+      configData.repos=configData.repos||{};
+      const cur=configData.repos[repo]||{};
+      if(cb.checked){ delete cur.enabled; } else { cur.enabled=false; }
+      if(Object.keys(cur).length===0){ delete configData.repos[repo]; } else { configData.repos[repo]=cur; }
+      cb.disabled=true;
+      const ok=await saveConfigGlobal({stay:true});
+      cb.disabled=false;
+      if(ok){ renderConfigSection(); }
+      else{ if(had) configData.repos[repo]=prev; else delete configData.repos[repo]; cb.checked=!cb.checked; }
+    });
+  });
+  pane.querySelectorAll('[data-config-tab],[data-goto-tab]').forEach(btn=>{
+    const goTab=()=>{
+      const tb=btn.dataset.configTab||btn.dataset.gotoTab;
+      if(tb===configTab) return;
+      const go=()=>{ configTab=tb; replaceUrl(); renderConfigSection(); };
+      if(configDirty){ showDirtyModal(()=>{ configDirty=false; go(); }); return; }
+      go();
+    };
+    btn.addEventListener('click', goTab);
+    btn.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); goTab(); } });
   });
   document.getElementById('cfg-back-repos')?.addEventListener('click',()=>{ configNavigate('repos', null); });
   document.getElementById('cfg-apply-all')?.addEventListener('click', wireApplyAll);
@@ -3038,6 +3101,9 @@ function wireConfigSection(){
   }
   const depSel=pane.querySelector('[data-f="deploy.type"]');
   if(depSel){ const f=pane.querySelector('[data-deploy-fields]'); const t=()=>{ if(f) f.classList.toggle('is-faded', depSel.value==='none'); }; depSel.addEventListener('change',t); t(); }
+  const bugsSel=pane.querySelector('[data-f="bugs"]');
+  const scmSel=pane.querySelector('[data-f="scm"]');
+  [bugsSel,scmSel].forEach(sel=>{ if(sel) sel.addEventListener('change',()=>sel.classList.toggle('input--inherit', !sel.value)); });
   const en=pane.querySelector('[data-f="enabled"]');
   if(en){ en.addEventListener('change',()=>{ const lab=pane.querySelector('[data-f="enabled"] + span'); if(lab){ lab.textContent=en.checked?'Enabled':'Disabled'; lab.classList.toggle('is-on', en.checked); } }); }
   if(globalRepo&&configSection==='repos'&&!configRepo){ pane.querySelector('.config-repo-row.focused')?.scrollIntoView({block:'center'}); }
@@ -3073,7 +3139,7 @@ async function saveConfigGlobal(opts={}){
     const defaults={ ...(configData.defaults||{}) };
     const dBugsEl=document.getElementById('cfg-defaults-bugs'); if(dBugsEl) defaults.bugs=dBugsEl.value;
     const dScmEl=document.getElementById('cfg-defaults-scm'); if(dScmEl) defaults.scm=dScmEl.value;
-    const dAutoEl=document.getElementById('cfg-defaults-autoDiscover'); if(dAutoEl) defaults.autoDiscover=dAutoEl.value==='true';
+    const dAutoEl=document.getElementById('cfg-defaults-autoDiscover'); if(dAutoEl) defaults.autoDiscover=(dAutoEl.type==='checkbox')?dAutoEl.checked:(dAutoEl.value==='true');
     const dMaxEl=document.getElementById('cfg-defaults-max'); if(dMaxEl){ const v=dMaxEl.value; if(v!==''&&v!=null){ const n=parseInt(v,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; } }
     const dAutofixEl=document.getElementById('cfg-defaults-autofixModel'); if(dAutofixEl) defaults.autofixModel=dAutofixEl.value.trim()||null;
     const dAutofixTimeoutEl=document.getElementById('cfg-defaults-autofixTimeout'); if(dAutofixTimeoutEl) { const v=dAutofixTimeoutEl.value.trim(); defaults.autofixTimeout=v||'15m'; }
@@ -3093,7 +3159,8 @@ async function saveConfigGlobal(opts={}){
       const bugs=card.querySelector('[data-f="bugs"]')?.value.trim();
       const scm=card.querySelector('[data-f="scm"]')?.value.trim();
       const prioRaw=card.querySelector('[data-f="priorityLabels"]')?.value.trim();
-      const enabled=card.querySelector('[data-f="enabled"]')?.checked;
+      const enabledEl=card.querySelector('[data-f="enabled"]');
+      const enabled=enabledEl?enabledEl.checked:(((configData.repos||{})[repo]||{}).enabled!==false);
       const e={};
       if(pathVal) e.path=pathVal; if(merge) e.merge=merge; if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
       const autofixModelVal=card.querySelector('[data-f="autofixModel"]')?.value.trim(); if(autofixModelVal) e.autofixModel=autofixModelVal;
@@ -3341,7 +3408,7 @@ document.getElementById('devflowNextBtn').addEventListener('click', async()=>{ c
 document.getElementById('navQueue').addEventListener('click',()=>{ view='queue'; pushUrl(); render(); });
 document.getElementById('navRepos').addEventListener('click',()=>{ view='repos'; pushUrl(); render(); });
 document.getElementById('navPRs').addEventListener('click',()=>{ view='prs'; pushUrl(); render(); });
-document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; configRepo=null; pushUrl(); render(); });
+document.getElementById('configBtn').addEventListener('click',()=>{ view='config'; configRepo=null; if(configSection==='defaults') configSection='discovery'; else if(configSection==='agent') configSection='automation'; else if(configSection==='notify') configSection='notifications'; pushUrl(); render(); });
 document.getElementById('brandLink')?.addEventListener('click',e=>{ e.preventDefault(); view='queue'; selectedRepo=null; selectedPR=null; selectedBugId=null; pushUrl(); render(); window.scrollTo({top:0, behavior:'smooth'}); });
 document.getElementById('globalRepoSelect').addEventListener('change',e=>{ setGlobalRepo(e.target.value||null); });
 // stat cards navigation

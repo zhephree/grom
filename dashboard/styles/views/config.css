@@ -75,7 +75,7 @@ input.config-input{font-family:'JetBrains Mono',monospace}
 .x-config-38{color:var(--green-600)}
 .x-config-39{display:inline-block;margin-right:14px}
 .x-config-40{font-size:11px;margin-bottom:8px}
-.x-config-41{background:var(--surface-muted-background);border-radius:8px;border:1px solid var(--gray-100);color:var(--text-muted);font-size:11px;margin-bottom:8px;padding:8px 10px}
+.x-config-41{background:var(--surface-muted-background);border-radius:8px;border:1px solid var(--gray-100);color:var(--text-muted);font-size:11px;margin-bottom:8px;margin-top:10px;padding:8px 10px}
 .x-config-42{background:var(--surface-muted-background);border-radius:8px;border:1px solid var(--gray-100);color:var(--text-muted);font-size:11px;padding:8px 10px}
 .x-config-43{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-top:8px}
 .x-config-44{min-height:90px}
@@ -124,3 +124,19 @@ input.config-input{font-family:'JetBrains Mono',monospace}
 .save-flash{background:var(--green-100);transition:background .3s}
 .field-err{color:var(--red-600);font-size:11px;margin-top:4px}
 .is-faded{opacity:.4}
+.x-config-86{display:grid;gap:10px;grid-template-columns:1fr 1fr;margin-top:10px}
+.input--inherit{border-style:dashed}
+details.config-card>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--text-secondary);padding:2px 0}
+.config-tabs{display:flex;gap:2px;flex-wrap:wrap;padding:10px 20px 0;border-bottom:1px solid var(--border-default);margin:10px 0 0}
+.config-tab{padding:7px 14px;font-size:12px;font-weight:600;color:var(--text-muted);background:var(--config-rail-background);border:1px solid var(--border-default);border-bottom:none;border-radius:8px 8px 0 0;cursor:pointer;user-select:none}
+.config-tab:hover{color:var(--text-primary)}
+.config-tab.active{background:var(--black);border-color:var(--black);color:var(--white);font-weight:700}
+.config-overview{display:flex;gap:16px;padding:16px 20px;align-items:flex-start}
+.config-overview-col{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0}
+.config-card--link{cursor:pointer}
+details.config-card>summary:hover{color:var(--text-primary)}
+.config-section-head{display:flex;align-items:center;gap:10px;margin:2px 2px 10px}
+.config-section-head h2{margin:0;font-size:18px;font-weight:700;color:var(--text-primary)}
+.config-section-head .meta{color:var(--text-muted);font-size:12px}
+.config-section-head .switch{margin-left:auto}
+.config-cols-3{display:grid;gap:10px;grid-template-columns:1fr 1fr 1fr}
