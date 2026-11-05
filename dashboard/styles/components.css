@@ -137,7 +137,8 @@
 .merge-btn.is-ready,
 .btn--ready,
 .btn--conflict,
-.btn-review {
+.btn-review,
+.btn--review {
   border-radius: var(--button-cta-radius);
   color: var(--button-primary-text-color);
   background: linear-gradient(to bottom, var(--button-primary-gradient-top), var(--button-primary-gradient-bottom)), var(--button-primary-background-color);
@@ -153,7 +154,8 @@
 .merge-btn.is-ready:hover:not(:disabled),
 .btn--ready:hover:not(:disabled),
 .btn--conflict:hover:not(:disabled),
-.btn-review:hover:not(:disabled):not(.is-busy) {
+.btn-review:hover:not(:disabled):not(.is-busy),
+.btn--review:hover:not(:disabled):not(.is-busy) {
   background: linear-gradient(to bottom, var(--button-primary-gradient-top), var(--button-primary-gradient-bottom)), var(--button-primary-background-hover-color);
   border-color: color-mix(in oklch, var(--button-primary-background-color) calc(100% - var(--button-primary-border-hover-mix)), black);
   box-shadow: var(--button-primary-shadow-hover);
@@ -165,7 +167,8 @@
 .merge-btn.is-ready:active:not(:disabled),
 .btn--ready:active:not(:disabled),
 .btn--conflict:active:not(:disabled),
-.btn-review:active:not(:disabled):not(.is-busy) {
+.btn-review:active:not(:disabled):not(.is-busy),
+.btn--review:active:not(:disabled):not(.is-busy) {
   transform: translateY(1px);
   box-shadow: var(--button-primary-shadow-active);
   border-color: color-mix(in oklch, var(--button-primary-background-color) calc(100% - var(--button-primary-border-active-mix)), black);
@@ -176,7 +179,7 @@
 .btn--autofix-next:focus-visible,
 .merge-btn.is-ready:focus-visible,
 .btn--ready:focus-visible,
-.btn--conflict:focus-visible, .btn-review:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 2px; }
+.btn--conflict:focus-visible, .btn-review:focus-visible, .btn--review:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 2px; }
 
 /* disabled/busy/off wins last */
 .btn.primary:disabled, .btn.primary.is-off, .btn.primary.is-busy,
@@ -184,15 +187,16 @@
 .af-btn:disabled, .af-btn.is-busy, .af-btn.is-off, .af-btn.is-muted, .af-btn.is-ok,
 .btn--autofix-next.is-off:disabled, .btn--autofix-next.is-off,
 .merge-btn.is-blocked, .merge-btn:disabled,
-.btn-review:disabled, .btn-review.is-busy {
+.btn-review:disabled, .btn-review.is-busy,
+.btn--review:disabled, .btn--review.is-off, .btn--review.is-busy {
   box-shadow: none; transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn.primary, .btn--promote, .af-btn, .btn--autofix-next, .merge-btn.is-ready, .btn--ready, .btn--conflict, .btn-review { transition: none; transform: none !important; }
+  .btn.primary, .btn--promote, .af-btn, .btn--autofix-next, .merge-btn.is-ready, .btn--ready, .btn--conflict, .btn-review, .btn--review { transition: none; transform: none !important; }
 }
 @media (forced-colors: active) {
-  .btn.primary, .btn--promote, .af-btn, .btn--autofix-next, .merge-btn.is-ready, .btn--ready, .btn--conflict, .btn-review { box-shadow: none; border: 1px solid CanvasText; }
+  .btn.primary, .btn--promote, .af-btn, .btn--autofix-next, .merge-btn.is-ready, .btn--ready, .btn--conflict, .btn-review, .btn--review { box-shadow: none; border: 1px solid CanvasText; }
 }
 
 /* Secondary dimensional v2 — neutral/white family (softer than primary) */
