@@ -57,6 +57,8 @@ devflow scan history --repo <owner/repo> [--json]
 
 `ship` is the happy path — green gate, merge, close detail + linked issues, deploy hint, clean the worktree. add `--deploy` if you actually want it to deploy.
 
+`serve` binds `127.0.0.1:4747` by default; `--host`/`--port` flags win, then `DEVFLOW_HOST`/`DEVFLOW_PORT` env, then `serve.host`/`serve.port` in config. `restart|stop|status` manage the background server (pidfile + log under `~/.cache/devflow/`).
+
 ## installing
 
 ```sh
