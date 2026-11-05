@@ -89,7 +89,7 @@ no build. plain esm.
 npm test
 ```
 
-runs `node --test test/*.test.mjs` — 144 tests in 39 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
+runs `node --test test/*.test.mjs` — 202 tests in 59 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
 
 ## docs
 
