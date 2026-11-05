@@ -3,6 +3,8 @@
 **Date:** 2026-11-02
 **Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `devflow doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work.
 
+> Post-B update: Forgejo/Gitea support has since landed (`lib/scm/forgejo.mjs`, `lib/bugs/forgejo.mjs`, `hosts` values accept `forgejo` with `gitea` normalizing to it). Notes below that say otherwise are the original B-era scope, left for history.
+
 ## Context
 devflow at `0.1.0` works for the author on macOS with `detail` + `gh` but has
 macOS-isms, Detail coupling, and no self-host story. Goal: a Linux homelab /
@@ -23,7 +25,7 @@ proxy, without code changes.
 
 ## Decisions
 1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`.
-2. Git = N-part `fullName` for gitlab hosts, `hosts` map for custom domains.
+2. Git = N-part `fullName` for gitlab/bitbucket/forgejo hosts, `hosts` map for custom domains.
 3. Notify = pluggable `lib/notify.mjs`, `auto` probes `osascript`→`notify-send`→noop.
 
 ## Data model — config
@@ -42,11 +44,11 @@ proxy, without code changes.
   }
 }
 ```
-- `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket">`.
+- `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket"|"forgejo">` (`gitea` normalizes to `forgejo`).
 - `serve.host` string, `serve.port` number (env `DEVFLOW_HOST`/`DEVFLOW_PORT` / flags `--host`/`--port` override config).
 - `notify` = `"auto"|"off"|null|{"type":"command","cmd":"notify-send '{title}' '{message}'"}|{"type":"exec","command":"/bin/sh","args":["{title}"]}|{"type":"webhook","url":"https://...","method":"POST","headers":{},"body":"..."}|{"type":"script","path":"~/bin/hook.sh"}`.
 - Migration: `ensureDefaultConfig()` adds missing keys, preserves existing file.
-- Validation: `hosts` values in `VALID_SCM`, `serve.host` string, `serve.port` 1-65535, `notify` shape.
+- Validation: `hosts` values in `VALID_SCM` (`github|gitlab|bitbucket|forgejo`), `serve.host` string, `serve.port` 1-65535, `notify` shape.
 
 ## Changes by component
 
@@ -54,7 +56,7 @@ proxy, without code changes.
 - Add `hosts`, `serve` to `DEFAULTS`, `validateConfig()`, `ensureDefaultConfig()`.
 
 ### lib/discover.mjs + lib/scm/base.mjs
-- `parseRemote(url, config?)` → for gitlab/bitbucket hosts keep `fullName = cleaned` (all segments); for github hosts require 2 segments (warn if 3, return null for >2 to avoid silent mis-map).
+- `parseRemote(url, config?)` → for gitlab/bitbucket/forgejo hosts keep `fullName = cleaned` (all segments); for github hosts require 2 segments (warn if 3, return null for >2 to avoid silent mis-map).
 - `getScmForHost(host, config)` → `config.hosts[lower(host)] ?? hostToScm[host] ?? defaults.scm`.
 - `worktreePathFor` → `repo.replaceAll('/','__')`.
 - `findLocalRepos` unchanged (still `~` → `os.homedir()`).
