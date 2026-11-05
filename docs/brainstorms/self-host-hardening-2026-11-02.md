@@ -3,6 +3,8 @@
 **Date:** 2026-11-02
 **Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `devflow doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work.
 
+> **Update:** the auth decision below was later reversed — built-in token auth shipped (`serve.token` / `DEVFLOW_TOKEN` env, bearer + `devflow_token` cookie, `GET /api/health` open, loopback without proxy headers bypasses). See `SECURITY.md` for the current threat model. The rest of this note is preserved as written.
+
 ## Context
 devflow at `0.1.0` works for the author on macOS with `detail` + `gh` but has
 macOS-isms, Detail coupling, and no self-host story. Goal: a Linux homelab /
@@ -17,12 +19,12 @@ proxy, without code changes.
 - `127.0.0.1` default, `--host` seam, `/api/health`, `devflow doctor`, Dockerfile/compose
 
 **Out for B (defer to C):**
-- No built-in auth / multi-user. `127.0.0.1` only, proxy does auth.
+- No built-in auth / multi-user. `127.0.0.1` only, proxy does auth. (Later reversed — token auth shipped, see Update above.)
 - No Forgejo/Gitea provider (seam only).
 - No Windows support beyond `XDG_*` fallbacks.
 
 ## Decisions
-1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`.
+1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`. (**Superseded** — `DEVFLOW_TOKEN` / `serve.token` bearer + cookie auth shipped; proxy pattern still documented in `SECURITY.md`.)
 2. Git = N-part `fullName` for gitlab hosts, `hosts` map for custom domains.
 3. Notify = pluggable `lib/notify.mjs`, `auto` probes `osascript`→`notify-send`→noop.
 
@@ -110,4 +112,4 @@ proxy, without code changes.
 4. docs + Dockerfile/compose + doctor (can land last)
 
 ## Open for C (deferred)
-- `DEVFLOW_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.
+- ~~`DEVFLOW_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.~~ **Shipped** — see Update at top and `SECURITY.md`.
