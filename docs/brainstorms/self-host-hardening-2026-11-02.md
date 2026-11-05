@@ -18,7 +18,7 @@ proxy, without code changes.
 
 **Out for B (defer to C):**
 - No built-in auth / multi-user. `127.0.0.1` only, proxy does auth.
-- No Forgejo/Gitea provider (seam only).
+- No Forgejo/Gitea provider at the time (seam only) — since shipped (`lib/scm/forgejo.mjs` + `lib/bugs/forgejo.mjs`, `hosts` values include `forgejo`).
 - No Windows support beyond `XDG_*` fallbacks.
 
 ## Decisions
@@ -42,7 +42,7 @@ proxy, without code changes.
   }
 }
 ```
-- `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket">`.
+- `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket"|"forgejo">` (`gitea` normalizes to `forgejo`).
 - `serve.host` string, `serve.port` number (env `DEVFLOW_HOST`/`DEVFLOW_PORT` / flags `--host`/`--port` override config).
 - `notify` = `"auto"|"off"|null|{"type":"command","cmd":"notify-send '{title}' '{message}'"}|{"type":"exec","command":"/bin/sh","args":["{title}"]}|{"type":"webhook","url":"https://...","method":"POST","headers":{},"body":"..."}|{"type":"script","path":"~/bin/hook.sh"}`.
 - Migration: `ensureDefaultConfig()` adds missing keys, preserves existing file.
