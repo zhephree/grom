@@ -74,8 +74,8 @@ cache has different lifetime and different writers (only `status`/server).
 ## 4. Dead weight + docs
 
 - Delete `dashboard/index.html.bak`.
-- `package.json` `scripts`: `"test": "node --test \"test/*.test.mjs\""` (the
-  quoted glob is required — bare `node --test test/` fails on Node 25).
+- `package.json` `scripts`: `"test": "node --test test/*.test.mjs"` (unquoted
+  glob — npm's shell expands it; quoted dies on node 20, bare `node --test test/` fails on Node 25).
 - Short `README.md`: what it is (one paragraph), install (`npm link`), the
   command list, config path, how to run tests, pointer to `docs/brainstorms/`.
   Written in my voice per WRITING_STYLE.md — no marketing.
