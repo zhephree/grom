@@ -128,3 +128,65 @@
 .form-error{background:var(--red-50);border:1px solid var(--red-200);border-radius:var(--radius-input);padding:8px 10px;font-size:11px;color:var(--red-800)}
 .strong{font-weight:600}
 .muted{color:var(--text-muted)}
+
+/* CTA dimensional v1 — primary only */
+.btn.primary,
+.btn--promote,
+.af-btn,
+.btn--autofix-next:not(.is-off),
+.merge-btn.is-ready,
+.btn--ready,
+.btn--conflict {
+  border-radius: var(--button-cta-radius);
+  color: var(--button-primary-text-color);
+  background: linear-gradient(to bottom, var(--button-primary-gradient-top), var(--button-primary-gradient-bottom)), var(--button-primary-background-color);
+  border-color: var(--button-primary-background-color);
+  border-color: color-mix(in oklch, var(--button-primary-background-color) calc(100% - var(--button-primary-border-mix)), black);
+  box-shadow: var(--button-primary-shadow);
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.btn.primary:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--promote:hover:not(.is-off):not(.is-busy),
+.af-btn:hover:not(:disabled):not(.is-busy):not(.is-off),
+.btn--autofix-next:hover:not(.is-off),
+.merge-btn.is-ready:hover:not(:disabled),
+.btn--ready:hover:not(:disabled),
+.btn--conflict:hover:not(:disabled) {
+  background: linear-gradient(to bottom, var(--button-primary-gradient-top), var(--button-primary-gradient-bottom)), var(--button-primary-background-hover-color);
+  border-color: color-mix(in oklch, var(--button-primary-background-color) calc(100% - var(--button-primary-border-hover-mix)), black);
+  box-shadow: var(--button-primary-shadow-hover);
+}
+.btn.primary:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--promote:active:not(.is-off):not(.is-busy),
+.af-btn:active:not(:disabled):not(.is-busy):not(.is-off),
+.btn--autofix-next:active:not(.is-off),
+.merge-btn.is-ready:active:not(:disabled),
+.btn--ready:active:not(:disabled),
+.btn--conflict:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--button-primary-shadow-active);
+  border-color: color-mix(in oklch, var(--button-primary-background-color) calc(100% - var(--button-primary-border-active-mix)), black);
+}
+.btn.primary:focus-visible,
+.btn--promote:focus-visible,
+.af-btn:focus-visible,
+.btn--autofix-next:focus-visible,
+.merge-btn.is-ready:focus-visible,
+.btn--ready:focus-visible,
+.btn--conflict:focus-visible { outline: 2px solid var(--blue-600); outline-offset: 2px; }
+
+/* disabled/busy/off wins last */
+.btn.primary:disabled, .btn.primary.is-off, .btn.primary.is-busy,
+.btn--promote.is-off, .btn--promote.is-busy,
+.af-btn:disabled, .af-btn.is-busy, .af-btn.is-off, .af-btn.is-muted, .af-btn.is-ok,
+.btn--autofix-next.is-off:disabled, .btn--autofix-next.is-off,
+.merge-btn.is-blocked, .merge-btn:disabled {
+  box-shadow: none; transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn.primary, .btn--promote, .af-btn, .btn--autofix-next, .merge-btn.is-ready, .btn--ready, .btn--conflict { transition: none; transform: none !important; }
+}
+@media (forced-colors: active) {
+  .btn.primary, .btn--promote, .af-btn, .btn--autofix-next, .merge-btn.is-ready, .btn--ready, .btn--conflict { box-shadow: none; border: 1px solid CanvasText; }
+}

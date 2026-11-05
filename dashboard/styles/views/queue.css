@@ -52,7 +52,7 @@
 
 .btn--mini{padding:6px 10px;font-size:11px}
 .btn--promoted{padding:6px 10px;font-size:11px;background:var(--green-50);border-color:var(--green-200);color:var(--green-600)}
-.btn--promote{padding:6px 10px;font-size:11px;background:var(--black);color:var(--white);border-color:var(--black)}
+.btn--promote{padding:6px 10px;font-size:11px;color:var(--white)}
 .mini-pill--done{padding:6px 10px;font-size:11px;background:var(--gray-100);border:1px solid var(--border-default);border-radius:var(--radius-pill);color:var(--text-muted)}
 .row-action--queue{gap:6px;align-items:center;flex-wrap:nowrap}
 .btn--pr{padding:6px 10px;font-size:11px;line-height:14px;border-color:var(--black);background:var(--white);color:var(--black);font-weight:600;white-space:nowrap}

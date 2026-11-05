@@ -96,6 +96,6 @@
 .af-btn.is-muted,.mf-btn.is-muted{background:var(--gray-100);color:var(--text-faint);border-color:var(--border-default);cursor:default;opacity:1}
 .mf-btn.is-go{background:var(--green-600);color:var(--white);border-color:var(--green-600);cursor:pointer;opacity:1}
 #autoFix-header.is-flat{border-bottom:none}
-.af-btn{background:var(--black);border-color:var(--black);color:var(--white);padding:6px 14px}
+.af-btn{color:var(--white);padding:6px 14px}
 .af-btn.is-busy{opacity:.6;cursor:not-allowed}
 .mf-btn{background:var(--green-50);border-color:var(--green-200);color:var(--green-600);padding:6px 12px}
