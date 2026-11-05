@@ -75,6 +75,17 @@
   --red-fade-highlight: rgba(255,255,255,0.16);
   --red-fade-dim: rgba(255,255,255,0.08);
   --dark-fade-08: rgba(17,17,17,0.08);
+  --gray-900: #0F1117;
+  --gray-850: #1A1E26;
+  --gray-840: #242A36;
+  --gray-830: #2A303C;
+  --border-dark: #2E3442;
+  --border-dark-soft: #252B38;
+  --code-dark-background: #14181F;
+  --diff-add-dark: #0F241A;
+  --diff-del-dark: #26141F;
+  --shadow-dark-lift: rgba(0,0,0,0.45);
+  --shadow-dark-soft: rgba(0,0,0,0.30);
   --radius-pill: 999px;
   --radius-card: 14px;
   --radius-modal: 14px;
@@ -224,4 +235,147 @@
   --config-overview-gap: 20px;
   --config-global-save-padding: 12px 16px;
   --config-global-save-gap: 16px;
+}
+
+/* dark mode — semantic override only, light :root above untouched */
+:root[data-theme="dark"]{
+  --page-background: var(--gray-800);
+  --surface-background: var(--gray-800);
+  --surface-muted-background: var(--gray-850);
+  --surface-hover-background: var(--gray-840);
+  --surface-raised-background: var(--gray-830);
+  --text-primary: var(--gray-50);
+  --text-secondary: var(--gray-300);
+  --text-muted: var(--gray-400);
+  --text-faint: var(--gray-500);
+  --text-inverse: var(--gray-900);
+  --border-default: var(--border-dark);
+  --border-soft: var(--border-dark-soft);
+  --link-color: var(--blue-400);
+  --button-background-color: var(--gray-830);
+  --button-background-hover-color: var(--gray-840);
+  --button-primary-background-color: var(--white);
+  --button-primary-background-hover-color: var(--gray-200);
+  --button-primary-text-color: var(--black);
+  --button-secondary-gradient-top: var(--gray-830);
+  --button-secondary-gradient-bottom: var(--gray-850);
+  --button-secondary-highlight: var(--white-fade-10);
+  --button-secondary-border-color: var(--border-dark);
+  --button-danger-highlight: var(--red-fade-highlight);
+  --select-gradient-top: var(--gray-830);
+  --select-gradient-bottom: var(--gray-850);
+  --select-highlight: var(--white-fade-10);
+  --select-border-color: var(--border-dark);
+  --select-focused-gradient-top: var(--white-fade-10);
+  --select-focused-shadow: 0 1px 2px var(--shadow-dark-soft), 0 2px 8px var(--shadow-dark-soft), inset 0 1px 0 var(--white-fade-14);
+  --switch-track-background-off: var(--gray-830);
+  --switch-track-border-off: var(--border-dark);
+  --switch-track-active-background: var(--white);
+  --switch-thumb-gradient-top: var(--gray-100);
+  --switch-thumb-gradient-bottom: var(--gray-300);
+  --badge-p2-background-color: var(--white);
+  --badge-p2-text-color: var(--black);
+  --badge-p3-background-color: var(--amber-500);
+  --badge-p3-text-color: var(--gray-900);
+  --badge-p3-border-color: var(--amber-600);
+  --badge-none-background-color: var(--gray-830);
+  --badge-none-text-color: var(--gray-300);
+  --badge-sec-background-color: var(--diff-del-dark);
+  --badge-sec-text-color: var(--red-400);
+  --badge-sec-border-color: var(--red-800);
+  --queue-sec-background: var(--diff-del-dark);
+  --banner-error-background: var(--diff-del-dark);
+  --banner-error-border-color: var(--red-800);
+  --banner-error-text-color: var(--red-200);
+  --banner-warn-background: var(--gray-840);
+  --banner-warn-border-color: var(--amber-600);
+  --banner-warn-text-color: var(--amber-200);
+  --nav-active-background: var(--white);
+  --nav-active-text-color: var(--black);
+  --stat-dark-background: var(--gray-900);
+  --modal-overlay-background: rgba(0,0,0,.55);
+  --stream-background: var(--code-dark-background);
+  --stream-text-color: var(--gray-300);
+  --switch-track-background: var(--gray-830);
+  --switch-track-border-color: var(--border-dark);
+  --switch-track-active-background: var(--white);
+  --spinner-track-color: var(--border-dark);
+  --config-rail-background: var(--gray-850);
+  --input-focus-ring: var(--white-fade-14);
+  --diff-pane-border-color: var(--border-dark);
+  --rail-background: var(--gray-850);
+  --button-primary-shadow: 0 1px 2px var(--shadow-dark-soft), 0 4px 12px var(--shadow-dark-lift), inset 0 1px 0 var(--white-fade-14);
+  --button-primary-shadow-hover: 0 1px 2px var(--shadow-dark-soft), 0 6px 16px var(--shadow-dark-lift), inset 0 1px 0 var(--white-fade-14);
+  --button-secondary-shadow: 0 1px 2px var(--shadow-dark-soft), 0 2px 8px var(--shadow-dark-soft), inset 0 1px 0 var(--white-fade-10);
+  --button-secondary-shadow-hover: 0 1px 2px var(--shadow-dark-soft), 0 3px 10px var(--shadow-dark-soft), inset 0 1px 0 var(--white-fade-10);
+  --select-shadow: 0 1px 2px var(--shadow-dark-soft), 0 2px 8px var(--shadow-dark-soft), inset 0 1px 0 var(--white-fade-10);
+  --select-shadow-hover: 0 1px 2px var(--shadow-dark-soft), 0 3px 10px var(--shadow-dark-soft), inset 0 1px 0 var(--white-fade-10);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme]){
+    --page-background: var(--gray-800);
+    --surface-background: var(--gray-800);
+    --surface-muted-background: var(--gray-850);
+    --surface-hover-background: var(--gray-840);
+    --surface-raised-background: var(--gray-830);
+    --text-primary: var(--gray-50);
+    --text-secondary: var(--gray-300);
+    --text-muted: var(--gray-400);
+    --text-faint: var(--gray-500);
+    --text-inverse: var(--gray-900);
+    --border-default: var(--border-dark);
+    --border-soft: var(--border-dark-soft);
+    --link-color: var(--blue-400);
+    --nav-active-background: var(--white);
+    --nav-active-text-color: var(--black);
+    --stat-dark-background: var(--gray-900);
+    --config-rail-background: var(--gray-850);
+    --rail-background: var(--gray-850);
+    --modal-overlay-background: rgba(0,0,0,.55);
+    --diff-pane-border-color: var(--border-dark);
+  }
+}
+:root[data-theme="light"]{
+  --page-background: var(--white);
+  --surface-background: var(--white);
+  --surface-muted-background: var(--gray-50);
+  --surface-hover-background: var(--gray-50);
+  --surface-raised-background: var(--gray-100);
+  --text-primary: var(--black);
+  --text-secondary: var(--gray-700);
+  --text-muted: var(--gray-500);
+  --text-faint: var(--gray-400);
+  --border-default: var(--gray-200);
+  --border-soft: var(--gray-soft);
+  --link-color: var(--blue-600);
+  --nav-active-background: var(--black);
+  --nav-active-text-color: var(--white);
+  --stat-dark-background: var(--black);
+  --config-rail-background: var(--gray-50);
+  --rail-background: var(--gray-50);
+  --modal-overlay-background: var(--overlay-dark);
+}
+
+/* dark hand-tuned surfaces — raw usages that bypass semantic tokens */
+:root[data-theme="dark"] .stat-card.dark{
+  border-color: var(--border-default);
+  background: var(--stat-dark-background);
+}
+:root[data-theme="dark"] .markdown pre,
+:root[data-theme="dark"] .stream{
+  background: var(--code-dark-background);
+  border: 1px solid var(--border-default);
+}
+:root[data-theme="dark"] .diff-line--add{ background: var(--diff-add-dark); }
+:root[data-theme="dark"] .diff-line--del{ background: var(--diff-del-dark); }
+:root[data-theme="dark"] .diff-text--add{ color: var(--green-200); }
+:root[data-theme="dark"] .diff-text--del{ color: var(--red-200); }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme]) .markdown pre,
+  :root:not([data-theme]) .stream{
+    background: var(--code-dark-background);
+    border: 1px solid var(--border-dark);
+  }
+  :root:not([data-theme]) .diff-line--add{ background: var(--diff-add-dark); }
+  :root:not([data-theme]) .diff-line--del{ background: var(--diff-del-dark); }
 }

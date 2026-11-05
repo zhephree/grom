@@ -3,6 +3,8 @@
     "~/projects",
     "~/code"
   ],
+  "ui": {"theme": "system"},
+  "_comment_ui": "light|dark|system — system follows OS (prefers-color-scheme)",
   "hosts": {
     "gitlab.myco.com": "gitlab",
     "ghe.myco.com": "github",
