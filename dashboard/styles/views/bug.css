@@ -5,6 +5,8 @@
 .autofix-banner.is-error{background:var(--banner-error-background);border-color:var(--banner-error-border-color)}
 .bug-empty{padding:40px;text-align:center;color:var(--text-faint)}
 .bug-meta{font-family:Space Grotesk;font-size:11px;color:var(--text-muted)}
+/* bug toolbar: equal-height buttons — row mixes 13px .btn, 11px .btn--mini and an <a>; stretch .btn items to tallest */
+.x-bug-23 .btn{align-self:stretch}
 
 /* generated fallbacks — exact declarations moved from inline style="" */
 .x-bug-01{padding:10px 28px}
