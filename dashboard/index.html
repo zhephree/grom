@@ -2581,6 +2581,33 @@ async function renderBug(){
 }
 
 function cfgLabel(t){ return `<label class="config-label">${t}</label>`; }
+const FIELD_KEY_BY_ID={'cfg-scanRoots':'scanRoots','cfg-hosts':'hosts','cfg-defaults-bugs':'defaults.bugs','cfg-defaults-scm':'defaults.scm','cfg-defaults-autoDiscover':'defaults.autoDiscover','cfg-defaults-max':'defaults.maxAutoDiscovered','cfg-scan-ignore':'scan.ignorePatterns','cfg-agent-preset':'defaults.agent','cfg-agent-command':'defaults.agent.command','cfg-agent-args':'defaults.agent.args','cfg-agent-cwd':'defaults.agent.cwd','cfg-defaults-autofixModel':'defaults.autofixModel','cfg-defaults-autofixTimeout':'defaults.autofixTimeout','cfg-scan-preset':'scan.agent','cfg-scan-command':'scan.agent.command','cfg-scan-args':'scan.agent.args','cfg-scan-model':'scan.model','cfg-scan-verifierModel':'scan.verifierModel','cfg-scan-verifierBatch':'scan.verifierBatch','cfg-scan-verifierEndpoint':'scan.verifierEndpoint','cfg-scan-verifierApiKeyEnv':'scan.verifierApiKeyEnv','cfg-scan-enabled':'scan.enabled','cfg-scan-max':'scan.maxFindingsPerScan','cfg-scan-keepPromoted':'scan.keepPromoted','cfg-scan-interval':'scan.daemon.intervalMinutes','cfg-scan-chunk':'scan.daemon.chunkSize','cfg-scan-maxPRsPerDay':'scan.limits.maxPRsPerDay','cfg-scan-maxPRsPerTick':'scan.limits.maxPRsPerTick','cfg-notify-type':'notify','cfg-notify-cmd':'notify.cmd','cfg-notify-exec-cmd':'notify.command','cfg-notify-exec-args':'notify.args','cfg-notify-webhook-url':'notify.url','cfg-notify-webhook-method':'notify.method','cfg-notify-webhook-headers':'notify.headers','cfg-notify-webhook-body':'notify.body','cfg-notify-script-path':'notify.path','cfg-serve-host':'serve.host','cfg-serve-port':'serve.port','cfg-serve-token':'serve.token'};
+function configKeyForEl(el){
+  const f=el.getAttribute&&el.getAttribute('data-f');
+  if(f){ const card=el.closest?el.closest('[data-repo]'):null; const repo=card&&card.dataset.repo; return repo?`repos["${repo}"].${f}`:f; }
+  const cat=el.getAttribute&&((el.hasAttribute('data-scan-cat-enabled')&&['enabled',el.getAttribute('data-scan-cat-enabled')])||(el.hasAttribute('data-scan-cat-schedule')&&['schedule',el.getAttribute('data-scan-cat-schedule')])||(el.hasAttribute('data-scan-cat-action')&&['action',el.getAttribute('data-scan-cat-action')])||(el.hasAttribute('data-scan-cat-minconf')&&['minConfidence',el.getAttribute('data-scan-cat-minconf')])||(el.hasAttribute('data-scan-cat-verifier')&&['verifierModel',el.getAttribute('data-scan-cat-verifier')])||(el.hasAttribute('data-scan-cat-vbatch')&&['verifierBatch',el.getAttribute('data-scan-cat-vbatch')]));
+  if(cat){ const card=el.closest?el.closest('[data-repo]'):null; const repo=card&&card.dataset.repo; const kp=`categories.${cat[1]}.${cat[0]}`; return repo?`repos["${repo}"].scan.${kp}`:`scan.${kp}`; }
+  if(el.id&&FIELD_KEY_BY_ID[el.id]) return FIELD_KEY_BY_ID[el.id];
+  return null;
+}
+function annotateFieldKeys(){
+  const pane=document.getElementById('configPane');
+  if(!pane) return;
+  pane.querySelectorAll('.field-key').forEach(b=>b.remove());
+  const skip=new Set(['config-repos-search','cfg-add-repo','cfg-new-path','cfg-raw']);
+  pane.querySelectorAll('input, select, textarea').forEach(el=>{
+    if(el.id&&skip.has(el.id)) return;
+    const key=configKeyForEl(el);
+    if(!key) return;
+    const lab=el.previousElementSibling;
+    if(!lab||!lab.classList||!lab.classList.contains('config-label')||lab.querySelector('.field-key')) return;
+    const b=document.createElement('button');
+    b.type='button'; b.className='field-key'; b.title='Copy config key'; b.dataset.key=key;
+    b.innerHTML=`<span>${esc(key)}</span><span aria-hidden="true">⧉</span>`;
+    b.addEventListener('click', async (e)=>{ e.stopPropagation(); try{ await navigator.clipboard.writeText(key); showToast('Copied '+key); }catch{ showToast('Copy failed'); } });
+    lab.appendChild(b);
+  });
+}
 
 async function renderConfig(){
   // never clobber dirty edits — e.g. auto-refresh race or stray render() while typing
@@ -2669,6 +2696,9 @@ function markConfigDirty(){ configDirty=true; updateConfigSaveBar(); }
 function renderConfigSection(){
   const pane=document.getElementById('configPane');
   if(!pane||!configData) return;
+  const prevY=window.scrollY;
+  const detailsOpen=new Map();
+  pane.querySelectorAll('details[id]').forEach(dt=>detailsOpen.set(dt.id, dt.open));
   // preserve dirty inputs across re-renders (e.g. repos search filtering or stray render() calls)
   let dirtySnapshot = null;
   let dirtyFocus = null;
@@ -2697,6 +2727,8 @@ function renderConfigSection(){
   pane.innerHTML=errorsHtml+focusHtml+body+cfgAdvancedHtml()+`<div id="config-pane-out"></div>`;
   updateConfigSaveBar();
   wireConfigSection();
+  annotateFieldKeys();
+  detailsOpen.forEach((wasOpen, id)=>{ const dt=document.getElementById(id); if(dt&&wasOpen){ dt.open=true; if(id==='config-advanced') pane.classList.add('show-field-keys'); } });
   if(dirtySnapshot){
     pane.querySelectorAll('input, select, textarea').forEach(el=>{
       const key = el.id || el.getAttribute('data-f') || el.getAttribute('data-scan-cat-enabled') || el.getAttribute('data-scan-cat-schedule') || el.getAttribute('data-scan-cat-action') || el.getAttribute('data-scan-cat-minconf') || el.getAttribute('data-scan-cat-verifier') || el.getAttribute('data-scan-cat-vbatch') || el.getAttribute('data-scan-cat-verifier') || el.getAttribute('data-scan-cat-vbatch');
@@ -2718,6 +2750,7 @@ function renderConfigSection(){
       if(target){ target.focus(); try{ if(dirtyFocus.start!=null) target.setSelectionRange(dirtyFocus.start, dirtyFocus.end); }catch{} }
     }
   }
+  if(window.scrollY!==prevY) window.scrollTo(0, prevY);
 }
 
 function cfgDiscoveryHtml(){
@@ -2787,7 +2820,7 @@ function cfgScanningHtml(){
     <div class="config-cols-3"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes||60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize||50))}" class="config-input"></div><div>${cfgLabel('max per tick')}<input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan||5))}" class="config-input"></div></div>
     <div class="x-config-27"><h4 class="x-config-28">Categories</h4><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-32">On</th><th class="x-config-31">Schedule</th><th class="x-config-31">Action</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta x-config-33">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox.</div></div>
   </div>
-  <details class="config-card x-config-15"><summary>Advanced — limits & per-category overrides</summary><div class="x-config-23"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay||3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick||2))}" class="config-input"></div></div><div class="meta x-config-25">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
+  <details class="config-card x-config-15" id="cfg-scan-advanced"><summary>Advanced — limits & per-category overrides</summary><div class="x-config-23"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay||3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick||2))}" class="config-input"></div></div><div class="meta x-config-25">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
   <div class="x-config-27"><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-31">Min conf</th><th class="x-config-31">Verifier</th><th class="x-config-31">Batch</th></tr></thead><tbody>${advRows}</tbody></table><div class="meta x-config-33">Min confidence gates staging. Verifier empty = inherit Automation hub global.</div></div></details>`;
 }
 
@@ -2895,6 +2928,7 @@ function updateNotifyFields(){
   if(hints) hints.innerHTML=hint;
   // wire new inputs to dirty
   container.querySelectorAll('input, textarea, select').forEach(el=>{ el.addEventListener('input', markConfigDirty); el.addEventListener('change', markConfigDirty); });
+  annotateFieldKeys();
 }
 
 function cfgReposListHtml(){
@@ -2986,6 +3020,8 @@ function updateConfigSaveBar(){
 function wireConfigSection(){
   const pane=document.getElementById('configPane');
   if(!pane) return;
+  const adv=document.getElementById('config-advanced');
+  if(adv){ const syncAdv=()=>document.getElementById('configPane')?.classList.toggle('show-field-keys', adv.open); adv.addEventListener('toggle', syncAdv); syncAdv(); }
   pane.querySelectorAll('input, select, textarea').forEach(el=>{
     if(el.id==='config-repos-search'||el.id==='cfg-add-repo') return;
     el.addEventListener('input', markConfigDirty);
