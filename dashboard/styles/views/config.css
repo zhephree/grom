@@ -10,8 +10,7 @@
 .config-label{font-family:'JetBrains Mono';font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:var(--text-muted);display:block}
 .config-input{width:100%;border:1px solid var(--border-default);border-radius:var(--radius-input);padding:7px 9px;font-size:13px;margin-top:4px;font-family:'JetBrains Mono',monospace;background:var(--surface-background);color:var(--text-primary);transition:border-color .15s, box-shadow .15s}
 .config-input:focus{outline:none;border-color:var(--black);box-shadow:0 0 0 3px var(--dark-fade-08)}
-select.config-input{font-family:Space Grotesk, system-ui, sans-serif;font-weight:500;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236B7280' d='M6 8L1 3h10z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:32px;cursor:pointer}
-select.config-input:hover{border-color:var(--gray-300)}
+select.config-input{font-family:Space Grotesk, system-ui, sans-serif;font-weight:500;appearance:none;-webkit-appearance:none;padding-right:32px;cursor:pointer}
 textarea.config-input{font-family:'JetBrains Mono',monospace}
 input.config-input{font-family:'JetBrains Mono',monospace}
 .config-card{border:1px solid var(--border-default);border-radius:var(--radius-control);padding:10px 12px;background:var(--surface-background)}
