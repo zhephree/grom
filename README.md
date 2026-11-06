@@ -57,6 +57,8 @@ devflow scan history --repo <owner/repo> [--json]
 
 `ship` is the happy path — green gate, merge, close detail + linked issues, deploy hint, clean the worktree. add `--deploy` if you actually want it to deploy.
 
+`serve` binds `127.0.0.1:4747` by default; `--host`/`--port` flags win, then `DEVFLOW_HOST`/`DEVFLOW_PORT` env, then `serve.host`/`serve.port` in config. `restart|stop|status` manage the background server (pidfile + log under `~/.cache/devflow/`).
+
 ## installing
 
 ```sh
@@ -87,7 +89,7 @@ no build. plain esm.
 npm test
 ```
 
-runs `node --test test/*.test.mjs` — 144 tests in 39 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
+runs `node --test test/*.test.mjs` — 202 tests in 59 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
 
 ## docs
 

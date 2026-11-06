@@ -23,3 +23,36 @@ describe('runDeploy script timeout', () => {
     }
   });
 });
+
+describe('cmdDeploy lastRun', () => {
+  it('records ok:true after a successful script deploy', async () => {
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const fs = await import('node:fs');
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-deploy-'));
+    const prevConfig = process.env.XDG_CONFIG_HOME;
+    const prevCache = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CONFIG_HOME = path.join(tmpBase, 'config');
+    process.env.XDG_CACHE_HOME = path.join(tmpBase, 'cache');
+    const origLog = console.log;
+    console.log = () => {};
+    try {
+      const { ensureDefaultConfig, loadConfig, saveConfig } = await import('../lib/config.mjs');
+      ensureDefaultConfig();
+      const cfg = loadConfig();
+      cfg.repos['a/b'] = { deploy: { type: 'script', cmd: 'echo hi' } };
+      saveConfig(cfg);
+      const { cmdDeploy } = await import('../lib/cmd/deploy.mjs');
+      await cmdDeploy('a/b', { yes: true });
+      const { loadState } = await import('../lib/state.mjs');
+      const state = loadState();
+      assert.equal(state.lastRun['a/b'].ok, true);
+      assert.equal(state.lastRun['a/b'].deployType, 'script');
+    } finally {
+      console.log = origLog;
+      if (prevConfig === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevConfig;
+      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prevCache;
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  });
+});
