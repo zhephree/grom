@@ -29,7 +29,7 @@
 .filter-repo-head{display:flex;align-items:center;justify-content:space-between}
 .filter-repo-list{display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto}
 .filter-input{border:1px solid var(--border-default);border-radius:var(--radius-input);padding:6px 10px;font-size:12px;font-family:'JetBrains Mono'}
-.filter-select{border:1px solid var(--border-default);border-radius:var(--radius-input);padding:6px 10px;font-size:12px}
+.filter-select{padding:6px 10px;font-size:12px}
 .filter-actions{display:flex;flex-direction:column;gap:8px;justify-content:end}
 /* queue states rendered from JS */
 .queue-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface-background);cursor:pointer}
@@ -52,10 +52,10 @@
 
 .btn--mini{padding:6px 10px;font-size:11px}
 .btn--promoted{padding:6px 10px;font-size:11px;background:var(--green-50);border-color:var(--green-200);color:var(--green-600)}
-.btn--promote{padding:6px 10px;font-size:11px;background:var(--black);color:var(--white);border-color:var(--black)}
+.btn--promote{padding:6px 10px;font-size:11px;color:var(--white)}
 .mini-pill--done{padding:6px 10px;font-size:11px;background:var(--gray-100);border:1px solid var(--border-default);border-radius:var(--radius-pill);color:var(--text-muted)}
 .row-action--queue{gap:6px;align-items:center;flex-wrap:nowrap}
-.btn--pr{padding:6px 10px;font-size:11px;line-height:14px;border-color:var(--black);background:var(--white);color:var(--black);font-weight:600;white-space:nowrap}
+.btn--pr{padding:6px 10px;font-size:11px;line-height:14px;color:var(--black);font-weight:600;white-space:nowrap}
 .btn-review.is-busy{opacity:.45;cursor:not-allowed;background:var(--gray-100);color:var(--text-faint);border-color:var(--border-default)}
 
 /* generated fallbacks — exact declarations moved from inline style="" */
