@@ -13,6 +13,10 @@
   .config-rail-group{display:none}
   .config-rail-item{white-space:nowrap}
   .config-rail-item.active{background:var(--black)}
+  .config-overview{flex-direction:column}
+  .config-pane{padding:var(--config-pane-padding--mobile)}
+  .x-config-86{grid-template-columns:1fr}
+  .config-cols-3{grid-template-columns:1fr}
   .stats{flex-wrap:wrap}
   .stat-card.dark{width:100%}
   .queue-controls{flex-wrap:wrap;gap:8px}

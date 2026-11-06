@@ -96,7 +96,7 @@ label.switch.is-disabled{pointer-events:none}
 .deploy-state{margin-left:auto;font-family:Space Grotesk;font-size:11px;color:var(--text-faint)}
 .deploy-state.is-live{color:var(--green-600)}
 .btn--deploy{background:var(--white);color:var(--black);border-color:var(--white);justify-content:center;font-weight:600}
-.btn--autofix-next{justify-content:center;background:var(--black);border-color:var(--black)}
+.btn--autofix-next{justify-content:center}
 .btn--autofix-next.is-off{opacity:.45;cursor:not-allowed}
 
 /* generated fallbacks — exact declarations moved from inline style="" */
