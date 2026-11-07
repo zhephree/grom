@@ -1,7 +1,7 @@
 # Self-host hardening — B
 
 **Date:** 2026-11-02
-**Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `devflow doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work.
+**Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `devflow doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work. Note: token auth deferred below to C has since landed — see `SECURITY.md` "Token auth (C)".
 
 ## Context
 devflow at `0.1.0` works for the author on macOS with `detail` + `gh` but has
@@ -17,12 +17,12 @@ proxy, without code changes.
 - `127.0.0.1` default, `--host` seam, `/api/health`, `devflow doctor`, Dockerfile/compose
 
 **Out for B (defer to C):**
-- No built-in auth / multi-user. `127.0.0.1` only, proxy does auth.
+- No built-in auth / multi-user at the time — `127.0.0.1` only, proxy does auth. (Superseded: `DEVFLOW_TOKEN` / `serve.token` bearer + cookie auth plus loopback bypass has since landed — see `SECURITY.md` "Token auth (C)".)
 - No Forgejo/Gitea provider (seam only).
 - No Windows support beyond `XDG_*` fallbacks.
 
 ## Decisions
-1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`.
+1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`. (Done in B; the deferred token auth has since landed — see `SECURITY.md` "Token auth (C)": `DEVFLOW_TOKEN` env wins over `serve.token`, `Authorization: Bearer` or `devflow_token` cookie, loopback bypass, login gate.)
 2. Git = N-part `fullName` for gitlab hosts, `hosts` map for custom domains.
 3. Notify = pluggable `lib/notify.mjs`, `auto` probes `osascript`→`notify-send`→noop.
 
@@ -43,7 +43,7 @@ proxy, without code changes.
 }
 ```
 - `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket">`.
-- `serve.host` string, `serve.port` number (env `DEVFLOW_HOST`/`DEVFLOW_PORT` / flags `--host`/`--port` override config).
+- `serve.host` string, `serve.port` number (env `DEVFLOW_HOST`/`DEVFLOW_PORT` / flags `--host`/`--port` override config). `serve.token` (string ≥16 chars or null) was added after B — see `SECURITY.md` "Token auth (C)".
 - `notify` = `"auto"|"off"|null|{"type":"command","cmd":"notify-send '{title}' '{message}'"}|{"type":"exec","command":"/bin/sh","args":["{title}"]}|{"type":"webhook","url":"https://...","method":"POST","headers":{},"body":"..."}|{"type":"script","path":"~/bin/hook.sh"}`.
 - Migration: `ensureDefaultConfig()` adds missing keys, preserves existing file.
 - Validation: `hosts` values in `VALID_SCM`, `serve.host` string, `serve.port` 1-65535, `notify` shape.
@@ -110,4 +110,4 @@ proxy, without code changes.
 4. docs + Dockerfile/compose + doctor (can land last)
 
 ## Open for C (deferred)
-- `DEVFLOW_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.
+- ~~`DEVFLOW_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.~~ Landed — see `SECURITY.md` "Token auth (C)".
