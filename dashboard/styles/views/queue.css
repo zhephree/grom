@@ -1,4 +1,4 @@
-.bug-row{display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid var(--border-default);background:var(--surface-background);cursor:pointer}
+.bug-row{display:flex;align-items:center;gap:12px;padding:14px 28px;border-bottom:1px solid var(--border-default);background:var(--list-background);cursor:pointer}
 .bug-row:hover{background:var(--surface-hover-background)}
 .bug-row.sec{background:var(--queue-sec-background)}
 [data-pr-row]:hover,[data-bug-row]:hover,[data-repo-row]:hover{background:var(--surface-hover-background)}
@@ -32,7 +32,7 @@
 .filter-select{padding:6px 10px;font-size:12px}
 .filter-actions{display:flex;flex-direction:column;gap:8px;justify-content:end}
 /* queue states rendered from JS */
-.queue-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface-background);cursor:pointer}
+.queue-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--list-background);cursor:pointer}
 .queue-row + .queue-row{border-top:1px solid var(--border-default)}
 .queue-row.is-autofix{background:var(--amber-50);border-left:3px solid var(--amber-500)}
 .queue-row.is-draft{background:var(--amber-50);border-left:3px solid var(--amber-500)}
@@ -52,11 +52,11 @@
 
 .btn--mini{padding:6px 10px;font-size:11px}
 .btn--promoted{padding:6px 10px;font-size:11px;background:var(--green-50);border-color:var(--green-200);color:var(--green-600)}
-.btn--promote{padding:6px 10px;font-size:11px;color:var(--white)}
-.mini-pill--done{padding:6px 10px;font-size:11px;background:var(--gray-100);border:1px solid var(--border-default);border-radius:var(--radius-pill);color:var(--text-muted)}
+.btn--promote{padding:6px 10px;font-size:11px}
+.mini-pill--done{padding:6px 10px;font-size:11px;background:var(--surface-raised-background);border:1px solid var(--border-default);border-radius:var(--radius-pill);color:var(--text-muted)}
 .row-action--queue{gap:6px;align-items:center;flex-wrap:nowrap}
-.btn--pr{padding:6px 10px;font-size:11px;line-height:14px;color:var(--black);font-weight:600;white-space:nowrap}
-.btn-review.is-busy{opacity:.45;cursor:not-allowed;background:var(--gray-100);color:var(--text-faint);border-color:var(--border-default)}
+.btn--pr{padding:6px 10px;font-size:11px;line-height:14px;color:var(--text-primary);font-weight:600;white-space:nowrap}
+.btn-review.is-busy{opacity:.45;cursor:not-allowed;background:var(--surface-raised-background);color:var(--text-faint);border-color:var(--border-default)}
 
 /* generated fallbacks — exact declarations moved from inline style="" */
 .x-queue-01{font-size:10px;padding:1px 5px}

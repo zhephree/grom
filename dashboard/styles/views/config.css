@@ -20,7 +20,7 @@ input.config-input{font-family:'JetBrains Mono',monospace}
 .config-card > .config-label{margin-bottom:calc(var(--config-label-gap) - var(--config-grid-gap))}
 #cfg-notify-fields:empty,#cfg-notify-hints:empty{display:none}
 .config-card--divided h4{padding-bottom:var(--space-sm);border-bottom:var(--config-card-header-rule)}
-.config-repo-row{display:flex;align-items:center;gap:10px;padding:var(--config-repo-row-padding);border-bottom:1px solid var(--border-default);cursor:pointer;background:var(--surface-background)}
+.config-repo-row{display:flex;align-items:center;gap:10px;padding:var(--config-repo-row-padding);border-bottom:1px solid var(--border-default);cursor:pointer;background:var(--list-background)}
 .config-repo-row:last-child{border-bottom:none}
 .config-repo-row:hover{background:var(--surface-hover-background)}
 .config-repo-row.focused{border-left:3px solid var(--black);background:var(--surface-muted-background)}
@@ -159,6 +159,12 @@ details.config-card>summary:hover{color:var(--text-primary)}
 .config-section-head .meta{color:var(--text-muted);font-size:12px}
 .config-section-head .switch{margin-left:auto}
 .config-cols-3{display:grid;gap:var(--config-grid-gap);grid-template-columns:1fr 1fr 1fr}
+.theme-card{max-width:560px}
+.theme-seg{display:flex;gap:4px;background:var(--surface-muted-background);border:1px solid var(--border-default);border-radius:var(--radius-control);padding:4px}
+.theme-opt{flex:1;border:1px solid transparent;background:transparent;border-radius:var(--radius-input);padding:8px 12px;font-size:13px;font-weight:600;color:var(--text-secondary);cursor:pointer}
+.theme-opt:hover{background:var(--surface-hover-background);color:var(--text-primary)}
+.theme-opt.active{background:var(--nav-active-background);color:var(--nav-active-text-color);font-weight:700}
+.theme-caption{font-weight:600;color:var(--text-primary)}
 .field-key{display:none}
 .show-field-keys .field-key{position:absolute;right:0;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:500;color:var(--text-muted);background:var(--surface-muted-background);border:1px solid var(--border-default);border-radius:var(--radius-pill);padding:2px 8px;cursor:pointer;white-space:nowrap}
 .show-field-keys button.field-key:hover{color:var(--text-primary);border-color:var(--gray-300)}

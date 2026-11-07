@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>devflow — queue</title>
+<script>(function(){try{var k='devflow:theme',ls=null;try{ls=localStorage.getItem(k);}catch(e){}var sys=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';var t=ls==='light'||ls==='dark'?ls:(ls==='system'?sys:sys);if(ls==='light'||ls==='dark'||ls==='system'||ls===null){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}}catch(e){}})();</script>
 <!-- fonts loaded locally; external google fonts removed for offline/self-host -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/styles/tokens.css">
@@ -111,6 +112,45 @@ let view='queue';
 let selectedRepo=null, selectedPR=null, selectedBugId=null;
 let configData=null, configErrors=[];
 let configSection='discovery', configRepo=null, configDirty=false, configSnapshot=null, configReposSearch='', configTab='overview';
+// --- theme engine: localStorage > config.json > system ---
+const THEME_KEY='devflow:theme';
+const THEME_ENUM=['light','dark','system'];
+function getSystemTheme(){ try{ return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'; }catch{ return 'light'; } }
+function getStoredTheme(){ try{ const v=localStorage.getItem(THEME_KEY); return THEME_ENUM.includes(v)?v:null; }catch{ return null; } }
+function getConfigTheme(){ return configData?.ui?.theme||'system'; }
+function resolveTheme(){
+  const ls=getStoredTheme();
+  if(ls && ls!=='system') return ls;
+  if(ls==='system') return getSystemTheme();
+  const cfg=getConfigTheme();
+  if(cfg==='light'||cfg==='dark') return cfg;
+  return getSystemTheme();
+}
+function resolveSource(){
+  const ls=getStoredTheme();
+  if(ls==='light'||ls==='dark') return 'local';
+  if(configData?.ui?.theme && configData.ui.theme!=='system') return 'config';
+  return 'system';
+}
+function themeCaption(){
+  const resolved=resolveTheme(), source=resolveSource();
+  if(source==='local') return `Current: ${resolved==='dark'?'Dark':'Light'} — this browser override (saved locally)`;
+  if(source==='config') return `Current: ${resolved==='dark'?'Dark':'Light'} — saved to config`;
+  return `Current: ${resolved==='dark'?'Dark':'Light'} — following system`;
+}
+function applyTheme(t){
+  document.documentElement.dataset.theme=t;
+  document.documentElement.style.colorScheme=t;
+  document.dispatchEvent(new CustomEvent('devflow:theme',{detail:t}));
+}
+applyTheme(resolveTheme());
+let _themeMql=null; try{ _themeMql=matchMedia('(prefers-color-scheme: dark)'); _themeMql.addEventListener('change',()=>{ if(resolveSource()==='system') applyTheme(getSystemTheme()); }); }catch{}
+window.addEventListener('storage',e=>{ if(e.key===THEME_KEY) applyTheme(resolveTheme()); });
+document.addEventListener('devflow:theme',()=>{
+  if(view!=='config'||configSection!=='appearance') return;
+  if(configDirty||!configData||!document.getElementById('configPane')) return;
+  try{ renderConfigSection(); }catch{}
+});
 let agentPresetsCache={presets:{},placeholders:[]};
 let lastGeneratedAt=null;
 let autofixRunning = new Set();
@@ -240,7 +280,7 @@ function parseUrl(){
     view='config';
     if(p==='/config'){ configSection='discovery'; configRepo=null; configTab='overview'; return; }
     const seg=p.slice('/config/'.length);
-    if(['discovery','automation','scanning','notifications','notify','network','repos'].includes(seg)){ configSection=seg==='notify'?'notifications':seg; configRepo=null; configTab='overview'; return; }
+    if(['discovery','automation','scanning','notifications','notify','network','repos','appearance'].includes(seg)){ configSection=seg==='notify'?'notifications':seg; configRepo=null; configTab='overview'; return; }
     if(seg==='defaults'){ configSection='discovery'; configRepo=null; configTab='overview'; return; }
     if(seg==='agent'){ configSection='automation'; configRepo=null; configTab='overview'; return; }
     if(seg.startsWith('repos/')){ configSection='repos'; configRepo=decodeURIComponent(seg.slice(6)); const tb=new URLSearchParams(search).get('tab'); configTab=(['overview','deploy','automation','scan'].includes(tb))?tb:'overview'; return; }
@@ -2629,6 +2669,7 @@ async function renderConfig(){
     }
     configData=j.config||{}; configErrors=j.errors||[];
     configSnapshot=JSON.parse(JSON.stringify(configData));
+    try{ applyTheme(resolveTheme()); }catch{}
     try{ const ap=await fetch('/api/agent-presets'); if(ap.ok) agentPresetsCache=await ap.json(); }catch{}
     renderConfigRail();
     renderConfigSection();
@@ -2650,6 +2691,8 @@ function renderConfigRail(){
   h+=`<div class="config-rail-group">Platform</div>`;
   h+=railItem('notifications','Notifications');
   h+=railItem('network','Network');
+  h+=`<div class="config-rail-group">Display</div>`;
+  h+=railItem('appearance','Appearance');
   h+=`<div class="config-rail-group">Repos</div>`;
   const counts={};
   if(overview) for(const r of overview.repos) counts[r.repo]=((r.pendingBugs||[]).length)+((r.openPRs||[]).length);
@@ -2720,6 +2763,7 @@ function renderConfigSection(){
   else if(configSection==='scanning') body=cfgScanningHtml();
   else if(configSection==='network') body=cfgNetworkHtml();
   else if(configSection==='notifications'||configSection==='notify') body=cfgNotifyHtml();
+  else if(configSection==='appearance') body=cfgAppearanceHtml();
   else if(configSection==='repos') body= configRepo ? cfgRepoDetailHtml(configRepo) : cfgReposListHtml();
   else body=cfgDiscoveryHtml();
   const errorsHtml= configErrors.length? `<div class="x-config-03"><b>Validation:</b><br>${configErrors.map(esc).join('<br>')}</div>`:'';
@@ -2931,6 +2975,23 @@ function updateNotifyFields(){
   annotateFieldKeys();
 }
 
+function cfgAppearanceHtml(){
+  const resolved=resolveTheme();
+  const source=resolveSource();
+  const opts=['light','dark'].map(v=>{
+    const active=resolved===v;
+    const label=v==='light'?'Light':'Dark';
+    return `<button class="theme-opt${active?' active':''}" data-theme-opt="${v}" role="tab" aria-selected="${active}">${label}</button>`;
+  }).join('');
+  const showFollow=source!=='system';
+  return `<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · shared default</div></div>`
+    + `<div class="config-card theme-card"><h4>Theme</h4><div class="theme-seg" role="tablist" aria-label="Theme">${opts}</div>`
+    + `<div class="meta theme-caption" id="theme-caption">${esc(themeCaption())}</div>`
+    + `<div class="meta">Unset means following the OS (Settings → Appearance). Picking a theme saves it as the shared default.</div>`
+    + (showFollow?`<div><button class="btn" id="theme-follow">Follow system</button></div>`:'')
+    + `</div>`;
+}
+
 function cfgReposListHtml(){
   const allRepos = overview ? overview.repos.map(r=>r.repo).sort() : Object.keys(configData.repos||{}).sort();
   const q=configReposSearch.toLowerCase();
@@ -3075,6 +3136,26 @@ function wireConfigSection(){
   });
   document.getElementById('cfg-back-repos')?.addEventListener('click',()=>{ configNavigate('repos', null); });
   document.getElementById('cfg-apply-all')?.addEventListener('click', wireApplyAll);
+  pane.querySelectorAll('[data-theme-opt]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const v=btn.dataset.themeOpt;
+      if(v!=='light'&&v!=='dark') return;
+      configData.ui=configData.ui||{theme:'system'};
+      configData.ui.theme=v;
+      try{ localStorage.setItem(THEME_KEY,'system'); }catch{}
+      applyTheme(resolveTheme());
+      markConfigDirty();
+      renderConfigSection();
+    });
+  });
+  document.getElementById('theme-follow')?.addEventListener('click', ()=>{
+    configData.ui=configData.ui||{theme:'system'};
+    configData.ui.theme='system';
+    try{ localStorage.setItem(THEME_KEY,'system'); }catch{}
+    applyTheme(resolveTheme());
+    markConfigDirty();
+    renderConfigSection();
+  });
   document.getElementById('cfg-agent-preset')?.addEventListener('change', e=>{
     const p=(agentPresetsCache.presets||{})[e.target.value]; if(!p) return;
     document.getElementById('cfg-agent-command').value=p.command;
@@ -3408,7 +3489,7 @@ async function saveConfigGlobal(opts={}){
       const repo=card.dataset.repo;
       const raw=perNotifyEl.value.trim();
       if(raw){
-        try{ base[repo].notify=JSON.parse(raw); }catch{ 
+        try{ base[repo].notify=JSON.parse(raw); }catch{
           // try to keep as string if not json (for auto/off)
           if(raw==='auto'||raw==='off'||raw==='null') base[repo].notify= raw==='null'? null : raw;
           else base[repo].notify=raw;
@@ -3417,7 +3498,9 @@ async function saveConfigGlobal(opts={}){
         if(base[repo]) delete base[repo].notify;
       }
     }
-    payload={scanRoots, hosts, serve, notify, repos:base, defaults, scan};
+    const ui={...(configData.ui||{theme:'system'})};
+    if(ui.theme==null||ui.theme===''||!['light','dark','system'].includes(ui.theme)) ui.theme='system';
+    payload={scanRoots, hosts, serve, notify, repos:base, defaults, scan, ui};
   }
   try{
     const r=await fetch('/api/config',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -3426,6 +3509,7 @@ async function saveConfigGlobal(opts={}){
     if(j.config) configData=j.config;
     configSnapshot=JSON.parse(JSON.stringify(configData));
     configDirty=false;
+    try{ applyTheme(resolveTheme()); }catch{}
     setStatus('Saved ✓ — auth ' + (configData.serve?.token ? 'enabled' : 'disabled') + ' (reload to apply)');
     updateConfigSaveBar();
     checkAuth();
