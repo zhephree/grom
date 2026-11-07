@@ -3,6 +3,8 @@
 **Date:** 2026-11-02
 **Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `devflow doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work.
 
+> **Update:** token auth has since shipped (`DEVFLOW_TOKEN` env wins over `serve.token` config, `Authorization: Bearer` + `devflow_token` cookie session via `POST /api/auth/login` and `POST /api/auth/logout`, `GET /api/health` open, direct loopback without `X-Forwarded-*` bypasses for local CLI). The "defer `DEVFLOW_TOKEN` / no built-in auth" notes below are historical — see `SECURITY.md` and `lib/server.mjs` for current behavior.
+
 ## Context
 devflow at `0.1.0` works for the author on macOS with `detail` + `gh` but has
 macOS-isms, Detail coupling, and no self-host story. Goal: a Linux homelab /
@@ -16,13 +18,13 @@ proxy, without code changes.
 - Pluggable notifier (command / exec / webhook / script)
 - `127.0.0.1` default, `--host` seam, `/api/health`, `devflow doctor`, Dockerfile/compose
 
-**Out for B (defer to C):**
-- No built-in auth / multi-user. `127.0.0.1` only, proxy does auth.
+**Out for B (deferred to C at the time — auth has since shipped, see note at top):**
+- No built-in auth / multi-user. `127.0.0.1` only, proxy does auth. (historical — token auth landed later)
 - No Forgejo/Gitea provider (seam only).
 - No Windows support beyond `XDG_*` fallbacks.
 
 ## Decisions
-1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`.
+1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`. (historical — `DEVFLOW_TOKEN` / `serve.token` + login/logout endpoints shipped later)
 2. Git = N-part `fullName` for gitlab hosts, `hosts` map for custom domains.
 3. Notify = pluggable `lib/notify.mjs`, `auto` probes `osascript`→`notify-send`→noop.
 
@@ -110,4 +112,4 @@ proxy, without code changes.
 4. docs + Dockerfile/compose + doctor (can land last)
 
 ## Open for C (deferred)
-- `DEVFLOW_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.
+- ~~`DEVFLOW_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.~~ shipped — see note at top (`DEVFLOW_TOKEN`/`serve.token`, `POST /api/auth/login|logout`, bearer + `devflow_token` cookie, loopback bypass).
