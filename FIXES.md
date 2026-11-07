@@ -2,6 +2,17 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-07 — stale 66-repo overview survived detail-mode switch via stabilization loop
+
+Live discovery was correct at 14 repos (`detail repos list` = 14, `devflow repos` = matched 14 / ignored 56) but the dashboard kept showing 66 from `~/.cache/devflow/overview.json` (built 06:29 via the hybrid github path). Two guards conspired: `stabilizeMatched()` in `lib/server.mjs` saw the 66 -> 14 drop as transient (drop >= 3, ratio < 0.6) and re-injected 52 cached repos, and `saveOverview()` in `lib/state.mjs` re-merged the same missing set on every write — so the cache never converged. The path-exists fallback kept hybrid auto-discovered repos (micropython, wesbos, etc.) that are outside the detail registry.
+
+Fixed:
+- `overview.json` now carries `baseline: { detailMode }`, stamped by `buildOverview()` from `{ baseline, detailRepos }` opts.
+- `stabilizeMatched(matched, config, { detailMode, detailRepos })` returns the new set as-is on mode switch and, in detail mode, only restores cached repos still in the detail registry.
+- `saveOverview(overview, { baseline, detailRepos })` does the same: mode switch overwrites, detail-mode merges are allowlist-filtered (including the tiny-cache `<=2` refusal path).
+- Threaded `detailRepos` through all `buildOverview()` callers (`server` both branches, `cmd/status`, `cmd/bugs`, `cmd/next`, `close`, `autofix` via `resolveAndMatch`).
+- New `test/overview-baseline.test.mjs`: mode-switch accept, detail scope filter on baseline-less old cache, same-mode transient still preserved. Full suite: 211 pass.
+
 ## 2026-11-04 — watch timeout/gh-failure exits dropped final notification (detail bug_828690a7-d97c-4844-bed9-bfb741d7fed2)
 
 `lib/watch.mjs` called fire-and-forget `notify()` then `process.exit()` on
