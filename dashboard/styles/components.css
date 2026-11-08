@@ -55,6 +55,40 @@
 .toast{position:fixed;bottom:20px;right:20px;background:var(--black);color:var(--white);padding:10px 14px;border-radius:var(--radius-control);font-size:12px;font-weight:600;box-shadow:0 4px 16px var(--overlay-shadow);display:none;z-index:60;max-width:360px}
 .toast.is-visible{display:block}
 
+/* background task queue — global floating bar (bottom-right card) */
+.task-bar{position:fixed;bottom:16px;right:16px;width:360px;max-width:calc(100vw - 32px);background:var(--surface-background);border:1px solid var(--border-default);border-radius:var(--card-border-radius);box-shadow:0 8px 28px var(--overlay-shadow);z-index:55;display:none;overflow:hidden}
+.task-bar.is-visible{display:block}
+.task-bar__head{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.task-bar__title{font-size:12px;font-weight:700;color:var(--text-primary);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-bar__toggle{border:1px solid var(--border-default);background:var(--button-background-color);border-radius:var(--radius-pill);font-size:11px;font-weight:600;padding:2px 8px;cursor:pointer;color:var(--text-secondary);flex-shrink:0}
+.task-bar__toggle:hover{background:var(--button-background-hover-color)}
+.task-bar__drawer{display:none;border-top:1px solid var(--border-default);max-height:60vh;overflow:auto}
+.task-bar.is-expanded .task-bar__drawer{display:block}
+.task-bar__row{padding:8px 12px;border-bottom:1px solid var(--border-default);display:flex;flex-direction:column;gap:6px}
+.task-bar__row:last-child{border-bottom:none}
+.task-bar__row.is-done{opacity:.62}
+.task-bar__row-top{display:flex;align-items:center;gap:6px}
+.task-bar__type{font-size:11px;font-weight:700;color:var(--text-primary);white-space:nowrap}
+.task-bar__subject{font-family:'JetBrains Mono';font-size:11px;color:var(--text-secondary);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-bar__prog{font-family:'JetBrains Mono';font-size:11px;color:var(--text-muted);white-space:nowrap}
+.task-bar__track{height:4px;background:var(--surface-raised-background);border-radius:var(--radius-pill);overflow:hidden}
+.task-bar__fill{height:100%;background:var(--text-primary);border-radius:var(--radius-pill)}
+.task-bar__fill--p0{width:4%}
+.task-bar__fill--p10{width:10%}
+.task-bar__fill--p20{width:20%}
+.task-bar__fill--p30{width:30%}
+.task-bar__fill--p40{width:40%}
+.task-bar__fill--p50{width:50%}
+.task-bar__fill--p60{width:60%}
+.task-bar__fill--p70{width:70%}
+.task-bar__fill--p80{width:80%}
+.task-bar__fill--p90{width:90%}
+.task-bar__fill--p100{width:100%}
+.task-bar__err{font-size:11px;color:var(--red-600);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-bar__actions{display:flex;gap:6px}
+.task-bar__foot{padding:8px 12px;display:flex;justify-content:flex-end}
+.task-list{display:flex;flex-direction:column}
+
 .prio-chips{display:flex;gap:6px;margin-top:2px}
 .meta--deploy{font-size:11px;line-height:15px}
 .meta--on-dark{font-size:10px;color:var(--white-fade-55)}
