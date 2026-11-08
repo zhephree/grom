@@ -164,3 +164,13 @@ Fixed:
 ### follow-up — header repo-selector counts stayed stale after close/merge
 
 `renderHeaderSelector()` only rebuilt the `<select>` options when the repo-name list changed (`repos.join('|')`), so per-option `N bugs · M PRs` labels never refreshed after a close/merge even though the nav pills did. Fixed by including counts in the signature (`repo:bugs:prs`) so options rebuild on count change, plus a new `prunePrFromOverview(repo, pr)` for instant PR removal on single merge / single PR-close (linked bug pruned too via `closeResult.bugId`). Full suite: 294 pass.
+
+## 2026-11-08 — conflict-modal autofix looked dead for seconds after click
+
+`conflictDetailAutofix` closed the modal and forwarded a click to the hidden `autofixConflictBtn`, but that handler called `render()` (which replaces the button DOM, detaching its `btn` reference) before awaiting a slow POST (`gh view` + `git fetch` + `merge-tree` + worktree before the job exists). `refreshAutofixConflictState()` then saw no server job and flipped the fresh button back to idle — the post-POST `btn.innerHTML = autofixing…` updated a detached node.
+
+Fixed (dashboard only):
+- `window._prConflictStarting = repo:pr` pending flag set before the optimistic render; `refreshAutofixConflictState()` holds "starting…" while the flag is set and no job exists yet.
+- Re-query the button after every `render()` (both before POST and on settle) instead of using the stale reference.
+- Roll back optimistic `autofixJobs`/`autofixRunning`/`_optimisticAutofix` entries on POST failure so the button doesn't stick.
+- Conflict modal button shows "starting…" itself, waits ~200ms for the main handler to plant its state, then closes with a "Autofix starting…" toast.

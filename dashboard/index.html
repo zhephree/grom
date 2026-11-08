@@ -1893,6 +1893,19 @@ async function renderPR(){
     const btn=document.getElementById('autofixConflictBtn');
     if(!btn) return;
     if(isStale()) return;
+    // POST /api/autofix-conflict takes seconds (gh view + fetch + merge-tree +
+    // worktree before the job exists). While our own start is in flight, hold
+    // the button in "starting…" instead of flashing back to idle.
+    try{
+      if(!job && window._prConflictStarting===`${repo}:${prNum}`){
+        btn.disabled=true;
+        btn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`;
+        if(!autofixPoll){
+          autofixPoll=setInterval(refreshAutofixConflictState, 5000); window._prAutofixPoll=autofixPoll;
+        }
+        return;
+      }
+    }catch{}
     if(job && (job.status==='running' || job.running)){
         btn.disabled=true;
         btn.innerHTML=`<span class="spinner x-pr-05"></span> autofixing…`;
@@ -1935,11 +1948,15 @@ async function renderPR(){
   // on load, show spinner if an autofix is already running for this PR/bug (covers navigate-away-and-back)
   refreshAutofixConflictState();
   autofixBtn?.addEventListener('click', async()=>{
-    const btn=document.getElementById('autofixConflictBtn');
-    btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`;
-    // Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
     const _optKey=`${repo}:${prNum}`;
     const _optBId=pr.detailBugId||`${repo.replaceAll('/', '__')}__${prNum}`;
+    // Pending-start flag: render() below replaces the button DOM (detaching any
+    // direct reference), and refreshAutofixConflictState() would otherwise flash
+    // back to idle since the server job doesn't exist until POST returns.
+    try{ window._prConflictStarting=_optKey; }catch{}
+    const btn=document.getElementById('autofixConflictBtn');
+    if(btn){ btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`; }
+    // Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
     try{ autofixPrKeys.add(_optKey); }catch{}
     try{
       if(!autofixJobs.some(x=> x.repo===repo && String(x.pr)===String(prNum))) autofixJobs.push({repo, pr:String(prNum), bugId:_optBId, status:'running'});
@@ -1948,6 +1965,9 @@ async function renderPR(){
       _optimisticAutofix.set(_optBId, {ts: Date.now(), job: {bugId:_optBId, repo, pr:String(prNum), status:'running'}});
       if(view==='prs' || view==='pr') render();
       updateChrome();
+      // render() replaced the button — re-apply starting state on the live node
+      const btn2=document.getElementById('autofixConflictBtn');
+      if(btn2){ btn2.disabled=true; btn2.innerHTML=`<span class="spinner x-pr-05"></span> starting…`; }
       // fire-and-forget refresh to confirm server state quickly
       refreshAutofixRunning();
     }catch{}
@@ -1973,12 +1993,26 @@ async function renderPR(){
           updateChrome();
         }
       }catch{}
-      btn.innerHTML=`<span class="spinner x-pr-05"></span> autofixing…`;
+      try{ if(window._prConflictStarting===_optKey) window._prConflictStarting=null; }catch{}
+      const btnLive=document.getElementById('autofixConflictBtn');
+      if(btnLive){ btnLive.disabled=true; btnLive.innerHTML=`<span class="spinner x-pr-05"></span> autofixing…`; }
       const el=document.getElementById('conflictBody');
       if(el) el.innerHTML+=`<div class="x-pr-46">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||pr.detailBugId||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
       refreshAutofixConflictState();
     }catch(e){
-      btn.disabled=false; btn.textContent='Autofix conflict';
+      try{ if(window._prConflictStarting===_optKey) window._prConflictStarting=null; }catch{}
+      // roll back optimistic entries so the button doesn't look stuck
+      try{
+        autofixRunning.delete(_optBId);
+        _optimisticAutofix.delete(_optKey);
+        _optimisticAutofix.delete(_optBId);
+        const _idx=autofixJobs.findIndex(x=> x.repo===repo && String(x.pr)===String(prNum));
+        if(_idx!==-1) autofixJobs.splice(_idx,1);
+        autofixPrKeys.delete(_optKey);
+      }catch{}
+      const btnFail=document.getElementById('autofixConflictBtn');
+      if(btnFail){ btnFail.disabled=false; btnFail.textContent='Autofix conflict'; }
+      try{ if(view==='prs' || view==='pr'){ render(); updateChrome(); } }catch{}
       alert('autofix failed: '+e.message);
     }
   });
@@ -2112,9 +2146,18 @@ async function renderPR(){
         scrollToConflict(file, cur+1);
       });
     });
-    document.getElementById('conflictDetailAutofix')?.addEventListener('click',()=>{
-      close();
-      document.getElementById('autofixConflictBtn')?.click();
+    document.getElementById('conflictDetailAutofix')?.addEventListener('click',async()=>{
+      const mBtn=document.getElementById('conflictDetailAutofix');
+      if(mBtn){ mBtn.disabled=true; mBtn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`; }
+      try{
+        document.getElementById('autofixConflictBtn')?.click();
+        // give the main handler a tick to plant its optimistic "starting…" state
+        await new Promise(r=>setTimeout(r,200));
+        close();
+        showToast('Autofix starting…', 2500);
+      }catch{
+        if(mBtn){ mBtn.disabled=false; mBtn.textContent='Autofix conflict'; }
+      }
     });
   }
   window.openConflictDetailModal = openConflictDetailModal;
