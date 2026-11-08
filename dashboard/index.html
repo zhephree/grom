@@ -1486,6 +1486,29 @@ function renderRepo(){
   });
 }
 
+function scmLabel(scm){ const s=String(scm||'github').toLowerCase(); if(s==='gitlab') return 'GitLab'; if(s==='bitbucket') return 'Bitbucket'; if(s==='forgejo') return 'Forgejo'; return 'GitHub'; }
+function getRepoScmHost(repo){ const r=overview?.repos.find(x=>x.repo===repo); return { scm: r?.scm || 'github', host: r?.host || null }; }
+function scmPrUrl(repo, n, scm, host){
+  const s=String(scm||'github').toLowerCase();
+  if(s==='gitlab') return `https://${host||'gitlab.com'}/${repo}/-/merge_requests/${n}`;
+  if(s==='bitbucket') return `https://bitbucket.org/${repo}/pull-requests/${n}`;
+  if(s==='forgejo') return `https://${host||'codeberg.org'}/${repo}/pulls/${n}`;
+  return `https://github.com/${repo}/pull/${n}`;
+}
+function scmRepoUrl(repo, scm, host){
+  const s=String(scm||'github').toLowerCase();
+  if(s==='gitlab') return `https://${host||'gitlab.com'}/${repo}`;
+  if(s==='bitbucket') return `https://bitbucket.org/${repo}`;
+  if(s==='forgejo') return `https://${host||'codeberg.org'}/${repo}`;
+  return `https://github.com/${repo}`;
+}
+function reviewBadgeHtml(decision){
+  const d=String(decision||'').toUpperCase();
+  if(d==='CHANGES_REQUESTED') return `<span class="review-badge review-badge--changes prio-tag--sm">changes requested</span>`;
+  if(d==='APPROVED') return `<span class="review-badge review-badge--approved prio-tag--sm">approved</span>`;
+  if(d==='COMMENTED') return `<span class="review-badge review-badge--commented prio-tag--sm">commented</span>`;
+  return '';
+}
 async function renderPR(){
   if(window._renderingPR) return;
   window._renderingPR = true;
@@ -1509,9 +1532,11 @@ async function renderPR(){
   if(!pr){ $app.innerHTML=`<div class="x-pr-13"><div class="meta">PR not found</div><button class="btn" id="backBtn">← PRs</button></div>`; document.getElementById('backBtn')?.addEventListener('click',()=>{view='prs';pushUrl();render();}); return; }
   // ensure repoState exists for merged PRs that are no longer in overview
   if(!repoState) repoState=overview?.repos.find(r=>r.repo===repo) || { repo, deployedSha: null, lastRun: null, openPRs: [] };
-  let h=`<div class="x-pr-14"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span class="x-pr-15">→</span><span class="x-pr-16">PR review</span><a class="btn x-pr-17" href="https://github.com/${repo}/pull/${prNum}" target="_blank">View on GitHub ↗</a></div>`;
+  const _sh = getRepoScmHost(repo); const _scm = repoState.scm || _sh.scm || 'github'; const _host = repoState.host || _sh.host || null;
+  const _prUrl = scmPrUrl(repo, prNum, _scm, _host); const _repoUrl = scmRepoUrl(repo, _scm, _host); const _hostLabel = scmLabel(_scm);
+  let h=`<div class="x-pr-14"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span class="x-pr-15">→</span><span class="x-pr-16">PR review</span><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div>`;
   h+=`<div class="x-pr-18"><div class="x-pr-19">`;
-  h+=`<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${(() => { if (!pr.detailBugId) return ''; const bug = (overview?.queue||[]).find(b=>b.id===pr.detailBugId) || (overview?.repos||[]).flatMap(r=>r.pendingBugs||[]).find(b=>b.id===pr.detailBugId); let badgeHtml=''; if (bug) { const p=bug.priority||'none'; const sec=!!bug.isSecurityVulnerability; let bcls='prio-tag prio-tag--none', label=''; if (p==='P1'){ bcls='prio-tag prio-tag--p1'; label='P1'+(sec?' · SECURITY':''); } else if(p==='P2'){ bcls='prio-tag prio-tag--p2'; label='P2'+(sec?' · SEC':''); } else if(p==='P3'){ bcls='prio-tag prio-tag--p3'; label='P3'; } else { label='none'+(sec?' · SEC':''); } if (bug.source==='scan' && bug.category) label=bug.category; badgeHtml=`<span class="${bcls} prio-tag--sm">${esc(label)}</span>`; } else { badgeHtml=`<span class="x-pr-24">linked</span>`; } return badgeHtml + `<a class="x-pr-25" href="https://github.com/${esc(repo)}/pull/${pr.number}" target="_blank">${esc(pr.detailBugId)} ↗</a>`; })()}<a class="x-pr-26" href="https://github.com/${esc(repo)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
+  h+=`<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${(() => { if (!pr.detailBugId) return ''; const bug = (overview?.queue||[]).find(b=>b.id===pr.detailBugId) || (overview?.repos||[]).flatMap(r=>r.pendingBugs||[]).find(b=>b.id===pr.detailBugId); let badgeHtml=''; if (bug) { const p=bug.priority||'none'; const sec=!!bug.isSecurityVulnerability; let bcls='prio-tag prio-tag--none', label=''; if (p==='P1'){ bcls='prio-tag prio-tag--p1'; label='P1'+(sec?' · SECURITY':''); } else if(p==='P2'){ bcls='prio-tag prio-tag--p2'; label='P2'+(sec?' · SEC':''); } else if(p==='P3'){ bcls='prio-tag prio-tag--p3'; label='P3'; } else { label='none'+(sec?' · SEC':''); } if (bug.source==='scan' && bug.category) label=bug.category; badgeHtml=`<span class="${bcls} prio-tag--sm">${esc(label)}</span>`; } else { badgeHtml=`<span class="x-pr-24">linked</span>`; } return badgeHtml + `<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(pr.detailBugId)} ↗</a>`; })()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
   h+=`</div></div>`;
   // build description card for left column (alongside rail, below header)
   let descHtml = '';
@@ -1523,7 +1548,7 @@ async function renderPR(){
         `<span class="filter-label">Description</span>`+
         `<span class="x-pr-30">rendered markdown · ${pr.body.length} chars</span>`+
         `<span class="x-pr-31">`+
-          `<a class="x-pr-32" href="https://github.com/${repo}/pull/${pr.number}" target="_blank">View raw on GitHub ↗</a>`+
+          `<a class="x-pr-32" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>`+
         `</span>`+
       `</div>`+
       `<div id="${previewId}" class="desc-preview${isLong?' is-long':''}"><div class="markdown">${mdToHtml(pr.body)}</div></div>`+
@@ -1573,9 +1598,9 @@ async function renderPR(){
       if(sorted.length>8){
         const remaining=sorted.length-8;
         const failedRemaining=sorted.slice(8).filter(c=>{const s=(c.conclusion||c.state||'').toUpperCase(); return s==='FAILURE'||s==='FAILED'||s==='ERROR';}).length;
-        h+=`<div class="x-pr-41">+${remaining} more${failedRemaining? ` (${failedRemaining} failing)` : ''} \u2014 <a class="x-pr-42" href="https://github.com/${esc(repo)}/pull/${esc(String(pr.number))}/checks" target="_blank">view on GitHub \u2197</a></div>`;
+        h+=`<div class="x-pr-41">+${remaining} more${failedRemaining? ` (${failedRemaining} failing)` : ''} \u2014 <a class="x-pr-42" href="${esc(_prUrl)}" target="_blank">view on ${_hostLabel} \u2197</a></div>`;
       } else if(isFail){
-        h+=`<div class="x-pr-43"><a class="x-pr-11" href="https://github.com/${esc(repo)}/pull/${esc(String(pr.number))}/checks" target="_blank">View logs on GitHub \u2197</a></div>`;
+        h+=`<div class="x-pr-43"><a class="x-pr-11" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
       }
     }
     h+=`</div>`;
@@ -1595,10 +1620,22 @@ async function renderPR(){
     h+=`<div id="railStep1" class="rail-step rail-step--col${isDisabled?' is-disabled':''}"><div class="field-grid"><span class="step-num${canMerge?' step-num--dark':' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled?' is-muted':''}">${isDraft ? 'Draft' : (ciOk ? 'Ready to merge' : 'Checks pending')} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled?' is-faint':''}">${isDraft ? 'draft · mark ready first' : ciDisplay+' · '+esc(pr.mergeable||'unknown')}</div><div class="mono rail-step-cmd">${canMerge ? 'gh pr merge '+pr.number+' --squash' : (isDraft ? 'Draft — mark ready for review first' : (pr.mergeable==='CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'))}</div></div></div><button class="btn merge-btn${canMerge?' is-ready':' is-blocked'}" id="mergeBtn2" ${canMerge?'':'disabled'}>Merge</button><label class="modal-check${isDisabled?' is-dim':''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled?'disabled':''}> Delete branch after merge</label></div>`;
   }
   const deployEnabled = isMerged;
+  const prStateNorm = String(pr.state || 'OPEN').toUpperCase() === 'DECLINED' ? 'CLOSED' : String(pr.state || 'OPEN').toUpperCase();
+  const prScm = _scm;
+  const prCloseLabel = prScm === 'bitbucket' ? 'Decline' : 'Close';
+  const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
+  const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
+  if (prStateNorm === 'OPEN') {
+    h+=`<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Open${_reviewSuffix}</div><div class="rail-step-ci">${prCloseLabel} without merging, or request changes</div></div><div class="rail-btn-row"><button class="btn danger" id="lifecycleClose">${prCloseLabel}</button><button class="btn" id="lifecycleReview">Request changes</button></div></div>`;
+  } else if (prStateNorm === 'CLOSED') {
+    h+=`<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · ${prScm === 'bitbucket' ? 'Declined' : 'Closed'}${_reviewSuffix}</div><div class="rail-step-ci">Reopen this PR without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="lifecycleReopen">Reopen</button></div></div>`;
+  } else {
+    h+=`<div class="rail-step lifecycle-card is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">Lifecycle · Merged${_reviewSuffix}</div><div class="rail-step-ci is-faint">Merged PRs can't be reopened</div></div><div class="rail-btn-row"><button class="btn" id="lifecycleReopen" disabled>Reopen</button></div></div>`;
+  }
   h+=`<div class="rail-step${deployEnabled?' rail-step--dark':' is-disabled'}"><span class="step-num${deployEnabled?' step-num--light':' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled?' rail-step-title--light':''}">Deploy?</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled?' btn--rail-light':''}" id="railDeploy" ${deployEnabled?'':'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled?' btn--rail-light-dim':''}" id="railDry" ${deployEnabled?'':'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled?' rail-hint--light':''}">${deployEnabled?'streams stdout/stderr live · failure stops the chain':'Available after merge'}</div></div></div>`;
   const closeEnabled = isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
   h+=`<div class="rail-step${closeEnabled?'':' is-disabled'}"><span class="step-num${closeEnabled?' step-num--dark':' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled?'':' is-muted'}">Close bug</div><div class="mono rail-step-sub">detail bugs close ${pr.detailBugId||'—'} --state resolved + gh issue close #${pr.number}</div><button class="btn merge-btn${closeEnabled?' is-ready':' is-blocked'}" id="railClose" ${closeEnabled?'':'disabled'}>${closeEnabled?'Close now':'Close — disabled until deploy'}</button></div></div>`;
-  h+=`<div class="x-pr-44"><a class="btn x-pr-45" href="https://github.com/${repo}/pull/${prNum}" target="_blank">View on GitHub ↗</a></div></div></div>`;
+  h+=`<div class="x-pr-44"><a class="btn x-pr-45" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div></div></div>`;
   $app.innerHTML=h;
   document.getElementById('backBtn')?.addEventListener('click',()=>{view='prs';pushUrl();render();});
   document.getElementById('prRepoBtn')?.addEventListener('click',()=>{ selectedRepo=repo; view='repo'; pushUrl(); render(); });
@@ -1627,6 +1664,9 @@ async function renderPR(){
   document.getElementById('railDeploy')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railDry')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railClose')?.addEventListener('click',()=> openCloseModal(pr.detailBugId));
+  document.getElementById('lifecycleClose')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'close', pr.detailBugId));
+  document.getElementById('lifecycleReopen')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'reopen', pr.detailBugId));
+  document.getElementById('lifecycleReview')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'review', pr.detailBugId));
   const autofixBtn=document.getElementById('autofixConflictBtn');
   // Clear any intervals leaked from a previous PR detail render (stale closure would
   // otherwise keep polling for the old prNum/repo and overwrite the new PR's button
@@ -1959,6 +1999,86 @@ function openMergeModal(repo, pr, bugId){ const railDel=document.getElementById(
 function openDeployModal(repo){ const rInfo=overview?.repos.find(x=>x.repo===repo); const cmd=rInfo?.deployInfo?.sshCmd || rInfo?.deployInfo?.cmd || 'no deploy configured'; const box=document.getElementById('modalBox'); box.innerHTML=`<div class="modal-pad"><h3 class="modal-title">Deploy ${esc(repo)}?</h3><div class="mono x-repo-10">${esc(cmd)}</div><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div><div id="dOut" class="stream modal-output"></div></div>`; document.getElementById('modal').classList.add('open'); document.getElementById('dCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('dDry').onclick=async()=>{ const out=document.getElementById('dOut'); out.classList.add('is-visible'); out.innerHTML = ansiToHtml('Dry run — no changes.'); const r=overview?.repos.find(x=>x.repo===repo); out.innerHTML = ansiToHtml('Deploy type: '+(r?.deployConfigured?'configured':'none')+' — '+ (r?.deployConfigured? JSON.stringify(overview.repos.find(x=>x.repo===repo),null,2) : 'no deploy configured')); }; document.getElementById('dDo').onclick=async()=>{ const out=document.getElementById('dOut'); const btn=document.getElementById('dDo'); const cancelBtn=document.getElementById('dCancel'); const dryBtn=document.getElementById('dDry'); out.classList.add('is-visible'); out.innerHTML = `<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Deploying…</span></div><div class="shimmer-bar x-repo-13"></div><div class="mono x-repo-14">${esc(cmd)}</div><div class="x-repo-15" id="dLive"></div>`; const live=document.getElementById('dLive'); btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> Deploying…`; if(cancelBtn) cancelBtn.disabled=true; if(dryBtn) dryBtn.disabled=true; let all=''; try{ const r=await fetch('/api/deploy?stream=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo})}); const ct=r.headers.get('content-type')||''; if(!r.ok && ct.includes('application/json')){ const j=await r.json(); throw new Error(j.error||'deploy failed'); } if(!r.body || !ct.includes('text/event-stream')){ const j=await r.json(); if(j.ok){ all=(j.result?.stdout||'')+(j.result?.stderr||''); if(live) live.innerHTML=ansiToHtml(all||JSON.stringify(j,null,2)); out.innerHTML = `<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` + ansiToHtml(all||JSON.stringify(j,null,2)); btn.innerHTML=`Deployed ✓`; const closeBtn=document.getElementById('railClose'); if(closeBtn){ closeBtn.disabled=false; closeBtn.textContent='Close now'; closeBtn.classList.remove('is-blocked'); closeBtn.classList.add('is-ready'); const card=closeBtn.closest('.rail-step'); if(card) card.classList.remove('is-disabled'); } } else { throw new Error(j.error||JSON.stringify(j)); } return; } const reader=r.body.getReader(); const decoder=new TextDecoder(); let buf=''; const liveEl=document.getElementById('dLive')||live; const append=(s)=>{ all+=s; if(liveEl) { liveEl.innerHTML=ansiToHtml(all); liveEl.scrollTop=liveEl.scrollHeight; out.scrollTop=out.scrollHeight; } }; while(true){ const {done,value}=await reader.read(); if(done) break; buf+=decoder.decode(value,{stream:true}); let parts=buf.split('\n\n'); buf=parts.pop()||''; for(const part of parts){ if(!part.startsWith('data: ')) continue; try{ const data=JSON.parse(part.slice(6)); if(data.type==='stdout'||data.type==='stderr'){ append(data.chunk); } else if(data.type==='error'){ append('\n\n✗ '+data.error+'\n'); throw new Error(data.error); } else if(data.type==='done'){ append('\n\n✓ Done\n'); } }catch(e){ if(e.message && e.message.includes('✗')) throw e; } } } if(buf.startsWith('data: ')){ try{ const data=JSON.parse(buf.slice(6)); if(data.type==='stdout'||data.type==='stderr') append(data.chunk); }catch{} } btn.innerHTML=`Deployed ✓`; out.innerHTML = `<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` + ansiToHtml(all); const closeBtn2=document.getElementById('railClose'); if(closeBtn2){ closeBtn2.disabled=false; closeBtn2.textContent='Close now'; closeBtn2.classList.remove('is-blocked'); closeBtn2.classList.add('is-ready'); const card2=closeBtn2.closest('.rail-step'); if(card2) card2.classList.remove('is-disabled'); } }catch(e){ const live3=document.getElementById('dLive'); if(all){ if(live3) live3.innerHTML=ansiToHtml(all+'\n\n✗ '+e.message); else out.innerHTML=ansiToHtml(all+'\n\n✗ '+e.message); } else { out.innerHTML = ansiToHtml('Deploy failed:\n'+e.message); } btn.disabled=false; btn.innerHTML=`Deploy now`; if(cancelBtn) cancelBtn.disabled=false; if(dryBtn) dryBtn.disabled=false; } }; }
 function openCloseModal(bugId){ if(!bugId){ alert('No linked bug id on this PR — cannot close.'); return; } const box=document.getElementById('modalBox'); box.innerHTML=`<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues (idempotent).</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`; document.getElementById('modal').classList.add('open'); document.getElementById('cCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('cDo').onclick=async()=>{ const out=document.getElementById('cOut'); const btn=document.getElementById('cDo'); const cancelBtn=document.getElementById('cCancel'); out.classList.add('is-visible'); out.innerHTML=`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`; btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> Closing…`; if(cancelBtn) cancelBtn.disabled=true; try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId})}); const j=await r.json(); if(j.error) throw new Error(j.error); out.innerHTML = `<div class="x-pr-07"><span class="x-repo-16">✓</span> Closed ✓</div>` + ansiToHtml(JSON.stringify(j,null,2)); btn.innerHTML=`Closed ✓`; const railBtn=document.getElementById('railClose'); if(railBtn){ railBtn.disabled=true; railBtn.textContent='Closed ✓'; railBtn.classList.remove('is-ready'); railBtn.classList.add('is-blocked'); const card=railBtn.closest('.rail-step'); if(card) card.classList.add('is-dim'); } }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; btn.innerHTML=`Close now`; if(cancelBtn) cancelBtn.disabled=false; } }; }
 
+function openPrActionModal(repo, prNum, action, bugId){
+  const rInfo=overview?.repos.find(x=>x.repo===repo);
+  const scm=rInfo?.scm || 'github';
+  const closeLabel=scm==='bitbucket' ? 'Decline' : 'Close';
+  const titles={ close: `${closeLabel} PR #${prNum}?`, reopen: `Reopen PR #${prNum}?`, review: `Request changes on PR #${prNum}?` };
+  const endpoints={ close: `/api/prs/${repo}/${prNum}/close`, reopen: `/api/prs/${repo}/${prNum}/reopen`, review: `/api/prs/${repo}/${prNum}/review` };
+  const confirmLabels={ close: closeLabel, reopen: 'Reopen', review: 'Request changes' };
+  const box=document.getElementById('modalBox');
+  const linkedRow = action==='close'
+    ? `<label class="modal-check${bugId?'':' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId?'':'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId?'':'disabled'}><option value="dismissed">dismissed</option><option value="resolved">resolved</option></select>`
+    : '';
+  const branchRow = action==='close' ? `<label class="modal-check"><input type="checkbox" id="prActionDeleteBranch"> Delete branch after ${closeLabel.toLowerCase()}</label>` : '';
+  box.innerHTML=`<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action]||action)}</h3><div class="meta">POST <span class="mono">${esc(endpoints[action])}</span> · provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action==='review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action==='close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action]||action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('prActionCancel').onclick=()=> document.getElementById('modal').classList.remove('open');
+  document.getElementById('prActionDo').onclick=async()=>{
+    const out=document.getElementById('prActionOut');
+    const btn=document.getElementById('prActionDo');
+    const cancelBtn=document.getElementById('prActionCancel');
+    const body=(document.getElementById('prActionBody')?.value || '').trim();
+    if(action==='review' && !body){ showToast('Request changes needs a reason — body is required', 3000); return; }
+    const alreadyMsg=(kind)=>`Already ${kind} — refreshed.`;
+    const disableLifecycle=(hint)=>{
+      const ids = action==='close' ? ['lifecycleClose','lifecycleReview'] : action==='reopen' ? ['lifecycleReopen'] : ['lifecycleReview'];
+      for(const id of ids){
+        const el=document.getElementById(id);
+        if(el){ el.disabled=true; el.classList.add('is-disabled'); el.title=hint; }
+      }
+      const ci=document.querySelector('.lifecycle-card .rail-step-ci');
+      if(ci){ ci.classList.add('is-faint'); ci.textContent=hint; }
+    };
+    const refreshAndLock=async(kind,hint)=>{
+      showToast(alreadyMsg(kind), 2500);
+      document.getElementById('modal').classList.remove('open');
+      await load(); view='pr'; await renderPR(); updateChrome();
+      disableLifecycle(hint || alreadyMsg(kind));
+    };
+    // Preflight (client) — cached state may be ~60s stale, so toast says refreshed + unconditional reload
+    try{
+      const cached=overview?.repos.find(x=>x.repo===repo)?.openPRs.find(p=> String(p.number)===String(prNum));
+      const cs=cached ? String(cached.state||'OPEN').toUpperCase() : null;
+      if(cs){
+        if(action==='close' && (cs==='CLOSED'||cs==='DECLINED'||cs==='MERGED')){ await refreshAndLock(cs==='MERGED'?'merged':'closed'); return; }
+        if(action==='reopen' && cs==='OPEN'){ await refreshAndLock('open'); return; }
+        if(action==='review' && (cs==='CLOSED'||cs==='DECLINED'||cs==='MERGED')){ await refreshAndLock(cs==='MERGED'?'merged':'closed'); return; }
+      }
+    }catch{}
+    const payload = action==='close'
+      ? { comment: body || null, deleteBranch: !!document.getElementById('prActionDeleteBranch')?.checked, closeLinkedIssue: !!document.getElementById('prActionCloseIssue')?.checked, closeState: document.getElementById('prActionCloseState')?.value || 'dismissed' }
+      : action==='reopen' ? { comment: body || null } : { event: 'REQUEST_CHANGES', body };
+    out.classList.add('is-visible');
+    out.innerHTML=ansiToHtml((action==='close' ? closeLabel+'…' : action==='reopen' ? 'Reopening…' : 'Requesting changes…'));
+    btn.disabled=true;
+    if(cancelBtn) cancelBtn.disabled=true;
+    try{
+      const r=await fetch(endpoints[action],{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const j=await r.json();
+      if(!r.ok){
+        const code=j.code||'';
+        if(r.status===409 && (code==='ALREADY_CLOSED'||code==='ALREADY_MERGED'||code==='ALREADY_OPEN')){
+          const kind = code==='ALREADY_MERGED' ? 'merged' : code==='ALREADY_OPEN' ? 'open' : 'closed';
+          await refreshAndLock(kind);
+          return;
+        }
+        const err=new Error(j.error||`${action} failed (${r.status})`); err.code=code; throw err;
+      }
+      const doneMsg = action==='close' ? `${closeLabel}d ✓` : action==='reopen' ? 'Reopened ✓' : `Changes requested ✓${j.reviewDecision ? ' · '+j.reviewDecision : ''}`;
+      if(j.closeWarning) showToast(j.closeWarning, 3500);
+      else showToast(doneMsg + (j.deletedBranch ? ' · branch deleted' : ''), 2500);
+      out.innerHTML=ansiToHtml(doneMsg+'\n'+JSON.stringify(j,null,2));
+      btn.innerHTML=ansiToHtml('Done ✓');
+      setTimeout(async ()=>{ document.getElementById('modal').classList.remove('open'); await load(); view='pr'; await renderPR(); updateChrome(); }, 600);
+    }catch(e){
+      out.innerHTML=ansiToHtml('Failed: '+e.message);
+      btn.disabled=false;
+      btn.innerHTML=ansiToHtml(confirmLabels[action]||action);
+      if(cancelBtn) cancelBtn.disabled=false;
+    }
+  };
+}
 function bindQueueEvents(){ 
   $app.querySelectorAll('[data-bug]').forEach(el=> el.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); selectedBugId=el.dataset.bug; view='bug';pushUrl();render(); }));
   $app.querySelectorAll('[data-bug-open]').forEach(el=> el.addEventListener('click',e=>{ e.stopPropagation(); selectedBugId=el.dataset.bugOpen; view='bug';pushUrl();render(); }));
@@ -3768,30 +3888,27 @@ function syncPRFilterPanel(){
     prHint.classList.toggle('is-hidden', globalRepo==null);
     if(globalRepo!=null) prHint.textContent=`Focused on ${globalRepo.split('/')[1]} — clear header to multi-select`;
   }
-  // review list — dynamic from data
+  // review list — canonical 4 values so filter is discoverable even when data is sparse
   const rlist=document.getElementById('prFilterReviewList');
   if(rlist && rlist.children.length===0){
-    const allReviews=[...new Set(overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> normalizeReview(pr.reviewDecision))))].sort();
-    if(allReviews.length===0) rlist.innerHTML='<span class="mono x-pr-95">no reviews</span>';
-    else {
-      for(const v of allReviews){
-        const label=document.createElement('label');
-        label.className='filter-check';
-        const checked = prFilterState.review.size===0 || prFilterState.review.has(v) ? 'checked' : '';
-        label.innerHTML=`<input type="checkbox" data-pr-filter-review="${v}" ${checked}> ${v==='NO_REVIEW'?'no review':v.toLowerCase()}`;
-        rlist.appendChild(label);
-      }
-      rlist.querySelectorAll('[data-pr-filter-review]').forEach(cb=>{
-        cb.addEventListener('change',()=>{
-          // if all checked, clear set (means no filter)
-          const checked=[...rlist.querySelectorAll('[data-pr-filter-review]:checked')].map(c=>c.dataset.prFilterReview);
-          const allVals=[...new Set(overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> normalizeReview(pr.reviewDecision))))];
-          prFilterState.review.clear();
-          if(checked.length && checked.length < allVals.length) checked.forEach(v=>prFilterState.review.add(v));
-          replaceUrl(); render();
-        });
-      });
+    const canonicalReviews=['NO_REVIEW','CHANGES_REQUESTED','APPROVED','COMMENTED'];
+    for(const v of canonicalReviews){
+      const label=document.createElement('label');
+      label.className='filter-check';
+      const checked = prFilterState.review.size===0 || prFilterState.review.has(v) ? 'checked' : '';
+      label.innerHTML=`<input type="checkbox" data-pr-filter-review="${v}" ${checked}> ${v==='NO_REVIEW'?'no review':v.toLowerCase()}`;
+      rlist.appendChild(label);
     }
+    rlist.querySelectorAll('[data-pr-filter-review]').forEach(cb=>{
+      cb.addEventListener('change',()=>{
+        // if all checked, clear set (means no filter)
+        const checked=[...rlist.querySelectorAll('[data-pr-filter-review]:checked')].map(c=>c.dataset.prFilterReview);
+        const allVals=['NO_REVIEW','CHANGES_REQUESTED','APPROVED','COMMENTED'];
+        prFilterState.review.clear();
+        if(checked.length && checked.length < allVals.length) checked.forEach(v=>prFilterState.review.add(v));
+        replaceUrl(); render();
+      });
+    });
   }
   const linkedSel=document.getElementById('prFilterLinked');
   if(linkedSel) linkedSel.value=prFilterState.linked;

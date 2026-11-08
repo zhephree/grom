@@ -5,6 +5,7 @@ import { cmdBugs } from '../lib/cmd/bugs.mjs';
 import { cmdNext } from '../lib/cmd/next.mjs';
 import { cmdWorktree } from '../lib/cmd/worktree.mjs';
 import { cmdMerge } from '../lib/cmd/merge.mjs';
+import { cmdPr } from '../lib/cmd/pr.mjs';
 import { cmdDeploy } from '../lib/cmd/deploy.mjs';
 import { cmdClose } from '../lib/cmd/close.mjs';
 import { cmdWatch } from '../lib/cmd/watch.mjs';
@@ -25,6 +26,7 @@ const dispatch = {
   next: cmdNext,
   worktree: cmdWorktree,
   merge: cmdMerge,
+  pr: cmdPr,
   deploy: cmdDeploy,
   close: cmdClose,
   watch: cmdWatch,
@@ -53,6 +55,7 @@ async function main() {
       case 'next': await cmdNext(flags); break;
       case 'worktree': await cmdWorktree(positionals[1], flags); break;
       case 'merge': await cmdMerge(positionals[1], positionals[2], flags, strategy, positionals.slice(3)); break;
+      case 'pr': await cmdPr(positionals[1], positionals[2], positionals[3], flags, closeState); break;
       case 'deploy': await cmdDeploy(positionals[1], flags); break;
       case 'close': await cmdClose(positionals[1], flags, closeState); break;
       case 'watch': await cmdWatch(positionals[1], positionals[2], flags, timeout, interval); break;

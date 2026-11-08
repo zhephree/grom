@@ -11,7 +11,7 @@ Default bug/scm is `github` so a fresh clone works with just `gh`. Per-repo over
 ## Commands
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 203 tests
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 254 tests
 npm link                          # makes `devflow` available locally
 devflow init                      # writes ~/.config/devflow/config.json from config.example.json
 devflow status --json
@@ -20,6 +20,9 @@ devflow doctor --json              # config + token + local discovery diagnostic
 devflow serve --port 4747          # dashboard at http://127.0.0.1:4747
 devflow autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)
 devflow jobs kill <id>             # kill a running job (autofix or watch)
+devflow pr close <repo> <pr> [--delete-branch] [--close-issue] [--close-state dismissed|resolved] [-m "reason"] [--dry-run] [--yes]
+devflow pr reopen <repo> <pr> [-m "reason"] [--dry-run] [--yes]
+devflow pr review <repo> <pr> --request-changes|--approve|--comment -m "reason" [--dry-run] [--yes]
 ```
 
 No build step. Plain ESM, Node >=20.
@@ -30,7 +33,7 @@ CLI entry is `bin/devflow` → `lib/cmd/*.mjs` dispatch. `lib/cmd/shared.mjs` ow
 
 ```
 bin/devflow
-  └── lib/cmd/        each command (status, bugs, next, worktree, merge, deploy, close, watch, jobs, logs, autofix, ship, clean, repos, serve, init, doctor, scan) + shared.mjs (parseArgs, printHelp, getMatchedRepos)
+  └── lib/cmd/        each command (status, bugs, next, worktree, merge, pr, deploy, close, watch, jobs, logs, autofix, ship, clean, repos, serve, init, doctor, scan) + shared.mjs (parseArgs, printHelp, getMatchedRepos)
   └── lib/
         config.mjs     load/save/validate, XDG paths, getScanConfig, ensureDefaultConfig
         discover.mjs   parseRemote, getScmForHost, findLocalRepos, matchRepos, getTrackedRepos
@@ -58,6 +61,7 @@ bin/devflow
 - **State**: `state.mjs` uses a file lock (`state.json.lock` with stale 2s / max wait 2s) and `mutateState(fn)` for race-safe read-modify-write. `overview` is split into its own `overview.json` — don't put it back into `state.json` (migrated, see docs/brainstorms state race note). Prefer `mutateState` over `saveState`/`loadState` + write.
 - **Overview stabilization**: `overview.json` carries `baseline: { detailMode }`. Both `stabilizeMatched()` (`lib/server.mjs`) and `saveOverview()` (`lib/state.mjs`) skip the transient-drop merge when the cached baseline mode differs from the incoming one (intentional hybrid <-> detail switch, e.g. 66 -> 14). In detail mode both filter restored repos to the detail registry (`detailRepos`), never the path-exists fallback. Thread `detailRepos` through every `buildOverview()` call via `{ baseline, detailRepos }` opts or the guard cannot scope old baseline-less caches.
 - **Scan**: `scan/` stores findings per-repo under `~/.cache/devflow/scan/<owner__repo>/` (`findings.json`, `history.json` with fingerprints, `daemon.json`). `store.mjs` does its own file lock. Doc-drift vs dead-code categories have separate schedules (`diff-only`/`full-only`/`diff-and-full`/`off`).
+- **PR lifecycle**: `scm/base.mjs` contract is `listPRs/getPR/mergePR/closePR/reopenPR/reviewPR` on all 4 providers; `normalizePrState` maps Bitbucket `DECLINED`→`CLOSED` (raw kept in `_raw.state`). Server `attemptPrAction` (in `lib/server.mjs`) preflights state → 409 `ALREADY_CLOSED|ALREADY_MERGED|ALREADY_OPEN`, swallows protected-branch delete failures with a `warning`, and `ready` is GitHub-only (400 otherwise). Dashboard lifecycle card + `openPrActionModal`, CLI `lib/cmd/pr.mjs`.
 
 ## Config
 

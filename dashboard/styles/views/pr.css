@@ -55,6 +55,10 @@
 .btn--clear-mt{margin-top:6px}
 .empty-note{padding:24px;text-align:center;color:var(--text-muted)}
 .pill--warn{background:var(--amber-50);border:1px solid var(--amber-200);color:var(--amber-800);font-family:Space Grotesk;font-size:11px;font-weight:600;padding:3px 10px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap;flex-shrink:0}
+.review-badge{border-radius:var(--radius-pill);font-family:Space Grotesk;font-size:11px;font-weight:600;padding:3px 10px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap;flex-shrink:0}
+.review-badge--changes{background:var(--amber-50);border:1px solid var(--amber-200);color:var(--amber-800)}
+.review-badge--approved{background:var(--green-50);border:1px solid var(--green-200);color:var(--green-600)}
+.review-badge--commented{background:var(--surface-muted-background);border:1px solid var(--border-default);color:var(--text-muted)}
 .pill--strong{font-weight:700}
 .state-dot{width:8px;height:8px;border-radius:var(--radius-pill);flex-shrink:0}
 .state-dot--warn{background:var(--amber-500);box-shadow:0 0 0 3px var(--amber-50)}
@@ -283,3 +287,14 @@
 .spinner--xs{width:8px;height:8px;border-width:1.5px;display:inline-block}
 .modal-box--wide{max-width:900px;width:90vw;max-height:85vh}
 .mark-flash{background:var(--amber-300)}
+
+/* PR lifecycle card — sits between merge (step 1) and deploy (step 2) */
+.lifecycle-card{border-style:dashed}
+.lifecycle-card.is-disabled{opacity:.62}
+.lifecycle-card .rail-btn-row{display:flex;gap:8px;margin-top:8px}
+.btn--destructive{background:var(--button-danger-background);color:var(--button-danger-text);border-color:var(--button-danger-background)}
+.btn--destructive:hover:not(:disabled){background:var(--button-danger-background-hover)}
+.pr-action-modal .meta{margin-bottom:4px}
+.pr-action-stack{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.pr-action-text{width:100%;min-height:88px;resize:vertical}
+.pr-action-state{width:auto;align-self:flex-start}
