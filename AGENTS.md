@@ -11,7 +11,7 @@ Default bug/scm is `github` so a fresh clone works with just `gh`. Per-repo over
 ## Commands
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 299 tests
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 289 tests
 npm link                          # makes `devflow` available locally
 devflow init                      # writes ~/.config/devflow/config.json from config.example.json
 devflow status --json
@@ -66,8 +66,8 @@ bin/devflow
 ## Config
 
 - Path: `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; `XDG_CACHE_HOME` for cache; Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). Don't hardcode `~/.config`.
- - Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout, merge}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv, maxFindingsPerScan, daemon, ignorePatterns, categories}`, `scan.categories[cat] {enabled, schedule, action, minConfidence, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv}`, top-level `notify` + per-repo `notify`, `ui {theme}` (`light|dark|system`, default `system` — dashboard wiring same as `scan` categories). `merge` is a strategy string (`squash|merge|rebase`) or `{strategy, blockOnChangesRequested}` (gate opt-in, default off, `force` overrides); per-repo wins over `defaults.merge` — see `getMergeConfig` in `lib/config.mjs`.
- - New config keys: surface in UI — update `dashboard/index.html` (`cfgDiscoveryHtml`/`cfgAutomationHtml` for defaults, `cfgRepoDetailHtml` for per-repo detail, plus `saveConfigGlobal` wiring) and `config.example.json`; add per-repo variant if applicable and document in this file.
+- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout, merge}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv, maxFindingsPerScan, daemon, ignorePatterns, categories}`, `scan.categories[cat] {enabled, schedule, action, minConfidence, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv}`, top-level `notify` + per-repo `notify`, `ui {theme}` (`light|dark|system`, default `system` — dashboard wiring same as `scan` categories). `merge` is a strategy string (`squash|merge|rebase`) or `{strategy, blockOnChangesRequested}` (gate opt-in, default off, `force` overrides); per-repo wins over `defaults.merge` — see `getMergeConfig` in `lib/config.mjs`.
+- New config keys: surface in UI — update `dashboard/index.html` (`cfgDefaultsHtml` for defaults, `cfgRepoDetailHtml` for per-repo detail, plus `saveConfigGlobal` wiring) and `config.example.json`; add per-repo variant if applicable and document in this file.
 - `validateConfig` is strict — check it before persisting. `ensureDefaultConfig` migrates old files (fills missing keys, normalizes `gitea`→`forgejo`).
 - Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. Jev verifier: auto `scan.verifierModel: "jev-latest"` + `TYPESAFE_API_KEY` → `api.typesafe.ai`, or `"jev-1.13"` + `OPENCODE_API_KEY` → `opencode.ai/inference/systemone` (System One, not `opencode run`); any gateway via `scan.verifierEndpoint` + `scan.verifierApiKeyEnv` + `scan.verifierModel` (e.g. endpoint `https://openrouter.ai/api/alpha/decisions` + env `OPENROUTER_API_KEY` + model `typesafe/jev-1.13`). `jev-1.13-free` also via OpenCode via `OPENCODE_API_KEY`. Never put secrets in `config.example.json` values.
 
@@ -95,7 +95,7 @@ bin/devflow
 ## Testing
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted glob in package.json, 299 tests (npm's shell expands it; quoted dies on node 20, bare `node --test test/` breaks on node 25)
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json, 202 tests (npm's shell expands it; quoted dies on node 20, bare `node --test test/` breaks on node 25)
 node --test test/state.test.mjs   # single suite
 ```
 
