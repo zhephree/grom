@@ -160,3 +160,7 @@ Fixed:
 - `lib/server.mjs`: `/api/scan/dismiss` also prunes the cache.
 - `dashboard/index.html`: new `pruneBugFromOverview()` for instant in-memory removal; Mark fixed / Dismiss render optimistically then revalidate in background (`load().then(render)` instead of `await load()`); `openCloseModal` now sends `repo` too.
 - `test/close.test.mjs`: prune keeps repo count, drops from pendingBugs + queue; miss returns false. Full suite: 294 pass.
+
+### follow-up — header repo-selector counts stayed stale after close/merge
+
+`renderHeaderSelector()` only rebuilt the `<select>` options when the repo-name list changed (`repos.join('|')`), so per-option `N bugs · M PRs` labels never refreshed after a close/merge even though the nav pills did. Fixed by including counts in the signature (`repo:bugs:prs`) so options rebuild on count change, plus a new `prunePrFromOverview(repo, pr)` for instant PR removal on single merge / single PR-close (linked bug pruned too via `closeResult.bugId`). Full suite: 294 pass.
