@@ -102,3 +102,75 @@ Change:
 - `lib/state.mjs`: `saveOverview` has the same guard as a last resort — it refuses to shrink `14 → 1` and merges stale repos on `14 → ~5` drops, so a direct `buildOverview` caller can't wipe the cache either. One-repo legitimate removals (`14 → 13`) still go through.
 
 Notes: real repo deletions (checkout removed, `config.repos` entry removed, or `scanRoots` narrowed) will eventually win once the ratio stays < 0.6 across polls and the cached path no longer exists. The fix is about not deleting repos while a scan is in progress.
+
+## 2026-11-08 — PR lifecycle v1.2 (timeline, gating, batch, wording)
+
+Shipped read-only timeline (`GET /api/prs/:repo/:n/comments`, capped at 100),
+opt-in `CHANGES_REQUESTED` merge gate (`defaults.merge` /
+`repos[repo].merge` `blockOnChangesRequested`, default off, `force`
+overrides), bulk close (`POST /api/prs/bulk-close`, max 50, per-item
+results), human-readable linked-issue wording, and CLI comma PR lists.
+
+Decisions worth remembering:
+
+- `merge` accepts a string (`squash|merge|rebase`) or
+  `{strategy, blockOnChangesRequested}`. Strings stay valid forever —
+  normalize at read time via `normalizeMergeConfig`/`getMergeConfig`
+  (`lib/config.mjs`), never rewrite the user's file. `validateConfig`
+  accepts both shapes; `ensureDefaultConfig` adds nothing (no migration
+  writes). Dashboard preserves the string shape when only a strategy is
+  set, writes the object shape only when the gate is on.
+- `github.mjs`/`gitlab.mjs` import `swallowBranchDeleteError` from
+  `scm/base.mjs`, which also imports the providers — so the registry in
+  `base.mjs` is lazy (`providers()` function, not a top-level map).
+  Importing `github.mjs` first otherwise throws at eval time (TDZ on the
+  half-initialized cycle). Seen as `ReferenceError: Cannot access
+  'githubProvider' before initialization` in `test/server-pr-actions`.
+- Bitbucket keeps its own branch-delete flow (bb-missing hint + Cloud API
+  fallback) and Forgejo stays response-code based; only github/gitlab
+  route through the shared helper.
+- Timeline degrades gracefully: provider without comments API → 200 `[]`
+  + note, fetch failure → 200 `[]` + note, fail-closed Forgejo host →
+  400 `UNKNOWN_HOST`, missing PR → 404. Cap 100 with `more` + `moreLink`.
+- Dashboard timeline cache is `window._prCommentsCache[repo:pr]`,
+  invalidated on close/reopen/review success and 409 refresh; expanded
+  state survives the post-action re-render.
+- State toggles (`OPEN`/`MERGED`/`CLOSED`) already existed in the PR
+  filter panel, so batch visibility needed only the bulk Close/Decline
+  button (label switches to Decline when every selected open PR is
+  bitbucket).
+- `attemptPrAction` success now also returns `repo` + `pr` (additive) so
+  bulk-close results correlate without a second lookup.
+
+Manual matrix (dry-run, no live forges available here): `devflow pr
+close o/r 1,2`, `reopen o/r 3,4`, gitlab/bitbucket close, and forgejo
+review all print the right provider commands; `config.example.json`
+passes strict `validateConfig`. Live-forge exercise (GH timeline +
+gating on, GL note+label, BB decline prefix + bb-missing toast, FJ
+close probe→PATCH + protected-branch warning) still wants a real
+4-forge pass before calling this done.
+
+## 2026-11-08 — closing a bug left the queue stale until the next slow rebuild
+
+Closing from the dashboard waited on `resolveBugAndRepo()` first — `findLocalRepos` + full `buildOverview` (listBugs + listPRs per repo) — before even running the close, then never patched the cached `overview.json`. So the queue kept showing the bug until the next live rebuild finished, and `?cached=1` stayed stale on top of that.
+
+Fixed:
+- `lib/close.mjs`: new `pruneClosedBugFromCache(bugId)` strips the id from cached `repos[].pendingBugs` + `queue` (repo count untouched, so the shrink guards don't trip). Called after every successful close (scan, github, forgejo, detail) and after scan dismiss.
+- `lib/close.mjs`: repo-hint fast path — when `opts.repo` is present (dashboard already sends `bug.repo`) and the source is directly inferable (github/forgejo prefix or detail `bug_` with a working `detailBugShow`), skip discovery/overview and do at most one single-bug fetch.
+- `lib/server.mjs`: `/api/scan/dismiss` also prunes the cache.
+- `dashboard/index.html`: new `pruneBugFromOverview()` for instant in-memory removal; Mark fixed / Dismiss render optimistically then revalidate in background (`load().then(render)` instead of `await load()`); `openCloseModal` now sends `repo` too.
+- `test/close.test.mjs`: prune keeps repo count, drops from pendingBugs + queue; miss returns false. Full suite: 294 pass.
+
+### follow-up — header repo-selector counts stayed stale after close/merge
+
+`renderHeaderSelector()` only rebuilt the `<select>` options when the repo-name list changed (`repos.join('|')`), so per-option `N bugs · M PRs` labels never refreshed after a close/merge even though the nav pills did. Fixed by including counts in the signature (`repo:bugs:prs`) so options rebuild on count change, plus a new `prunePrFromOverview(repo, pr)` for instant PR removal on single merge / single PR-close (linked bug pruned too via `closeResult.bugId`). Full suite: 294 pass.
+
+## 2026-11-08 — conflict-modal autofix looked dead for seconds after click
+
+`conflictDetailAutofix` closed the modal and forwarded a click to the hidden `autofixConflictBtn`, but that handler called `render()` (which replaces the button DOM, detaching its `btn` reference) before awaiting a slow POST (`gh view` + `git fetch` + `merge-tree` + worktree before the job exists). `refreshAutofixConflictState()` then saw no server job and flipped the fresh button back to idle — the post-POST `btn.innerHTML = autofixing…` updated a detached node.
+
+Fixed (dashboard only):
+- `window._prConflictStarting = repo:pr` pending flag set before the optimistic render; `refreshAutofixConflictState()` holds "starting…" while the flag is set and no job exists yet.
+- Re-query the button after every `render()` (both before POST and on settle) instead of using the stale reference.
+- Roll back optimistic `autofixJobs`/`autofixRunning`/`_optimisticAutofix` entries on POST failure so the button doesn't stick.
+- Conflict modal button shows "starting…" itself, waits ~200ms for the main handler to plant its state, then closes with a "Autofix starting…" toast.

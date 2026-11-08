@@ -3,7 +3,7 @@
 .repo-select.focused{background-color:var(--black);color:var(--white);border-color:var(--black);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23FFFFFF' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:12px}
 .dot{width:7px;height:7px;border-radius:var(--radius-pill)}
 .btn{border:1px solid var(--border-default);background:var(--button-background-color);border-radius:var(--radius-pill);padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-.btn:hover{background:var(--button-background-hover-color)}
+.btn:hover:not(:where(:disabled)):not(:where(.is-off)):not(:where(.is-busy)){background:var(--button-background-hover-color)}
 .btn.primary{background:var(--button-primary-background-color);color:var(--button-primary-text-color);border-color:var(--button-primary-background-color)}
 .btn.primary:hover{background:var(--button-primary-background-hover-color)}
 .btn.small{padding:8px 14px;font-size:12px}
@@ -12,10 +12,8 @@
 .btn--tiny{padding:2px 6px;font-size:10px}
 .btn--slim{padding:6px 14px;font-size:12px}
 .btn--review{background:var(--black);color:var(--white);border-radius:var(--radius-pill);padding:6px 10px;font-size:11px;font-weight:600;border:1px solid var(--black);cursor:pointer;white-space:nowrap;line-height:14px}
-.btn--review:hover{background:#222}
 .btn--clear-focus{margin-top:6px;background:transparent;color:var(--white);border-color:var(--white-fade-35);padding:4px 10px;font-size:11px}
 .btn-review{background:var(--black);color:var(--white);border-radius:var(--radius-pill);padding:6px 10px;font-size:11px;font-weight:600;border:1px solid var(--black);cursor:pointer;white-space:nowrap;line-height:14px}
-.btn-review:hover{background:#222}
 .badge{font-family:Space Grotesk;font-size:11px;font-weight:700;letter-spacing:0.04em;border-radius:var(--radius-tag);padding:4px 8px;text-align:center}
 .badge.p1{background:var(--badge-p1-background-color);color:var(--badge-p1-text-color)}
 .badge.p2{background:var(--badge-p2-background-color);color:var(--badge-p2-text-color)}

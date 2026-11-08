@@ -409,7 +409,8 @@
 :root[data-theme="dark"] .queue-row.is-autofix,
 :root[data-theme="dark"] .queue-row.is-draft,
 :root[data-theme="dark"] .pr-row.is-autofix,
-:root[data-theme="dark"] .pr-row.is-draft{ background: var(--warn-dark-background); }
+:root[data-theme="dark"] .pr-row.is-draft,
+:root[data-theme="dark"] .bug-row.is-autofix{ background: var(--warn-dark-background); }
 :root[data-theme="dark"] .queue-row.is-conflict,
 :root[data-theme="dark"] .pr-row.is-conflict{ background: var(--diff-del-dark); }
 :root[data-theme="dark"] .queue-row.is-autofix.is-selected,
@@ -447,6 +448,7 @@
 :root[data-theme="dark"] .btn--rail-light-dim{ background: var(--neutral-700); }
 :root[data-theme="dark"] .bulk-bar.is-active{ background: var(--neutral-800); }
 :root[data-theme="dark"] .pill--warn{ background: var(--warn-dark-background); border-color: var(--amber-800); color: var(--amber-200); }
+:root[data-theme="dark"] .pill--ci{ background: var(--neutral-800); border-color: var(--border-default); color: var(--gray-300); }
 :root[data-theme="dark"] .check-card.is-fail{ background: var(--diff-del-dark); border-color: var(--red-800); }
 :root[data-theme="dark"] .check-card.is-pending{ border-color: var(--amber-800); }
 :root[data-theme="dark"] .check-card.is-fail .check-card-head{ color: var(--red-200); }
@@ -501,6 +503,19 @@
 :root[data-theme="dark"] .mf-btn.is-ok,
 :root[data-theme="dark"] .mf-btn{ background: var(--diff-add-dark); border-color: var(--green-800); color: var(--green-400); }
 :root[data-theme="dark"] .mf-btn.is-go{ background: var(--green-600); border-color: var(--green-600); color: var(--white); }
+/* dark spinners inside white buttons need the light track, or the arc blends into the ring */
+:root[data-theme="dark"] .btn.primary .spinner,
+:root[data-theme="dark"] .btn--promote .spinner,
+:root[data-theme="dark"] .af-btn .spinner,
+:root[data-theme="dark"] .btn--autofix-next .spinner,
+:root[data-theme="dark"] .merge-btn.is-ready .spinner,
+:root[data-theme="dark"] .btn--ready .spinner,
+:root[data-theme="dark"] .btn--conflict .spinner,
+:root[data-theme="dark"] .btn-review .spinner,
+:root[data-theme="dark"] .btn--review .spinner,
+:root[data-theme="dark"] .btn--bulk-merge .spinner,
+:root[data-theme="dark"] .btn--rail-light .spinner,
+:root[data-theme="dark"] .btn--deploy .spinner{ --spinner-track-color: var(--gray-200); }
 :root[data-theme="dark"] .btn--promoted{ background: var(--diff-add-dark); border-color: var(--green-800); color: var(--green-400); }
 /* dark repo-detail pills, cards, and focus accents */
 :root[data-theme="dark"] .deploy-card{ background: var(--surface-background); border-color: var(--border-default); }

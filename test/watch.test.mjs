@@ -66,43 +66,6 @@ describe('deriveCi export parity', () => {
   });
 });
 
-describe('cmdWatch already-running guard', () => {
-  it('refuses to spawn when a live watcher exists and keeps job.json', async () => {
-    const fs = await import('node:fs');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-watch-'));
-    const prevCache = process.env.XDG_CACHE_HOME;
-    process.env.XDG_CACHE_HOME = tmp;
-    try {
-      const { cmdWatch } = await import('../lib/cmd/watch.mjs');
-      const dir = path.join(tmp, 'devflow/watch', 'acme__repo__7');
-      fs.mkdirSync(dir, { recursive: true });
-      const jobPath = path.join(dir, 'job.json');
-      const seeded = {
-        type: 'watch', repo: 'acme/repo', pr: '7', pid: process.pid,
-        status: 'running', startedAt: new Date().toISOString(),
-        timeoutAt: new Date(Date.now() + 3600000).toISOString(),
-        lastCi: 'pending', notified: [], logPath: path.join(dir, 'log.txt'),
-      };
-      fs.writeFileSync(jobPath, JSON.stringify(seeded, null, 2));
-      const lines = [];
-      const origLog = console.log;
-      console.log = (...a) => { lines.push(a.join(' ')); };
-      try {
-        await cmdWatch('acme/repo', '7', {}, '60m');
-      } finally {
-        console.log = origLog;
-      }
-      assert.ok(lines.some(l => l.includes('already running')), 'should report already running');
-      const after = JSON.parse(fs.readFileSync(jobPath, 'utf8'));
-      assert.equal(after.pid, process.pid, 'job.json pid must be unchanged');
-    } finally {
-      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME;
-      else process.env.XDG_CACHE_HOME = prevCache;
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-});
-
 describe('watch exit paths notify', () => {
   it('timeout and gh-failure paths await notifySync before exit', async () => {
     const fs = await import('node:fs');

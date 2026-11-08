@@ -181,6 +181,7 @@ let globalRepo = null;        // null = All, string "owner/repo" — only setGlo
 let pendingGlobalRepo = null; // ?repo= parsed before overview loads, re-validated after first load()
 let bulkSelected = new Set(); // keys "owner/repo:number"
 let bulkMerging = false;
+let bulkClosing = false;
 
 // --- history / deep-linking ---
 function prFilterStateToQuery(){
@@ -332,14 +333,16 @@ function renderHeaderSelector(){
   const sel=document.getElementById('globalRepoSelect');
   if(!sel) return;
   const repos = overview ? overview.repos.map(r=>r.repo).sort() : [];
-  const listSig=repos.join('|');
+  const bugCounts={}, prCounts={};
+  if(overview) for(const r of overview.repos){
+    bugCounts[r.repo]=(r.pendingBugs||[]).length;
+    prCounts[r.repo]=(r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN').length;
+  }
+  // signature includes per-repo counts so the options rebuild when a bug is
+  // closed or a PR is merged/closed — repo list alone would stay stale.
+  const listSig=repos.map(r=> `${r}:${bugCounts[r]||0}:${prCounts[r]||0}`).join('|');
   if(sel.dataset.repos!==listSig){
     sel.dataset.repos=listSig;
-    const bugCounts={}, prCounts={};
-    if(overview) for(const r of overview.repos){
-      bugCounts[r.repo]=(r.pendingBugs||[]).length;
-      prCounts[r.repo]=(r.openPRs||[]).filter(pr=> String(pr.state).toUpperCase()==='OPEN').length;
-    }
     let h=`<option value="">All repos (${repos.length})</option>`;
     for(const r of repos) h+=`<option value="${esc(r)}">${esc(r)} · ${bugCounts[r]||0} bug${(bugCounts[r]||0)===1?'':'s'} · ${prCounts[r]||0} PR${(prCounts[r]||0)===1?'':'s'}</option>`;
     sel.innerHTML=h;
@@ -363,6 +366,28 @@ async function fetchOverview(cached=false){
   if(r.status===401) { showAuthBanner(true); throw new Error('unauthorized — enter token'); }
   if(!r.ok) throw new Error('overview failed '+r.status);
   return r.json();
+}
+function pruneBugFromOverview(bugId){
+  if(!overview || !bugId) return false;
+  let changed=false;
+  for(const r of (overview.repos||[])){
+    const bugs=r.pendingBugs||[];
+    const next=bugs.filter(b=>b && b.id!==bugId);
+    if(next.length!==bugs.length){ r.pendingBugs=next; changed=true; }
+  }
+  if(Array.isArray(overview.queue)){
+    const nextQ=overview.queue.filter(b=>b && b.id!==bugId);
+    if(nextQ.length!==overview.queue.length){ overview.queue=nextQ; changed=true; }
+  }
+  return changed;
+}
+function prunePrFromOverview(repo, prNum){
+  if(!overview || !repo || prNum==null) return false;
+  const r=(overview.repos||[]).find(x=>x.repo===repo);
+  if(!r || !Array.isArray(r.openPRs)) return false;
+  const before=r.openPRs.length;
+  r.openPRs=r.openPRs.filter(pr=> String(pr.number)!==String(prNum));
+  return r.openPRs.length!==before;
 }
 async function checkAuth(){
   try{
@@ -1065,6 +1090,93 @@ function openBulkMergeModal(){
   };
 }
 
+function openBulkCloseModal(){
+  let selected = getFilteredPRs().filter(pr=> bulkSelected.has(bulkKey(pr)));
+  if(selected.length !== bulkSelected.size){
+    const all = overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo, scm:r.scm||'github'})));
+    for(const k of bulkSelected){
+      if(!selected.some(p=> bulkKey(p)===k)){
+        const found = all.find(p=> bulkKey(p)===k);
+        if(found) selected.push(found);
+      }
+    }
+  }
+  selected = selected.filter(pr=> String(pr.state||'OPEN').toUpperCase()==='OPEN');
+  if(!selected.length){ showToast('No open PRs selected'); return; }
+  const allBB = selected.every(pr=> (overview.repos.find(r=>r.repo===pr.repo)?.scm||'github')==='bitbucket');
+  const label = allBB ? 'Decline' : 'Close';
+  const box=document.getElementById('modalBox');
+  let h=`<div class="x-pr-01"><h3 class="x-pr-02">${label} ${selected.length} PRs?</h3><div class="mono x-pr-03">${selected.length} open · already-closed ones are skipped per item</div>`;
+  h+=`<div class="x-pr-04">`;
+  for(const pr of selected){
+    h+=`<div class="pr-inline-head"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span></div>`;
+  }
+  h+=`</div>`;
+  h+=`<label class="field-col modal-check--spaced"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkCloseReason" class="config-input" placeholder="reason"></label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseDeleteBranch"> Delete branches after ${label.toLowerCase()}</label>`;
+  h+=`<div class="modal-row"><button class="btn" id="bulkCloseCancel">Cancel</button><button class="btn btn--destructive" id="bulkCloseDo">${label} ${selected.length} PRs</button></div><div id="bulkCloseOut" class="stream modal-output"></div></div>`;
+  box.innerHTML=h;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('bulkCloseCancel').onclick=()=> document.getElementById('modal').classList.remove('open');
+  document.getElementById('bulkCloseDo').onclick=async()=>{
+    const comment=(document.getElementById('bulkCloseReason')?.value||'').trim()||null;
+    const deleteBranch=!!document.getElementById('bulkCloseDeleteBranch')?.checked;
+    const btn=document.getElementById('bulkCloseDo');
+    const out=document.getElementById('bulkCloseOut');
+    bulkClosing=true;
+    btn.disabled=true; btn.innerHTML='<span class="spinner x-pr-05"></span> Closing…';
+    out.classList.add('is-visible'); out.innerHTML=`<div class="busy-row"><span class="spinner spinner--lg"></span><span>${label}ing ${selected.length} PRs…</span></div>`;
+    try{
+      const items = selected.map(pr=> ({ repo: pr.repo, pr: String(pr.number) }));
+      const r=await fetch('/api/prs/bulk-close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ items, comment, deleteBranch })});
+      const j=await r.json();
+      if(!r.ok && !j.results) throw new Error(j.error||'bulk close failed');
+      const results=j.results||[];
+      let html=`<div class="x-pr-06">`;
+      for(const rr of results){
+        const ok=rr.ok;
+        const lbl=`${esc(rr.repo||'')}#${esc(String(rr.pr||''))}`;
+        if(ok) html+=`<div class="x-pr-07"><span>✓</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${rr.alreadyClosed?'already closed':label.toLowerCase()+'d ✓'}${rr.warning? ' · '+esc(rr.warning):''}</span></div>`;
+        else html+=`<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${esc(rr.error||rr.code||'failed')}</span></div>`;
+      }
+      html+=`</div><div class="x-pr-10">${j.summary? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}`:''}</div>`;
+      out.innerHTML=html;
+      const closedKeys = new Set(results.filter(x=> x.ok).map(x=> `${x.repo}:${x.pr}`));
+      let didPatch=false;
+      if(overview && closedKeys.size){
+        for(const repo of overview.repos){
+          for(const pr of (repo.openPRs||[])){
+            if(closedKeys.has(`${repo.repo}:${pr.number}`) && String(pr.state||'OPEN').toUpperCase()==='OPEN'){ pr.state='CLOSED'; didPatch=true; }
+          }
+        }
+        for(const k of [...bulkSelected]) if(closedKeys.has(k)) bulkSelected.delete(k);
+      }
+      bulkClosing=false;
+      if(j.summary && j.summary.failed===0){
+        btn.innerHTML='Done ✓';
+        setTimeout(()=>{
+          document.getElementById('modal').classList.remove('open');
+          render(); updateChrome();
+          showToast(`${label}d ${j.summary.succeeded} PRs ✓`);
+          load().then(()=>{ render(); updateChrome(); });
+        }, 450);
+      } else {
+        if(didPatch){ render(); updateChrome(); }
+        const failedKeys = new Set(results.filter(x=> !x.ok).map(x=> `${x.repo}:${x.pr}`));
+        selected = selected.filter(pr=> failedKeys.has(bulkKey(pr)));
+        const hdr = document.querySelector('#modalBox h3');
+        if(hdr) hdr.textContent = `${label} ${selected.length} PRs? (retry)`;
+        btn.disabled=false; btn.textContent=`Retry ${j.summary.failed} PRs`;
+        if(j.summary) showToast(`${j.summary.succeeded} closed, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`);
+        load().then(()=>{ render(); updateChrome(); });
+      }
+    }catch(e){
+      out.innerHTML=`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`;
+      btn.disabled=false; btn.textContent=`Retry`;
+      bulkClosing=false;
+    }
+  };
+}
+
 function renderPRsList(){
   if(!overview){ $app.innerHTML='<div class="load-fail">Loading…</div>'; return; }
   const wasSearchFocused = document.activeElement && document.activeElement.id === 'prFilterSearch';
@@ -1090,10 +1202,13 @@ function renderPRsList(){
   if(all.length) h+='<span class="bulk-some">'+(someFilteredSelected?'some selected':'')+'</span>';
   if(selectedCount){
     const mergeableCount = (()=>{ let c=0; for(const k of bulkSelected){ const pr=overview.repos.flatMap(r=> (r.openPRs||[]).map(p=> ({...p, repo:r.repo}))).find(p=> bulkKey(p)===k); if(pr && String(pr.mergeable||'').toUpperCase()!=='CONFLICTING') c++; } return c; })();
+    const openSelected = (()=>{ const out=[]; for(const k of bulkSelected){ const pr=overview.repos.flatMap(r=> (r.openPRs||[]).map(p=> ({...p, repo:r.repo, scm:r.scm||'github'}))).find(p=> bulkKey(p)===k); if(pr && String(pr.state||'OPEN').toUpperCase()==='OPEN') out.push(pr); } return out; })();
+    const bulkCloseLabel = openSelected.length && openSelected.every(p=> p.scm==='bitbucket') ? 'Decline' : 'Close';
     h+='<div class="bulk-actions">';
     h+='<span class="bulk-count">'+selectedCount+' selected'+(mergeableCount!==selectedCount? ` · ${mergeableCount} mergeable`:'')+'</span>';
     h+='<button class="btn btn--bulk-clear" id="bulkClear">Clear</button>';
     h+='<button class="btn primary btn--bulk-merge" id="bulkMergeBtn" '+(bulkMerging?'disabled':'')+'>'+(bulkMerging?'<span class="spinner"></span> Merging…':'Merge selected →')+'</button>';
+    if(openSelected.length) h+='<button class="btn danger" id="bulkCloseBtn" '+(bulkClosing?'disabled':'')+'>'+(bulkClosing?'<span class="spinner"></span> Closing…':bulkCloseLabel+' selected')+'</button>';
     h+='</div>';
   } else {
     h+='<span class="bulk-hint">tick PRs to merge multiple at once — green gate applies unless you force</span>';
@@ -1212,6 +1327,7 @@ function renderPRsList(){
   }
   document.getElementById('bulkClear')?.addEventListener('click',()=>{ bulkSelected.clear(); render(); });
   document.getElementById('bulkMergeBtn')?.addEventListener('click',()=> openBulkMergeModal());
+  document.getElementById('bulkCloseBtn')?.addEventListener('click',()=> openBulkCloseModal());
   $app.querySelectorAll('[data-bulk]').forEach(cb=>{
     cb.addEventListener('change',(e)=>{
       e.stopPropagation();
@@ -1486,6 +1602,67 @@ function renderRepo(){
   });
 }
 
+function scmLabel(scm){ const s=String(scm||'github').toLowerCase(); if(s==='gitlab') return 'GitLab'; if(s==='bitbucket') return 'Bitbucket'; if(s==='forgejo') return 'Forgejo'; return 'GitHub'; }
+function getRepoScmHost(repo){ const r=overview?.repos.find(x=>x.repo===repo); return { scm: r?.scm || 'github', host: r?.host || null }; }
+function scmPrUrl(repo, n, scm, host){
+  const s=String(scm||'github').toLowerCase();
+  if(s==='gitlab') return `https://${host||'gitlab.com'}/${repo}/-/merge_requests/${n}`;
+  if(s==='bitbucket') return `https://bitbucket.org/${repo}/pull-requests/${n}`;
+  if(s==='forgejo') return `https://${host||'codeberg.org'}/${repo}/pulls/${n}`;
+  return `https://github.com/${repo}/pull/${n}`;
+}
+function scmRepoUrl(repo, scm, host){
+  const s=String(scm||'github').toLowerCase();
+  if(s==='gitlab') return `https://${host||'gitlab.com'}/${repo}`;
+  if(s==='bitbucket') return `https://bitbucket.org/${repo}`;
+  if(s==='forgejo') return `https://${host||'codeberg.org'}/${repo}`;
+  return `https://github.com/${repo}`;
+}
+function reviewBadgeHtml(decision){
+  const d=String(decision||'').toUpperCase();
+  if(d==='CHANGES_REQUESTED') return `<span class="review-badge review-badge--changes prio-tag--sm">changes requested</span>`;
+  if(d==='APPROVED') return `<span class="review-badge review-badge--approved prio-tag--sm">approved</span>`;
+  if(d==='COMMENTED') return `<span class="review-badge review-badge--commented prio-tag--sm">commented</span>`;
+  return '';
+}
+function normalizeMergeConfigClient(v){
+  if(v==null || v==='') return { strategy: 'squash', blockOnChangesRequested: false };
+  if(typeof v==='string') return { strategy: ['squash','merge','rebase'].includes(v) ? v : 'squash', blockOnChangesRequested: false };
+  if(typeof v==='object') return { strategy: ['squash','merge','rebase'].includes(v.strategy) ? v.strategy : 'squash', blockOnChangesRequested: !!v.blockOnChangesRequested };
+  return { strategy: 'squash', blockOnChangesRequested: false };
+}
+function getMergeCfg(repo){
+  try{
+    const cfg=configData||{};
+    const per=cfg.repos?.[repo]?.merge;
+    if(per!=null && per!=='') return normalizeMergeConfigClient(per);
+    return normalizeMergeConfigClient(cfg.defaults?.merge);
+  }catch{ return { strategy: 'squash', blockOnChangesRequested: false }; }
+}
+function closeResultSummaryHtml(cr){
+  if(!cr) return '';
+  const lines=[];
+  if(cr.source==='scan') lines.push(`Scan: ${esc(cr.bugId||'')} → ${esc(cr.scanResult?.status||cr.state||'done')}`);
+  else if(cr.source==='github') lines.push(`GitHub: closed ${esc(cr.bugId||'')} in ${esc(cr.bugRepo||'')}`);
+  else if(cr.source==='forgejo') lines.push(`Forgejo: closed ${esc(cr.bugId||'')} → ${esc(cr.state||'')}`);
+  else {
+    lines.push(`Detail: closed ${esc(cr.bugId||'')} → ${esc(cr.state||'')}`);
+    for(const gr of cr.githubResults||[]) lines.push(gr.ok ? `GitHub: closed #${esc(gr.iid||'')}` : `GitHub #${esc(gr.iid||'')} failed: ${esc(gr.error||'')}`);
+  }
+  if(!lines.length) return '';
+  return `<div class="pr-action-summary">`+lines.map(l=>`<div class="pr-action-line">${l}</div>`).join('')+`</div>`;
+}
+async function fetchPrComments(repo, prNum, { force=false }={}){
+  window._prCommentsCache = window._prCommentsCache || {};
+  const key=`${repo}:${prNum}`;
+  if(!force && window._prCommentsCache[key]) return window._prCommentsCache[key];
+  const r=await fetch(`/api/prs/${repo}/${prNum}/comments`);
+  const j=await r.json().catch(()=>({}));
+  const out={ comments: j.comments||[], more: j.more||0, moreLink: j.moreLink||null, note: j.note||j.error||null, scm: j.scm||null };
+  window._prCommentsCache[key]=out;
+  return out;
+}
+function prCommentDate(ts){ if(!ts) return ''; try{ return new Date(ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); }catch{ return ''; } }
 async function renderPR(){
   if(window._renderingPR) return;
   window._renderingPR = true;
@@ -1509,9 +1686,11 @@ async function renderPR(){
   if(!pr){ $app.innerHTML=`<div class="x-pr-13"><div class="meta">PR not found</div><button class="btn" id="backBtn">← PRs</button></div>`; document.getElementById('backBtn')?.addEventListener('click',()=>{view='prs';pushUrl();render();}); return; }
   // ensure repoState exists for merged PRs that are no longer in overview
   if(!repoState) repoState=overview?.repos.find(r=>r.repo===repo) || { repo, deployedSha: null, lastRun: null, openPRs: [] };
-  let h=`<div class="x-pr-14"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span class="x-pr-15">→</span><span class="x-pr-16">PR review</span><a class="btn x-pr-17" href="https://github.com/${repo}/pull/${prNum}" target="_blank">View on GitHub ↗</a></div>`;
+  const _sh = getRepoScmHost(repo); const _scm = repoState.scm || _sh.scm || 'github'; const _host = repoState.host || _sh.host || null;
+  const _prUrl = scmPrUrl(repo, prNum, _scm, _host); const _repoUrl = scmRepoUrl(repo, _scm, _host); const _hostLabel = scmLabel(_scm);
+  let h=`<div class="x-pr-14"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span class="x-pr-15">→</span><span class="x-pr-16">PR review</span><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div>`;
   h+=`<div class="x-pr-18"><div class="x-pr-19">`;
-  h+=`<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${(() => { if (!pr.detailBugId) return ''; const bug = (overview?.queue||[]).find(b=>b.id===pr.detailBugId) || (overview?.repos||[]).flatMap(r=>r.pendingBugs||[]).find(b=>b.id===pr.detailBugId); let badgeHtml=''; if (bug) { const p=bug.priority||'none'; const sec=!!bug.isSecurityVulnerability; let bcls='prio-tag prio-tag--none', label=''; if (p==='P1'){ bcls='prio-tag prio-tag--p1'; label='P1'+(sec?' · SECURITY':''); } else if(p==='P2'){ bcls='prio-tag prio-tag--p2'; label='P2'+(sec?' · SEC':''); } else if(p==='P3'){ bcls='prio-tag prio-tag--p3'; label='P3'; } else { label='none'+(sec?' · SEC':''); } if (bug.source==='scan' && bug.category) label=bug.category; badgeHtml=`<span class="${bcls} prio-tag--sm">${esc(label)}</span>`; } else { badgeHtml=`<span class="x-pr-24">linked</span>`; } return badgeHtml + `<a class="x-pr-25" href="https://github.com/${esc(repo)}/pull/${pr.number}" target="_blank">${esc(pr.detailBugId)} ↗</a>`; })()}<a class="x-pr-26" href="https://github.com/${esc(repo)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
+  h+=`<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${(() => { if (!pr.detailBugId) return ''; const bug = (overview?.queue||[]).find(b=>b.id===pr.detailBugId) || (overview?.repos||[]).flatMap(r=>r.pendingBugs||[]).find(b=>b.id===pr.detailBugId); let badgeHtml=''; if (bug) { const p=bug.priority||'none'; const sec=!!bug.isSecurityVulnerability; let bcls='prio-tag prio-tag--none', label=''; if (p==='P1'){ bcls='prio-tag prio-tag--p1'; label='P1'+(sec?' · SECURITY':''); } else if(p==='P2'){ bcls='prio-tag prio-tag--p2'; label='P2'+(sec?' · SEC':''); } else if(p==='P3'){ bcls='prio-tag prio-tag--p3'; label='P3'; } else { label='none'+(sec?' · SEC':''); } if (bug.source==='scan' && bug.category) label=bug.category; badgeHtml=`<span class="${bcls} prio-tag--sm">${esc(label)}</span>`; } else { badgeHtml=`<span class="x-pr-24">linked</span>`; } return badgeHtml + `<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(pr.detailBugId)} ↗</a>`; })()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
   h+=`</div></div>`;
   // build description card for left column (alongside rail, below header)
   let descHtml = '';
@@ -1523,21 +1702,24 @@ async function renderPR(){
         `<span class="filter-label">Description</span>`+
         `<span class="x-pr-30">rendered markdown · ${pr.body.length} chars</span>`+
         `<span class="x-pr-31">`+
-          `<a class="x-pr-32" href="https://github.com/${repo}/pull/${pr.number}" target="_blank">View raw on GitHub ↗</a>`+
+          `<a class="x-pr-32" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>`+
         `</span>`+
       `</div>`+
       `<div id="${previewId}" class="desc-preview${isLong?' is-long':''}"><div class="markdown">${mdToHtml(pr.body)}</div></div>`+
       (isLong ? `<div class="desc-more"><button class="btn btn--clear" onclick="const el=document.getElementById('${previewId}'); el.classList.toggle('is-long'); this.textContent = el.classList.contains('is-long') ? 'Show more' : 'Show less'">Show more</button></div>` : '')+
     `</div>`;
   }
+  const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="x-pr-30" id="prTimelineCount">expand to load</span><span class="x-pr-31"><span class="x-pr-32">read-only · no compose here</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading conversation…</span></div></div></details>`;
   const _cacheKey = `${repo}:${prNum}`; const _cached = window._diffCache && window._diffCache[_cacheKey]; const _cachedHtml = _cached ? renderDiff(_cached.text, _cached.conflicted) : null;
-  h+=`<div class="split split--padded"><div class="diff-pane">${descHtml}<div class="diff-head${descHtml?' is-spaced':''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30">3 files</span><span class="x-pr-34">+18</span><span class="x-pr-35">−7</span></div></div><div class="x-pr-36" id="diffWrap" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
+  h+=`<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml?' is-spaced':''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30">3 files</span><span class="x-pr-34">+18</span><span class="x-pr-35">−7</span></div></div><div class="x-pr-36" id="diffWrap" data-loaded="${_cachedHtml?'1':''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
   const isMerged = String(pr.state||'OPEN').toUpperCase()==='MERGED';
   const isDraft = !!pr.isDraft;
   const ciOk = pr.ci==='pass' || pr.ci==='unknown';
   const ciDisplay = pr.ci==='unknown' ? 'no checks' : ciOk ? 'CI passing' : 'CI '+pr.ci;
   const ciColor = pr.ci==='unknown' ? '#9CA3AF' : ciOk ? '#059669' : '#F59E0B';
-  const canMerge = !isMerged && !isDraft && pr.mergeable!=='CONFLICTING';
+  const _mergeCfg = getMergeCfg(repo);
+  const _blockedByReview = _mergeCfg.blockOnChangesRequested && String(pr.reviewDecision||'').toUpperCase()==='CHANGES_REQUESTED';
+  const canMerge = !isMerged && !isDraft && pr.mergeable!=='CONFLICTING' && !_blockedByReview;
   const hasConflict = !isMerged && pr.mergeable==='CONFLICTING';
   h+=`<div class="right-rail">`;
   // Checks + Deploy moved to rail (diff-first, per mockup — no deploy command here, modal only)
@@ -1573,9 +1755,9 @@ async function renderPR(){
       if(sorted.length>8){
         const remaining=sorted.length-8;
         const failedRemaining=sorted.slice(8).filter(c=>{const s=(c.conclusion||c.state||'').toUpperCase(); return s==='FAILURE'||s==='FAILED'||s==='ERROR';}).length;
-        h+=`<div class="x-pr-41">+${remaining} more${failedRemaining? ` (${failedRemaining} failing)` : ''} \u2014 <a class="x-pr-42" href="https://github.com/${esc(repo)}/pull/${esc(String(pr.number))}/checks" target="_blank">view on GitHub \u2197</a></div>`;
+        h+=`<div class="x-pr-41">+${remaining} more${failedRemaining? ` (${failedRemaining} failing)` : ''} \u2014 <a class="x-pr-42" href="${esc(_prUrl)}" target="_blank">view on ${_hostLabel} \u2197</a></div>`;
       } else if(isFail){
-        h+=`<div class="x-pr-43"><a class="x-pr-11" href="https://github.com/${esc(repo)}/pull/${esc(String(pr.number))}/checks" target="_blank">View logs on GitHub \u2197</a></div>`;
+        h+=`<div class="x-pr-43"><a class="x-pr-11" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
       }
     }
     h+=`</div>`;
@@ -1592,16 +1774,54 @@ async function renderPR(){
   } else {
     // unified disabled: same card/bubble/button treatment for 1/2/3
     const isDisabled = !canMerge;
-    h+=`<div id="railStep1" class="rail-step rail-step--col${isDisabled?' is-disabled':''}"><div class="field-grid"><span class="step-num${canMerge?' step-num--dark':' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled?' is-muted':''}">${isDraft ? 'Draft' : (ciOk ? 'Ready to merge' : 'Checks pending')} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled?' is-faint':''}">${isDraft ? 'draft · mark ready first' : ciDisplay+' · '+esc(pr.mergeable||'unknown')}</div><div class="mono rail-step-cmd">${canMerge ? 'gh pr merge '+pr.number+' --squash' : (isDraft ? 'Draft — mark ready for review first' : (pr.mergeable==='CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'))}</div></div></div><button class="btn merge-btn${canMerge?' is-ready':' is-blocked'}" id="mergeBtn2" ${canMerge?'':'disabled'}>Merge</button><label class="modal-check${isDisabled?' is-dim':''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled?'disabled':''}> Delete branch after merge</label></div>`;
+    h+=`<div id="railStep1" class="rail-step rail-step--col${isDisabled?' is-disabled':''}"><div class="field-grid"><span class="step-num${canMerge?' step-num--dark':' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled?' is-muted':''}">${isDraft ? 'Draft' : (_blockedByReview ? 'Blocked: changes requested' : (ciOk ? 'Ready to merge' : 'Checks pending'))} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled?' is-faint':''}">${isDraft ? 'draft · mark ready first' : (_blockedByReview ? 'resolve the review or force' : ciDisplay+' · '+esc(pr.mergeable||'unknown'))}</div><div class="mono rail-step-cmd">${canMerge ? 'gh pr merge '+pr.number+' --squash' : (isDraft ? 'Draft — mark ready for review first' : (_blockedByReview ? 'Blocked: changes requested — resolve or force' : (pr.mergeable==='CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks')))}</div></div></div><button class="btn merge-btn${canMerge?' is-ready':' is-blocked'}" id="mergeBtn2" ${canMerge?'':'disabled'}>Merge</button><label class="modal-check${isDisabled?' is-dim':''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled?'disabled':''}> Delete branch after merge</label></div>`;
   }
   const deployEnabled = isMerged;
+  const prStateNorm = String(pr.state || 'OPEN').toUpperCase() === 'DECLINED' ? 'CLOSED' : String(pr.state || 'OPEN').toUpperCase();
+  const prScm = _scm;
+  const prCloseLabel = prScm === 'bitbucket' ? 'Decline' : 'Close';
+  const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
+  const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
+  if (prStateNorm === 'OPEN') {
+    h+=`<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Open${_reviewSuffix}</div><div class="rail-step-ci">${prCloseLabel} without merging, or request changes</div></div><div class="rail-btn-row"><button class="btn danger" id="lifecycleClose">${prCloseLabel}</button><button class="btn" id="lifecycleReview">Request changes</button></div></div>`;
+  } else if (prStateNorm === 'CLOSED') {
+    h+=`<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · ${prScm === 'bitbucket' ? 'Declined' : 'Closed'}${_reviewSuffix}</div><div class="rail-step-ci">Reopen this PR without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="lifecycleReopen">Reopen</button></div></div>`;
+  } else {
+    h+=`<div class="rail-step lifecycle-card is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">Lifecycle · Merged${_reviewSuffix}</div><div class="rail-step-ci is-faint">Merged PRs can't be reopened</div></div><div class="rail-btn-row"><button class="btn" id="lifecycleReopen" disabled>Reopen</button></div></div>`;
+  }
   h+=`<div class="rail-step${deployEnabled?' rail-step--dark':' is-disabled'}"><span class="step-num${deployEnabled?' step-num--light':' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled?' rail-step-title--light':''}">Deploy?</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled?' btn--rail-light':''}" id="railDeploy" ${deployEnabled?'':'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled?' btn--rail-light-dim':''}" id="railDry" ${deployEnabled?'':'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled?' rail-hint--light':''}">${deployEnabled?'streams stdout/stderr live · failure stops the chain':'Available after merge'}</div></div></div>`;
   const closeEnabled = isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
   h+=`<div class="rail-step${closeEnabled?'':' is-disabled'}"><span class="step-num${closeEnabled?' step-num--dark':' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled?'':' is-muted'}">Close bug</div><div class="mono rail-step-sub">detail bugs close ${pr.detailBugId||'—'} --state resolved + gh issue close #${pr.number}</div><button class="btn merge-btn${closeEnabled?' is-ready':' is-blocked'}" id="railClose" ${closeEnabled?'':'disabled'}>${closeEnabled?'Close now':'Close — disabled until deploy'}</button></div></div>`;
-  h+=`<div class="x-pr-44"><a class="btn x-pr-45" href="https://github.com/${repo}/pull/${prNum}" target="_blank">View on GitHub ↗</a></div></div></div>`;
+  h+=`<div class="x-pr-44"><a class="btn x-pr-45" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div></div></div>`;
   $app.innerHTML=h;
   document.getElementById('backBtn')?.addEventListener('click',()=>{view='prs';pushUrl();render();});
   document.getElementById('prRepoBtn')?.addEventListener('click',()=>{ selectedRepo=repo; view='repo'; pushUrl(); render(); });
+  const _tl=document.getElementById('prTimeline');
+  if(_tl){
+    _tl.addEventListener('toggle', async()=>{
+      _tl.classList.toggle('is-open', _tl.open);
+      if(!_tl.open || _tl.dataset.loaded==='1') return;
+      _tl.dataset.loaded='1';
+      try{
+        const c=await fetchPrComments(repo, prNum);
+        const countEl=document.getElementById('prTimelineCount');
+        if(countEl) countEl.textContent=`${c.comments.length} comment${c.comments.length===1?'':'s'}`;
+        const bodyEl=document.getElementById('prTimelineBody');
+        if(!bodyEl) return;
+        if(!c.comments.length){
+          bodyEl.innerHTML=`<div class="check-empty">${esc(c.note||'No comments')}</div>`;
+        } else {
+          bodyEl.innerHTML=c.comments.map(cm=>`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author||'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url?`<a class="x-pr-39" href="${esc(cm.url)}" target="_blank">↗</a>`:''}</div><div class="markdown pr-comment-body">${mdToHtml(cm.body||'')}</div></div>`).join('')
+            + (c.more?`<div class="x-pr-41">+${c.more} more — <a class="x-pr-42" href="${esc(c.moreLink||_prUrl)}" target="_blank">view on ${_hostLabel} ↗</a></div>`:'')
+            + (c.note?`<div class="meta">${esc(c.note)}</div>`:'');
+        }
+      }catch(e){
+        _tl.dataset.loaded='';
+        const bodyEl=document.getElementById('prTimelineBody');
+        if(bodyEl) bodyEl.innerHTML=`<div class="check-empty">Conversation failed: ${esc(e.message)}</div>`;
+      }
+    });
+  }
   document.getElementById('markReadyBtn')?.addEventListener('click', async()=>{
     const btn=document.getElementById('markReadyBtn');
     if(!btn) return;
@@ -1626,7 +1846,10 @@ async function renderPR(){
   document.getElementById('mergeBtn2')?.addEventListener('click',()=> openMergeModal(repo, prNum, pr.detailBugId));
   document.getElementById('railDeploy')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railDry')?.addEventListener('click',()=> openDeployModal(repo));
-  document.getElementById('railClose')?.addEventListener('click',()=> openCloseModal(pr.detailBugId));
+  document.getElementById('railClose')?.addEventListener('click',()=> openCloseModal(pr.detailBugId, repo));
+  document.getElementById('lifecycleClose')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'close', pr.detailBugId));
+  document.getElementById('lifecycleReopen')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'reopen', pr.detailBugId));
+  document.getElementById('lifecycleReview')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'review', pr.detailBugId));
   const autofixBtn=document.getElementById('autofixConflictBtn');
   // Clear any intervals leaked from a previous PR detail render (stale closure would
   // otherwise keep polling for the old prNum/repo and overwrite the new PR's button
@@ -1670,6 +1893,19 @@ async function renderPR(){
     const btn=document.getElementById('autofixConflictBtn');
     if(!btn) return;
     if(isStale()) return;
+    // POST /api/autofix-conflict takes seconds (gh view + fetch + merge-tree +
+    // worktree before the job exists). While our own start is in flight, hold
+    // the button in "starting…" instead of flashing back to idle.
+    try{
+      if(!job && window._prConflictStarting===`${repo}:${prNum}`){
+        btn.disabled=true;
+        btn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`;
+        if(!autofixPoll){
+          autofixPoll=setInterval(refreshAutofixConflictState, 5000); window._prAutofixPoll=autofixPoll;
+        }
+        return;
+      }
+    }catch{}
     if(job && (job.status==='running' || job.running)){
         btn.disabled=true;
         btn.innerHTML=`<span class="spinner x-pr-05"></span> autofixing…`;
@@ -1712,11 +1948,15 @@ async function renderPR(){
   // on load, show spinner if an autofix is already running for this PR/bug (covers navigate-away-and-back)
   refreshAutofixConflictState();
   autofixBtn?.addEventListener('click', async()=>{
-    const btn=document.getElementById('autofixConflictBtn');
-    btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`;
-    // Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
     const _optKey=`${repo}:${prNum}`;
     const _optBId=pr.detailBugId||`${repo.replaceAll('/', '__')}__${prNum}`;
+    // Pending-start flag: render() below replaces the button DOM (detaching any
+    // direct reference), and refreshAutofixConflictState() would otherwise flash
+    // back to idle since the server job doesn't exist until POST returns.
+    try{ window._prConflictStarting=_optKey; }catch{}
+    const btn=document.getElementById('autofixConflictBtn');
+    if(btn){ btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`; }
+    // Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
     try{ autofixPrKeys.add(_optKey); }catch{}
     try{
       if(!autofixJobs.some(x=> x.repo===repo && String(x.pr)===String(prNum))) autofixJobs.push({repo, pr:String(prNum), bugId:_optBId, status:'running'});
@@ -1725,6 +1965,9 @@ async function renderPR(){
       _optimisticAutofix.set(_optBId, {ts: Date.now(), job: {bugId:_optBId, repo, pr:String(prNum), status:'running'}});
       if(view==='prs' || view==='pr') render();
       updateChrome();
+      // render() replaced the button — re-apply starting state on the live node
+      const btn2=document.getElementById('autofixConflictBtn');
+      if(btn2){ btn2.disabled=true; btn2.innerHTML=`<span class="spinner x-pr-05"></span> starting…`; }
       // fire-and-forget refresh to confirm server state quickly
       refreshAutofixRunning();
     }catch{}
@@ -1750,12 +1993,26 @@ async function renderPR(){
           updateChrome();
         }
       }catch{}
-      btn.innerHTML=`<span class="spinner x-pr-05"></span> autofixing…`;
+      try{ if(window._prConflictStarting===_optKey) window._prConflictStarting=null; }catch{}
+      const btnLive=document.getElementById('autofixConflictBtn');
+      if(btnLive){ btnLive.disabled=true; btnLive.innerHTML=`<span class="spinner x-pr-05"></span> autofixing…`; }
       const el=document.getElementById('conflictBody');
       if(el) el.innerHTML+=`<div class="x-pr-46">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||pr.detailBugId||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
       refreshAutofixConflictState();
     }catch(e){
-      btn.disabled=false; btn.textContent='Autofix conflict';
+      try{ if(window._prConflictStarting===_optKey) window._prConflictStarting=null; }catch{}
+      // roll back optimistic entries so the button doesn't look stuck
+      try{
+        autofixRunning.delete(_optBId);
+        _optimisticAutofix.delete(_optKey);
+        _optimisticAutofix.delete(_optBId);
+        const _idx=autofixJobs.findIndex(x=> x.repo===repo && String(x.pr)===String(prNum));
+        if(_idx!==-1) autofixJobs.splice(_idx,1);
+        autofixPrKeys.delete(_optKey);
+      }catch{}
+      const btnFail=document.getElementById('autofixConflictBtn');
+      if(btnFail){ btnFail.disabled=false; btnFail.textContent='Autofix conflict'; }
+      try{ if(view==='prs' || view==='pr'){ render(); updateChrome(); } }catch{}
       alert('autofix failed: '+e.message);
     }
   });
@@ -1889,9 +2146,18 @@ async function renderPR(){
         scrollToConflict(file, cur+1);
       });
     });
-    document.getElementById('conflictDetailAutofix')?.addEventListener('click',()=>{
-      close();
-      document.getElementById('autofixConflictBtn')?.click();
+    document.getElementById('conflictDetailAutofix')?.addEventListener('click',async()=>{
+      const mBtn=document.getElementById('conflictDetailAutofix');
+      if(mBtn){ mBtn.disabled=true; mBtn.innerHTML=`<span class="spinner x-pr-05"></span> starting…`; }
+      try{
+        document.getElementById('autofixConflictBtn')?.click();
+        // give the main handler a tick to plant its optimistic "starting…" state
+        await new Promise(r=>setTimeout(r,200));
+        close();
+        showToast('Autofix starting…', 2500);
+      }catch{
+        if(mBtn){ mBtn.disabled=false; mBtn.textContent='Autofix conflict'; }
+      }
     });
   }
   window.openConflictDetailModal = openConflictDetailModal;
@@ -1949,16 +2215,102 @@ function renderDiff(diffText, conflictedSet){
 function renderDiffLines(body){ return body.split('\n').map(l=>{ const e=esc(l); if(l.startsWith('+++')||l.startsWith('---')||l.startsWith('@@')) return `<div class="diff-line diff-line--hunk">${e}</div>`; if(l.startsWith('+')) return `<div class="diff-line diff-line--add"><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-gutter">—</span><span class="diff-text diff-text--add">${e}</span></div>`; if(l.startsWith('-')) return `<div class="diff-line diff-line--del"><span class="diff-gutter">—</span><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-text diff-text--del">${e}</span></div>`; return `<div class="diff-line"><span class="diff-gutter">—</span><span class="diff-gutter">—</span><span class="diff-text">${e}</span></div>`; }).join(''); }
 function bindDiffToggles(){ document.querySelectorAll('[data-toggle]').forEach(h=>{ h.addEventListener('click',()=>{ const id=h.dataset.toggle; const el=document.getElementById(id); if(!el) return; el.classList.toggle('is-hidden'); h.classList.toggle('is-open'); }); }); }
 
-function openMergeModal(repo, pr, bugId){ const railDel=document.getElementById('deleteBranchRail')?.checked || false; let branchName=''; try{ const r=overview?.repos.find(x=>x.repo===repo); const p=r?.openPRs.find(x=> String(x.number)===String(pr)); branchName=p?.headRefName||''; }catch{} if(!branchName && bugId) branchName='fix/'+bugId; const box=document.getElementById('modalBox'); box.innerHTML=`<div class="modal-pad"><h3 class="modal-title">Merge PR #${pr}?</h3><div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName||'fix/'+(bugId||''))}</span> → ${esc(repo)}</div><div class="meta">This runs <span class="mono">gh pr merge ${pr} --repo ${repo} --squash</span> <span class="mono x-pr-84" id="mCmdSuffix"></span></div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel?' checked':''}> Delete branch after merge</label><div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div><div id="mOut" class="stream modal-output"></div></div>`; document.getElementById('modal').classList.add('open'); const delCheck=document.getElementById('deleteBranchCheck'); const updateCmd=()=>{ const suffix=delCheck.checked?' --delete-branch':''; const s1=document.getElementById('mCmdSuffix'); if(s1) s1.textContent=suffix; const s2=document.getElementById('mPreSuffix'); if(s2) s2.textContent=suffix; }; delCheck.addEventListener('change',updateCmd); updateCmd(); document.getElementById('mCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('mDo').onclick=async()=>{ const deleteBranch=delCheck.checked; const out=document.getElementById('mOut'); const btn=document.getElementById('mDo'); out.classList.add('is-visible'); out.innerHTML = ansiToHtml('Merging…'); btn.disabled=true; btn.innerHTML = ansiToHtml('Merging…'); const stepEl=document.getElementById('railStep1');
+function openMergeModal(repo, pr, bugId){ const railDel=document.getElementById('deleteBranchRail')?.checked || false; let branchName=''; let _blocked=false; try{ const r=overview?.repos.find(x=>x.repo===repo); const p=r?.openPRs.find(x=> String(x.number)===String(pr)); branchName=p?.headRefName||''; const _mc=getMergeCfg(repo); _blocked=_mc.blockOnChangesRequested && String(p?.reviewDecision||'').toUpperCase()==='CHANGES_REQUESTED'; }catch{} if(!branchName && bugId) branchName='fix/'+bugId; const box=document.getElementById('modalBox'); box.innerHTML=`<div class="modal-pad"><h3 class="modal-title">Merge PR #${pr}?</h3>${_blocked?`<div class="meta">Blocked: changes requested — resolve or force</div>`:''}<div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName||'fix/'+(bugId||''))}</span> → ${esc(repo)}</div><div class="meta">This runs <span class="mono">gh pr merge ${pr} --repo ${repo} --squash</span> <span class="mono x-pr-84" id="mCmdSuffix"></span></div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel?' checked':''}> Delete branch after merge</label><div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div><div id="mOut" class="stream modal-output"></div></div>`; document.getElementById('modal').classList.add('open'); const delCheck=document.getElementById('deleteBranchCheck'); const updateCmd=()=>{ const suffix=delCheck.checked?' --delete-branch':''; const s1=document.getElementById('mCmdSuffix'); if(s1) s1.textContent=suffix; const s2=document.getElementById('mPreSuffix'); if(s2) s2.textContent=suffix; }; delCheck.addEventListener('change',updateCmd); updateCmd(); document.getElementById('mCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('mDo').onclick=async()=>{ const deleteBranch=delCheck.checked; const out=document.getElementById('mOut'); const btn=document.getElementById('mDo'); out.classList.add('is-visible'); out.innerHTML = ansiToHtml('Merging…'); btn.disabled=true; btn.innerHTML = ansiToHtml('Merging…'); const stepEl=document.getElementById('railStep1');
   if(stepEl){
     stepEl.classList.add('is-warn');
     const suffix=deleteBranch?' --delete-branch':'';
     stepEl.innerHTML=`<span class="x-pr-89"><span class="spinner x-pr-38"></span></span><div class="x-pr-90"><div class="x-pr-91">Merging...</div><div class="mono x-pr-92">gh pr merge ${pr} --squash${suffix}</div><div class="shimmer-bar x-pr-93"></div></div>`;
   }
-  try{ const r=await fetch('/api/merge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr, deleteBranch})}); const j=await r.json(); if(j.ok){ if(j.alreadyMerged) out.innerHTML = ansiToHtml((j.warning||'PR already merged — treating as success.')+"\n\n"+JSON.stringify(j,null,2)); else out.innerHTML = ansiToHtml('Merged ✓\n'+(j.result?.stdout||'')+"\n"+JSON.stringify(j,null,2)); const chk=document.getElementById('check-merge'); if(chk){ chk.classList.add('done'); chk.innerHTML = ansiToHtml('✓'); } setTimeout(async ()=>{ document.getElementById('modal').classList.remove('open'); await load(); view='pr'; await renderPR(); updateChrome(); }, 600); btn.innerHTML = ansiToHtml('Merged'); return; } let msg=j.error||'Merge failed'; const isConflict = String(j.mergeable||'').toUpperCase()==='CONFLICTING' || /conflict|conflicting|merge conflicts|is a draft|draft —/i.test(j.error||'') || /conflict/i.test(j.raw||''); if(j.retryable) msg+='\n\nThis was a transient GitHub 504 (Unicorn) — retry in a few seconds, or check https://github.com/'+repo+'/pull/'+pr; if(isConflict) msg+='\n\nFix conflicts or mark ready before retrying — "Retry" would fail again.'; out.innerHTML = ansiToHtml(msg+"\n\n"+(j.raw?j.raw.slice(0,1200):JSON.stringify(j,null,2))); btn.disabled=false; if(isConflict){ btn.innerHTML = ansiToHtml('Close'); btn.onclick = ()=> document.getElementById('modal').classList.remove('open'); } else { btn.innerHTML = ansiToHtml('Retry merge'); } }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; const isConflictErr = /conflict|draft/i.test(e.message||''); if(isConflictErr){ btn.innerHTML = ansiToHtml('Close'); btn.onclick = ()=> document.getElementById('modal').classList.remove('open'); } else { btn.innerHTML = ansiToHtml('Retry merge'); } } }; }
+  try{ const r=await fetch('/api/merge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr, deleteBranch})}); const j=await r.json(); if(j.ok){ if(j.alreadyMerged) out.innerHTML = ansiToHtml((j.warning||'PR already merged — treating as success.')+"\n\n"+JSON.stringify(j,null,2)); else out.innerHTML = ansiToHtml('Merged ✓\n'+(j.result?.stdout||'')+"\n"+JSON.stringify(j,null,2)); const chk=document.getElementById('check-merge'); if(chk){ chk.classList.add('done'); chk.innerHTML = ansiToHtml('✓'); } try{ prunePrFromOverview(repo, pr); updateChrome(); }catch{} setTimeout(async ()=>{ document.getElementById('modal').classList.remove('open'); await load(); view='pr'; await renderPR(); updateChrome(); }, 600); btn.innerHTML = ansiToHtml('Merged'); return; } let msg=j.error||'Merge failed'; const isConflict = String(j.mergeable||'').toUpperCase()==='CONFLICTING' || /conflict|conflicting|merge conflicts|is a draft|draft —/i.test(j.error||'') || /conflict/i.test(j.raw||''); if(j.retryable) msg+='\n\nThis was a transient GitHub 504 (Unicorn) — retry in a few seconds, or check https://github.com/'+repo+'/pull/'+pr; if(isConflict) msg+='\n\nFix conflicts or mark ready before retrying — "Retry" would fail again.'; out.innerHTML = ansiToHtml(msg+"\n\n"+(j.raw?j.raw.slice(0,1200):JSON.stringify(j,null,2))); btn.disabled=false; if(isConflict){ btn.innerHTML = ansiToHtml('Close'); btn.onclick = ()=> document.getElementById('modal').classList.remove('open'); } else { btn.innerHTML = ansiToHtml('Retry merge'); } }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; const isConflictErr = /conflict|draft/i.test(e.message||''); if(isConflictErr){ btn.innerHTML = ansiToHtml('Close'); btn.onclick = ()=> document.getElementById('modal').classList.remove('open'); } else { btn.innerHTML = ansiToHtml('Retry merge'); } } }; }
 function openDeployModal(repo){ const rInfo=overview?.repos.find(x=>x.repo===repo); const cmd=rInfo?.deployInfo?.sshCmd || rInfo?.deployInfo?.cmd || 'no deploy configured'; const box=document.getElementById('modalBox'); box.innerHTML=`<div class="modal-pad"><h3 class="modal-title">Deploy ${esc(repo)}?</h3><div class="mono x-repo-10">${esc(cmd)}</div><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div><div id="dOut" class="stream modal-output"></div></div>`; document.getElementById('modal').classList.add('open'); document.getElementById('dCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('dDry').onclick=async()=>{ const out=document.getElementById('dOut'); out.classList.add('is-visible'); out.innerHTML = ansiToHtml('Dry run — no changes.'); const r=overview?.repos.find(x=>x.repo===repo); out.innerHTML = ansiToHtml('Deploy type: '+(r?.deployConfigured?'configured':'none')+' — '+ (r?.deployConfigured? JSON.stringify(overview.repos.find(x=>x.repo===repo),null,2) : 'no deploy configured')); }; document.getElementById('dDo').onclick=async()=>{ const out=document.getElementById('dOut'); const btn=document.getElementById('dDo'); const cancelBtn=document.getElementById('dCancel'); const dryBtn=document.getElementById('dDry'); out.classList.add('is-visible'); out.innerHTML = `<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Deploying…</span></div><div class="shimmer-bar x-repo-13"></div><div class="mono x-repo-14">${esc(cmd)}</div><div class="x-repo-15" id="dLive"></div>`; const live=document.getElementById('dLive'); btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> Deploying…`; if(cancelBtn) cancelBtn.disabled=true; if(dryBtn) dryBtn.disabled=true; let all=''; try{ const r=await fetch('/api/deploy?stream=1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo})}); const ct=r.headers.get('content-type')||''; if(!r.ok && ct.includes('application/json')){ const j=await r.json(); throw new Error(j.error||'deploy failed'); } if(!r.body || !ct.includes('text/event-stream')){ const j=await r.json(); if(j.ok){ all=(j.result?.stdout||'')+(j.result?.stderr||''); if(live) live.innerHTML=ansiToHtml(all||JSON.stringify(j,null,2)); out.innerHTML = `<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` + ansiToHtml(all||JSON.stringify(j,null,2)); btn.innerHTML=`Deployed ✓`; const closeBtn=document.getElementById('railClose'); if(closeBtn){ closeBtn.disabled=false; closeBtn.textContent='Close now'; closeBtn.classList.remove('is-blocked'); closeBtn.classList.add('is-ready'); const card=closeBtn.closest('.rail-step'); if(card) card.classList.remove('is-disabled'); } } else { throw new Error(j.error||JSON.stringify(j)); } return; } const reader=r.body.getReader(); const decoder=new TextDecoder(); let buf=''; const liveEl=document.getElementById('dLive')||live; const append=(s)=>{ all+=s; if(liveEl) { liveEl.innerHTML=ansiToHtml(all); liveEl.scrollTop=liveEl.scrollHeight; out.scrollTop=out.scrollHeight; } }; while(true){ const {done,value}=await reader.read(); if(done) break; buf+=decoder.decode(value,{stream:true}); let parts=buf.split('\n\n'); buf=parts.pop()||''; for(const part of parts){ if(!part.startsWith('data: ')) continue; try{ const data=JSON.parse(part.slice(6)); if(data.type==='stdout'||data.type==='stderr'){ append(data.chunk); } else if(data.type==='error'){ append('\n\n✗ '+data.error+'\n'); throw new Error(data.error); } else if(data.type==='done'){ append('\n\n✓ Done\n'); } }catch(e){ if(e.message && e.message.includes('✗')) throw e; } } } if(buf.startsWith('data: ')){ try{ const data=JSON.parse(buf.slice(6)); if(data.type==='stdout'||data.type==='stderr') append(data.chunk); }catch{} } btn.innerHTML=`Deployed ✓`; out.innerHTML = `<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` + ansiToHtml(all); const closeBtn2=document.getElementById('railClose'); if(closeBtn2){ closeBtn2.disabled=false; closeBtn2.textContent='Close now'; closeBtn2.classList.remove('is-blocked'); closeBtn2.classList.add('is-ready'); const card2=closeBtn2.closest('.rail-step'); if(card2) card2.classList.remove('is-disabled'); } }catch(e){ const live3=document.getElementById('dLive'); if(all){ if(live3) live3.innerHTML=ansiToHtml(all+'\n\n✗ '+e.message); else out.innerHTML=ansiToHtml(all+'\n\n✗ '+e.message); } else { out.innerHTML = ansiToHtml('Deploy failed:\n'+e.message); } btn.disabled=false; btn.innerHTML=`Deploy now`; if(cancelBtn) cancelBtn.disabled=false; if(dryBtn) dryBtn.disabled=false; } }; }
-function openCloseModal(bugId){ if(!bugId){ alert('No linked bug id on this PR — cannot close.'); return; } const box=document.getElementById('modalBox'); box.innerHTML=`<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues (idempotent).</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`; document.getElementById('modal').classList.add('open'); document.getElementById('cCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('cDo').onclick=async()=>{ const out=document.getElementById('cOut'); const btn=document.getElementById('cDo'); const cancelBtn=document.getElementById('cCancel'); out.classList.add('is-visible'); out.innerHTML=`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`; btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> Closing…`; if(cancelBtn) cancelBtn.disabled=true; try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId})}); const j=await r.json(); if(j.error) throw new Error(j.error); out.innerHTML = `<div class="x-pr-07"><span class="x-repo-16">✓</span> Closed ✓</div>` + ansiToHtml(JSON.stringify(j,null,2)); btn.innerHTML=`Closed ✓`; const railBtn=document.getElementById('railClose'); if(railBtn){ railBtn.disabled=true; railBtn.textContent='Closed ✓'; railBtn.classList.remove('is-ready'); railBtn.classList.add('is-blocked'); const card=railBtn.closest('.rail-step'); if(card) card.classList.add('is-dim'); } }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; btn.innerHTML=`Close now`; if(cancelBtn) cancelBtn.disabled=false; } }; }
+function openCloseModal(bugId, repo){ if(!bugId){ alert('No linked bug id on this PR — cannot close.'); return; } const box=document.getElementById('modalBox'); box.innerHTML=`<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues (idempotent).</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`; document.getElementById('modal').classList.add('open'); document.getElementById('cCancel').onclick=()=> document.getElementById('modal').classList.remove('open'); document.getElementById('cDo').onclick=async()=>{ const out=document.getElementById('cOut'); const btn=document.getElementById('cDo'); const cancelBtn=document.getElementById('cCancel'); out.classList.add('is-visible'); out.innerHTML=`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`; btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> Closing…`; if(cancelBtn) cancelBtn.disabled=true; try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(repo ? {bugId, repo} : {bugId})}); const j=await r.json(); if(j.error) throw new Error(j.error); try{ pruneBugFromOverview(bugId); updateChrome(); }catch{} out.innerHTML = `<div class="x-pr-07"><span class="x-repo-16">✓</span> Closed ✓</div>` + ansiToHtml(JSON.stringify(j,null,2)); btn.innerHTML=`Closed ✓`; const railBtn=document.getElementById('railClose'); if(railBtn){ railBtn.disabled=true; railBtn.textContent='Closed ✓'; railBtn.classList.remove('is-ready'); railBtn.classList.add('is-blocked'); const card=railBtn.closest('.rail-step'); if(card) card.classList.add('is-dim'); } }catch(e){ out.innerHTML = ansiToHtml('Failed: '+e.message); btn.disabled=false; btn.innerHTML=`Close now`; if(cancelBtn) cancelBtn.disabled=false; } }; }
 
+function openPrActionModal(repo, prNum, action, bugId){
+  const rInfo=overview?.repos.find(x=>x.repo===repo);
+  const scm=rInfo?.scm || 'github';
+  const closeLabel=scm==='bitbucket' ? 'Decline' : 'Close';
+  const titles={ close: `${closeLabel} PR #${prNum}?`, reopen: `Reopen PR #${prNum}?`, review: `Request changes on PR #${prNum}?` };
+  const endpoints={ close: `/api/prs/${repo}/${prNum}/close`, reopen: `/api/prs/${repo}/${prNum}/reopen`, review: `/api/prs/${repo}/${prNum}/review` };
+  const confirmLabels={ close: closeLabel, reopen: 'Reopen', review: 'Request changes' };
+  const box=document.getElementById('modalBox');
+  const linkedRow = action==='close'
+    ? `<label class="modal-check${bugId?'':' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId?'':'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId?'':'disabled'}><option value="dismissed">Dismiss (won't fix)</option><option value="resolved">Resolve (fixed)</option></select><div class="meta">Scan findings → fixed/dismissed · Detail bugs → resolved/dismissed · GitHub issues → closed</div>`
+    : '';
+  const branchRow = action==='close' ? `<label class="modal-check"><input type="checkbox" id="prActionDeleteBranch"> Delete branch after ${closeLabel.toLowerCase()}</label>` : '';
+  box.innerHTML=`<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action]||action)}</h3><div class="meta">POST <span class="mono">${esc(endpoints[action])}</span> · provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action==='review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action==='close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action]||action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('prActionCancel').onclick=()=> document.getElementById('modal').classList.remove('open');
+  document.getElementById('prActionDo').onclick=async()=>{
+    const out=document.getElementById('prActionOut');
+    const btn=document.getElementById('prActionDo');
+    const cancelBtn=document.getElementById('prActionCancel');
+    const body=(document.getElementById('prActionBody')?.value || '').trim();
+    if(action==='review' && !body){ showToast('Request changes needs a reason — body is required', 3000); return; }
+    const alreadyMsg=(kind)=>`Already ${kind} — refreshed.`;
+    const disableLifecycle=(hint)=>{
+      const ids = action==='close' ? ['lifecycleClose','lifecycleReview'] : action==='reopen' ? ['lifecycleReopen'] : ['lifecycleReview'];
+      for(const id of ids){
+        const el=document.getElementById(id);
+        if(el){ el.disabled=true; el.classList.add('is-disabled'); el.title=hint; }
+      }
+      const ci=document.querySelector('.lifecycle-card .rail-step-ci');
+      if(ci){ ci.classList.add('is-faint'); ci.textContent=hint; }
+    };
+    const refreshAndLock=async(kind,hint)=>{
+      showToast(alreadyMsg(kind), 2500);
+      document.getElementById('modal').classList.remove('open');
+      if(window._prCommentsCache) delete window._prCommentsCache[`${repo}:${prNum}`];
+      await load(); view='pr'; await renderPR(); updateChrome();
+      disableLifecycle(hint || alreadyMsg(kind));
+    };
+    // Preflight (client) — cached state may be ~60s stale, so toast says refreshed + unconditional reload
+    try{
+      const cached=overview?.repos.find(x=>x.repo===repo)?.openPRs.find(p=> String(p.number)===String(prNum));
+      const cs=cached ? String(cached.state||'OPEN').toUpperCase() : null;
+      if(cs){
+        if(action==='close' && (cs==='CLOSED'||cs==='DECLINED'||cs==='MERGED')){ await refreshAndLock(cs==='MERGED'?'merged':'closed'); return; }
+        if(action==='reopen' && cs==='OPEN'){ await refreshAndLock('open'); return; }
+        if(action==='review' && (cs==='CLOSED'||cs==='DECLINED'||cs==='MERGED')){ await refreshAndLock(cs==='MERGED'?'merged':'closed'); return; }
+      }
+    }catch{}
+    const payload = action==='close'
+      ? { comment: body || null, deleteBranch: !!document.getElementById('prActionDeleteBranch')?.checked, closeLinkedIssue: !!document.getElementById('prActionCloseIssue')?.checked, closeState: document.getElementById('prActionCloseState')?.value || 'dismissed' }
+      : action==='reopen' ? { comment: body || null } : { event: 'REQUEST_CHANGES', body };
+    out.classList.add('is-visible');
+    out.innerHTML=ansiToHtml((action==='close' ? closeLabel+'…' : action==='reopen' ? 'Reopening…' : 'Requesting changes…'));
+    btn.disabled=true;
+    if(cancelBtn) cancelBtn.disabled=true;
+    try{
+      const r=await fetch(endpoints[action],{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      const j=await r.json();
+      if(!r.ok){
+        const code=j.code||'';
+        if(r.status===409 && (code==='ALREADY_CLOSED'||code==='ALREADY_MERGED'||code==='ALREADY_OPEN')){
+          const kind = code==='ALREADY_MERGED' ? 'merged' : code==='ALREADY_OPEN' ? 'open' : 'closed';
+          await refreshAndLock(kind);
+          return;
+        }
+        const err=new Error(j.error||`${action} failed (${r.status})`); err.code=code; throw err;
+      }
+      const doneMsg = action==='close' ? `${closeLabel}d ✓` : action==='reopen' ? 'Reopened ✓' : `Changes requested ✓${j.reviewDecision ? ' · '+j.reviewDecision : ''}`;
+      if(window._prCommentsCache) delete window._prCommentsCache[`${repo}:${prNum}`];
+      if(j.closeWarning) showToast(j.closeWarning, 3500);
+      else showToast(doneMsg + (j.deletedBranch ? ' · branch deleted' : ''), 2500);
+      out.innerHTML=ansiToHtml(doneMsg)+ (j.warning?`<div class="meta">branch: ${esc(j.warning)}</div>`:'') + closeResultSummaryHtml(j.closeResult);
+      btn.innerHTML=ansiToHtml('Done ✓');
+      try{
+        if(action==='close'){ prunePrFromOverview(repo, prNum); if(j.closeResult?.bugId) pruneBugFromOverview(j.closeResult.bugId); }
+        updateChrome();
+      }catch{}
+      setTimeout(async ()=>{ const _tlWasOpen=!!document.getElementById('prTimeline')?.open; document.getElementById('modal').classList.remove('open'); await load(); view='pr'; await renderPR(); updateChrome(); if(_tlWasOpen){ const t=document.getElementById('prTimeline'); if(t && !t.open) t.open=true; } }, 600);
+    }catch(e){
+      out.innerHTML=ansiToHtml('Failed: '+e.message);
+      btn.disabled=false;
+      btn.innerHTML=ansiToHtml(confirmLabels[action]||action);
+      if(cancelBtn) cancelBtn.disabled=false;
+    }
+  };
+}
 function bindQueueEvents(){ 
   $app.querySelectorAll('[data-bug]').forEach(el=> el.addEventListener('click',e=>{ e.preventDefault(); e.stopPropagation(); selectedBugId=el.dataset.bug; view='bug';pushUrl();render(); }));
   $app.querySelectorAll('[data-bug-open]').forEach(el=> el.addEventListener('click',e=>{ e.stopPropagation(); selectedBugId=el.dataset.bugOpen; view='bug';pushUrl();render(); }));
@@ -1985,8 +2337,9 @@ function bindQueueEvents(){
       const r=await fetch('/api/scan/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, findingId:id})});
       const j=await r.json();
       if(!r.ok) throw new Error(j.error||'failed');
+      if(pruneBugFromOverview(id)){ render(); updateChrome(); }
       showToast('Dismissed '+id);
-      await load(); render();
+      load().then(()=>{ render(); });
     }catch(err){ alert('Dismiss failed: '+err.message); el.textContent='Dismiss'; el.disabled=false; }
   }));
 }
@@ -2241,11 +2594,11 @@ async function renderBug(){
   document.getElementById('scanDismissBtn')?.addEventListener('click', async()=>{
     if(!confirm('Dismiss '+bug.id+'?')) return;
     const btn=document.getElementById('scanDismissBtn'); btn.textContent='Dismissing…'; btn.disabled=true;
-    try{ const r=await fetch('/api/scan/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:bug.repo, findingId:bug.id})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||'failed'); showToast('Dismissed'); view='queue'; pushUrl(); await load(); render(); }catch(e){ alert('Dismiss failed: '+e.message); btn.textContent='Dismiss'; btn.disabled=false; }
+    try{ const r=await fetch('/api/scan/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:bug.repo, findingId:bug.id})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||'failed'); pruneBugFromOverview(bug.id); showToast('Dismissed'); view='queue'; pushUrl(); render(); load().then(()=>{ render(); }); }catch(e){ alert('Dismiss failed: '+e.message); btn.textContent='Dismiss'; btn.disabled=false; }
   });
   document.getElementById('scanFixedBtn')?.addEventListener('click', async()=>{
     const btn=document.getElementById('scanFixedBtn'); btn.textContent='Marking fixed…'; btn.disabled=true;
-    try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id, closeState:'resolved', repo: bug.repo})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||j.errors||'failed'); showToast('Marked fixed'); view='queue'; pushUrl(); await load(); render(); }catch(e){ alert('Mark fixed failed: '+e.message); btn.textContent='Mark fixed'; btn.disabled=false; }
+    try{ const r=await fetch('/api/close',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bugId:bug.id, closeState:'resolved', repo: bug.repo})}); const j=await r.json(); if(!r.ok) throw new Error(j.error||j.errors||'failed'); pruneBugFromOverview(bug.id); showToast('Marked fixed'); view='queue'; pushUrl(); render(); load().then(()=>{ render(); }); }catch(e){ alert('Mark fixed failed: '+e.message); btn.textContent='Mark fixed'; btn.disabled=false; }
   });
   document.getElementById('forcePrBtn')?.addEventListener('click', async()=>{
     const btn=document.getElementById('forcePrBtn'); btn.textContent='Opening PR…'; btn.disabled=true;
@@ -2621,7 +2974,7 @@ async function renderBug(){
 }
 
 function cfgLabel(t){ return `<label class="config-label">${t}</label>`; }
-const FIELD_KEY_BY_ID={'cfg-scanRoots':'scanRoots','cfg-hosts':'hosts','cfg-defaults-bugs':'defaults.bugs','cfg-defaults-scm':'defaults.scm','cfg-defaults-autoDiscover':'defaults.autoDiscover','cfg-defaults-max':'defaults.maxAutoDiscovered','cfg-scan-ignore':'scan.ignorePatterns','cfg-agent-preset':'defaults.agent','cfg-agent-command':'defaults.agent.command','cfg-agent-args':'defaults.agent.args','cfg-agent-cwd':'defaults.agent.cwd','cfg-defaults-autofixModel':'defaults.autofixModel','cfg-defaults-autofixTimeout':'defaults.autofixTimeout','cfg-scan-preset':'scan.agent','cfg-scan-command':'scan.agent.command','cfg-scan-args':'scan.agent.args','cfg-scan-model':'scan.model','cfg-scan-verifierModel':'scan.verifierModel','cfg-scan-verifierBatch':'scan.verifierBatch','cfg-scan-verifierEndpoint':'scan.verifierEndpoint','cfg-scan-verifierApiKeyEnv':'scan.verifierApiKeyEnv','cfg-scan-enabled':'scan.enabled','cfg-scan-max':'scan.maxFindingsPerScan','cfg-scan-keepPromoted':'scan.keepPromoted','cfg-scan-interval':'scan.daemon.intervalMinutes','cfg-scan-chunk':'scan.daemon.chunkSize','cfg-scan-maxPRsPerDay':'scan.limits.maxPRsPerDay','cfg-scan-maxPRsPerTick':'scan.limits.maxPRsPerTick','cfg-notify-type':'notify','cfg-notify-cmd':'notify.cmd','cfg-notify-exec-cmd':'notify.command','cfg-notify-exec-args':'notify.args','cfg-notify-webhook-url':'notify.url','cfg-notify-webhook-method':'notify.method','cfg-notify-webhook-headers':'notify.headers','cfg-notify-webhook-body':'notify.body','cfg-notify-script-path':'notify.path','cfg-serve-host':'serve.host','cfg-serve-port':'serve.port','cfg-serve-token':'serve.token'};
+const FIELD_KEY_BY_ID={'cfg-scanRoots':'scanRoots','cfg-hosts':'hosts','cfg-defaults-bugs':'defaults.bugs','cfg-defaults-scm':'defaults.scm','cfg-defaults-autoDiscover':'defaults.autoDiscover','cfg-defaults-max':'defaults.maxAutoDiscovered','cfg-scan-ignore':'scan.ignorePatterns','cfg-agent-preset':'defaults.agent','cfg-agent-command':'defaults.agent.command','cfg-agent-args':'defaults.agent.args','cfg-agent-cwd':'defaults.agent.cwd','cfg-defaults-autofixModel':'defaults.autofixModel','cfg-defaults-autofixTimeout':'defaults.autofixTimeout','cfg-defaults-mergeBlock':'defaults.merge.blockOnChangesRequested','cfg-scan-preset':'scan.agent','cfg-scan-command':'scan.agent.command','cfg-scan-args':'scan.agent.args','cfg-scan-model':'scan.model','cfg-scan-verifierModel':'scan.verifierModel','cfg-scan-verifierBatch':'scan.verifierBatch','cfg-scan-verifierEndpoint':'scan.verifierEndpoint','cfg-scan-verifierApiKeyEnv':'scan.verifierApiKeyEnv','cfg-scan-enabled':'scan.enabled','cfg-scan-max':'scan.maxFindingsPerScan','cfg-scan-keepPromoted':'scan.keepPromoted','cfg-scan-interval':'scan.daemon.intervalMinutes','cfg-scan-chunk':'scan.daemon.chunkSize','cfg-scan-maxPRsPerDay':'scan.limits.maxPRsPerDay','cfg-scan-maxPRsPerTick':'scan.limits.maxPRsPerTick','cfg-notify-type':'notify','cfg-notify-cmd':'notify.cmd','cfg-notify-exec-cmd':'notify.command','cfg-notify-exec-args':'notify.args','cfg-notify-webhook-url':'notify.url','cfg-notify-webhook-method':'notify.method','cfg-notify-webhook-headers':'notify.headers','cfg-notify-webhook-body':'notify.body','cfg-notify-script-path':'notify.path','cfg-serve-host':'serve.host','cfg-serve-port':'serve.port','cfg-serve-token':'serve.token'};
 function configKeyForEl(el){
   const f=el.getAttribute&&el.getAttribute('data-f');
   if(f){ const card=el.closest?el.closest('[data-repo]'):null; const repo=card&&card.dataset.repo; return repo?`repos["${repo}"].${f}`:f; }
@@ -2798,13 +3151,13 @@ function renderConfigSection(){
 }
 
 function cfgDiscoveryHtml(){
-  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50;
+  const d=configData.defaults||{}; const dBugs=d.bugs||'github'; const dScm=d.scm||'github'; const dAuto=d.autoDiscover!==false; const dMax=d.maxAutoDiscovered??50; const dMergeBlock=normalizeMergeConfigClient(d.merge).blockOnChangesRequested;
   const hosts=configData.hosts||{};
   const hostsLines=Object.entries(hosts).map(([h,scm])=>`${h}=${scm}`).join('\n');
   const scan=configData.scan||{};
   return `<div class="config-section-head"><h2>Discovery</h2><div class="meta">Scan roots · hosts · defaults</div></div><div class="config-card"><h4>Scan roots</h4><div class="meta">one per line · depth 4</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input x-config-14">${esc((configData.scanRoots||[]).join('\n'))}</textarea></div>
   <div class="config-card x-config-15"><h4>Hosts</h4><div class="meta">host = scm</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input x-config-14">${esc(hostsLines)}</textarea></div>
-  <div class="config-card config-card--divided x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option><option value="forgejo" ${dBugs==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${dScm==='forgejo'?'selected':''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" ${dAuto?'checked':''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto?'autoDiscover on':'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-repo-13"><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></div>
+  <div class="config-card config-card--divided x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs==='github'?'selected':''}>github (issues)</option><option value="detail" ${dBugs==='detail'?'selected':''}>detail</option><option value="forgejo" ${dBugs==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm==='github'?'selected':''}>github</option><option value="gitlab" ${dScm==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${dScm==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${dScm==='forgejo'?'selected':''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" ${dAuto?'checked':''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto?'autoDiscover on':'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" ${dMergeBlock?'checked':''}><span class="switch-slider"></span></label><span class="x-config-18">block merge on changes-requested</span></div><div class="x-repo-13"><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></div>
   <div class="config-card x-config-15"><h4>Ignore</h4>${cfgLabel('scan.ignorePatterns')}<textarea id="cfg-scan-ignore" class="config-input x-config-24">${esc(((scan.ignorePatterns)||[]).join('\n'))}</textarea></div>`;
 }
 
@@ -3030,7 +3383,8 @@ function cfgRepoDetailHtml(repo){
   const t=(['overview','deploy','automation','scan'].includes(configTab))?configTab:'overview';
   const autoN=(v.autofixModel?1:0)+(v.autofixTimeout?1:0);
   const scanN=scanV?((scanV.enabled!=null?1:0)+(scanV.keepPromoted!=null?1:0)+(scanV.verifierModel?1:0)+(scanV.verifierBatch!=null?1:0)+((scanV.limits&&Object.keys(scanV.limits).length)?1:0)+((scanV.ignorePatterns&&scanV.ignorePatterns.length)?1:0)+Object.keys(scanV.categories||{}).length):0;
-  return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><button class="btn btn--review x-config-64" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t==='overview'?' active':''}" data-config-tab="overview" role="tab" aria-selected="${t==='overview'}" tabindex="0">Overview</div><div class="config-tab${t==='deploy'?' active':''}" data-config-tab="deploy" role="tab" aria-selected="${t==='deploy'}" tabindex="0">Deploy</div><div class="config-tab${t==='automation'?' active':''}" data-config-tab="automation" role="tab" aria-selected="${t==='automation'}" tabindex="0">Automation</div><div class="config-tab${t==='scan'?' active':''}" data-config-tab="scan" role="tab" aria-selected="${t==='scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t==='overview'?'':' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!v.merge?'selected':''}>squash (default)</option><option value="squash" ${v.merge==='squash'?'selected':''}>squash</option><option value="merge" ${v.merge==='merge'?'selected':''}>merge</option><option value="rebase" ${v.merge==='rebase'?'selected':''}>rebase</option></select></div></div></div><div class="config-card"><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input${bugsVal?'':' input--inherit'}"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input${scmVal?'':' input--inherit'}"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div></div><div class="config-card"><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
+  const _mCfg=normalizeMergeConfigClient(v.merge); const _mStrat=(typeof v.merge==='string'&&v.merge!=='')?v.merge:(_mCfg.strategy==='squash'&&!v.merge?'':_mCfg.strategy); const _mBlock=_mCfg.blockOnChangesRequested;
+  return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><button class="btn btn--review x-config-64" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t==='overview'?' active':''}" data-config-tab="overview" role="tab" aria-selected="${t==='overview'}" tabindex="0">Overview</div><div class="config-tab${t==='deploy'?' active':''}" data-config-tab="deploy" role="tab" aria-selected="${t==='deploy'}" tabindex="0">Deploy</div><div class="config-tab${t==='automation'?' active':''}" data-config-tab="automation" role="tab" aria-selected="${t==='automation'}" tabindex="0">Automation</div><div class="config-tab${t==='scan'?' active':''}" data-config-tab="scan" role="tab" aria-selected="${t==='scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t==='overview'?'':' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path||'')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!_mStrat?'selected':''}>squash (default)</option><option value="squash" ${_mStrat==='squash'?'selected':''}>squash</option><option value="merge" ${_mStrat==='merge'?'selected':''}>merge</option><option value="rebase" ${_mStrat==='rebase'?'selected':''}>rebase</option></select></div><div>${cfgLabel('merge gate')}<label class="modal-check"><input type="checkbox" data-f="mergeBlock" ${_mBlock?'checked':''}> block on changes-requested</label></div></div></div><div class="config-card"><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input${bugsVal?'':' input--inherit'}"><option value="" ${!bugsVal?'selected':''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal==='github'?'selected':''}>github</option><option value="detail" ${bugsVal==='detail'?'selected':''}>detail</option><option value="forgejo" ${bugsVal==='forgejo'?'selected':''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input${scmVal?'':' input--inherit'}"><option value="" ${!scmVal?'selected':''}>default (${esc(dScm)})</option><option value="github" ${scmVal==='github'?'selected':''}>github</option><option value="gitlab" ${scmVal==='gitlab'?'selected':''}>gitlab</option><option value="bitbucket" ${scmVal==='bitbucket'?'selected':''}>bitbucket</option><option value="forgejo" ${scmVal==='forgejo'?'selected':''}>forgejo</option></select></div></div></div><div class="config-card"><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify==='string'? v.notify : JSON.stringify(v.notify,null,2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
 </div></div><div class="config-overview-col"><div class="config-card config-card--link" data-goto-tab="automation" role="link" tabindex="0"><h4>Automation</h4>${cfgLabel('autofix model')}<div class="config-input${v.autofixModel?'':' input--inherit'}">${v.autofixModel?esc(v.autofixModel):'inherit (global '+esc(dflts.autofixModel||'agent default')+')'}</div>${cfgLabel('autofix timeout')}<div class="config-input${v.autofixTimeout?'':' input--inherit'}">${v.autofixTimeout?esc(v.autofixTimeout):'inherit (global '+esc(dflts.autofixTimeout||'15m')+')'}</div><div class="meta">${autoN===1&&v.autofixModel?'only this field is overridden':(autoN?'overridden fields show values — rest inherits the hub':'inherits Automation hub')}</div></div><div class="config-card config-card--link input--inherit" data-goto-tab="scan" role="link" tabindex="0"><h4>Scan</h4><div class="meta">${scanN?scanN+' override'+(scanN===1?'':'s')+' — see Scan tab':'inherit'}</div></div></div></div></div><div data-config-tabpane="deploy"${t==='deploy'?'':' class="is-hidden"'}><div class="config-card config-card--divided"><div class="x-config-23"><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type==='none'?'selected':''}>none</option><option value="ssh-pull" ${type==='ssh-pull'?'selected':''}>ssh-pull</option><option value="docker" ${type==='docker'?'selected':''}>docker</option><option value="script" ${type==='script'?'selected':''}>script</option></select></div></div><div class="x-config-67" data-deploy-fields><div class="x-config-21"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host||'')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir||'')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post||'')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd||'')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe||'')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="x-config-68">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div></div></div><div data-config-tabpane="automation"${t==='automation'?'':' class="is-hidden"'}><div class="config-card"><div class="x-repo-13">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel||'')}" placeholder="inherit (global ${esc(dflts.autofixModel||'agent default')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout||'')}" placeholder="inherit (global ${esc(dflts.autofixTimeout||'15m')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div></div></div><div data-config-tabpane="scan"${t==='scan'?'':' class="is-hidden"'}><div class="x-config-71"><h4 class="x-config-72">Scan override for this repo</h4>
 <div class="x-config-21"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel==''?'selected':''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel==='true'?'selected':''}>enabled</option><option value="false" ${scanEnabledSel==='false'?'selected':''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel==''?'selected':''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel==='true'?'selected':''}>keep in queue</option><option value="false" ${scanKeepSel==='false'?'selected':''}>hide after promote</option></select></div></div>
 <div class="x-config-23"><div>${cfgLabel('verifier model')}<input data-f="scan.verifierModel" placeholder="inherit (global ${esc(configData.scan?.verifierModel||'off')})" value="${esc(scanV?.verifierModel||'')}" class="config-input"></div><div>${cfgLabel('verifier batch')}<select data-f="scan.verifierBatch" class="config-input"><option value="" ${scanV?.verifierBatch==null?'selected':''}>inherit (global ${configData.scan?.verifierBatch!==false?'batch 5':'per-candidate'})</option><option value="true" ${String(scanV?.verifierBatch)==='true'?'selected':''}>batch 5</option><option value="false" ${String(scanV?.verifierBatch)==='false'?'selected':''}>per-candidate (still batch 5)</option></select></div></div>
@@ -3260,6 +3614,22 @@ async function saveConfigGlobal(opts={}){
     const dMaxEl=document.getElementById('cfg-defaults-max'); if(dMaxEl){ const v=dMaxEl.value; if(v!==''&&v!=null){ const n=parseInt(v,10); if(!isNaN(n)) defaults.maxAutoDiscovered=n; } }
     const dAutofixEl=document.getElementById('cfg-defaults-autofixModel'); if(dAutofixEl) defaults.autofixModel=dAutofixEl.value.trim()||null;
     const dAutofixTimeoutEl=document.getElementById('cfg-defaults-autofixTimeout'); if(dAutofixTimeoutEl) { const v=dAutofixTimeoutEl.value.trim(); defaults.autofixTimeout=v||'15m'; }
+    const dMergeBlockEl=document.getElementById('cfg-defaults-mergeBlock');
+    if(dMergeBlockEl){
+      const want=!!dMergeBlockEl.checked;
+      const cur=defaults.merge;
+      if(typeof cur==='string' && cur!==''){
+        defaults.merge = want ? { strategy: cur, blockOnChangesRequested: true } : cur;
+      } else if(cur && typeof cur==='object'){
+        const next={ ...cur };
+        if(want) next.blockOnChangesRequested=true; else delete next.blockOnChangesRequested;
+        if(!next.strategy) delete next.strategy;
+        defaults.merge = Object.keys(next).length ? next : undefined;
+        if(defaults.merge===undefined) delete defaults.merge;
+      } else if(want){
+        defaults.merge={ blockOnChangesRequested: true };
+      }
+    }
     const aCmdEl=document.getElementById('cfg-agent-command'); if(aCmdEl){ const aCmd=aCmdEl.value.trim(); if(aCmd){ const aArgs=(document.getElementById('cfg-agent-args')?.value||'').split(/\n+/).map(s=>s.trim()).filter(Boolean); const aCwd=document.getElementById('cfg-agent-cwd')?.value.trim()||''; const aSel=document.getElementById('cfg-agent-preset')?.value; const p=aSel&&aSel!=='custom'?(agentPresetsCache.presets||{})[aSel]:null; if(p&&p.command===aCmd&&JSON.stringify(p.args||[])===JSON.stringify(aArgs)&&(p.cwd||'')===(aCwd||'')) defaults.agent=aSel; else defaults.agent={command:aCmd,args:aArgs,...(aCwd?{cwd:aCwd}:{})}; } else defaults.agent='opencode'; }
     const base={...(configData.repos||{})};
     const card=pane?pane.querySelector('[data-repo]'):null;
@@ -3279,7 +3649,11 @@ async function saveConfigGlobal(opts={}){
       const enabledEl=card.querySelector('[data-f="enabled"]');
       const enabled=enabledEl?enabledEl.checked:(((configData.repos||{})[repo]||{}).enabled!==false);
       const e={};
-      if(pathVal) e.path=pathVal; if(merge) e.merge=merge; if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
+      if(pathVal) e.path=pathVal;
+      const mergeBlock=card.querySelector('[data-f="mergeBlock"]')?.checked;
+      if(mergeBlock) e.merge={ ...(merge?{strategy:merge}:{}), blockOnChangesRequested: true };
+      else if(merge) e.merge=merge;
+      if(bugs) e.bugs=bugs; if(scm) e.scm=scm; if(enabled===false) e.enabled=false;
       const autofixModelVal=card.querySelector('[data-f="autofixModel"]')?.value.trim(); if(autofixModelVal) e.autofixModel=autofixModelVal;
       const autofixTimeoutVal=card.querySelector('[data-f="autofixTimeout"]')?.value.trim(); if(autofixTimeoutVal) e.autofixTimeout=autofixTimeoutVal;
       if(prioRaw){ try{ const parsed=JSON.parse(prioRaw); if(parsed&&typeof parsed==='object'&&Object.keys(parsed).length) e.priorityLabels=parsed; }catch{ e.priorityLabels=prioRaw; } }
@@ -3768,30 +4142,27 @@ function syncPRFilterPanel(){
     prHint.classList.toggle('is-hidden', globalRepo==null);
     if(globalRepo!=null) prHint.textContent=`Focused on ${globalRepo.split('/')[1]} — clear header to multi-select`;
   }
-  // review list — dynamic from data
+  // review list — canonical 4 values so filter is discoverable even when data is sparse
   const rlist=document.getElementById('prFilterReviewList');
   if(rlist && rlist.children.length===0){
-    const allReviews=[...new Set(overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> normalizeReview(pr.reviewDecision))))].sort();
-    if(allReviews.length===0) rlist.innerHTML='<span class="mono x-pr-95">no reviews</span>';
-    else {
-      for(const v of allReviews){
-        const label=document.createElement('label');
-        label.className='filter-check';
-        const checked = prFilterState.review.size===0 || prFilterState.review.has(v) ? 'checked' : '';
-        label.innerHTML=`<input type="checkbox" data-pr-filter-review="${v}" ${checked}> ${v==='NO_REVIEW'?'no review':v.toLowerCase()}`;
-        rlist.appendChild(label);
-      }
-      rlist.querySelectorAll('[data-pr-filter-review]').forEach(cb=>{
-        cb.addEventListener('change',()=>{
-          // if all checked, clear set (means no filter)
-          const checked=[...rlist.querySelectorAll('[data-pr-filter-review]:checked')].map(c=>c.dataset.prFilterReview);
-          const allVals=[...new Set(overview.repos.flatMap(r=> (r.openPRs||[]).map(pr=> normalizeReview(pr.reviewDecision))))];
-          prFilterState.review.clear();
-          if(checked.length && checked.length < allVals.length) checked.forEach(v=>prFilterState.review.add(v));
-          replaceUrl(); render();
-        });
-      });
+    const canonicalReviews=['NO_REVIEW','CHANGES_REQUESTED','APPROVED','COMMENTED'];
+    for(const v of canonicalReviews){
+      const label=document.createElement('label');
+      label.className='filter-check';
+      const checked = prFilterState.review.size===0 || prFilterState.review.has(v) ? 'checked' : '';
+      label.innerHTML=`<input type="checkbox" data-pr-filter-review="${v}" ${checked}> ${v==='NO_REVIEW'?'no review':v.toLowerCase()}`;
+      rlist.appendChild(label);
     }
+    rlist.querySelectorAll('[data-pr-filter-review]').forEach(cb=>{
+      cb.addEventListener('change',()=>{
+        // if all checked, clear set (means no filter)
+        const checked=[...rlist.querySelectorAll('[data-pr-filter-review]:checked')].map(c=>c.dataset.prFilterReview);
+        const allVals=['NO_REVIEW','CHANGES_REQUESTED','APPROVED','COMMENTED'];
+        prFilterState.review.clear();
+        if(checked.length && checked.length < allVals.length) checked.forEach(v=>prFilterState.review.add(v));
+        replaceUrl(); render();
+      });
+    });
   }
   const linkedSel=document.getElementById('prFilterLinked');
   if(linkedSel) linkedSel.value=prFilterState.linked;

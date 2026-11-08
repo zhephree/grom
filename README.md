@@ -41,10 +41,8 @@ devflow deploy <repo> [--yes] [--dry-run]
 devflow close <bug_id> [--yes] [--dry-run] [--state resolved|dismissed]
 devflow watch <repo> <pr> [--foreground] [--timeout 60m]
 devflow jobs [--json]
-devflow jobs kill <id> [--json]
 devflow logs <id> [--tail] [--json]
 devflow autofix <bug_id> [--dry-run] [--json]
-devflow autofix kill <bug_id> [--json]
 devflow ship <repo> <pr> [--yes] [--dry-run] [--force] [--deploy] [--strategy squash|merge|rebase] [--delete-branch]
 devflow clean [--yes] [--dry-run] [--force]
 devflow repos [--json]
@@ -91,7 +89,7 @@ no build. plain esm.
 npm test
 ```
 
-runs `node --test test/*.test.mjs` — 203 tests in 60 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
+runs `node --test test/*.test.mjs` — 202 tests in 59 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
 
 ## docs
 

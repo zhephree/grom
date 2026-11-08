@@ -11,7 +11,7 @@ Default bug/scm is `github` so a fresh clone works with just `gh`. Per-repo over
 ## Commands
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 203 tests
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 289 tests
 npm link                          # makes `devflow` available locally
 devflow init                      # writes ~/.config/devflow/config.json from config.example.json
 devflow status --json
@@ -20,6 +20,9 @@ devflow doctor --json              # config + token + local discovery diagnostic
 devflow serve --port 4747          # dashboard at http://127.0.0.1:4747
 devflow autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)
 devflow jobs kill <id>             # kill a running job (autofix or watch)
+devflow pr close <repo> <pr> [--delete-branch] [--close-issue] [--close-state dismissed|resolved] [-m "reason"] [--dry-run] [--yes]
+devflow pr reopen <repo> <pr> [-m "reason"] [--dry-run] [--yes]
+devflow pr review <repo> <pr> --request-changes|--approve|--comment -m "reason" [--dry-run] [--yes]
 ```
 
 No build step. Plain ESM, Node >=20.
@@ -30,7 +33,7 @@ CLI entry is `bin/devflow` → `lib/cmd/*.mjs` dispatch. `lib/cmd/shared.mjs` ow
 
 ```
 bin/devflow
-  └── lib/cmd/        each command (status, bugs, next, worktree, merge, deploy, close, watch, jobs, logs, autofix, ship, clean, repos, serve, init, doctor, scan) + shared.mjs (parseArgs, printHelp, getMatchedRepos)
+  └── lib/cmd/        each command (status, bugs, next, worktree, merge, pr, deploy, close, watch, jobs, logs, autofix, ship, clean, repos, serve, init, doctor, scan) + shared.mjs (parseArgs, printHelp, getMatchedRepos)
   └── lib/
         config.mjs     load/save/validate, XDG paths, getScanConfig, ensureDefaultConfig
         discover.mjs   parseRemote, getScmForHost, findLocalRepos, matchRepos, getTrackedRepos
@@ -57,13 +60,14 @@ bin/devflow
 - **Overview**: `buildOverview(matched, config)` fans out per-repo: `bugs/base.mjs#getBugSourceForRepo` → `listBugs`, `scm/base.mjs#getScmProvider` → `listPRs`, then `probeDeployedSha`, `sortBugs`, and `saveOverview` (atomic file in `~/.cache/devflow/overview.json`). `GET /api/overview?cached=1` serves the cached copy for fast first paint, then the client re-fetches live.
 - **State**: `state.mjs` uses a file lock (`state.json.lock` with stale 2s / max wait 2s) and `mutateState(fn)` for race-safe read-modify-write. `overview` is split into its own `overview.json` — don't put it back into `state.json` (migrated, see docs/brainstorms state race note). Prefer `mutateState` over `saveState`/`loadState` + write.
 - **Overview stabilization**: `overview.json` carries `baseline: { detailMode }`. Both `stabilizeMatched()` (`lib/server.mjs`) and `saveOverview()` (`lib/state.mjs`) skip the transient-drop merge when the cached baseline mode differs from the incoming one (intentional hybrid <-> detail switch, e.g. 66 -> 14). In detail mode both filter restored repos to the detail registry (`detailRepos`), never the path-exists fallback. Thread `detailRepos` through every `buildOverview()` call via `{ baseline, detailRepos }` opts or the guard cannot scope old baseline-less caches.
-- **Scan**: `scan/` stores findings per-repo under `~/.cache/devflow/scan/<owner__repo>/` (`findings.json`, `history.json` with fingerprints, `daemon.json`). `store.mjs` does its own file lock. Doc-drift vs dead-code categories have separate schedules (`diff-only`/`full-only`/`diff-and-full`/`off`).
+- **Scan**: `scan/` stores findings per-repo under `~/.cache/devflow/scan/<owner__repo>/` (`findings.json`, `history.json` with fingerprints, `daemon.json`). `store.mjs` does its own file lock. Fingerprints are canonical: `category::file::normalized-summary` (dead-code keys on the extracted `'symbol'`), never evidence wording — evidence lives in `evidenceHash` only. Doc-drift vs dead-code categories have separate schedules (`diff-only`/`full-only`/`diff-and-full`/`off`).
+- **PR lifecycle**: `scm/base.mjs` contract is `listPRs/getPR/mergePR/closePR/reopenPR/reviewPR/listComments` on all 4 providers (`reviewGateBlocked` for the opt-in `CHANGES_REQUESTED` merge gate; `swallowBranchDeleteError` centralizes the branch-delete swallow for github/gitlab — bitbucket keeps its bb-missing/API-fallback flow, forgejo is response-code based); `normalizePrState` maps Bitbucket `DECLINED`→`CLOSED` (raw kept in `_raw.state`). Server `attemptPrAction` (in `lib/server.mjs`) preflights state → 409 `ALREADY_CLOSED|ALREADY_MERGED|ALREADY_OPEN`, swallows protected-branch delete failures with a `warning`, and `ready` is GitHub-only (400 otherwise). `GET /api/prs/:repo/:n/comments` is read-only timeline (caps at 100, fail-closed host → 400 else `[]` + note); `POST /api/prs/bulk-close` mirrors bulk-merge (max 50, per-item results). Dashboard lifecycle card + `openPrActionModal`, CLI `lib/cmd/pr.mjs` (comma-separated PR lists).
 
 ## Config
 
 - Path: `~/.config/devflow/config.json` (`XDG_CONFIG_HOME` respected; `XDG_CACHE_HOME` for cache; Windows falls back to `%APPDATA%/devflow` / `%LOCALAPPDATA%/devflow`). Don't hardcode `~/.config`.
- - Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv, maxFindingsPerScan, daemon, ignorePatterns, categories}`, `scan.categories[cat] {enabled, schedule, action, minConfidence, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv}`, top-level `notify` + per-repo `notify`, `ui {theme}` (`light|dark|system`, default `system` — dashboard wiring same as `scan` categories).
- - New config keys: surface in UI — update `dashboard/index.html` (`cfgDiscoveryHtml`/`cfgAutomationHtml` for defaults, `cfgRepoDetailHtml` for per-repo detail, plus `saveConfigGlobal` wiring) and `config.example.json`; add per-repo variant if applicable and document in this file.
+- Shape: `scanRoots`, `hosts` (host→`github|gitlab|bitbucket|forgejo`, `gitea` normalizes to `forgejo`), `serve {host, port, token}`, `defaults {bugs, scm, agent, autoDiscover, maxAutoDiscovered, autofixModel, autofixTimeout, merge}`, `repos { [owner/repo]: {path, bugs, scm, agent, merge, deploy, notify, scan, priorityLabels, enabled, autofixModel, autofixTimeout}}`, `scan {enabled, agent, model, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv, maxFindingsPerScan, daemon, ignorePatterns, categories}`, `scan.categories[cat] {enabled, schedule, action, minConfidence, verifierModel, verifierBatch, verifierEndpoint, verifierApiKeyEnv}`, top-level `notify` + per-repo `notify`, `ui {theme}` (`light|dark|system`, default `system` — dashboard wiring same as `scan` categories). `merge` is a strategy string (`squash|merge|rebase`) or `{strategy, blockOnChangesRequested}` (gate opt-in, default off, `force` overrides); per-repo wins over `defaults.merge` — see `getMergeConfig` in `lib/config.mjs`.
+- New config keys: surface in UI — update `dashboard/index.html` (`cfgDefaultsHtml` for defaults, `cfgRepoDetailHtml` for per-repo detail, plus `saveConfigGlobal` wiring) and `config.example.json`; add per-repo variant if applicable and document in this file.
 - `validateConfig` is strict — check it before persisting. `ensureDefaultConfig` migrates old files (fills missing keys, normalizes `gitea`→`forgejo`).
 - Tokens: `serve.token` or `DEVFLOW_TOKEN` env (env wins, must be ≥16 chars). `FORGEJO_TOKEN` / `GITEA_TOKEN` for Forgejo. Jev verifier: auto `scan.verifierModel: "jev-latest"` + `TYPESAFE_API_KEY` → `api.typesafe.ai`, or `"jev-1.13"` + `OPENCODE_API_KEY` → `opencode.ai/inference/systemone` (System One, not `opencode run`); any gateway via `scan.verifierEndpoint` + `scan.verifierApiKeyEnv` + `scan.verifierModel` (e.g. endpoint `https://openrouter.ai/api/alpha/decisions` + env `OPENROUTER_API_KEY` + model `typesafe/jev-1.13`). `jev-1.13-free` also via OpenCode via `OPENCODE_API_KEY`. Never put secrets in `config.example.json` values.
 
@@ -91,7 +95,7 @@ bin/devflow
 ## Testing
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted glob in package.json, 203 tests (npm's shell expands it; quoted dies on node 20, bare `node --test test/` breaks on node 25)
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json, 202 tests (npm's shell expands it; quoted dies on node 20, bare `node --test test/` breaks on node 25)
 node --test test/state.test.mjs   # single suite
 ```
 
