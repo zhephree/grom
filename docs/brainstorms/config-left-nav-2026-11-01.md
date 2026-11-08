@@ -37,7 +37,9 @@ Topbar (existing)
       Scanning · Defaults · Agent
     group "REPOS"
       Repos (badge 13) — click goes to list; detail uses back link
-    footer: small mono "127.0.0.1 only — no auth"
+    footer: (dropped — rail has no footer in implementation; auth status
+    lives in the Network section + auth banner, and "no auth" is stale
+    now that serve.token / DEVFLOW_TOKEN auth exists — see SECURITY.md)
   .config-pane flex:1; bg:#FFF; padding:14px
     .config-section-header: title + mono subtitle + save hint
     section body: 1–2 cards max, density Linear (11px mono labels, 8–10px card padding)
@@ -100,7 +102,7 @@ else if (view === 'config') {
 ## 6. Components / functions
 
 ```js
-renderConfig()              // shell: rail + pane container + footer, delegates
+renderConfig()              // shell: rail + pane container, delegates (no rail footer — see §3)
 renderConfigSection(id)
 renderConfigScanning()
 renderConfigDefaults()
