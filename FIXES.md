@@ -149,3 +149,14 @@ passes strict `validateConfig`. Live-forge exercise (GH timeline +
 gating on, GL note+label, BB decline prefix + bb-missing toast, FJ
 close probe→PATCH + protected-branch warning) still wants a real
 4-forge pass before calling this done.
+
+## 2026-11-08 — closing a bug left the queue stale until the next slow rebuild
+
+Closing from the dashboard waited on `resolveBugAndRepo()` first — `findLocalRepos` + full `buildOverview` (listBugs + listPRs per repo) — before even running the close, then never patched the cached `overview.json`. So the queue kept showing the bug until the next live rebuild finished, and `?cached=1` stayed stale on top of that.
+
+Fixed:
+- `lib/close.mjs`: new `pruneClosedBugFromCache(bugId)` strips the id from cached `repos[].pendingBugs` + `queue` (repo count untouched, so the shrink guards don't trip). Called after every successful close (scan, github, forgejo, detail) and after scan dismiss.
+- `lib/close.mjs`: repo-hint fast path — when `opts.repo` is present (dashboard already sends `bug.repo`) and the source is directly inferable (github/forgejo prefix or detail `bug_` with a working `detailBugShow`), skip discovery/overview and do at most one single-bug fetch.
+- `lib/server.mjs`: `/api/scan/dismiss` also prunes the cache.
+- `dashboard/index.html`: new `pruneBugFromOverview()` for instant in-memory removal; Mark fixed / Dismiss render optimistically then revalidate in background (`load().then(render)` instead of `await load()`); `openCloseModal` now sends `repo` too.
+- `test/close.test.mjs`: prune keeps repo count, drops from pendingBugs + queue; miss returns false. Full suite: 294 pass.

@@ -1,5 +1,8 @@
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { formatCloseResult } from '../lib/close.mjs';
 
 describe('formatCloseResult branches on result.source', () => {
@@ -53,5 +56,45 @@ describe('formatCloseResult branches on result.source', () => {
       detailResult: { alreadyClosed: true }, githubResults: [], bugRepo: 'acme/repo', issueIds: [],
     }, 'resolved');
     assert.deepEqual(out, ['Detail: bug_123 already resolved']);
+  });
+});
+
+describe('pruneClosedBugFromCache drops the bug from cached queue instantly', () => {
+  let tmpCache;
+  let origCache;
+  before(() => {
+    origCache = process.env.XDG_CACHE_HOME;
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-close-test-'));
+    process.env.XDG_CACHE_HOME = tmpCache;
+  });
+  after(() => {
+    if (origCache === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = origCache;
+    fs.rmSync(tmpCache, { recursive: true, force: true });
+  });
+
+  it('removes bug from repos + queue without shrinking repo list', async () => {
+    const { saveOverview, loadOverview } = await import('../lib/state.mjs');
+    const { pruneClosedBugFromCache } = await import('../lib/close.mjs');
+    saveOverview({
+      repos: [
+        { repo: 'acme/a', pendingBugs: [{ id: 'gh-1' }, { id: 'gh-2' }], openPRs: [] },
+        { repo: 'acme/b', pendingBugs: [{ id: 'gh-3' }], openPRs: [] },
+      ],
+      queue: [{ id: 'gh-1', repo: 'acme/a' }, { id: 'gh-2', repo: 'acme/a' }, { id: 'gh-3', repo: 'acme/b' }],
+      generatedAt: new Date().toISOString(),
+      baseline: { detailMode: false },
+    }, { baseline: { detailMode: false } });
+    const changed = await pruneClosedBugFromCache('gh-2');
+    assert.equal(changed, true);
+    const ov = loadOverview();
+    assert.equal(ov.repos.length, 2);
+    assert.deepEqual(ov.repos[0].pendingBugs.map(b => b.id), ['gh-1']);
+    assert.deepEqual(ov.queue.map(b => b.id), ['gh-1', 'gh-3']);
+  });
+
+  it('returns false when bug is not cached', async () => {
+    const { pruneClosedBugFromCache } = await import('../lib/close.mjs');
+    assert.equal(await pruneClosedBugFromCache('gh-nope'), false);
   });
 });
