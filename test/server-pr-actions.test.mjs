@@ -16,6 +16,18 @@ describe('server pr lifecycle routes', () => {
   let origClose;
   let closeCalls;
 
+  function get(pathname) {
+    return new Promise((resolve, reject) => {
+      const opts = { hostname: '127.0.0.1', port, path: pathname, method: 'GET' };
+      const req = http.request(opts, res => {
+        let buf = '';
+        res.on('data', c => buf += c);
+        res.on('end', () => resolve({ status: res.statusCode, json: JSON.parse(buf) }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  }
   function post(pathname, body) {
     return new Promise((resolve, reject) => {
       const data = JSON.stringify(body);
@@ -175,5 +187,101 @@ describe('server pr lifecycle routes', () => {
     const r = await post('/api/prs/group/proj/1/ready', {});
     assert.equal(r.status, 400);
     assert.equal(r.json.code, 'GITHUB_ONLY');
+  });
+
+  it('comments returns normalized thread', async () => {
+    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '', url: 'https://github.com/o/r/pull/1' });
+    const orig = githubProvider.listComments;
+    githubProvider.listComments = async () => [
+      { id: 1, author: 'amy', body: 'lgtm', createdAt: '2026-01-01T00:00:00Z', url: 'https://github.com/o/r/pull/1#issuecomment-1' },
+      { id: 2, author: 'bob', body: 'needs work', createdAt: '2026-01-02T00:00:00Z', url: null },
+    ];
+    try {
+      const r = await get('/api/prs/o/r/1/comments');
+      assert.equal(r.status, 200);
+      assert.equal(r.json.scm, 'github');
+      assert.equal(r.json.comments.length, 2);
+      assert.equal(r.json.comments[0].author, 'amy');
+    } finally {
+      if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
+    }
+  });
+
+  it('comments caps at 100 with more count', async () => {
+    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '', url: 'https://github.com/o/r/pull/1' });
+    const orig = githubProvider.listComments;
+    const many = Array.from({ length: 150 }, (_, i) => ({ id: i, author: 'a', body: `c${i}`, createdAt: null, url: null }));
+    githubProvider.listComments = async () => many;
+    try {
+      const r = await get('/api/prs/o/r/1/comments');
+      assert.equal(r.status, 200);
+      assert.equal(r.json.comments.length, 100);
+      assert.equal(r.json.more, 50);
+      assert.ok(r.json.moreLink, 'more links back to the PR');
+    } finally {
+      if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
+    }
+  });
+
+  it('comments on missing PR returns 404', async () => {
+    githubProvider.getPR = async () => { throw new Error('Not Found'); };
+    const r = await get('/api/prs/o/r/999/comments');
+    assert.equal(r.status, 404);
+    assert.equal(r.json.code, 'PR_NOT_FOUND');
+  });
+
+  it('comments with fail-closed host returns 400', async () => {
+    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
+    const orig = githubProvider.listComments;
+    githubProvider.listComments = async () => { throw new Error('forgejo: repo o/r host unknown and 2 forgejo hosts configured — refusing to guess; set hosts["x"]="forgejo"'); };
+    try {
+      const r = await get('/api/prs/o/r/1/comments');
+      assert.equal(r.status, 400);
+      assert.equal(r.json.code, 'UNKNOWN_HOST');
+    } finally {
+      if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
+    }
+  });
+
+  it('comments degrades to [] when the fetch fails', async () => {
+    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
+    const orig = githubProvider.listComments;
+    githubProvider.listComments = async () => { throw new Error('boom'); };
+    try {
+      const r = await get('/api/prs/o/r/1/comments');
+      assert.equal(r.status, 200);
+      assert.deepEqual(r.json.comments, []);
+      assert.match(r.json.note || '', /boom/);
+    } finally {
+      if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
+    }
+  });
+
+  it('bulk-close closes all and summarizes', async () => {
+    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: 'x' });
+    const r = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }, { repo: 'o/r', pr: 2 }], comment: 'bye' });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, true);
+    assert.equal(r.json.summary.total, 2);
+    assert.equal(r.json.summary.succeeded, 2);
+    assert.equal(r.json.results.length, 2);
+    assert.equal(r.json.results[0].repo, 'o/r');
+  });
+
+  it('bulk-close records per-item 409 without throwing', async () => {
+    githubProvider.getPR = async (repo, pr) => (String(pr) === '2' ? { number: 2, state: 'CLOSED', body: '' } : { number: 1, state: 'OPEN', body: '' });
+    const r = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }, { repo: 'o/r', pr: 2 }] });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, false);
+    assert.equal(r.json.summary.succeeded, 1);
+    assert.equal(r.json.summary.failed, 1);
+    assert.equal(r.json.results[1].ok, false);
+    assert.equal(r.json.results[1].code, 'ALREADY_CLOSED');
+  });
+
+  it('bulk-close rejects over 50 items', async () => {
+    const items = Array.from({ length: 51 }, (_, i) => ({ repo: 'o/r', pr: i + 1 }));
+    const r = await post('/api/prs/bulk-close', { items });
+    assert.equal(r.status, 400);
   });
 });

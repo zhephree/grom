@@ -24,8 +24,10 @@
     "autoDiscover": true,
     "maxAutoDiscovered": 50,
     "autofixModel": "anthropic/claude-haiku-4.5",
-    "autofixTimeout": "15m"
+    "autofixTimeout": "15m",
+    "merge": {"blockOnChangesRequested": false}
   },
+  "_comment_merge": "defaults.merge.blockOnChangesRequested (default false) optionally blocks merges on CHANGES_REQUESTED reviews; force/--force still overrides. repos[].merge accepts a strategy string (squash|merge|rebase) or {strategy, blockOnChangesRequested}",
   "repos": {
     "myco/forgejo-app": {
       "path": "~/code/forgejo-app",
@@ -37,6 +39,7 @@
       "bugs": "github",
       "scm": "github",
       "merge": "squash",
+      "_comment_merge_repo": "or {\"strategy\": \"squash\", \"blockOnChangesRequested\": true} to block merges on CHANGES_REQUESTED reviews (force overrides)",
       "deploy": {
         "type": "ssh-pull",
         "host": "deploy@prod.example.com",

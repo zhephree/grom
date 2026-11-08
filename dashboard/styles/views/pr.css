@@ -298,3 +298,18 @@
 .pr-action-stack{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .pr-action-text{width:100%;min-height:88px;resize:vertical}
 .pr-action-state{width:auto;align-self:flex-start}
+.pr-action-summary{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.pr-action-line{font-family:Space Grotesk;font-size:11px;color:var(--text-secondary)}
+
+/* read-only conversation timeline (collapsible, below description) */
+.pr-timeline{background:var(--surface-background);border:1px solid var(--border-default);border-radius:var(--box-border-radius,12px);margin:12px 20px 0;overflow:hidden}
+.pr-timeline-head{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none}
+.pr-timeline-head::-webkit-details-marker{display:none}
+.pr-timeline.is-open .pr-timeline-head{border-bottom:1px solid var(--border-default)}
+.pr-timeline-body{display:flex;flex-direction:column;gap:10px;padding:12px 14px}
+.pr-comment{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--border-default);padding-top:10px}
+.pr-comment:first-child{border-top:none;padding-top:0}
+.pr-comment-head{display:flex;align-items:center;gap:8px}
+.pr-comment-author{font-family:Space Grotesk;font-size:11px;font-weight:700;color:var(--text-primary)}
+.pr-comment-date{font-family:Space Grotesk;font-size:10px;font-weight:500;color:var(--text-faint)}
+.pr-comment-body{font-size:12px;color:var(--text-secondary)}

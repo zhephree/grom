@@ -102,3 +102,50 @@ Change:
 - `lib/state.mjs`: `saveOverview` has the same guard as a last resort — it refuses to shrink `14 → 1` and merges stale repos on `14 → ~5` drops, so a direct `buildOverview` caller can't wipe the cache either. One-repo legitimate removals (`14 → 13`) still go through.
 
 Notes: real repo deletions (checkout removed, `config.repos` entry removed, or `scanRoots` narrowed) will eventually win once the ratio stays < 0.6 across polls and the cached path no longer exists. The fix is about not deleting repos while a scan is in progress.
+
+## 2026-11-08 — PR lifecycle v1.2 (timeline, gating, batch, wording)
+
+Shipped read-only timeline (`GET /api/prs/:repo/:n/comments`, capped at 100),
+opt-in `CHANGES_REQUESTED` merge gate (`defaults.merge` /
+`repos[repo].merge` `blockOnChangesRequested`, default off, `force`
+overrides), bulk close (`POST /api/prs/bulk-close`, max 50, per-item
+results), human-readable linked-issue wording, and CLI comma PR lists.
+
+Decisions worth remembering:
+
+- `merge` accepts a string (`squash|merge|rebase`) or
+  `{strategy, blockOnChangesRequested}`. Strings stay valid forever —
+  normalize at read time via `normalizeMergeConfig`/`getMergeConfig`
+  (`lib/config.mjs`), never rewrite the user's file. `validateConfig`
+  accepts both shapes; `ensureDefaultConfig` adds nothing (no migration
+  writes). Dashboard preserves the string shape when only a strategy is
+  set, writes the object shape only when the gate is on.
+- `github.mjs`/`gitlab.mjs` import `swallowBranchDeleteError` from
+  `scm/base.mjs`, which also imports the providers — so the registry in
+  `base.mjs` is lazy (`providers()` function, not a top-level map).
+  Importing `github.mjs` first otherwise throws at eval time (TDZ on the
+  half-initialized cycle). Seen as `ReferenceError: Cannot access
+  'githubProvider' before initialization` in `test/server-pr-actions`.
+- Bitbucket keeps its own branch-delete flow (bb-missing hint + Cloud API
+  fallback) and Forgejo stays response-code based; only github/gitlab
+  route through the shared helper.
+- Timeline degrades gracefully: provider without comments API → 200 `[]`
+  + note, fetch failure → 200 `[]` + note, fail-closed Forgejo host →
+  400 `UNKNOWN_HOST`, missing PR → 404. Cap 100 with `more` + `moreLink`.
+- Dashboard timeline cache is `window._prCommentsCache[repo:pr]`,
+  invalidated on close/reopen/review success and 409 refresh; expanded
+  state survives the post-action re-render.
+- State toggles (`OPEN`/`MERGED`/`CLOSED`) already existed in the PR
+  filter panel, so batch visibility needed only the bulk Close/Decline
+  button (label switches to Decline when every selected open PR is
+  bitbucket).
+- `attemptPrAction` success now also returns `repo` + `pr` (additive) so
+  bulk-close results correlate without a second lookup.
+
+Manual matrix (dry-run, no live forges available here): `devflow pr
+close o/r 1,2`, `reopen o/r 3,4`, gitlab/bitbucket close, and forgejo
+review all print the right provider commands; `config.example.json`
+passes strict `validateConfig`. Live-forge exercise (GH timeline +
+gating on, GL note+label, BB decline prefix + bb-missing toast, FJ
+close probe→PATCH + protected-branch warning) still wants a real
+4-forge pass before calling this done.
