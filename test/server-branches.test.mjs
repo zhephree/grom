@@ -237,9 +237,47 @@ describe('server branches + create', () => {
       assert.ok(Date.now() - start < 4500, 'expected return inside the prs budget');
       assert.equal(data.timings.prsRaced, true);
       assert.deepEqual(data.openPrBranches, []);
+      // GH-128: unknown PR state must be explicit so the banner stops nudging
+      assert.equal(data.prsIncomplete, true);
     } finally {
       githubProvider.listPRs = orig;
     }
+  });
+
+  it('marks prsIncomplete when listPRs throws (GH-128)', async () => {
+    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const execFn = async (args) => {
+      const cmd = args.join(' ');
+      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\n` };
+      if (cmd.includes('rev-list')) return { stdout: '1\n' };
+      return { stdout: '' };
+    };
+    const orig = githubProvider.listPRs;
+    githubProvider.listPRs = async () => { throw new Error('boom'); };
+    try {
+      const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
+      assert.equal(data.prsIncomplete, true);
+      assert.deepEqual(data.openPrBranches, []);
+    } finally {
+      githubProvider.listPRs = orig;
+    }
+  });
+
+  it('prsIncomplete is false when the PR list resolves (GH-128)', async () => {
+    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const execFn = async (args) => {
+      const cmd = args.join(' ');
+      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\n` };
+      if (cmd.includes('rev-list')) return { stdout: '1\n' };
+      return { stdout: '' };
+    };
+    const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
+    assert.equal(data.prsIncomplete, false);
+    assert.deepEqual(data.openPrBranches, ['feat-a']);
   });
 });
 
