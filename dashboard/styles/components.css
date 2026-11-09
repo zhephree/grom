@@ -55,8 +55,7 @@
 .toast{position:fixed;bottom:20px;right:20px;background:var(--black);color:var(--white);padding:10px 14px;border-radius:var(--radius-control);font-size:12px;font-weight:600;box-shadow:0 4px 16px var(--overlay-shadow);display:none;z-index:60;max-width:360px}
 .toast.is-visible{display:block}
 
-/* background task queue — global floating bar (bottom-right card) */
-.task-bar{position:fixed;bottom:16px;right:16px;width:360px;max-width:calc(100vw - 32px);background:var(--surface-background);border:1px solid var(--border-default);border-radius:var(--card-border-radius);box-shadow:0 8px 28px var(--overlay-shadow);z-index:55;display:none;overflow:hidden}
+/* background task queue — global floating bar (bottom-right card) */.task-bar{position:fixed;bottom:16px;right:16px;width:360px;max-width:calc(100vw - 32px);background:var(--surface-background);border:1px solid var(--border-default);border-radius:var(--card-border-radius);box-shadow:0 8px 28px var(--overlay-shadow);z-index:55;display:none;overflow:hidden}
 .task-bar.is-visible{display:block}
 .task-bar__head{display:flex;align-items:center;gap:8px;padding:10px 12px}
 .task-bar__title{font-size:12px;font-weight:700;color:var(--text-primary);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -435,3 +434,13 @@ select.config-input { background-position: right 10px center, 0 0; } /* keep its
 
 @media (prefers-reduced-motion: reduce) { .switch-slider, .switch-slider:before { transition: none; } }
 @media (forced-colors: active) { .switch-slider { box-shadow: none; } .switch-slider:before { box-shadow: none; border: 1px solid CanvasText; } }
+
+/* Split button (bug close: primary Resolved + arrow dropdown) */
+.btn-group{position:relative;display:inline-flex;align-items:stretch}
+.btn-group--split .btn.primary:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.btn--split-arrow{border-top-left-radius:0;border-bottom-left-radius:0;margin-left:-1px;padding:7px 10px}
+.dropdown{position:absolute;top:calc(100% + 4px);right:0;min-width:220px;background:var(--surface-background);border:1px solid var(--border-default);border-radius:var(--card-border-radius);box-shadow:0 8px 28px var(--overlay-shadow);z-index:56;display:flex;flex-direction:column;overflow:hidden}
+.dropdown.is-open{display:flex}
+.dropdown [role="menuitem"]{background:none;border:none;text-align:left;padding:10px 14px;font-size:12px;font-weight:600;color:var(--text-primary);cursor:pointer}
+.dropdown [role="menuitem"]:hover{background:var(--surface-hover-background)}
+.dropdown [role="menuitem"]:focus-visible{outline:2px solid var(--blue-600);outline-offset:-2px}

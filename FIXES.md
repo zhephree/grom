@@ -2,6 +2,24 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-08 — `devflow serve restart` spawned a doomed server onto a busy port
+
+Restarting the dashboard (`serve restart` on :4747) printed `still busy after kill` and then spawned a replacement anyway — which died instantly with `EADDRINUSE` ("port 4747 already in use" in `serve.log`), leaving the stale pre-fonts server (pid 81157, started before `dashboard/styles/fonts.css` existed) holding the port. So `/styles/fonts.css` 404'd no matter how many times the user restarted: the HTML was new, the server was old.
+
+Fixed:
+- `lib/cmd/serve.mjs` `cmdServe` restart path now re-checks `portBusy()` after the kill and throws instead of spawning when the port is still held (`kill $(lsof -ti :PORT)` hint), so a failed kill is loud instead of a silent EADDRINUSE death. Also fixed the misleading `still listening — forcing` message (nothing was forced; the spawn below just crashed).
+- Killed the stale server, started fresh on :4747, verified `/`, `/styles/fonts.css`, and a woff2 all 200, then ran `serve restart` again to confirm stop → start → 200 end to end. Full suite: 374 pass.
+
+## 2026-11-08 — detail reopen fell into the legacy `update` fallback on "Bug not found"
+
+While building bug-detail parity v1 I caught this live: `POST /api/bugs/bug_nope/reopen` ran `detail bugs update bug_nope --state open` (which doesn't exist on this CLI) instead of surfacing the real `reopen` failure. Root cause: `detailBugsReopen()` in `lib/bugs/detail.mjs` matched the old-CLI fallback on bare `/not found|usage/i` — and the real CLI reports missing bugs as "Bug not found or access denied", so every genuinely-missing bug took the legacy path and produced a confusing `unrecognized subcommand 'update'` error.
+
+Fixed:
+- New `isUnknownCommandError()` in `lib/bugs/detail.mjs` matches only missing-subcommand signatures (`unknown command`, `no such (sub)command`, `unrecognized subcommand`, `not recognized`, `is [not|n't] a …command`) — never a lookup miss.
+- Both `detailBugsReopen()` levels use it: first failure on an old CLI falls back to `update --state open`, and if that is *also* an unknown command it throws `{code:'UNSUPPORTED'}` (400, "detail CLI too old") instead of leaking exec noise.
+- `lib/close.mjs` `reopenBugAndIssues()` maps the helper to `UNSUPPORTED` too, keeping the provider-object path (used by tests) consistent with the real-CLI path.
+- Regression test in `test/bug-close-reopen.test.mjs`: the live 403 "Bug not found" message returns `false`, old-CLI strings return `true`. Full suite: 367 pass.
+
 ## 2026-11-07 — stale 66-repo overview survived detail-mode switch via stabilization loop
 
 Live discovery was correct at 14 repos (`detail repos list` = 14, `devflow repos` = matched 14 / ignored 56) but the dashboard kept showing 66 from `~/.cache/devflow/overview.json` (built 06:29 via the hybrid github path). Two guards conspired: `stabilizeMatched()` in `lib/server.mjs` saw the 66 -> 14 drop as transient (drop >= 3, ratio < 0.6) and re-injected 52 cached repos, and `saveOverview()` in `lib/state.mjs` re-merged the same missing set on every write — so the cache never converged. The path-exists fallback kept hybrid auto-discovered repos (micropython, wesbos, etc.) that are outside the detail registry.
