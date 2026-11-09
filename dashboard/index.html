@@ -1476,7 +1476,9 @@ function renderPRsList(){
   const allFilteredSelected = all.length>0 && all.every(pr=> bulkSelected.has(bulkKey(pr)));
   const someFilteredSelected = !allFilteredSelected && all.some(pr=> bulkSelected.has(bulkKey(pr)));
   let h='<div class="list-toolbar"><button class="btn" id="backBtn">← Queue</button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span><button class="btn btn--filter" id="prFilterBtn">Filter</button></div></div>';
-  h+='<div class="list-wrap"><div class="list-card">';
+  h+='<div class="list-wrap">';
+  if(globalRepo!=null) h+=`<div id="createPrSlot"></div>`;
+  h+='<div class="list-card">';
   h+='<div class="list-head"><span class="filter-label">Open PRs · '+all.length+(all.length!==allRaw.length?' / '+allRaw.length:'')+'</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select></div></div>';
   // bulk action bar
   h+='<div class="bulk-bar'+(selectedCount?' is-active':'')+'">';
@@ -1634,6 +1636,7 @@ function renderPRsList(){
   if(repoList2) repoList2.scrollTop=prevRepoScroll;
   $app.querySelectorAll('[data-pr]').forEach(btn=> btn.addEventListener('click',()=>{ selectedRepo=btn.dataset.repo; selectedPR=btn.dataset.pr; view='pr';pushUrl();render(); }));
   $app.querySelectorAll('[data-pr-row]').forEach(row=> row.addEventListener('click',(e)=>{ if(e.target.closest('button') || e.target.closest('input[type="checkbox"]')) return; const [repo,num]=row.dataset.prRow.split(':'); selectedRepo=repo; selectedPR=num; view='pr';pushUrl();render(); }));
+  if(globalRepo!=null) mountCreatePrSlot(globalRepo, 'createPrSlot');
 }
 
 function renderReposList(){
@@ -1978,6 +1981,7 @@ function renderRepo(){
   h+=`<div class="repo-detail-layout repo-detail-body">`;
   // Left: lists
   h+=`<div class="detail-main">`;
+  h+=`<div id="createPrSlot"></div>`;
   // Pending bugs card
   h+=`<div class="panel-card"><div class="panel-head"><span class="filter-label">Pending bugs · ${bugCount}</span><div id="autoFixNextHeader" class="autofix-next${bugCount?'':' is-off'}"><span class="autofix-next-label">Auto-fix next</span><span class="autofix-next-arrow">→</span></div></div>`;
   if(!r.pendingBugs.length) h+=`<div class="empty-note">No pending bugs.</div>`;
@@ -2066,6 +2070,7 @@ function renderRepo(){
       }
     });
   });
+  mountCreatePrSlot(selectedRepo, 'createPrSlot');
 }
 
 function scmLabel(scm){ const s=String(scm||'github').toLowerCase(); if(s==='gitlab') return 'GitLab'; if(s==='bitbucket') return 'Bitbucket'; if(s==='forgejo') return 'Forgejo'; return 'GitHub'; }
@@ -2776,6 +2781,146 @@ function openPrActionModal(repo, prNum, action, bugId){
       btn.disabled=false;
       btn.innerHTML=ansiToHtml(confirmLabels[action]||action);
       if(cancelBtn) cancelBtn.disabled=false;
+    }
+  };
+}
+// --- create PR: nudge banner + picker (stateless, no timer, 60s branch cache) ---
+window._branchesCache = window._branchesCache || new Map();
+window._branchesInflight = window._branchesInflight || new Map();
+async function ensureBranches(repo, opts={}){
+  const force = !!opts.force;
+  const now = Date.now();
+  const cached = window._branchesCache.get(repo);
+  if(!force && cached && (now - cached.at) < 60000) return cached.data;
+  if(window._branchesInflight.has(repo)) return window._branchesInflight.get(repo);
+  const p = (async()=>{
+    try{
+      const r = await fetch(`/api/repos/${repo}/branches`);
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(j.error || ('branch list failed (' + r.status + ')'));
+      const data = { repo, defaultBranch: j.defaultBranch || 'main', defaultBranchSource: j.defaultBranchSource || 'fallback', branches: j.branches || [], openPrBranches: j.openPrBranches || [], source: j.source || 'api', warning: j.warning || null, scm: j.scm || getRepoScmHost(repo).scm };
+      window._branchesCache.set(repo, { at: Date.now(), data });
+      return data;
+    }catch(e){
+      // offline / fetch fail: modal still opens with manual entry, banner stays hidden
+      if(cached) return cached.data;
+      return { repo, defaultBranch: 'main', defaultBranchSource: 'fallback', branches: [], openPrBranches: [], source: 'api', warning: String(e.message || e).slice(0, 300), scm: getRepoScmHost(repo).scm, _error: String(e.message || e) };
+    }finally{
+      window._branchesInflight.delete(repo);
+    }
+  })();
+  window._branchesInflight.set(repo, p);
+  return p;
+}
+function pickBannerCandidate(data){
+  if(!data || !Array.isArray(data.branches) || !data.branches.length) return null;
+  const nowSec = Date.now() / 1000;
+  const dayAgo = nowSec - 24 * 3600;
+  const cands = (data.branches || []).filter(b => b.name !== data.defaultBranch && !b.hasOpenPr && (b.lastCommitAt || 0) > dayAgo && b.aheadOfBase !== false);
+  if(!cands.length) return null;
+  cands.sort((a, b)=>{
+    const aFix = /^fix\//i.test(a.name) ? 1 : 0;
+    const bFix = /^fix\//i.test(b.name) ? 1 : 0;
+    if(aFix !== bFix) return aFix - bFix;
+    return (b.lastCommitAt || 0) - (a.lastCommitAt || 0);
+  });
+  return cands[0];
+}
+function createPrBannerHtml(repo, data){
+  const cand = pickBannerCandidate(data);
+  if(!cand) return `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__meta mono">${esc(data.defaultBranch)} · ${esc(String((data.branches || []).length))} branches</span>${data.warning ? `<span class="create-pr-banner__warn">${esc(data.warning.slice(0, 160))}</span>` : ''}<button class="btn" data-create-pr-all="${esc(repo)}">＋ New PR</button></div>`;
+  return `<div class="create-pr-banner"><span class="create-pr-banner__dot"></span><span class="create-pr-banner__text">Recent push to <strong class="mono">${esc(cand.name)}</strong> · Create PR → <strong class="mono">${esc(data.defaultBranch)}</strong></span><button class="btn primary btn--create-pr" data-create-pr="${esc(repo)}" data-preselect="${esc(cand.name)}">Create PR</button><button class="btn" data-create-pr-all="${esc(repo)}">All branches…</button></div>`;
+}
+function mountCreatePrSlot(repo, slotId){
+  const slot = document.getElementById(slotId);
+  if(!slot) return;
+  slot.innerHTML = `<div class="create-pr-banner is-loading"><span class="spinner spinner--sm"></span><span class="meta">Checking branches…</span><button class="btn" data-create-pr-all="${esc(repo)}">＋ New PR</button></div>`;
+  slot.querySelector('[data-create-pr-all]')?.addEventListener('click', async()=>{
+    const data = await ensureBranches(repo);
+    openCreatePrModal(repo, data, null);
+  });
+  ensureBranches(repo).then(data=>{
+    if(!document.getElementById(slotId)) return;
+    if(data._error && !(data.branches || []).length){
+      slot.innerHTML = `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__warn">${esc((data.warning || 'branch list unavailable').slice(0, 160))}</span><button class="btn" data-create-pr-all="${esc(repo)}">＋ New PR</button></div>`;
+    } else {
+      slot.innerHTML = createPrBannerHtml(repo, data);
+    }
+    slot.querySelector('[data-create-pr]')?.addEventListener('click', async(e)=>{
+      const pre = e.currentTarget.dataset.preselect || null;
+      const fresh = await ensureBranches(repo);
+      openCreatePrModal(repo, fresh, pre);
+    });
+    slot.querySelector('[data-create-pr-all]')?.addEventListener('click', async()=>{
+      const fresh = await ensureBranches(repo);
+      openCreatePrModal(repo, fresh, null);
+    });
+  });
+}
+function openCreatePrModal(repo, data, preselectHead){
+  data = data || { branches: [], defaultBranch: 'main', openPrBranches: [] };
+  const branches = (data.branches || []).slice().sort((a, b)=>(b.lastCommitAt || 0) - (a.lastCommitAt || 0));
+  const fresh = branches.filter(b=>!b.hasOpenPr);
+  const withPr = branches.filter(b=>b.hasOpenPr);
+  const scm = (data.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
+  const isBitbucket = scm === 'bitbucket';
+  const def = data.defaultBranch || 'main';
+  const opt = (b, sel)=>`<option value="${esc(b.name)}"${sel ? ' selected' : ''}>${esc(b.displayName || b.name)}${b.lastCommitAt ? ' · ' + fmtAge((b.lastCommitAt || 0) * 1000) : ''}</option>`;
+  const headOpts = `<optgroup label="Recent branches">${fresh.map(b=>opt(b, (preselectHead || '') === b.name)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup><optgroup label="With open PR (deprioritized)">${withPr.map(b=>opt(b, (preselectHead || '') === b.name)).join('') || '<option value="" disabled>none</option>'}</optgroup>`;
+  // base defaults to the real default branch; allow any branch as base
+  const baseOpts = `<optgroup label="Branches">${branches.map(b=>opt(b, b.name === def)).join('')}</optgroup>`;
+  const box = document.getElementById('modalBox');
+  box.innerHTML = `<div class="modal-pad create-pr-modal__form"><h3 class="modal-title">New PR in ${esc(repo)}</h3><div class="meta">POST <span class="mono">/api/prs/create</span> · provider: <span class="mono">${esc(scm)}</span>${data.warning ? ` · <span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span>` : ''}</div>`
+    + `<div class="modal-stack"><label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>`
+    + `<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select">${baseOpts}</select>`
+    + `<label class="filter-label">Title (required)</label><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">`
+    + `<label class="filter-label">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text" placeholder="Description (markdown)"></textarea>`
+    + (isBitbucket ? `<div class="meta">draft not supported on this host</div>` : `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label>`)
+    + `</div><div class="modal-row modal-row--spaced"><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div><div id="createPrOut" class="stream modal-output"></div></div>`;
+  document.getElementById('modal').classList.add('open');
+  const titleEl = document.getElementById('createPrTitle');
+  const doBtn = document.getElementById('createPrDo');
+  titleEl.addEventListener('input', ()=>{ doBtn.disabled = !titleEl.value.trim(); });
+  // preselect head if the banner gave us one
+  if(preselectHead){
+    const headEl = document.getElementById('createPrHead');
+    if(headEl) headEl.value = preselectHead;
+  }
+  document.getElementById('createPrCancel').onclick = ()=> document.getElementById('modal').classList.remove('open');
+  doBtn.onclick = async()=>{
+    const head = document.getElementById('createPrHead')?.value || '';
+    const base = document.getElementById('createPrBase')?.value || '';
+    const title = (titleEl.value || '').trim();
+    const bodyV = document.getElementById('createPrBody')?.value || '';
+    const draft = !!document.getElementById('createPrDraft')?.checked;
+    if(!head || !base || !title){ showToast('Head, base, and title are required', 2500); return; }
+    if(head === base){ showToast('Head and base must differ', 2500); return; }
+    const out = document.getElementById('createPrOut');
+    out.classList.add('is-visible');
+    out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating PR ${esc(head)} → ${esc(base)}…</span></div>`;
+    doBtn.disabled = true;
+    try{
+      const r = await fetch('/api/prs/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, head, base, title, body: bodyV, draft: isBitbucket ? false : draft }) });
+      const j = await r.json().catch(()=>({}));
+      if(r.status === 409 && j.code === 'ALREADY_EXISTS'){
+        out.innerHTML = `<div>A PR already exists for this branch — ${j.existingUrl ? `<a href="${esc(j.existingUrl)}" target="_blank" rel="noopener">View PR${j.existingNumber ? ' #' + esc(String(j.existingNumber)) : ''}</a>` : esc(j.error || 'duplicate') }</div>`;
+        doBtn.disabled = false;
+        doBtn.textContent = 'Close';
+        doBtn.onclick = ()=> document.getElementById('modal').classList.remove('open');
+        return;
+      }
+      if(!r.ok) throw new Error(j.error || ('create failed (' + r.status + ')'));
+      showToast(`PR #${j.pr?.number ?? '?'} created`, 2500);
+      window._branchesCache.delete(repo);
+      out.innerHTML = `Created ✓ ${j.pr?.url ? `<a href="${esc(j.pr.url)}" target="_blank" rel="noopener">${esc(j.pr.url)}</a>` : ''}`;
+      document.getElementById('modal').classList.remove('open');
+      await load({ isAuto: true });
+      if(j.pr?.number != null){
+        selectedRepo = repo; selectedPR = String(j.pr.number); view = 'pr'; pushUrl(); render();
+      } else { render(); }
+    }catch(e){
+      out.innerHTML = ansiToHtml('Failed: ' + (e.message || String(e)));
+      doBtn.disabled = !titleEl.value.trim();
     }
   };
 }

@@ -1,0 +1,192 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+describe('server branches + create', () => {
+  let server;
+  let port;
+  let tmpDir;
+  let repoPath;
+  let githubProvider;
+  let origListPRs;
+  let origCreate;
+
+  function req(method, pathname, body, headers = {}) {
+    return new Promise((resolve, reject) => {
+      const data = body ? JSON.stringify(body) : null;
+      const opts = {
+        hostname: '127.0.0.1', port, path: pathname, method,
+        headers: { ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}), ...headers },
+      };
+      const r = http.request(opts, (res) => {
+        let buf = '';
+        res.on('data', (c) => { buf += c; });
+        res.on('end', () => {
+          let json = null;
+          try { json = JSON.parse(buf); } catch { json = { _raw: buf }; }
+          resolve({ status: res.statusCode, json });
+        });
+      });
+      r.on('error', reject);
+      if (data) r.write(data);
+      r.end();
+    });
+  }
+
+  before(async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-branches-test-'));
+    repoPath = path.join(tmpDir, 'repo');
+    fs.mkdirSync(repoPath, { recursive: true });
+    execFileSync('git', ['init', '-b', 'main', repoPath]);
+    execFileSync('git', ['-C', repoPath, 'config', 'user.email', 't@t.t']);
+    execFileSync('git', ['-C', repoPath, 'config', 'user.name', 't']);
+    fs.writeFileSync(path.join(repoPath, 'a.txt'), 'hi\n');
+    execFileSync('git', ['-C', repoPath, 'add', '.']);
+    execFileSync('git', ['-C', repoPath, 'commit', '-m', 'init']);
+    execFileSync('git', ['-C', repoPath, 'checkout', '-b', 'feat-a']);
+    fs.writeFileSync(path.join(repoPath, 'b.txt'), 'a\n');
+    execFileSync('git', ['-C', repoPath, 'add', '.']);
+    execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat a']);
+    execFileSync('git', ['-C', repoPath, 'checkout', 'main']);
+    execFileSync('git', ['-C', repoPath, 'checkout', '-b', 'feat-b']);
+    fs.writeFileSync(path.join(repoPath, 'c.txt'), 'b\n');
+    execFileSync('git', ['-C', repoPath, 'add', '.']);
+    execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat b']);
+
+    const cfgDir = path.join(tmpDir, 'config');
+    fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, 'devflow/config.json'), JSON.stringify({
+      scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0 }, auth: { mode: 'off' }, notify: 'auto',
+      repos: { 'o/r': { scm: 'github', path: repoPath } },
+      defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
+    }, null, 2));
+    process.env.XDG_CONFIG_HOME = cfgDir;
+    process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
+    delete process.env.DEVFLOW_TOKEN;
+
+    ({ githubProvider } = await import('../lib/scm/github.mjs'));
+    origListPRs = githubProvider.listPRs;
+    origCreate = githubProvider.createPR;
+    githubProvider.listPRs = async () => [{ number: 1, state: 'OPEN', headRefName: 'feat-a', title: 'x' }];
+    githubProvider.createPR = async (repo, { head, base, title, draft }) => ({ number: 12, url: `https://github.com/${repo}/pull/12`, title, headRefName: head, baseRefName: base, isDraft: !!draft });
+
+    const { createServer } = await import('../lib/server.mjs');
+    server = createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  });
+
+  after(() => {
+    if (githubProvider) {
+      githubProvider.listPRs = origListPRs;
+      if (origCreate) githubProvider.createPR = origCreate; else delete githubProvider.createPR;
+    }
+    return new Promise((resolve) => {
+      server.close(resolve);
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    });
+  });
+
+  it('GET branches returns picker shape with open-PR deprioritized', async () => {
+    const r = await req('GET', '/api/repos/o/r/branches');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.repo, 'o/r');
+    assert.ok(r.json.defaultBranch, 'has default');
+    assert.ok(Array.isArray(r.json.branches));
+    assert.ok(r.json.branches.length >= 2);
+    assert.deepEqual(r.json.openPrBranches, ['feat-a']);
+    // feat-a has an open PR so it sorts after feat-b despite dates
+    const names = r.json.branches.map((b) => b.name);
+    assert.ok(names.indexOf('feat-b') < names.indexOf('feat-a'), `expected feat-b before feat-a, got ${names}`);
+    assert.equal(r.json.source, 'local');
+    assert.equal(r.json.path, repoPath);
+  });
+
+  it('POST validation: head===base is 400 BAD_HEAD', async () => {
+    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'feat-b', title: 'x' });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, 'BAD_HEAD');
+  });
+
+  it('POST validation: missing title is 400', async () => {
+    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'main', title: '  ' });
+    assert.equal(r.status, 400);
+  });
+
+  it('POST validation: unknown head hints at push', async () => {
+    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'nope-zzz', base: 'main', title: 'x' });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, 'BRANCH_NOT_FOUND');
+    assert.match(r.json.error, /git push origin/);
+  });
+
+  it('POST maps ALREADY_EXISTS to 409', async () => {
+    githubProvider.createPR = async () => { const e = new Error('already exists: https://github.com/o/r/pull/9'); e.code = 'ALREADY_EXISTS'; e.existingUrl = 'https://github.com/o/r/pull/9'; e.existingNumber = 9; throw e; };
+    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'main', title: 'x' });
+    assert.equal(r.status, 409);
+    assert.equal(r.json.code, 'ALREADY_EXISTS');
+    assert.equal(r.json.existingNumber, 9);
+    githubProvider.createPR = origCreate;
+    githubProvider.createPR = async (repo, { head, base, title, draft }) => ({ number: 12, url: `https://github.com/${repo}/pull/12`, title, headRefName: head, baseRefName: base, isDraft: !!draft });
+  });
+
+  it('POST success is 201', async () => {
+    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'main', title: 'my pr', draft: false });
+    assert.equal(r.status, 201);
+    assert.equal(r.json.ok, true);
+    assert.equal(r.json.pr.number, 12);
+  });
+
+  it('GET unknown repo is 400', async () => {
+    const r = await req('GET', '/api/repos/nope/nope/branches');
+    assert.equal(r.status, 400);
+  });
+});
+
+describe('server branches auth gate', () => {
+  it('proxied branches + create require token when set', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-br-auth-'));
+    const cfgDir = path.join(tmp, 'config');
+    fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
+    const token = 'test-token-1234567890-abcdef';
+    fs.writeFileSync(path.join(cfgDir, 'devflow/config.json'), JSON.stringify({
+      scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0, token }, auth: { mode: 'token' }, notify: 'auto',
+      repos: {}, defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
+    }, null, 2));
+    const prevCfg = process.env.XDG_CONFIG_HOME;
+    const prevCache = process.env.XDG_CACHE_HOME;
+    const prevTok = process.env.DEVFLOW_TOKEN;
+    process.env.XDG_CONFIG_HOME = cfgDir;
+    process.env.XDG_CACHE_HOME = path.join(tmp, 'cache');
+    process.env.DEVFLOW_TOKEN = token;
+    const { createServer } = await import('../lib/server.mjs');
+    const srv = createServer();
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const p = srv.address().port;
+    const proxied = (method, pathname, body) => new Promise((resolve, reject) => {
+      const data = body ? JSON.stringify(body) : null;
+      const opts = {
+        hostname: '127.0.0.1', port: p, path: pathname, method,
+        headers: { 'X-Forwarded-For': '1.2.3.4', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}) },
+      };
+      const q = http.request(opts, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve({ status: res.statusCode })); });
+      q.on('error', reject);
+      if (data) q.write(data);
+      q.end();
+    });
+    try {
+      assert.equal((await proxied('GET', '/api/repos/o/r/branches')).status, 401);
+      assert.equal((await proxied('POST', '/api/prs/create', { repo: 'o/r', head: 'a', base: 'main', title: 't' })).status, 401);
+    } finally {
+      await new Promise((r) => srv.close(r));
+      if (prevCfg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevCfg;
+      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prevCache;
+      if (prevTok === undefined) delete process.env.DEVFLOW_TOKEN; else process.env.DEVFLOW_TOKEN = prevTok;
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+    }
+  });
+});
