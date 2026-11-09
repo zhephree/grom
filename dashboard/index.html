@@ -2233,6 +2233,9 @@ async function renderPR(){
         h+=`<div class="x-pr-43"><a class="x-pr-11" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
       }
     }
+    if(isFail && !isMerged){
+      h+=`<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn">Autofix failing checks</button><div id="checksAutofixBody" class="conflict-body"></div></div>`;
+    }
     h+=`</div>`;
   }
   h+=`<div class="mini-card"><div class="filter-label">Deploy</div><div class="mini-card-note">${repoState.deployedSha? esc(repoState.deployedSha)+' ✓' : 'unknown — last run Oct 21'}</div></div>`;
@@ -2330,6 +2333,8 @@ async function renderPR(){
   // autofix on PR A shows B as autofixing).
   if(window._prAutofixPoll){ clearInterval(window._prAutofixPoll); window._prAutofixPoll=null; }
   if(window._prPrPoll){ clearInterval(window._prPrPoll); window._prPrPoll=null; }
+  if(window._prChecksPoll){ clearInterval(window._prChecksPoll); window._prChecksPoll=null; }
+  if(window._prChecksPrPoll){ clearInterval(window._prChecksPrPoll); window._prChecksPrPoll=null; }
   let autofixPoll=null;
   let prPoll=null;
   async function refreshAutofixConflictState(){
@@ -2485,6 +2490,154 @@ async function renderPR(){
       }catch{}
       const btnFail=document.getElementById('autofixConflictBtn');
       if(btnFail){ btnFail.disabled=false; btnFail.textContent='Autofix conflict'; }
+      try{ if(view==='prs' || view==='pr'){ render(); updateChrome(); } }catch{}
+      alert('autofix failed: '+e.message);
+    }
+  });
+  let checksPoll=null;
+  let checksPrPoll=null;
+  async function refreshAutofixChecksState(){
+    const expectedRepo = repo;
+    const expectedPrNum = prNum;
+    const isStale = ()=> view!=='pr' || selectedRepo!==expectedRepo || selectedPR!==expectedPrNum;
+    if(isStale()) return;
+    const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
+    const candidates = [];
+    async function tryFetch(id){
+      if(!id) return;
+      try{
+        const r=await fetch(`/api/autofix/${encodeURIComponent(id)}`);
+        if(r.ok){ const j=await r.json(); candidates.push(j); }
+      }catch{}
+    }
+    await tryFetch(pr.detailBugId);
+    if(fallbackKey !== pr.detailBugId) await tryFetch(fallbackKey);
+    try{
+      const r=await fetch('/api/autofix');
+      if(r.ok){
+        const data=await r.json();
+        const jobs=data.jobs||[];
+        for(const j of jobs){
+          if(String(j.pr)===String(prNum) && j.repo===repo){
+            if(!candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
+          } else if(!j.pr && pr.detailBugId && j.bugId===pr.detailBugId && !candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
+        }
+      }
+    }catch{}
+    let job = candidates.find(j=> j.status==='running' || j.running) || candidates[0] || null;
+    const btn=document.getElementById('autofixChecksBtn');
+    if(!btn) return;
+    if(isStale()) return;
+    try{
+      if(!job && window._prChecksStarting===`${repo}:${prNum}`){
+        btn.disabled=true;
+        btn.innerHTML=`<span class="spinner x-pr-05"></span> starting...`;
+        if(!checksPoll){
+          checksPoll=setInterval(refreshAutofixChecksState, 5000); window._prChecksPoll=checksPoll;
+        }
+        return;
+      }
+    }catch{}
+    if(job && (job.status==='running' || job.running)){
+      btn.disabled=true;
+      btn.innerHTML=`<span class="spinner x-pr-05"></span> autofixing...`;
+      if(!checksPoll){
+        checksPoll=setInterval(refreshAutofixChecksState, 5000); window._prChecksPoll=checksPoll;
+        if(!checksPrPoll){
+          checksPrPoll=setInterval(async()=>{
+            if(isStale()) return;
+            try{
+              const rr=await fetch(`/api/prs/${repo}/${prNum}`);
+              const jj=await rr.json();
+              if(jj.ci && jj.ci!=='fail'){
+                clearInterval(checksPrPoll); window._prChecksPrPoll=null; checksPrPoll=null; clearInterval(checksPoll); window._prChecksPoll=null; checksPoll=null;
+                await load(); await renderPR(); updateChrome();
+              }
+            }catch{}
+          }, 7000); window._prChecksPrPoll=checksPrPoll;
+          setTimeout(()=>{ if(checksPoll){ clearInterval(checksPoll); window._prChecksPoll=null; checksPoll=null; } if(checksPrPoll){ clearInterval(checksPrPoll); window._prChecksPrPoll=null; checksPrPoll=null; } }, 600000);
+        }
+      }
+    } else if(job && (job.status==='done' || job.status==='handed-off' || job.status==='no-pr' || job.status==='lookup-failed')){
+      btn.disabled=false;
+      btn.innerHTML=`Autofix failing checks`;
+      try{
+        const rr=await fetch(`/api/prs/${repo}/${prNum}`);
+        const jj=await rr.json();
+        if(jj.ci!=='fail'){
+          await load(); await renderPR(); updateChrome();
+        }
+      }catch{}
+      if(checksPoll){ clearInterval(checksPoll); window._prChecksPoll=null; checksPoll=null; }
+      if(checksPrPoll){ clearInterval(checksPrPoll); window._prChecksPrPoll=null; checksPrPoll=null; }
+    } else {
+      btn.disabled=false;
+      btn.innerHTML=`Autofix failing checks`;
+      if(checksPoll){ clearInterval(checksPoll); window._prChecksPoll=null; checksPoll=null; }
+      if(checksPrPoll){ clearInterval(checksPrPoll); window._prChecksPrPoll=null; checksPrPoll=null; }
+    }
+  }
+  refreshAutofixChecksState();
+  document.getElementById('autofixChecksBtn')?.addEventListener('click', async()=>{
+    const _optKey=`${repo}:${prNum}`;
+    const _optBId=pr.detailBugId||`${repo.replaceAll('/', '__')}__${prNum}`;
+    try{ window._prChecksStarting=_optKey; }catch{}
+    const btn=document.getElementById('autofixChecksBtn');
+    if(btn){ btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> starting...`; }
+    try{ autofixPrKeys.add(_optKey); }catch{}
+    try{
+      if(!autofixJobs.some(x=> x.repo===repo && String(x.pr)===String(prNum))) autofixJobs.push({repo, pr:String(prNum), bugId:_optBId, status:'running'});
+      autofixRunning.add(_optBId);
+      _optimisticAutofix.set(_optKey, {ts: Date.now(), job: {repo, pr:String(prNum), bugId:_optBId, status:'running'}});
+      _optimisticAutofix.set(_optBId, {ts: Date.now(), job: {bugId:_optBId, repo, pr:String(prNum), status:'running'}});
+      if(view==='prs' || view==='pr') render();
+      updateChrome();
+      const btn2=document.getElementById('autofixChecksBtn');
+      if(btn2){ btn2.disabled=true; btn2.innerHTML=`<span class="spinner x-pr-05"></span> starting...`; }
+      refreshAutofixRunning();
+    }catch{}
+    try{
+      const rollup = pr.statusCheckRollup || [];
+      const failingChecks = rollup.filter(c=>{
+        const v=String(c.conclusion||c.state||'').toUpperCase();
+        return v==='FAILURE'||v==='FAILED'||v==='ERROR'||v==='TIMED_OUT'||v==='STARTUP_FAILURE';
+      }).map(c=>({name: c.name||c.workflowName||'check', conclusion: c.conclusion||c.state||'', detailsUrl: c.detailsUrl||c.targetUrl||c.url||''}));
+      const r=await fetch('/api/autofix-checks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr: prNum, bugId: pr.detailBugId, baseRef: pr.baseRefName, headRef: pr.headRefName, failingChecks})});
+      const j=await r.json();
+      if(!r.ok) throw new Error(j.error||'failed');
+      try{
+        const bId=j.bugId||_optBId;
+        if(bId!==_optBId){
+          autofixRunning.delete(_optBId);
+          autofixRunning.add(bId);
+          const idx = autofixJobs.findIndex(x=> x.repo===repo && String(x.pr)===String(prNum));
+          if(idx!==-1) autofixJobs[idx].bugId=bId;
+          _optimisticAutofix.delete(_optBId);
+          _optimisticAutofix.delete(_optKey);
+          _optimisticAutofix.set(`${repo}:${prNum}`, {ts: Date.now(), job: {repo, pr:String(prNum), bugId:bId, status:'running'}});
+          _optimisticAutofix.set(bId, {ts: Date.now(), job: {bugId:bId, repo, pr:String(prNum), status:'running'}});
+          if(view==='prs' || view==='pr') render();
+          updateChrome();
+        }
+      }catch{}
+      try{ if(window._prChecksStarting===_optKey) window._prChecksStarting=null; }catch{}
+      const btnLive=document.getElementById('autofixChecksBtn');
+      if(btnLive){ btnLive.disabled=true; btnLive.innerHTML=`<span class="spinner x-pr-05"></span> autofixing...`; }
+      const el=document.getElementById('checksAutofixBody');
+      if(el) el.innerHTML+=`<div class="x-pr-46">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a></div>`;
+      refreshAutofixChecksState();
+    }catch(e){
+      try{ if(window._prChecksStarting===_optKey) window._prChecksStarting=null; }catch{}
+      try{
+        autofixRunning.delete(_optBId);
+        _optimisticAutofix.delete(_optKey);
+        _optimisticAutofix.delete(_optBId);
+        const _idx=autofixJobs.findIndex(x=> x.repo===repo && String(x.pr)===String(prNum));
+        if(_idx!==-1) autofixJobs.splice(_idx,1);
+        autofixPrKeys.delete(_optKey);
+      }catch{}
+      const btnFail=document.getElementById('autofixChecksBtn');
+      if(btnFail){ btnFail.disabled=false; btnFail.textContent='Autofix failing checks'; }
       try{ if(view==='prs' || view==='pr'){ render(); updateChrome(); } }catch{}
       alert('autofix failed: '+e.message);
     }
@@ -3008,15 +3161,22 @@ function mdToHtml(md){
   text=esc(text);
   // inline code `...`
   text=text.replace(/`([^`]+?)`/g, (_, c)=> `<code>${c}</code>`);
-  // links [text](url)
-  text=text.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  text=text.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  // links [text](url) — http(s) only: javascript:/data: URLs from PR bodies would run
+  // in the dashboard origin (XSS). Anything else renders as plain text.
+  const safeLink=(_, t, u)=> /^https?:\/\//i.test(u) ? `<a href="${u}" target="_blank" rel="noopener">${t}</a>` : `${t} (${u})`;
+  text=text.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, safeLink);
+  text=text.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, safeLink);
+  // stash generated links/code: _ and * inside URLs (org_72f0ad82-…) or code spans
+  // must not pair with emphasis markers in the prose (unclosed <em> italicizes the page)
+  const tags=[];
+  text=text.replace(/<(a|code)\b[^>]*>[\s\S]*?<\/\1>/g, (m)=>{ const ti=tags.length; tags.push(m); return `\u0000TAG${ti}\u0000`; });
   // bold **text** and __text__
   text=text.replace(/\*\*([^\*]+?)\*\*/g, '<strong>$1</strong>');
   text=text.replace(/__([^_]+?)__/g, '<strong>$1</strong>');
   // italic *text* and _text_ (avoid catching bold)
   text=text.replace(/(?<!\*)\*([^\*\n]+?)\*(?!\*)/g, '<em>$1</em>');
   text=text.replace(/(?<!_)_(?!_)([^_\n]+?)_(?!_)/g, '<em>$1</em>');
+  text=text.replace(/\u0000TAG(\d+)\u0000/g, (_, n)=> tags[Number(n)]||'');
   // headings
   text=text.replace(/^######\s+(.*)$/gm, '<h3>$1</h3>');
   text=text.replace(/^#####\s+(.*)$/gm, '<h3>$1</h3>');
