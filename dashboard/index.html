@@ -2335,6 +2335,7 @@ async function renderPR(){
   if(window._prPrPoll){ clearInterval(window._prPrPoll); window._prPrPoll=null; }
   if(window._prChecksPoll){ clearInterval(window._prChecksPoll); window._prChecksPoll=null; }
   if(window._prChecksPrPoll){ clearInterval(window._prChecksPrPoll); window._prChecksPrPoll=null; }
+  if(window._prCiPoll){ clearInterval(window._prCiPoll); window._prCiPoll=null; }
   let autofixPoll=null;
   let prPoll=null;
   async function refreshAutofixConflictState(){
@@ -2642,6 +2643,44 @@ async function renderPR(){
       alert('autofix failed: '+e.message);
     }
   });
+  // Live CI poll — the 60s global overview refresh is too slow when staring at
+  // a PR with running tests. While ci==='pending', hit the cheap single-PR
+  // endpoint every 10s and re-render on any checks/state change. Cleared on
+  // navigation via window._prCiPoll above (same pattern as the autofix polls).
+  let ciPoll=null;
+  let ciFetching=false;
+  function ciRollupSig(rollup){
+    return (rollup||[]).map(c=> `${c.name||c.workflowName||'check'}:${String(c.conclusion||c.state||'').toUpperCase()}`).sort().join('|');
+  }
+  const _ciBase = { ci: pr.ci, mergeable: pr.mergeable, state: pr.state, rollup: ciRollupSig(pr.statusCheckRollup) };
+  async function refreshCiState(){
+    const expectedRepo = repo;
+    const expectedPrNum = prNum;
+    if(view!=='pr' || selectedRepo!==expectedRepo || selectedPR!==expectedPrNum) return;
+    if(ciFetching) return;
+    ciFetching=true;
+    try{
+      const rr=await fetch(`/api/prs/${repo}/${prNum}`);
+      if(!rr.ok) return;
+      const jj=await rr.json();
+      if(view!=='pr' || selectedRepo!==expectedRepo || selectedPR!==expectedPrNum) return;
+      const next = { ci: jj.ci, mergeable: jj.mergeable, state: jj.state, rollup: ciRollupSig(jj.statusCheckRollup) };
+      const changed = next.ci!==_ciBase.ci || next.mergeable!==_ciBase.mergeable || next.state!==_ciBase.state || next.rollup!==_ciBase.rollup;
+      if(changed){
+        // full reload so overview + chrome stay consistent, then re-render
+        // (the fresh render restarts this poll if still pending, or clears it)
+        await load(); await renderPR(); updateChrome();
+      } else if(jj.ci!=='pending'){
+        // converged without a diff we track (e.g. overview already fresh) — stop polling
+        if(ciPoll){ clearInterval(ciPoll); window._prCiPoll=null; ciPoll=null; }
+      }
+    }catch{} finally { ciFetching=false; }
+  }
+  if(pr.ci==='pending' && String(pr.state||'OPEN').toUpperCase()==='OPEN'){
+    ciPoll=setInterval(refreshCiState, 10000); window._prCiPoll=ciPoll;
+    // don't poll forever on a background tab — 30min cap, global 60s refresh takes over after
+    setTimeout(()=>{ if(ciPoll){ clearInterval(ciPoll); window._prCiPoll=null; ciPoll=null; } }, 1800000);
+  }
   // shared conflicts cache — card and diff both need it, don't fetch twice
   const _conflictsKey = `${repo}:${prNum}`;
   async function getConflictsCached(signal){

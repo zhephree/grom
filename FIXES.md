@@ -2,6 +2,14 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-09 — PR detail stale while tests run (#123)
+
+Staring at a PR with `ci==='pending'` showed stale checks for up to a minute: the only refresh was the 60s global `load({isAuto:true})`, and the 7s single-PR polls only ran while a conflict/checks autofix job was active.
+
+Fixed:
+- `dashboard/index.html` `renderPR()` now live-polls `GET /api/prs/:owner/:repo/:n` every 10s while the PR is open and `ci==='pending'`, re-running `load()` + `renderPR()` on any ci/mergeable/state/rollup change. Same `window._prCiPoll` clear-on-navigate + stale-view guard pattern as the autofix polls, stops when checks converge, 30min cap so a background tab falls back to the global refresh.
+- New `test/dashboard-pr-pending.test.mjs` (4 static contract checks). Full suite: 449 pass.
+
 ## 2026-11-09 — bug detail page stuck on "Loading bug…" (TDZ ReferenceError + slow lookup)
 
 Loading a bug page printed "Loading bug <id>…" and never rendered, with `ReferenceError: Cannot access uninitialized variable` from `renderBug`. Two problems stacked:
