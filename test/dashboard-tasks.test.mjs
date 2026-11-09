@@ -17,12 +17,12 @@ describe('dashboard task queue surface', () => {
   });
 
   it('bar CSS uses fixed card + state classes, no inline styles', () => {
-    assert.match(COMPONENTS, /\.task-bar\{position:fixed;bottom:16px;right:16px;width:360px/);
+    assert.match(COMPONENTS, /\.task-bar\s*\{\s*position:\s*fixed;\s*bottom:\s*16px;\s*right:\s*16px;\s*width:\s*360px/);
     assert.match(COMPONENTS, /\.task-bar\.is-visible/);
     assert.match(COMPONENTS, /\.task-bar\.is-expanded \.task-bar__drawer/);
-    assert.match(COMPONENTS, /\.task-bar__drawer\{[^}]*max-height:60vh/);
+    assert.match(COMPONENTS, /\.task-bar__drawer\s*\{[^}]*max-height:\s*60vh/);
     assert.match(COMPONENTS, /\.task-bar__row\.is-done/);
-    assert.match(COMPONENTS, /\.task-bar__fill--p100\{width:100%\}/);
+    assert.match(COMPONENTS, /\.task-bar__fill--p100\s*\{\s*width:\s*100%\s*\}/);
     // task code drives progress through bucket classes, never el.style
     const taskJs = HTML.slice(HTML.indexOf('background task queue (GET /api/tasks'));
     assert.ok(!/\.style\./.test(taskJs), 'task JS must not use el.style');
