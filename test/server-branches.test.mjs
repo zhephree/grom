@@ -104,6 +104,7 @@ describe('server branches + create', () => {
     assert.ok(names.indexOf('feat-b') < names.indexOf('feat-a'), `expected feat-b before feat-a, got ${names}`);
     assert.equal(r.json.source, 'local');
     assert.equal(r.json.path, repoPath);
+    assert.equal(typeof r.json.timings.totalMs, 'number');
   });
 
   it('POST validation: head===base is 400 BAD_HEAD', async () => {
@@ -144,6 +145,101 @@ describe('server branches + create', () => {
   it('GET unknown repo is 400', async () => {
     const r = await req('GET', '/api/repos/nope/nope/branches');
     assert.equal(r.status, 400);
+  });
+
+  it('runs ahead-of-base only on the 10 newest candidates', async () => {
+    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
+    // 15 branches, newest first — none with open PRs, none is the default
+    const now = Math.floor(Date.now() / 1000);
+    const lines = Array.from({ length: 15 }, (_, i) => `b${i}|${now - i * 60}|sha${i}|refs/heads/b${i}`);
+    let aheadCalls = 0;
+    const execFn = async (args) => {
+      const cmd = args.join(' ');
+      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref')) return { stdout: lines.join('\n') };
+      if (cmd.includes('merge-base') || cmd.includes('rev-list')) {
+        aheadCalls++;
+        if (cmd.includes('rev-list')) return { stdout: '1\n' };
+        return { stdout: '' };
+      }
+      return { stdout: '' };
+    };
+    const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
+    assert.equal(data.branches.length, 15);
+    // 10 shortlisted × (merge-base + rev-list) — not 15 × 2
+    assert.ok(aheadCalls <= 20, `expected <= 20 git calls, got ${aheadCalls}`);
+    const byName = new Map(data.branches.map((b) => [b.name, b]));
+    assert.equal(byName.get('b0').aheadOfBase, true);
+    assert.equal(byName.get('b14').aheadOfBase, undefined);
+  });
+
+  it('awaitFetch waits for the fetch (create-path strictness)', async () => {
+    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const execFn = async (args) => {
+      const cmd = args.join(' ');
+      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref')) return { stdout: `feat-y|${now}|sha1|refs/heads/feat-y\n` };
+      if (cmd.includes('fetch')) { await new Promise((r) => setTimeout(r, 600)); return { stdout: '' }; }
+      if (cmd.includes('rev-list')) return { stdout: '1\n' };
+      return { stdout: '' };
+    };
+    const start = Date.now();
+    const data = await fetchBranchesForRepo('o/r', { git: { execFn }, awaitFetch: true });
+    // proves the fetch was awaited, not raced
+    assert.ok(Date.now() - start >= 500, 'expected to wait for the 600ms fetch');
+    assert.equal(data.branches.length, 1);
+  });
+
+  it('returns without waiting for a slow remote fetch', async () => {
+    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const execFn = async (args) => {
+      const cmd = args.join(' ');
+      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\nmain|${now - 9999}|sha0|refs/heads/main\n` };
+      if (cmd.includes('fetch')) {
+        // hanging remote — unref'd so the 5s timer can't hold the suite open
+        await new Promise((r) => { const t = setTimeout(r, 5000); if (t && typeof t.unref === 'function') t.unref(); });
+        return { stdout: '' };
+      }
+      if (cmd.includes('rev-list')) return { stdout: '1\n' };
+      return { stdout: '' };
+    };
+    const start = Date.now();
+    const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
+    // freshness budget is 2.5s — a 5s fetch must not block the response
+    assert.ok(Date.now() - start < 4000, 'expected return inside the freshness budget');
+    assert.equal(data.branches.length, 2);
+    assert.equal(data.warning, null);
+    assert.equal(data.timings.fetchRaced, true);
+  });
+
+  it('returns without waiting for a slow PR list (degrades to unannotated)', async () => {
+    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const execFn = async (args) => {
+      const cmd = args.join(' ');
+      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\n` };
+      if (cmd.includes('rev-list')) return { stdout: '1\n' };
+      return { stdout: '' };
+    };
+    const orig = githubProvider.listPRs;
+    githubProvider.listPRs = async () => {
+      await new Promise((r) => { const t = setTimeout(r, 5000); if (t && typeof t.unref === 'function') t.unref(); });
+      return [];
+    };
+    try {
+      const start = Date.now();
+      const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
+      // prs budget is 3.5s — a 5s gh call must not block the response
+      assert.ok(Date.now() - start < 4500, 'expected return inside the prs budget');
+      assert.equal(data.timings.prsRaced, true);
+      assert.deepEqual(data.openPrBranches, []);
+    } finally {
+      githubProvider.listPRs = orig;
+    }
   });
 });
 
@@ -190,3 +286,4 @@ describe('server branches auth gate', () => {
     }
   });
 });
+

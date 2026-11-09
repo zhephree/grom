@@ -77,3 +77,24 @@ describe('scm createPR parity', () => {
     assert.equal(out.length, 2);
   });
 });
+
+describe('ghPrList openOnly', () => {
+  it('skips the recent call when openOnly is set', async () => {
+    const { ghPrList } = await import('../lib/scm/github.mjs');
+    const prs = [{ number: 1, title: 'a', headRefName: 'feat', state: 'OPEN' }];
+    let calls = 0;
+    const execFn = async () => { calls++; return { stdout: JSON.stringify(prs) }; };
+    const out = await ghPrList('o/r', { execFn, openOnly: true });
+    assert.equal(calls, 1);
+    assert.equal(out.length, 1);
+  });
+
+  it('still fetches both without openOnly', async () => {
+    const { ghPrList } = await import('../lib/scm/github.mjs');
+    const prs = [{ number: 1, title: 'a', headRefName: 'feat', state: 'OPEN' }];
+    let calls = 0;
+    const execFn = async () => { calls++; return { stdout: JSON.stringify(prs) }; };
+    await ghPrList('o/r', { execFn });
+    assert.equal(calls, 2);
+  });
+});
