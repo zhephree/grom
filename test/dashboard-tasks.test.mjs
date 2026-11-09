@@ -90,4 +90,10 @@ describe('dashboard task queue surface', () => {
     assert.match(HTML, /devflow:settledPrs/);
     assert.match(HTML, /function persistSettledPrs\(\)/);
   });
+
+  it('scan rows show category and never offer Kill', () => {
+    // Kill is owned-tasks only — a scan heartbeat pid may be the server itself
+    assert.match(HTML, /const canKill=active && t\.source==='task';/);
+    assert.match(HTML, /t\.type==='scan' && t\.category \? `\$\{t\.repo\} · \$\{t\.category\}` : t\.repo/);
+  });
 });

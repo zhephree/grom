@@ -598,7 +598,7 @@ function taskSubject(t){
     const base=((f.repo||t.repo||'')+(f.pr?'#'+f.pr:(f.bugId?'·'+f.bugId:''))).trim();
     if(base) return items.length>1?`${base} +${items.length-1} more`:base;
   }
-  if(t.repo) return t.repo;
+  if(t.repo) return t.type==='scan' && t.category ? `${t.repo} · ${t.category}` : t.repo;
   if(t.bugId) return t.bugId;
   const p=taskProgress(t);
   if(p.total>1) return `${p.total} bugs`;
@@ -664,7 +664,7 @@ function taskRowHtml(t){
   const active=isTaskActive(t);
   const bucket=taskProgressBucket(t);
   const dot=t.status==='failed'?'dot dot--fail':(active?'dot dot--live':'dot');
-  const canKill=active && t.source!=='autofix' && t.source!=='watch';
+  const canKill=active && t.source==='task';
   let h=`<div class="task-bar__row${active?'':' is-done'}">`;
   h+=`<div class="task-bar__row-top"><span class="${dot}"></span><span class="task-bar__type">${esc(taskTypeLabel(t))}</span><span class="task-bar__subject">${esc(taskSubject(t))}</span><span class="task-bar__prog">${esc(taskProgressText(t))}</span></div>`;
   h+=`<div class="task-bar__track"><div class="task-bar__fill task-bar__fill--p${bucket}"></div></div>`;
