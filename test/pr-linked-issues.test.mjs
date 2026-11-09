@@ -1,0 +1,57 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+// GH #130: "Closes #123" in a PR body is a linked bug — it renders as a link,
+// shows in the header, and is what the close flows close. These pin the
+// backend half: keyword extraction plus the detail-first/closes-fallback
+// resolution every close path (attemptPrAction, CLI, ship, server view) uses.
+describe('PR closes-links are linked bugs', () => {
+  it('extractClosesIssueIds covers Fixes/Resolves variants', async () => {
+    const { extractClosesIssueIds } = await import('../lib/scm/github.mjs');
+    assert.deepEqual(extractClosesIssueIds('Fixes #12, Resolves #34'), ['12', '34']);
+    assert.deepEqual(extractClosesIssueIds('Closed #56 and fix: #78'), ['56', '78']);
+    assert.deepEqual(extractClosesIssueIds('Fix bug_72f0e824-6f89-43f6-ad63-fe35a7c46219 and Closes #102'), ['102']);
+    assert.deepEqual(extractClosesIssueIds('prefix #99 has no keyword'), []);
+    assert.deepEqual(extractClosesIssueIds(null), []);
+  });
+
+  it('prLinkedBugId prefers detail id, falls back to first closes id', async () => {
+    const base = await import('../lib/scm/base.mjs');
+    const gh = { name: 'github', extractBugId: () => null, extractLinkedIssueIds: base.extractLinkedIssueIdsFromBody };
+    assert.equal(base.prLinkedBugId({ body: 'Closes #123' }, gh), 'gh-123');
+    assert.equal(base.prLinkedBugId({ body: 'fixes #1 and Resolves #2' }, gh), 'gh-1');
+    assert.equal(base.prLinkedBugId({ body: 'no link here' }, gh), null);
+    assert.equal(base.prLinkedBugId({ body: 'bare #99 is not a close' }, gh), null);
+    // explicit bug id wins over closes
+    assert.equal(
+      base.prLinkedBugId({ body: 'bug_abc Closes #9', detailBugId: 'bug_abc' }, gh),
+      'bug_abc'
+    );
+    // forgejo prefix follows the provider
+    const fj = { name: 'forgejo', extractBugId: () => null, extractLinkedIssueIds: base.extractLinkedIssueIdsFromBody };
+    assert.equal(base.prLinkedBugId({ body: 'Closes #7' }, fj), 'forgejo-7');
+    assert.deepEqual(base.prLinkedIssueIds({ body: 'Fixes #11, Fixes #12' }, gh), ['11', '12']);
+  });
+
+  it('ghPrList attaches linkedIssueIds alongside detailBugId', async () => {
+    const { ghPrList } = await import('../lib/scm/github.mjs');
+    const execFn = async (args) => {
+      const isOpen = args.includes('open');
+      const prs = isOpen
+        ? [{ number: 10, title: 'with closes', headRefName: 'fix-thing', body: 'Closes #123', statusCheckRollup: [], state: 'OPEN', url: 'https://x/10' }]
+        : [];
+      return { stdout: JSON.stringify(prs) };
+    };
+    const prs = await ghPrList('acme/repo', { execFn });
+    assert.equal(prs.length, 1);
+    assert.deepEqual(prs[0].linkedIssueIds, ['123']);
+    assert.equal(prs[0].detailBugId, null);
+  });
+
+  it('closesToBugId maps the first closes id to a bug id', async () => {
+    const { closesToBugId } = await import('../lib/scm/base.mjs');
+    assert.equal(closesToBugId(['123'], 'github'), 'gh-123');
+    assert.equal(closesToBugId(['7'], 'forgejo'), 'forgejo-7');
+    assert.equal(closesToBugId([], 'github'), null);
+  });
+});

@@ -174,7 +174,7 @@ function isPrAutofixing(pr){
     // autofixing because job for PR A shares the same detailBugId/headRefName).
     if(job.pr) continue;
     if(job.bugId && pr.headRefName===`fix/${job.bugId}`) return true;
-    if(job.bugId && pr.detailBugId===job.bugId) return true;
+    if(job.bugId && (pr.detailBugId===job.bugId || pr.linkedBugId===job.bugId)) return true;
     if(job.bugId===`${pr.repo.replaceAll('/', '__')}__${pr.number}`) return true;
   }
   return false;
@@ -1540,7 +1540,7 @@ function renderPRsList(){
         `<input type="checkbox" class="bulk-check bulk-check--${isAutofix||isDraft?'warn':isConflict?'err':'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel?'checked':''}>`+
         dot+
         `<span class="mono ${numberCls}">#${pr.number}</span>`+
-        `<div class="pr-main"><div class="${titleCls} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · <span class="pr-date">${esc(updatedStr)}</span></div></div>`+
+        `<div class="pr-main"><div class="${titleCls} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.repo)} · ${esc(pr.headRefName||pr.branch||'')} ${(pr.linkedBugId||pr.detailBugId)? '· '+esc((pr.linkedBugId||pr.detailBugId).slice(0,8)):''} · <span class="pr-date">${esc(updatedStr)}</span></div></div>`+
         autofixPill + draftPill + ciPill+
         `<button class="btn btn--review-pr${isAutofix||isDraft?' is-warn':isConflict?' is-conflict':''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>`;
     }
@@ -1912,7 +1912,7 @@ function renderQueue(){
   }
   // index PRs by bugId for quick lookup
   const prByBug = new Map();
-  for(const r of overview.repos) for(const pr of (r.openPRs||[])) if(pr.detailBugId) prByBug.set(pr.detailBugId, {pr, repo:r.repo});
+  for(const r of overview.repos) for(const pr of (r.openPRs||[])) if(pr.linkedBugId||pr.detailBugId) prByBug.set(pr.linkedBugId||pr.detailBugId, {pr, repo:r.repo});
   let html='';
   for(const b of q){
     const repoShort=b.repo.split('/')[1];
@@ -2006,7 +2006,7 @@ function renderRepo(){
     const ciColor=ciDot(pr.ci);
     const ciPill= isConflict ? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>` : (pr.ci && pr.ci!=='unknown'?`<span class="pill pill--ci"><span class="ci-dot ci-dot--${pr.ci}"></span>${esc(pr.ci)}${pr.mergeable && String(pr.mergeable).toLowerCase()!==pr.ci ? ' · '+esc(String(pr.mergeable).toLowerCase()):''}</span>`:'');
     const updatedStr = pr.updatedAt ? new Date(pr.updatedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'}) : fmtAge(pr.updatedAt);
-    h+=`<div class="pr-row${isConflict?' is-conflict':''}${isLast?' is-last':''}" data-pr-row="${esc(r.repo)}:${pr.number}">${isConflict?`<span class="conflict-dot"></span>`:''}<span class="mono ${isConflict?'pr-num is-conflict':'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict?'pr-title is-conflict':'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName||pr.branch||'')} ${pr.detailBugId? '· '+esc(pr.detailBugId.slice(0,8)):''} · ${esc(updatedStr)}</div></div>${ciPill}<button class="btn btn--open-strong${isConflict?' is-conflict':''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div>`;
+    h+=`<div class="pr-row${isConflict?' is-conflict':''}${isLast?' is-last':''}" data-pr-row="${esc(r.repo)}:${pr.number}">${isConflict?`<span class="conflict-dot"></span>`:''}<span class="mono ${isConflict?'pr-num is-conflict':'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict?'pr-title is-conflict':'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName||pr.branch||'')} ${(pr.linkedBugId||pr.detailBugId)? '· '+esc((pr.linkedBugId||pr.detailBugId).slice(0,8)):''} · ${esc(updatedStr)}</div></div>${ciPill}<button class="btn btn--open-strong${isConflict?' is-conflict':''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div>`;
   }
   h+=`</div>`;
   h+=`</div>`;
@@ -2089,6 +2089,44 @@ function scmRepoUrl(repo, scm, host){
   if(s==='forgejo') return `https://${host||'codeberg.org'}/${repo}`;
   return `https://github.com/${repo}`;
 }
+function scmIssueUrl(repo, n, scm, host){
+  const s=String(scm||'github').toLowerCase();
+  if(s==='gitlab') return `https://${host||'gitlab.com'}/${repo}/-/issues/${n}`;
+  if(s==='bitbucket') return `https://bitbucket.org/${repo}/issues/${n}`;
+  if(s==='forgejo') return `https://${host||'codeberg.org'}/${repo}/issues/${n}`;
+  return `https://github.com/${repo}/issues/${n}`;
+}
+// Effective linked bug for a PR: explicit detailBugId first, else the first
+// "Closes #n" mapped to a bug id (forgejo -> forgejo-N, else gh-N). Mirrors
+// prLinkedBugId() in lib/scm/base.mjs for cached PRs that predate linkedBugId.
+function prLinkedIssueIdsOf(pr){
+  if(!pr) return [];
+  if(Array.isArray(pr.linkedIssueIds) && pr.linkedIssueIds.length) return pr.linkedIssueIds.map(String);
+  if(Array.isArray(pr.closesIssues) && pr.closesIssues.length) return pr.closesIssues.map(String);
+  const body=String(pr.body ?? pr.description ?? '');
+  if(!body) return [];
+  return [...body.matchAll(/\b(?:closes?|closed|closing|fix(?:es|ed)?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*#(\d+)/gi)].map(m=> m[1]);
+}
+function prLinkedBugIdOf(pr, scm){
+  if(!pr) return null;
+  if(pr.linkedBugId) return pr.linkedBugId;
+  if(pr.detailBugId) return pr.detailBugId;
+  const ids=prLinkedIssueIdsOf(pr);
+  if(!ids.length) return null;
+  return String(scm||'github').toLowerCase()==='forgejo' ? `forgejo-${ids[0]}` : `gh-${ids[0]}`;
+}
+// Linkify closing keywords + bare #n refs in already-escaped PR body HTML.
+// Skips code/pre/a blocks via placeholders (same stash trick as mdToHtml).
+function linkifyIssues(html, repo, scm, host){
+  if(!html || !repo) return html;
+  const tags=[];
+  let s=String(html).replace(/<(a|code|pre)\b[^>]*>[\s\S]*?<\/\1>/gi, (m)=>{ const i=tags.length; tags.push(m); return `\u0000LINKTAG${i}\u0000`; });
+  const issueUrl=(n)=> scmIssueUrl(repo, n, scm, host);
+  s=s.replace(/((?:clos(?:e[sd]?|ing)|fix(?:e[sd])?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*)#(\d+)\b/gi, (_, kw, n)=> `${kw}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`);
+  s=s.replace(/(^|[\s(>"'])#(\d+)\b/g, (_, pre, n)=> `${pre}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`);
+  s=s.replace(/\u0000LINKTAG(\d+)\u0000/g, (_, n)=> tags[Number(n)]||'');
+  return s;
+}
 function reviewBadgeHtml(decision){
   const d=String(decision||'').toUpperCase();
   if(d==='CHANGES_REQUESTED') return `<span class="review-badge review-badge--changes prio-tag--sm">changes requested</span>`;
@@ -2161,9 +2199,10 @@ async function renderPR(){
   if(!repoState) repoState=overview?.repos.find(r=>r.repo===repo) || { repo, deployedSha: null, lastRun: null, openPRs: [] };
   const _sh = getRepoScmHost(repo); const _scm = repoState.scm || _sh.scm || 'github'; const _host = repoState.host || _sh.host || null;
   const _prUrl = scmPrUrl(repo, prNum, _scm, _host); const _repoUrl = scmRepoUrl(repo, _scm, _host); const _hostLabel = scmLabel(_scm);
+  const _linkedBug = prLinkedBugIdOf(pr,_scm); const _linkedIssues = prLinkedIssueIdsOf(pr);
   let h=`<div class="x-pr-14"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span class="x-pr-15">→</span><span class="x-pr-16">PR review</span><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div>`;
   h+=`<div class="x-pr-18"><div class="x-pr-19">`;
-  h+=`<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')} · Closes #${pr.number}</span>${(() => { if (!pr.detailBugId) return ''; const bug = (overview?.queue||[]).find(b=>b.id===pr.detailBugId) || (overview?.repos||[]).flatMap(r=>r.pendingBugs||[]).find(b=>b.id===pr.detailBugId); let badgeHtml=''; if (bug) { const p=bug.priority||'none'; const sec=!!bug.isSecurityVulnerability; let bcls='prio-tag prio-tag--none', label=''; if (p==='P1'){ bcls='prio-tag prio-tag--p1'; label='P1'+(sec?' · SECURITY':''); } else if(p==='P2'){ bcls='prio-tag prio-tag--p2'; label='P2'+(sec?' · SEC':''); } else if(p==='P3'){ bcls='prio-tag prio-tag--p3'; label='P3'; } else { label='none'+(sec?' · SEC':''); } if (bug.source==='scan' && bug.category) label=bug.category; badgeHtml=`<span class="${bcls} prio-tag--sm">${esc(label)}</span>`; } else { badgeHtml=`<span class="x-pr-24">linked</span>`; } return badgeHtml + `<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(pr.detailBugId)} ↗</a>`; })()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${pr.detailBugId||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${pr.detailBugId||pr.number}</div></div></div>`;
+  h+=`<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName||'')} → ${esc(pr.baseRefName||'main')}${(() => { if(!_linkedIssues.length) return ''; return ' · ' + _linkedIssues.map(n=>`<a class="x-pr-25" href="${esc(scmIssueUrl(repo,n,_scm,_host))}" target="_blank">Closes #${esc(n)} ↗</a>`).join(' '); })()}</span>${(() => { const _lb=_linkedBug; if (!_lb) return ''; const bug = (overview?.queue||[]).find(b=>b.id===_lb) || (overview?.repos||[]).flatMap(r=>r.pendingBugs||[]).find(b=>b.id===_lb); let badgeHtml=''; if (bug) { const p=bug.priority||'none'; const sec=!!bug.isSecurityVulnerability; let bcls='prio-tag prio-tag--none', label=''; if (p==='P1'){ bcls='prio-tag prio-tag--p1'; label='P1'+(sec?' · SECURITY':''); } else if(p==='P2'){ bcls='prio-tag prio-tag--p2'; label='P2'+(sec?' · SEC':''); } else if(p==='P3'){ bcls='prio-tag prio-tag--p3'; label='P3'; } else { label='none'+(sec?' · SEC':''); } if (bug.source==='scan' && bug.category) label=bug.category; badgeHtml=`<span class="${bcls} prio-tag--sm">${esc(label)}</span>`; } else { badgeHtml=`<span class="x-pr-24">linked</span>`; } return badgeHtml + `<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ↗</a>`; })()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${_linkedBug||pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${_linkedBug||pr.number}</div></div></div>`;
   h+=`</div></div>`;
   // build description card for left column (alongside rail, below header)
   let descHtml = '';
@@ -2178,7 +2217,7 @@ async function renderPR(){
           `<a class="x-pr-32" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>`+
         `</span>`+
       `</div>`+
-      `<div id="${previewId}" class="desc-preview${isLong?' is-long':''}"><div class="markdown">${mdToHtml(pr.body)}</div></div>`+
+      `<div id="${previewId}" class="desc-preview${isLong?' is-long':''}"><div class="markdown">${linkifyIssues(mdToHtml(pr.body), repo, _scm, _host)}</div></div>`+
       (isLong ? `<div class="desc-more"><button class="btn btn--clear" onclick="const el=document.getElementById('${previewId}'); el.classList.toggle('is-long'); this.textContent = el.classList.contains('is-long') ? 'Show more' : 'Show less'">Show more</button></div>` : '')+
     `</div>`;
   }
@@ -2267,7 +2306,7 @@ async function renderPR(){
   }
   h+=`<div class="rail-step${deployEnabled?' rail-step--dark':' is-disabled'}"><span class="step-num${deployEnabled?' step-num--light':' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled?' rail-step-title--light':''}">Deploy?</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled?' btn--rail-light':''}" id="railDeploy" ${deployEnabled?'':'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled?' btn--rail-light-dim':''}" id="railDry" ${deployEnabled?'':'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled?' rail-hint--light':''}">${deployEnabled?'streams stdout/stderr live · failure stops the chain':'Available after merge'}</div></div></div>`;
   const closeEnabled = isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
-  h+=`<div class="rail-step${closeEnabled?'':' is-disabled'}"><span class="step-num${closeEnabled?' step-num--dark':' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled?'':' is-muted'}">Close bug</div><div class="mono rail-step-sub">detail bugs close ${pr.detailBugId||'—'} --state resolved + gh issue close #${pr.number}</div><button class="btn merge-btn${closeEnabled?' is-ready':' is-blocked'}" id="railClose" ${closeEnabled?'':'disabled'}>${closeEnabled?'Close now':'Close — disabled until deploy'}</button></div></div>`;
+  h+=`<div class="rail-step${closeEnabled?'':' is-disabled'}"><span class="step-num${closeEnabled?' step-num--dark':' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled?'':' is-muted'}">Close bug</div><div class="mono rail-step-sub">${esc(_linkedBug ? `close ${_linkedBug} --state resolved` : 'no linked bug on this PR')}${_linkedIssues.length ? ` · Closes ${_linkedIssues.map(n=>'#'+n).join(' ')}` : ''}</div><button class="btn merge-btn${closeEnabled?' is-ready':' is-blocked'}" id="railClose" ${closeEnabled?'':'disabled'}>${closeEnabled?'Close now':'Close — disabled until deploy'}</button></div></div>`;
   h+=`<div class="x-pr-44"><a class="btn x-pr-45" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div></div></div>`;
   $app.innerHTML=h;
   document.getElementById('backBtn')?.addEventListener('click',()=>{view='prs';pushUrl();render();});
@@ -2319,13 +2358,13 @@ async function renderPR(){
       showToast('Mark ready failed: '+e.message, 3500);
     }
   });
-  document.getElementById('mergeBtn2')?.addEventListener('click',()=> openMergeModal(repo, prNum, pr.detailBugId));
+  document.getElementById('mergeBtn2')?.addEventListener('click',()=> openMergeModal(repo, prNum, _linkedBug));
   document.getElementById('railDeploy')?.addEventListener('click',()=> openDeployModal(repo));
   document.getElementById('railDry')?.addEventListener('click',()=> openDeployModal(repo));
-  document.getElementById('railClose')?.addEventListener('click',()=> openCloseModal(pr.detailBugId, repo));
-  document.getElementById('lifecycleClose')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'close', pr.detailBugId));
-  document.getElementById('lifecycleReopen')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'reopen', pr.detailBugId));
-  document.getElementById('lifecycleReview')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'review', pr.detailBugId));
+  document.getElementById('railClose')?.addEventListener('click',()=> openCloseModal(_linkedBug, repo));
+  document.getElementById('lifecycleClose')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'close', _linkedBug));
+  document.getElementById('lifecycleReopen')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'reopen', _linkedBug));
+  document.getElementById('lifecycleReview')?.addEventListener('click',()=> openPrActionModal(repo, prNum, 'review', _linkedBug));
   const autofixBtn=document.getElementById('autofixConflictBtn');
   // Clear any intervals leaked from a previous PR detail render (stale closure would
   // otherwise keep polling for the old prNum/repo and overwrite the new PR's button
@@ -2354,8 +2393,8 @@ async function renderPR(){
         if(r.ok){ const j=await r.json(); candidates.push(j); }
       }catch{}
     }
-    await tryFetch(pr.detailBugId);
-    if(fallbackKey !== pr.detailBugId) await tryFetch(fallbackKey);
+    await tryFetch(_linkedBug);
+    if(fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
     try{
       const r=await fetch('/api/autofix');
       if(r.ok){
@@ -2364,7 +2403,7 @@ async function renderPR(){
         for(const j of jobs){
           if(String(j.pr)===String(prNum) && j.repo===repo){
             if(!candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
-          } else if(!j.pr && pr.detailBugId && j.bugId===pr.detailBugId && !candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
+          } else if(!j.pr && _linkedBug && j.bugId===_linkedBug && !candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
         }
       }
     }catch{}
@@ -2428,7 +2467,7 @@ async function renderPR(){
   refreshAutofixConflictState();
   autofixBtn?.addEventListener('click', async()=>{
     const _optKey=`${repo}:${prNum}`;
-    const _optBId=pr.detailBugId||`${repo.replaceAll('/', '__')}__${prNum}`;
+    const _optBId=_linkedBug||`${repo.replaceAll('/', '__')}__${prNum}`;
     // Pending-start flag: render() below replaces the button DOM (detaching any
     // direct reference), and refreshAutofixConflictState() would otherwise flash
     // back to idle since the server job doesn't exist until POST returns.
@@ -2451,7 +2490,7 @@ async function renderPR(){
       refreshAutofixRunning();
     }catch{}
     try{
-      const r=await fetch('/api/autofix-conflict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr: prNum, bugId: pr.detailBugId})});
+      const r=await fetch('/api/autofix-conflict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr: prNum, bugId: _linkedBug})});
       const j=await r.json();
       if(!r.ok) throw new Error(j.error||'failed');
       // Reconcile optimistic with server's actual bugId (may differ)
@@ -2476,7 +2515,7 @@ async function renderPR(){
       const btnLive=document.getElementById('autofixConflictBtn');
       if(btnLive){ btnLive.disabled=true; btnLive.innerHTML=`<span class="spinner x-pr-05"></span> autofixing…`; }
       const el=document.getElementById('conflictBody');
-      if(el) el.innerHTML+=`<div class="x-pr-46">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||pr.detailBugId||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
+      if(el) el.innerHTML+=`<div class="x-pr-46">autofix started for ${esc(j.bugId||_linkedBug)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a> · <a href="#" onclick="selectedBugId='${(j.bugId||_linkedBug||'').replace(/'/g,"\\'")}';view='bug';pushUrl();render();return false">view bug</a></div>`;
       refreshAutofixConflictState();
     }catch(e){
       try{ if(window._prConflictStarting===_optKey) window._prConflictStarting=null; }catch{}
@@ -2511,8 +2550,8 @@ async function renderPR(){
         if(r.ok){ const j=await r.json(); candidates.push(j); }
       }catch{}
     }
-    await tryFetch(pr.detailBugId);
-    if(fallbackKey !== pr.detailBugId) await tryFetch(fallbackKey);
+    await tryFetch(_linkedBug);
+    if(fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
     try{
       const r=await fetch('/api/autofix');
       if(r.ok){
@@ -2521,7 +2560,7 @@ async function renderPR(){
         for(const j of jobs){
           if(String(j.pr)===String(prNum) && j.repo===repo){
             if(!candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
-          } else if(!j.pr && pr.detailBugId && j.bugId===pr.detailBugId && !candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
+          } else if(!j.pr && _linkedBug && j.bugId===_linkedBug && !candidates.some(c=> c.bugId===j.bugId)) candidates.push(j);
         }
       }
     }catch{}
@@ -2581,7 +2620,7 @@ async function renderPR(){
   refreshAutofixChecksState();
   document.getElementById('autofixChecksBtn')?.addEventListener('click', async()=>{
     const _optKey=`${repo}:${prNum}`;
-    const _optBId=pr.detailBugId||`${repo.replaceAll('/', '__')}__${prNum}`;
+    const _optBId=_linkedBug||`${repo.replaceAll('/', '__')}__${prNum}`;
     try{ window._prChecksStarting=_optKey; }catch{}
     const btn=document.getElementById('autofixChecksBtn');
     if(btn){ btn.disabled=true; btn.innerHTML=`<span class="spinner x-pr-05"></span> starting...`; }
@@ -2603,7 +2642,7 @@ async function renderPR(){
         const v=String(c.conclusion||c.state||'').toUpperCase();
         return v==='FAILURE'||v==='FAILED'||v==='ERROR'||v==='TIMED_OUT'||v==='STARTUP_FAILURE';
       }).map(c=>({name: c.name||c.workflowName||'check', conclusion: c.conclusion||c.state||'', detailsUrl: c.detailsUrl||c.targetUrl||c.url||''}));
-      const r=await fetch('/api/autofix-checks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr: prNum, bugId: pr.detailBugId, baseRef: pr.baseRefName, headRef: pr.headRefName, failingChecks})});
+      const r=await fetch('/api/autofix-checks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo, pr: prNum, bugId: _linkedBug, baseRef: pr.baseRefName, headRef: pr.headRefName, failingChecks})});
       const j=await r.json();
       if(!r.ok) throw new Error(j.error||'failed');
       try{
@@ -2625,7 +2664,7 @@ async function renderPR(){
       const btnLive=document.getElementById('autofixChecksBtn');
       if(btnLive){ btnLive.disabled=true; btnLive.innerHTML=`<span class="spinner x-pr-05"></span> autofixing...`; }
       const el=document.getElementById('checksAutofixBody');
-      if(el) el.innerHTML+=`<div class="x-pr-46">autofix started for ${esc(j.bugId||pr.detailBugId)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a></div>`;
+      if(el) el.innerHTML+=`<div class="x-pr-46">autofix started for ${esc(j.bugId||_linkedBug)} — <a href="#" onclick="view='queue';pushUrl();render();return false">view queue</a></div>`;
       refreshAutofixChecksState();
     }catch(e){
       try{ if(window._prChecksStarting===_optKey) window._prChecksStarting=null; }catch{}
@@ -3447,7 +3486,7 @@ async function renderBug(){
     else repoName = '…';
   }
   const linked=bug.linkedIssues||[];
-  const linkedPR = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}` || pr.headRefName===bug.id || pr.branch===`fix/${bug.id}`) || null;
+  const linkedPR = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> (pr.linkedBugId||pr.detailBugId)===bug.id || prLinkedIssueIdsOf(pr).includes(String(bug.id).replace(/^gh-/,'')) || pr.headRefName===`fix/${bug.id}` || pr.headRefName===bug.id || pr.branch===`fix/${bug.id}`) || null;
   const age=bug.createdAt? new Date(bug.createdAt).toISOString().slice(0,10):'—';
   const badgeHtml = badge(bug);
   const fileAge = `${esc(bug.filePath||'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}`;
@@ -3699,7 +3738,7 @@ async function renderBug(){
       // live update Next Steps if PR was just created — guard stale view
       try{
         if(isStaleBug()) return;
-        const prNow = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}`);
+        const prNow = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> (pr.linkedBugId||pr.detailBugId)===bug.id || prLinkedIssueIdsOf(pr).includes(String(bug.id).replace(/^gh-/,'')) || pr.headRefName===`fix/${bug.id}`);
         const nsCard=document.getElementById('nextStepsCard');
         if(isStaleBug()) return;
         if(prNow && nsCard && !nsCard.querySelector('[data-next-pr]')){
@@ -3790,7 +3829,7 @@ async function renderBug(){
           if(isStaleBug()) return;
           await load();
           if(isStaleBug()) return;
-          prNow2 = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> pr.detailBugId===bug.id || pr.headRefName===`fix/${bug.id}`);
+          prNow2 = overview?.repos.flatMap(r=> (r.openPRs||[]).map(pr=> ({...pr, repo:r.repo}))).find(pr=> (pr.linkedBugId||pr.detailBugId)===bug.id || prLinkedIssueIdsOf(pr).includes(String(bug.id).replace(/^gh-/,'')) || pr.headRefName===`fix/${bug.id}`);
         }catch{}
         if(prNow2){
           if(isStaleBug()) return;
@@ -5036,12 +5075,12 @@ function getFilteredPRs(){
   // review filter - if set is non-empty, filter
   if(prFilterState.review.size) all = all.filter(pr=> prFilterState.review.has(pr._review));
   // linked filter
-  if(prFilterState.linked==='with') all = all.filter(pr=> !!pr.detailBugId);
-  else if(prFilterState.linked==='without') all = all.filter(pr=> !pr.detailBugId);
+  if(prFilterState.linked==='with') all = all.filter(pr=> !!(pr.linkedBugId||pr.detailBugId||prLinkedIssueIdsOf(pr).length));
+  else if(prFilterState.linked==='without') all = all.filter(pr=> !(pr.linkedBugId||pr.detailBugId||prLinkedIssueIdsOf(pr).length));
   // search
   if(prFilterState.search){
     const s=prFilterState.search.toLowerCase();
-    all = all.filter(pr=> (pr.title||'').toLowerCase().includes(s) || (pr.repo||'').toLowerCase().includes(s) || (pr.headRefName||pr.branch||'').toLowerCase().includes(s) || String(pr.number).includes(s) || (pr.detailBugId||'').toLowerCase().includes(s));
+    all = all.filter(pr=> (pr.title||'').toLowerCase().includes(s) || (pr.repo||'').toLowerCase().includes(s) || (pr.headRefName||pr.branch||'').toLowerCase().includes(s) || String(pr.number).includes(s) || (pr.linkedBugId||pr.detailBugId||'').toLowerCase().includes(s) || prLinkedIssueIdsOf(pr).some(n=> n.includes(s.replace(/^#/,''))));
   }
   // sort
   if(prFilterState.sort==='repo') all.sort((a,b)=> a.repo.localeCompare(b.repo) || a.number-b.number);
