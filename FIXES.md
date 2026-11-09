@@ -2,6 +2,32 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-09 — bug detail page stuck on "Loading bug…" (TDZ ReferenceError + slow lookup)
+
+Loading a bug page printed "Loading bug <id>…" and never rendered, with `ReferenceError: Cannot access uninitialized variable` from `renderBug`. Two problems stacked:
+
+- `renderBug()` in `dashboard/index.html` read `_isClosedBug` in the `_splitHtml` ternary before its `const` declaration a dozen lines below — temporal dead zone, throws for every bug that resolves. Moved `_bugStatus`/`_isClosedBug` above first use.
+- `GET /api/bugs/:id` in `lib/server.mjs` ran the full live-overview fanout (listBugs+listPRs on every repo) before trying `detailBugShow`, so direct `bug_*` links sat on "Loading…" for tens of seconds. Now `bug_*` ids try the single cheap detail lookup first (repoId mapped via `repos list`), overview only as fallback.
+- The acompañing 404 for `zhephree__504comedy__664` is benign noise: the PR view's `refreshAutofixConflictState` probes `/api/autofix/<repo__pr>` as a fallback key when no conflict-autofix job exists. Already caught in-page; left as-is.
+- Note: the reported URL's id (`…6d76…ca5a…`) doesn't match any known bug — the cached overview has `…6b76…4ca5…` for that crossposter Bluesky bug, and the detail CLI 403s the pasted id. With the TDZ fixed, genuinely-unknown ids render the "not found" card instead of hanging.
+
+Fixed:
+- `dashboard/index.html` declaration order in `renderBug()`.
+- `lib/server.mjs` detail-first ordering with a shared `tryDetail()` helper (old `bug_ || includes('-')` branch preserved for legacy dashed ids).
+- New `test/dashboard-bug.test.mjs` (init-order pin + not-found card) and `test/server-bug-detail-fastpath.test.mjs` (fake `detail` binary on PATH: `bug_` resolves with repo mapping, unknown `bug_` 404s, fast path precedes fanout in source). Full suite: 381 pass.
+
+## 2026-11-09 — scan opened duplicate PRs and resurrected PRs closed without merge
+
+Live on zhephree/504comedy: scan PRs #663 + #664 for the same finding, and a PR closed without merge (file shouldn't be deleted) kept getting recreated. Two root causes, both state-transition errors, not lookup cost:
+
+- `reconcileRepoScans()` in `lib/overview.mjs` reset `pr-open` findings whose PR came back `CLOSED` to `staged` — so the next daemon tick re-queued the exact issue the user rejected. Now it dismisses (`dismissReason: pr-closed-without-merge`) plus staged canonical twins, and the `dismissed` summary gate in `stageFindings` still lets a genuinely new finding (summary diverged) back in.
+- `maybeAutoPR()` in `lib/scan/daemon.mjs` built its `openScanCanonical`/`openScanFiles` guard sets once from disk and never updated them as it opened PRs in the loop — so two same-tick candidates for one file+category both opened. Now each successful `pr-open` also adds its canonical key, file, and file::category to the in-memory sets, so the second twin hits `scan-pr-overlap`.
+
+Fixed:
+- `lib/overview.mjs` CLOSED branch → `dismissed` (finding + staged canonical twins), history touched as `dismissed`.
+- `lib/scan/daemon.mjs` intra-tick guard mutation after each `pr-open` + cap bump.
+- Regressions in `test/scan-dedup.test.mjs`: same-tick file+category twins open one PR; closed-without-merge dismisses, blocks the same summary, allows a new symbol. Full suite: 376 pass.
+
 ## 2026-11-08 — `devflow serve restart` spawned a doomed server onto a busy port
 
 Restarting the dashboard (`serve restart` on :4747) printed `still busy after kill` and then spawned a replacement anyway — which died instantly with `EADDRINUSE` ("port 4747 already in use" in `serve.log`), leaving the stale pre-fonts server (pid 81157, started before `dashboard/styles/fonts.css` existed) holding the port. So `/styles/fonts.css` 404'd no matter how many times the user restarted: the HTML was new, the server was old.

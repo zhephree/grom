@@ -3112,6 +3112,8 @@ async function renderBug(){
   h+=`<div class="x-bug-10"><div class="x-bug-11"><div class="x-bug-12">${badgeHtml}<span class="x-bug-13">${esc(repoName)} · ${esc(bug.filePath||'no file')} · ${esc(age)}</span></div><div class="x-bug-14">${esc(bug.title||'Bug')}</div><div class="x-bug-12"><span class="x-bug-15">${esc(bug.id)}</span><span class="x-bug-16">·</span><span class="x-bug-17">${esc(fileAge)}${introducedHtml ? ' · introduced '+introducedHtml : ''}</span></div></div><div class="x-bug-18">${badgeHtml}</div></div>`;
   const isScanBug = bug.source==='scan' || String(bug.id).startsWith('scan-');
   const _isAutofixing = autofixRunning.has(bug.id);
+  const _bugStatus = String(bug.status || bug.state || 'open').toLowerCase();
+  const _isClosedBug = bug.status != null && _bugStatus !== 'open' && _bugStatus !== 'pending';
   const _autoFixBtnHtml = _isAutofixing
     ? `<button class="btn af-btn is-busy" id="autoFixBtn" disabled title="Autofix is running"><span class="spinner"></span> Autofixing…</button>`
     : `<button class="btn af-btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR">Auto-fix</button>`;
@@ -3132,8 +3134,6 @@ async function renderBug(){
   const isScanDetail = bug.source==='scan' || String(bug.id).startsWith('scan-');
   const evidenceHtml = isScanDetail && bug.raw?.evidence ? `<div class="x-bug-27"><div class="x-bug-28"><span class="filter-label">Evidence</span><span class="x-bug-29">confidence ${esc(bug.raw.confidence||bug.confidence||'')}</span></div><div class="x-bug-30">${esc(bug.raw.evidence)}</div><div class="x-bug-31">${esc(bug.raw.file||bug.filePath||'')}:${esc(String(bug.raw.line||''))} · fingerprint ${esc(String(bug.raw.fingerprint||bug.fingerprint||'').slice(7,13))}</div></div>` : (isScanDetail && bug.fingerprint ? `<div class="x-bug-27"><div class="x-bug-32">Evidence: ${esc(bug.fingerprint)} · ${esc(bug.filePath||'')} ${esc(String(bug.confidence||''))}</div></div>` : '');
   const skippedHtml = (isScanDetail && bug.raw?.skippedDueToManualPR) ? `<div class="x-bug-33"><span class="x-bug-34">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span class="x-bug-32">${esc(bug.raw.file||bug.filePath||'')}</span><button class="btn primary x-bug-35" id="forcePrBtn">Force PR</button></div>` : '';
-  const _bugStatus = String(bug.status || bug.state || 'open').toLowerCase();
-  const _isClosedBug = bug.status != null && _bugStatus !== 'open' && _bugStatus !== 'pending';
   const timelineHtml = `<details class="bug-timeline" id="bugTimeline"><summary class="bug-timeline-head"><span class="filter-label">Conversation</span><span class="meta" id="bugTimelineCount">expand to load</span><span class="meta">read-only · no compose here</span></summary><div class="bug-timeline-body" id="bugTimelineBody"><span class="spinner"></span> Loading conversation…</div></details>`;
   const lifecycleHtml = _isClosedBug
     ? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div><div class="rail-step-ci">Reopen this bug without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`

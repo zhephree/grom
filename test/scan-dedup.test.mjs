@@ -75,4 +75,53 @@ describe('scan canonical dedup', () => {
     assert.equal(res.opened.length, 0);
     assert.ok(res.skipped.length >= 1);
   });
+
+  it('maybeAutoPR opens only one PR for same-tick file+category twins', async () => {
+    const { enrichFindings } = await import('../lib/scan/runner.mjs');
+    const { stageFindings } = await import('../lib/scan/store.mjs');
+    const { maybeAutoPR } = await import('../lib/scan/daemon.mjs');
+    const repo = 'test/dedup-sametick';
+    const both = enrichFindings([
+      { file: 'c.js', line: 1, summary: "Unused export 'foo' in c.js", evidence: 'e1', confidence: 'high' },
+      { file: 'c.js', line: 5, summary: "Unused export 'bar' in c.js", evidence: 'e2', confidence: 'high' },
+    ], { repo, category: 'dead-code' });
+    const { staged } = stageFindings(repo, both);
+    assert.equal(staged.length, 2, 'distinct symbols stage separately');
+    let opened = 0;
+    const res = await maybeAutoPR(repo, staged, {
+      scm: 'github',
+      fetchPrFilesFn: async () => ({ fileSet: new Set(), prFiles: new Map(), skippedDueToError: false }),
+      startAutofixFn: async () => { opened++; return { ok: true, pid: 99999 }; },
+    });
+    assert.equal(opened, 1, 'only one autofix should start in a single tick');
+    assert.equal(res.opened.length, 1);
+    assert.ok(res.skipped.some(s => s.reason === 'scan-pr-overlap'), 'twin skipped via scan-pr-overlap');
+  });
+
+  it('closed-without-merge dismisses so the same issue never re-opens, but a genuinely new finding can', async () => {
+    const { enrichFindings } = await import('../lib/scan/runner.mjs');
+    const { stageFindings, readFindings, isCanonicalBlocked } = await import('../lib/scan/store.mjs');
+    const { reconcileRepoScans } = await import('../lib/overview.mjs');
+    const repo = 'test/dedup-closed';
+    const mk = (file, summary) => enrichFindings(
+      [{ file, line: 1, summary, evidence: 'e', confidence: 'high' }], { repo, category: 'dead-code' });
+    const { staged } = stageFindings(repo, mk('d.js', "Unused export 'qux' in d.js"));
+    assert.equal(staged.length, 1);
+    const { updateFindingStatus } = await import('../lib/scan/store.mjs');
+    updateFindingStatus(repo, staged[0].id, 'pr-open', { prOpenedAt: new Date().toISOString(), prNumber: 663 });
+    const prOpenScans = readFindings(repo).filter(f => f.status === 'pr-open');
+    const openPRs = [{ number: 663, headRefName: `fix/${staged[0].id}`, state: 'CLOSED' }];
+    const r = await reconcileRepoScans(repo, { stagedScans: [], prOpenScans, openPRs });
+    assert.deepEqual(r.closedIds, [staged[0].id]);
+    const byId = Object.fromEntries(readFindings(repo).map(f => [f.id, f]));
+    assert.equal(byId[staged[0].id].status, 'dismissed', 'closed PR dismisses, not restages');
+    // same issue restaged -> blocked
+    const blocked = isCanonicalBlocked(repo, mk('d.js', "Unused export 'qux' in d.js")[0]);
+    assert.equal(blocked.blocked, true, 'same canonical issue stays blocked');
+    const { skipped } = stageFindings(repo, mk('d.js', "Unused export 'qux' in d.js"));
+    assert.ok(skipped.some(s => s.reason === 'dismissed'), 'restage of the same summary is skipped');
+    // genuinely new finding (different symbol) -> allowed
+    const fresh = stageFindings(repo, mk('d.js', "Unused export 'fresh' in d.js"));
+    assert.equal(fresh.staged.length, 1, 'a genuinely new finding still stages');
+  });
 });
