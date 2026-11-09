@@ -3024,18 +3024,23 @@ async function ensureBranches(repo, opts={}){
   const cached = window._branchesCache.get(repo);
   if(!force && cached && (now - cached.at) < 60000) return cached.data;
   if(window._branchesInflight.has(repo)) return window._branchesInflight.get(repo);
+  const startedAt = Date.now();
   const p = (async()=>{
     try{
       const r = await fetch(`/api/repos/${repo}/branches`);
       const j = await r.json().catch(()=>({}));
       if(!r.ok) throw new Error(j.error || ('branch list failed (' + r.status + ')'));
-      const data = { repo, defaultBranch: j.defaultBranch || 'main', defaultBranchSource: j.defaultBranchSource || 'fallback', branches: j.branches || [], openPrBranches: j.openPrBranches || [], source: j.source || 'api', warning: j.warning || null, scm: j.scm || getRepoScmHost(repo).scm };
+      const data = { repo, defaultBranch: j.defaultBranch || 'main', defaultBranchSource: j.defaultBranchSource || 'fallback', branches: j.branches || [], openPrBranches: j.openPrBranches || [], prsIncomplete: !!(j.prsIncomplete || j.timings?.prsRaced), source: j.source || 'api', warning: j.warning || null, timings: j.timings || null, scm: j.scm || getRepoScmHost(repo).scm };
+      // a newer optimistic write (e.g. just-created PR) may have landed while
+      // this fetch was in flight — don't let stale pre-create data win.
+      const cur = window._branchesCache.get(repo);
+      if(cur && cur.at > startedAt) return cur.data;
       window._branchesCache.set(repo, { at: Date.now(), data });
       return data;
     }catch(e){
       // offline / fetch fail: modal still opens with manual entry, banner stays hidden
       if(cached) return cached.data;
-      return { repo, defaultBranch: 'main', defaultBranchSource: 'fallback', branches: [], openPrBranches: [], source: 'api', warning: String(e.message || e).slice(0, 300), scm: getRepoScmHost(repo).scm, _error: String(e.message || e) };
+      return { repo, defaultBranch: 'main', defaultBranchSource: 'fallback', branches: [], openPrBranches: [], prsIncomplete: true, source: 'api', warning: String(e.message || e).slice(0, 300), timings: null, scm: getRepoScmHost(repo).scm, _error: String(e.message || e) };
     }finally{
       window._branchesInflight.delete(repo);
     }
@@ -3043,8 +3048,25 @@ async function ensureBranches(repo, opts={}){
   window._branchesInflight.set(repo, p);
   return p;
 }
+// Optimistic post-create mark: the next GET may still race listPRs (3.5s
+// budget → hasOpenPr:false) or serve a stale 60s entry, either of which
+// re-nudges for the branch that just got its PR. Mark it locally now; the
+// next force refresh converges with the server.
+function markBranchHasOpenPr(repo, branchName){
+  if(!branchName) return;
+  window._branchesInflight.delete(repo);
+  const cached = window._branchesCache.get(repo);
+  if(!cached?.data) { window._branchesCache.delete(repo); return; }
+  const data = cached.data;
+  const branches = (data.branches || []).map(b => b.name === branchName ? { ...b, hasOpenPr: true } : b);
+  const openPrBranches = Array.from(new Set([...(data.openPrBranches || []), branchName]));
+  window._branchesCache.set(repo, { at: Date.now(), data: { ...data, branches, openPrBranches, prsIncomplete: false } });
+}
 function pickBannerCandidate(data){
   if(!data || !Array.isArray(data.branches) || !data.branches.length) return null;
+  // PR state unknown (listPRs raced/failed) — never nudge rather than risk
+  // suggesting a branch that already has a PR.
+  if(data.prsIncomplete) return null;
   const nowSec = Date.now() / 1000;
   const dayAgo = nowSec - 24 * 3600;
   const cands = (data.branches || []).filter(b => b.name !== data.defaultBranch && !b.hasOpenPr && (b.lastCommitAt || 0) > dayAgo && b.aheadOfBase !== false);
@@ -3134,6 +3156,7 @@ function openCreatePrModal(repo, data, preselectHead){
       const r = await fetch('/api/prs/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, head, base, title, body: bodyV, draft: isBitbucket ? false : draft }) });
       const j = await r.json().catch(()=>({}));
       if(r.status === 409 && j.code === 'ALREADY_EXISTS'){
+        markBranchHasOpenPr(repo, head);
         out.innerHTML = `<div>A PR already exists for this branch — ${j.existingUrl ? `<a href="${esc(j.existingUrl)}" target="_blank" rel="noopener">View PR${j.existingNumber ? ' #' + esc(String(j.existingNumber)) : ''}</a>` : esc(j.error || 'duplicate') }</div>`;
         doBtn.disabled = false;
         doBtn.textContent = 'Close';
@@ -3142,7 +3165,7 @@ function openCreatePrModal(repo, data, preselectHead){
       }
       if(!r.ok) throw new Error(j.error || ('create failed (' + r.status + ')'));
       showToast(`PR #${j.pr?.number ?? '?'} created`, 2500);
-      window._branchesCache.delete(repo);
+      markBranchHasOpenPr(repo, j.pr?.headRefName || head);
       out.innerHTML = `Created ✓ ${j.pr?.url ? `<a href="${esc(j.pr.url)}" target="_blank" rel="noopener">${esc(j.pr.url)}</a>` : ''}`;
       document.getElementById('modal').classList.remove('open');
       await load({ isAuto: true });

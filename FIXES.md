@@ -2,6 +2,15 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-09 — create-PR nudge kept suggesting after PR creation (#128)
+
+Banner stayed up after the PR was made, even with no new pushes. The picker only looked at `hasOpenPr` from the branches endpoint, and that PR lookup is best-effort: it races `listPRs` at 3.5s and returns `[]` on timeout or error, so unknown PR state read as "no PR" and the branch stayed a candidate. Stale 60s client cache (plus an in-flight GET resolving after the modal's cache delete) could also re-seed pre-create data.
+
+Fixed:
+- `lib/server.mjs` `fetchBranchesForRepo` now returns `prsIncomplete` (true when the listPRs leg races or throws, both local and API paths).
+- `dashboard/index.html` `pickBannerCandidate` returns null when `prsIncomplete` — never nudge on unknown PR state; `ensureBranches` propagates the flag and ignores stale resolves that land after a newer optimistic write; new `markBranchHasOpenPr` optimistically flips the head branch on create success and on 409 ALREADY_EXISTS.
+- Regressions in `test/server-branches.test.mjs`: slow list → `prsIncomplete:true`, throw → `prsIncomplete:true`, happy path → `false` with `openPrBranches` intact. Full suite: 455 pass.
+
 ## 2026-11-09 — PR detail stale while tests run (#123)
 
 Staring at a PR with `ci==='pending'` showed stale checks for up to a minute: the only refresh was the 60s global `load({isAuto:true})`, and the 7s single-PR polls only ran while a conflict/checks autofix job was active.
