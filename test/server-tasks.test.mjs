@@ -163,4 +163,26 @@ describe('server task queue routes', () => {
     assert.match(r.headers['content-type'] || '', /text\/html/);
     assert.match(r.text, /id="taskBar"/);
   });
+
+  it('active scans appear in /api/tasks but refuse kill', async () => {
+    const { writeScanHeartbeat } = await import('../lib/scan/store.mjs');
+    const scanDir = path.join(tmpDir, 'cache', 'devflow/scan', 'o__r');
+    fs.mkdirSync(scanDir, { recursive: true });
+    // heartbeat on our own (alive) pid — kill refusal must not signal it
+    writeScanHeartbeat('o/r', { pid: process.pid, startedAt: new Date().toISOString(), category: 'dead-code', chunkIndex: 1, totalChunks: 4 });
+    try {
+      const r = await get('/api/tasks');
+      const found = r.json.tasks.find(t => t.id === 'scan:o/r');
+      assert.ok(found);
+      assert.equal(found.type, 'scan');
+      assert.equal(found.status, 'running');
+      assert.equal(found.category, 'dead-code');
+      const kill = await post('/api/tasks/scan:o/r/kill', {});
+      assert.equal(kill.status, 400);
+      assert.equal(kill.json.ok, undefined);
+      assert.match(kill.json.error || '', /not killable/);
+    } finally {
+      writeScanHeartbeat('o/r', null);
+    }
+  });
 });
