@@ -93,11 +93,21 @@
 #autoFix-spinner.is-visible{display:inline-flex}
 #autoFix-step.is-visible{display:inline}
 .is-off{opacity:.45;cursor:not-allowed}
-.af-btn.is-ok,.mf-btn.is-ok{background:var(--green-50);color:var(--green-600);border-color:var(--green-200);cursor:default;opacity:1}
-.mf-btn.is-muted-dim{background:var(--surface-raised-background);color:var(--text-faint);border-color:var(--border-default);cursor:not-allowed;opacity:.65}
-.af-btn.is-muted,.mf-btn.is-muted{background:var(--surface-raised-background);color:var(--text-faint);border-color:var(--border-default);cursor:default;opacity:1}
-.mf-btn.is-go{background:var(--green-600);color:var(--white);border-color:var(--green-600);cursor:pointer;opacity:1}
+.af-btn.is-ok{background:var(--green-50);color:var(--green-600);border-color:var(--green-200);cursor:default;opacity:1}
+.af-btn.is-muted{background:var(--surface-raised-background);color:var(--text-faint);border-color:var(--border-default);cursor:default;opacity:1}
 #autoFix-header.is-flat{border-bottom:none}
 .af-btn{padding:6px 14px}
 .af-btn.is-busy{opacity:.6;cursor:not-allowed}
-.mf-btn{background:var(--green-50);border-color:var(--green-200);color:var(--green-600);padding:6px 12px}
+
+/* bug detail parity v1 — queue bulk bar above the table head */
+.bulk-bar-wrap.is-hidden{display:none}
+/* selected queue rows (bulk) reuse the PR selected wash */
+.bug-row.is-selected{background:var(--blue-50)}
+/* closed-bug lifecycle card on the rail */
+.lifecycle-card.is-closed{border-color:var(--amber-200);background:var(--amber-50)}
+/* read-only conversation timeline (collapsible, below description) */
+.bug-timeline{background:var(--surface-background);border:1px solid var(--border-default);border-radius:var(--box-border-radius,12px);overflow:hidden}
+.bug-timeline-head{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none}
+.bug-timeline-head::-webkit-details-marker{display:none}
+.bug-timeline.is-open .bug-timeline-head{border-bottom:1px solid var(--border-default)}
+.bug-timeline-body{display:flex;flex-direction:column;gap:10px;padding:12px 14px}

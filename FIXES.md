@@ -2,6 +2,50 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-09 — bug detail page stuck on "Loading bug…" (TDZ ReferenceError + slow lookup)
+
+Loading a bug page printed "Loading bug <id>…" and never rendered, with `ReferenceError: Cannot access uninitialized variable` from `renderBug`. Two problems stacked:
+
+- `renderBug()` in `dashboard/index.html` read `_isClosedBug` in the `_splitHtml` ternary before its `const` declaration a dozen lines below — temporal dead zone, throws for every bug that resolves. Moved `_bugStatus`/`_isClosedBug` above first use.
+- `GET /api/bugs/:id` in `lib/server.mjs` ran the full live-overview fanout (listBugs+listPRs on every repo) before trying `detailBugShow`, so direct `bug_*` links sat on "Loading…" for tens of seconds. Now `bug_*` ids try the single cheap detail lookup first (repoId mapped via `repos list`), overview only as fallback.
+- The acompañing 404 for `zhephree__504comedy__664` is benign noise: the PR view's `refreshAutofixConflictState` probes `/api/autofix/<repo__pr>` as a fallback key when no conflict-autofix job exists. Already caught in-page; left as-is.
+- Note: the reported URL's id (`…6d76…ca5a…`) doesn't match any known bug — the cached overview has `…6b76…4ca5…` for that crossposter Bluesky bug, and the detail CLI 403s the pasted id. With the TDZ fixed, genuinely-unknown ids render the "not found" card instead of hanging.
+
+Fixed:
+- `dashboard/index.html` declaration order in `renderBug()`.
+- `lib/server.mjs` detail-first ordering with a shared `tryDetail()` helper (old `bug_ || includes('-')` branch preserved for legacy dashed ids).
+- New `test/dashboard-bug.test.mjs` (init-order pin + not-found card) and `test/server-bug-detail-fastpath.test.mjs` (fake `detail` binary on PATH: `bug_` resolves with repo mapping, unknown `bug_` 404s, fast path precedes fanout in source). Full suite: 381 pass.
+
+## 2026-11-09 — scan opened duplicate PRs and resurrected PRs closed without merge
+
+Live on zhephree/504comedy: scan PRs #663 + #664 for the same finding, and a PR closed without merge (file shouldn't be deleted) kept getting recreated. Two root causes, both state-transition errors, not lookup cost:
+
+- `reconcileRepoScans()` in `lib/overview.mjs` reset `pr-open` findings whose PR came back `CLOSED` to `staged` — so the next daemon tick re-queued the exact issue the user rejected. Now it dismisses (`dismissReason: pr-closed-without-merge`) plus staged canonical twins, and the `dismissed` summary gate in `stageFindings` still lets a genuinely new finding (summary diverged) back in.
+- `maybeAutoPR()` in `lib/scan/daemon.mjs` built its `openScanCanonical`/`openScanFiles` guard sets once from disk and never updated them as it opened PRs in the loop — so two same-tick candidates for one file+category both opened. Now each successful `pr-open` also adds its canonical key, file, and file::category to the in-memory sets, so the second twin hits `scan-pr-overlap`.
+
+Fixed:
+- `lib/overview.mjs` CLOSED branch → `dismissed` (finding + staged canonical twins), history touched as `dismissed`.
+- `lib/scan/daemon.mjs` intra-tick guard mutation after each `pr-open` + cap bump.
+- Regressions in `test/scan-dedup.test.mjs`: same-tick file+category twins open one PR; closed-without-merge dismisses, blocks the same summary, allows a new symbol. Full suite: 376 pass.
+
+## 2026-11-08 — `devflow serve restart` spawned a doomed server onto a busy port
+
+Restarting the dashboard (`serve restart` on :4747) printed `still busy after kill` and then spawned a replacement anyway — which died instantly with `EADDRINUSE` ("port 4747 already in use" in `serve.log`), leaving the stale pre-fonts server (pid 81157, started before `dashboard/styles/fonts.css` existed) holding the port. So `/styles/fonts.css` 404'd no matter how many times the user restarted: the HTML was new, the server was old.
+
+Fixed:
+- `lib/cmd/serve.mjs` `cmdServe` restart path now re-checks `portBusy()` after the kill and throws instead of spawning when the port is still held (`kill $(lsof -ti :PORT)` hint), so a failed kill is loud instead of a silent EADDRINUSE death. Also fixed the misleading `still listening — forcing` message (nothing was forced; the spawn below just crashed).
+- Killed the stale server, started fresh on :4747, verified `/`, `/styles/fonts.css`, and a woff2 all 200, then ran `serve restart` again to confirm stop → start → 200 end to end. Full suite: 374 pass.
+
+## 2026-11-08 — detail reopen fell into the legacy `update` fallback on "Bug not found"
+
+While building bug-detail parity v1 I caught this live: `POST /api/bugs/bug_nope/reopen` ran `detail bugs update bug_nope --state open` (which doesn't exist on this CLI) instead of surfacing the real `reopen` failure. Root cause: `detailBugsReopen()` in `lib/bugs/detail.mjs` matched the old-CLI fallback on bare `/not found|usage/i` — and the real CLI reports missing bugs as "Bug not found or access denied", so every genuinely-missing bug took the legacy path and produced a confusing `unrecognized subcommand 'update'` error.
+
+Fixed:
+- New `isUnknownCommandError()` in `lib/bugs/detail.mjs` matches only missing-subcommand signatures (`unknown command`, `no such (sub)command`, `unrecognized subcommand`, `not recognized`, `is [not|n't] a …command`) — never a lookup miss.
+- Both `detailBugsReopen()` levels use it: first failure on an old CLI falls back to `update --state open`, and if that is *also* an unknown command it throws `{code:'UNSUPPORTED'}` (400, "detail CLI too old") instead of leaking exec noise.
+- `lib/close.mjs` `reopenBugAndIssues()` maps the helper to `UNSUPPORTED` too, keeping the provider-object path (used by tests) consistent with the real-CLI path.
+- Regression test in `test/bug-close-reopen.test.mjs`: the live 403 "Bug not found" message returns `false`, old-CLI strings return `true`. Full suite: 367 pass.
+
 ## 2026-11-07 — stale 66-repo overview survived detail-mode switch via stabilization loop
 
 Live discovery was correct at 14 repos (`detail repos list` = 14, `devflow repos` = matched 14 / ignored 56) but the dashboard kept showing 66 from `~/.cache/devflow/overview.json` (built 06:29 via the hybrid github path). Two guards conspired: `stabilizeMatched()` in `lib/server.mjs` saw the 66 -> 14 drop as transient (drop >= 3, ratio < 0.6) and re-injected 52 cached repos, and `saveOverview()` in `lib/state.mjs` re-merged the same missing set on every write — so the cache never converged. The path-exists fallback kept hybrid auto-discovered repos (micropython, wesbos, etc.) that are outside the detail registry.
