@@ -9,7 +9,8 @@ Banner stayed up after the PR was made, even with no new pushes. The picker only
 Fixed:
 - `lib/server.mjs` `fetchBranchesForRepo` now returns `prsIncomplete` (true when the listPRs leg races or throws, both local and API paths).
 - `dashboard/index.html` `pickBannerCandidate` returns null when `prsIncomplete` — never nudge on unknown PR state; `ensureBranches` propagates the flag and ignores stale resolves that land after a newer optimistic write; new `markBranchHasOpenPr` optimistically flips the head branch on create success and on 409 ALREADY_EXISTS.
-- Regressions in `test/server-branches.test.mjs`: slow list → `prsIncomplete:true`, throw → `prsIncomplete:true`, happy path → `false` with `openPrBranches` intact. Full suite: 455 pass.
+- Regressions in `test/server-branches.test.mjs`: slow list → `prsIncomplete:true`, throw → `prsIncomplete:true`, happy path → `false` with `openPrBranches` intact.
+- Follow-up (merged branch still nudged): after a merge the PR leaves the OPEN set so `hasOpenPr` flips false, and squash merges leave the branch tip intact so `isAheadOfBase` still reads it as ahead — only PR state knows it merged. The picker now also consults overview's `openPRs` (all open + recent 30, already fetched): new `branchHasMergedPr()` excludes branches with a MERGED PR, absence of evidence suppresses nothing. Behavioral regressions in `test/dashboard-nudge-merged.test.mjs` (extracts the real picker functions and runs them: merged suppressed, unmerged still nudged, open-PR/unknown-state still suppressed). Full suite: 460 pass.
 
 ## 2026-11-09 — PR detail stale while tests run (#123)
 
