@@ -76,6 +76,7 @@
   --red-fade-highlight: rgba(255,255,255,0.16);
   --red-fade-dim: rgba(255,255,255,0.08);
   --dark-fade-08: rgba(17,17,17,0.08);
+  --black-fade-12: rgba(0,0,0,0.12);
   --neutral-600: #4D4D4D;
   --neutral-650: #191919;
   --neutral-700: #303030;
@@ -143,6 +144,11 @@
   --button-primary-border-mix: 10%;
   --button-primary-border-hover-mix: 12.5%;
   --button-primary-border-active-mix: 20%;
+  --button-split-shadow: 0 1px 2px var(--shadow-sm), none, inset 0 1px 0 var(--white-fade-14);
+  --button-split-shadow-hover: 0 1px 2px var(--shadow-sm-hover), none, inset 0 1px 0 var(--white-fade-14);
+  --button-split-shadow-active: inset 0 2px 4px var(--shadow-inset), inset 0 1px 0 var(--white-fade-06);
+  --button-split-divider-shadow: var(--black-fade-12);
+  --button-split-divider-highlight: var(--white-fade-14);
   --button-secondary-radius: var(--radius-box); /* = --button-cta-radius, one family */
   --button-secondary-gradient-top: var(--white);
   --button-secondary-gradient-bottom: var(--gray-50);
