@@ -1,0 +1,170 @@
+.meta--deploy {
+	font-size: 11px;
+	line-height: 15px;
+}
+
+.meta--on-dark {
+	font-size: 10px;
+	color: var(--white-fade-55);
+}
+
+.auth-banner .auth-emoji {
+	font-size: 14px;
+}
+
+.auth-banner .auth-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--banner-error-text-color);
+}
+
+.auth-banner .auth-input {
+	margin-left: 12px;
+	border: 1px solid var(--red-200);
+	border-radius: var(--radius-input);
+	padding: 6px 10px;
+	font-family: 'JetBrains Mono';
+	font-size: 12px;
+	flex: 1;
+	max-width: 360px;
+}
+
+.auth-banner .auth-msg {
+	font-size: 12px;
+	color: var(--banner-error-text-color);
+}
+
+.diagnostics-banner .diag-sep {
+	margin: 0 8px;
+	color: var(--amber-200);
+}
+
+.stat-total {
+	color: var(--text-primary);
+}
+
+.stat-sub {
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+	color: var(--text-muted);
+}
+
+.stat-ci {
+	font-size: 12px;
+}
+
+.stat-ci--pass {
+	color: var(--green-600);
+}
+
+.stat-ci--pending {
+	color: var(--amber-500);
+}
+
+.stat-ci--fail {
+	color: var(--red-600);
+}
+
+.next-up-prio {
+	color: var(--red-400);
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.next-up-title {
+	color: var(--white-fade-85);
+	font-size: 13px;
+	font-weight: 500;
+}
+
+.next-up-empty {
+	color: var(--white);
+	font-size: 13px;
+}
+
+.diag-line {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.diag-line--wrap {
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.diag-strong-err {
+	font-weight: 700;
+	color: var(--banner-error-text-color);
+}
+
+.diag-warn {
+	font-weight: 600;
+	color: var(--banner-warn-text-color);
+}
+
+.diag-warn-strong {
+	font-weight: 700;
+	color: var(--banner-warn-text-color);
+}
+
+.diag-muted {
+	color: var(--text-muted);
+}
+
+.diag-faint {
+	color: var(--text-faint);
+}
+
+.diag-link {
+	font-weight: 600;
+	color: var(--link-color);
+}
+
+.diag-sep {
+	margin: 0 8px;
+	color: var(--amber-200);
+}
+
+.btn--diag {
+	padding: 4px 10px;
+	font-size: 11px;
+}
+
+.btn--diag#diagDismiss {
+	margin-left: auto;
+	background: var(--white);
+}
+
+.code-chip {
+	background: var(--surface-background);
+	border-radius: var(--radius-small);
+	padding: 1px 4px;
+}
+
+.code-chip--err {
+	border: 1px solid var(--red-200);
+}
+
+.code-chip--warn {
+	border: 1px solid var(--amber-200);
+}
+
+.code-chip--warn-strong {
+	border: 1px solid var(--amber-200);
+	border-radius: var(--radius-tag);
+	padding: 2px 6px;
+	font-weight: 700;
+}
+
+.load-fail {
+	padding: 40px;
+	text-align: center;
+	color: var(--text-muted);
+}
+
+.busy-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}

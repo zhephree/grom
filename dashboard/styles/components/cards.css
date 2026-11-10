@@ -1,0 +1,23 @@
+.card {
+	border: 1px solid var(--border-default);
+	border-radius: var(--card-border-radius);
+	background: var(--surface-background);
+	overflow: hidden;
+}
+
+.card-h {
+	padding: 12px 14px;
+	border-bottom: 1px solid var(--border-default);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.card-h h3 {
+	margin: 0;
+	font-size: 13px;
+}
+
+.card-b {
+	padding: 14px;
+}

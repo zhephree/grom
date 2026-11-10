@@ -29,7 +29,8 @@ describe('dashboard bug view init order', () => {
 // (engraved rule + highlight) instead of overlapped double borders.
 describe('dashboard bug close split button', () => {
   const __dirname2 = path.dirname(fileURLToPath(import.meta.url));
-  const COMPONENTS = fs.readFileSync(path.join(__dirname2, '..', 'dashboard/styles/components.css'), 'utf8');
+  const COMPONENTS_DIR = path.join(__dirname2, '..', 'dashboard/styles/components');
+  const COMPONENTS = fs.readdirSync(COMPONENTS_DIR).filter(f => f.endsWith('.css')).sort().map(f => fs.readFileSync(path.join(COMPONENTS_DIR, f), 'utf8')).join('\n');
   const TOKENS = fs.readFileSync(path.join(__dirname2, '..', 'dashboard/styles/tokens.css'), 'utf8');
   const splitCss = COMPONENTS.slice(COMPONENTS.indexOf('/* Split button'));
 
@@ -48,7 +49,7 @@ describe('dashboard bug close split button', () => {
     assert.match(splitCss, /background:\s*var\(--button-split-divider-shadow\)/);
     assert.match(splitCss, /box-shadow:\s*1px\s+0\s+0\s+var\(--button-split-divider-highlight\)/);
     assert.match(TOKENS, /--button-split-divider-shadow:\s*var\(--black-fade-12\)/);
-    assert.match(TOKENS, /--black-fade-12:\s*rgba\(0,0,0,0\.12\)/);
+    assert.match(TOKENS, /--black-fade-12:\s*rgba\(0,\s*0,\s*0,\s*0\.12\)/);
     assert.match(TOKENS, /--button-split-divider-highlight:\s*var\(--white-fade-14\)/);
   });
 
@@ -57,7 +58,7 @@ describe('dashboard bug close split button', () => {
     // the primary hover/active background layers untouched
     assert.match(splitCss, /\.btn--split-arrow::after\s*\{[^}]*M2\.5\s+4\.5\s+6\s+8l3\.5-3\.5/);
     assert.match(splitCss, /stroke='%23FFFFFF'/, 'white chevron for the black light-theme primary');
-    assert.match(splitCss, /:root\[data-theme="dark"\][^{]*\.btn--split-arrow::after\s*\{[^}]*stroke='%236B7280'/, 'select-gray chevron for the white dark-theme primary');
+    assert.match(splitCss, /:root\[data-theme=['"]dark['"]\][^{]*\.btn--split-arrow::after\s*\{[^}]*stroke='%236B7280'/, 'select-gray chevron for the white dark-theme primary');
     assert.ok(!/>▾<\/button><div class="dropdown/.test(HTML), 'no triangle glyph in the split arrow markup');
   });
 

@@ -1,0 +1,104 @@
+/* Split button (bug close: primary label + caret dropdown) — one continuous
+   outer ring like every other .btn.primary; the halves meet at a single
+   dimensional groove (1px engraved rule + 1px highlight), not doubled borders */
+.btn-group {
+	position: relative;
+	display: inline-flex;
+	align-items: stretch;
+}
+
+.btn-group--split .btn.primary:first-child {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+	border-right: none;
+}
+
+.btn-group--split .btn.primary.btn--split-arrow {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+	border-left: none;
+	padding: 7px 10px;
+	position: relative;
+	box-shadow: var(--button-split-shadow);
+
+	&:hover {
+		box-shadow: var(--button-split-shadow-hover) !important;
+	}
+}
+
+.btn--split-arrow::before {
+	content: '';
+	position: absolute;
+	top: 6px;
+	bottom: 6px;
+	left: 0;
+	width: 1px;
+	background: var(--button-split-divider-shadow);
+	box-shadow: 1px 0 0 var(--button-split-divider-highlight);
+	border-radius: 1px;
+	pointer-events: none;
+}
+
+/* caret matches the select chevron (same stroked SVG, not the ▾ glyph) —
+   ::after so the primary hover/active background layers keep working untouched */
+.btn-group--split .btn.primary.btn--split-arrow::after {
+	content: '';
+	width: 12px;
+	height: 12px;
+	flex: none;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23FFFFFF' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		no-repeat center;
+	background-size: 12px;
+}
+
+:root[data-theme='dark']
+	.btn-group--split
+	.btn.primary.btn--split-arrow::after {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236B7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+@media (forced-colors: active) {
+	.btn--split-arrow::before {
+		background: CanvasText;
+		box-shadow: none;
+	}
+}
+
+.dropdown {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	min-width: 220px;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--card-border-radius);
+	box-shadow: 0 8px 28px var(--overlay-shadow);
+	z-index: 56;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+
+.dropdown.is-open {
+	display: flex;
+}
+
+.dropdown [role='menuitem'] {
+	background: none;
+	border: none;
+	text-align: left;
+	padding: 10px 14px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-primary);
+	cursor: pointer;
+}
+
+.dropdown [role='menuitem']:hover {
+	background: var(--surface-hover-background);
+}
+
+.dropdown [role='menuitem']:focus-visible {
+	outline: 2px solid var(--blue-600);
+	outline-offset: -2px;
+}
