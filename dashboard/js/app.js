@@ -21,8 +21,20 @@ import { renderConfig } from './config.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
 import { load } from './overview-store.js';
 import { refreshAutofixRunning } from './autofix.js';
+import {
+	noteRendered,
+	hideStaleBanner,
+	staleRefresh,
+	staleDismiss,
+} from './stale-banner.js';
 
 export function render() {
+	renderInner();
+	// GH #113: snapshot what the screen now shows for staleness diffing
+	noteRendered();
+}
+
+function renderInner() {
 	// When navigating to a new S.view/PR/bug/repo, start at top — don't preserve scroll from previous page (e.g. scrolled PR list → PR detail should not stay scrolled).
 	const navChanged =
 		S.view !== S._lastRenderView ||
@@ -73,6 +85,8 @@ export function render() {
 	S._lastRenderPR = S.selectedPR;
 	S._lastRenderBug = S.selectedBugId;
 	S._lastRenderRepo = S.selectedRepo;
+	// GH #113: a new page starts fresh — drop any staleness from the old one
+	if (navChanged) hideStaleBanner();
 	// Clear stale PR-detail autofix intervals when navigating away from pr detail —
 	// otherwise the old closure keeps polling for the old prNum and overwrites the
 	// new PR's button (bug: PR B shows autofixing because PR A's job is still running).
@@ -292,6 +306,25 @@ setInterval(() => {
 
 // delegated nav for data-nav / data-nav-bug links (replaces inline onclick=, GH #115)
 document.addEventListener('click', (e) => {
+	// GH #113: stale banner actions — Refresh paints the already-live data
+	const sr =
+		e.target && e.target.closest
+			? e.target.closest('[data-stale-refresh]')
+			: null;
+	if (sr) {
+		e.preventDefault();
+		staleRefresh();
+		return;
+	}
+	const sd =
+		e.target && e.target.closest
+			? e.target.closest('[data-stale-dismiss]')
+			: null;
+	if (sd) {
+		e.preventDefault();
+		staleDismiss();
+		return;
+	}
 	const nav =
 		e.target && e.target.closest ? e.target.closest('[data-nav]') : null;
 	if (nav) {

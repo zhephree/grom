@@ -7,6 +7,7 @@ import { render } from './app.js';
 import { updateChrome } from './chrome.js';
 import { refreshAutofixRunning } from './autofix.js';
 import { refreshTasks } from './tasks.js';
+import { maybeShowStaleBanner, hideStaleBanner } from './stale-banner.js';
 
 export function pruneBugFromOverview(bugId) {
 	if (!S.overview || !bugId) return false;
@@ -252,57 +253,28 @@ export async function load(opts = {}) {
 			updateChrome();
 			return;
 		}
-		if (['bug', 'pr', 'config', 'repo', 'repos', 'prs'].includes(S.view)) {
-			// first load for a deep link needs a render to populate repo/pr details — but never clobber dirty config edits
-			if (S.view === 'config' && S.configDirty) {
-				updateChrome();
-				return;
-			}
-			if (!hadOverview && !isAuto) render();
-			else updateChrome();
+		// never clobber dirty config edits
+		if (S.view === 'config' && S.configDirty) {
+			updateChrome();
 			return;
 		}
 		if (isAuto) {
-			// auto-refresh: preserve scroll/focus to avoid jumps
-			const prevScrollY = window.scrollY;
-			const wasFilterFocused =
-				document.activeElement &&
-				document.activeElement.id === 'filterSearch';
-			const wasFilterSel = wasFilterFocused
-				? [
-						document.activeElement.selectionStart,
-						document.activeElement.selectionEnd,
-					]
-				: null;
-			const wasFilterPanelVisible = document
-				.getElementById('filterPanel')
-				?.classList.contains('is-visible');
+			// GH #113: auto-refresh swaps data (chrome counts stay live) but
+			// never re-renders — when this view's slice changed, raise the
+			// "new version available" banner instead of scroll-jacking.
+			// First paint still needs a render to populate the view.
 			updateChrome();
-			if (S.view === 'queue') {
+			if (!hadOverview) {
+				hideStaleBanner();
 				render();
-				// restore scroll and focus
-				window.scrollTo(0, prevScrollY);
-				if (wasFilterFocused) {
-					const el = document.getElementById('filterSearch');
-					if (el) {
-						el.focus();
-						if (wasFilterSel)
-							try {
-								el.setSelectionRange(
-									wasFilterSel[0],
-									wasFilterSel[1],
-								);
-							} catch {}
-					}
-				}
-				const fp = document.getElementById('filterPanel');
-				if (fp)
-					fp.classList.toggle('is-visible', !!wasFilterPanelVisible);
+				return;
 			}
-		} else {
-			render();
-			updateChrome();
+			maybeShowStaleBanner();
+			return;
 		}
+		hideStaleBanner();
+		render();
+		updateChrome();
 	} catch (e) {
 		// only overwrite if we're on the queue
 		if (['queue'].includes(S.view))

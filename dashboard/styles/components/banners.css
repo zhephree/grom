@@ -42,6 +42,47 @@
 .create-pr-banner [data-create-pr-all] {
 	margin-left: auto;
 }
+/* GH #113 — "new version of this page" banner on auto-refresh. Hidden until
+   .is-visible; sticky under the topbar so it never scroll-jacks. */
+.stale-banner {
+	display: none;
+	position: sticky;
+	top: 0;
+	z-index: 20;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	background: var(--banner-warn-background);
+	border: 1px solid var(--banner-warn-border-color);
+	border-radius: var(--card-border-radius);
+	padding: 10px 14px;
+	margin-bottom: 12px;
+	font-size: 13px;
+	color: var(--text-primary);
+}
+.stale-banner.is-visible {
+	display: flex;
+}
+.stale-banner__dot {
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-pill);
+	background: var(--banner-warn-text-color);
+	flex-shrink: 0;
+}
+.stale-banner__text {
+	flex: 1;
+	min-width: 200px;
+}
+.stale-banner__meta {
+	font-size: 12px;
+	color: var(--text-muted);
+}
+.stale-banner__actions {
+	display: flex;
+	gap: 8px;
+	margin-left: auto;
+}
 .create-pr-modal__form {
 	display: flex;
 	flex-direction: column;
