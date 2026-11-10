@@ -90,6 +90,7 @@ bin/devflow
 - **Shell-outs**: `node:child_process execFile` with `timeout`, never `exec` with a shell string. Sanitize inputs that become args.
 - **Atomic writes**: use `atomicWriteJson` pattern (`tmp` + `renameSync`) for state files; don't `writeFileSync` directly to `state.json`/`overview.json`/`findings.json`.
 - **Errors**: throw `Error` with a human message; CLI `catch` in `bin/devflow` prints `e.message` + `e.stderr`.
+- **Comments**: only add comments when completely necessary to explain non-obvious logic. Don't add comment blocks for every GH issue, fix, or change — git history covers that.
 - **Bug fixes**: NEVER remove a feature, button, or UI element just to make a bug disappear. Fix the root cause (layout, overflow, state, etc.) — removing the element only hides the problem and is not an acceptable fix.
 
 ## Security & secrets

@@ -324,16 +324,16 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				throw new Error(j.error || 'create failed (' + r.status + ')');
 			showToast(`PR #${j.pr?.number ?? '?'} created`, 2500);
 			markBranchHasOpenPr(repo, j.pr?.headRefName || head);
-			out.innerHTML = `Created ✓ ${j.pr?.url ? `<a href="${esc(j.pr.url)}" target="_blank" rel="noopener">${esc(j.pr.url)}</a>` : ''}`;
 			document.getElementById('modal').classList.remove('open');
-			await load({ isAuto: true });
 			if (j.pr?.number != null) {
 				S.selectedRepo = repo;
 				S.selectedPR = String(j.pr.number);
 				S.view = 'pr';
 				pushUrl();
 				render();
+				load({ isAuto: true }).catch(() => {});
 			} else {
+				await load({ isAuto: true });
 				render();
 			}
 		} catch (e) {
