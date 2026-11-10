@@ -97,6 +97,30 @@ describe('dashboard diff renderer', () => {
 		assert.equal(html.match(/file-block-head/g).length, 1);
 	});
 
+	it('change markers sit in the gutter, text is stripped', () => {
+		const html = renderDiffLines(
+			' ctx\n+added\n-removed\n+- dash-add\n-- dash-del\n\\ No newline',
+		);
+		assert.match(
+			html,
+			/<span class="diff-gutter diff-gutter--blank">—<\/span><span class="diff-gutter">\+<\/span><span class="diff-text diff-text--add">added<\/span>/,
+		);
+		assert.match(
+			html,
+			/<span class="diff-gutter">-<\/span><span class="diff-gutter diff-gutter--blank">—<\/span><span class="diff-text diff-text--del">removed<\/span>/,
+		);
+		// content dashes survive — only the diff prefix is stripped
+		assert.match(html, /diff-text--add">- dash-add</);
+		assert.match(html, /diff-text--del">- dash-del</);
+		// context loses its marker-column space so text aligns with add/del
+		assert.match(
+			html,
+			/<span class="diff-gutter">—<\/span><span class="diff-gutter">—<\/span><span class="diff-text">ctx<\/span>/,
+		);
+		// `\ No newline` has no marker column — kept verbatim
+		assert.match(html, /<span class="diff-text">\\ No newline<\/span>/);
+	});
+
 	it('renderDiffLines renders one row per line with the right classes', () => {
 		const html = renderDiffLines('@@ hunk\n+add\n-del\n ctx');
 		const rows = html.match(/<div class="diff-line.*?<\/div>/g);

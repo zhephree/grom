@@ -2,6 +2,15 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-10 — +/- markers lived in the text, not the gutter (GH #116 round 5)
+
+Every gutter showed `— —` while the raw `+`/`-` prefix stayed in the line text, so changed lines read `-- Admin…` / `+- Admin…` with the marker floating off-column. The CSS already described the intended design (`.diff-gutter--blank` faded empty side, colored markers on `--add`/`--del` rows) — the template just never implemented it.
+
+Fixed:
+- `dashboard/js/diff.js` `lineHtml`: add rows render `—` + `+` gutters, del rows `-` + `—`, and the single-char prefix is stripped from the text (content dashes survive: `-- x` → text `- x`). Context and hunk rows byte-identical.
+- `test/dashboard-diff.test.mjs`: gutter contract test (exact row markup, content-dash survival, context untouched). Full suite: 547 pass. `format:check` clean.
+- Follow-up: stripping only add/del left context lines one column right (their marker-column space survived). Context now strips a single leading space too (`\ No newline` has no prefix and stays verbatim), so all three row types start text in the same column.
+
 ## 2026-11-10 — diff header showed hardcoded 3 files +18 −7 (GH #116 round 4)
 
 The `DIFF 3 files +18 −7` header was a hardcoded mockup placeholder the renderer never filled in — every PR showed the same numbers. The per-file `+N −N` counts were always computed; only the header lied.

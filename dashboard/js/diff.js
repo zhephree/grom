@@ -34,19 +34,24 @@ function fileNameFromHeader(header) {
 }
 
 function lineHtml(line) {
-	const e = escDiff(line);
+	// The change marker lives in the gutter column, not the text: add shows
+	// `— +`, del shows `- —`, context `— —` (GH #116 — the raw +/- prefix
+	// used to leak into the text, doubling up as `+-` / `--`).
+	const c0 = line.charCodeAt(0);
 	if (
 		line.startsWith('+++') ||
 		line.startsWith('---') ||
 		line.startsWith('@@')
 	)
-		return `<div class="diff-line diff-line--hunk">${e}</div>`;
-	const c0 = line.charCodeAt(0);
+		return `<div class="diff-line diff-line--hunk">${escDiff(line)}</div>`;
 	if (c0 === 43)
-		return `<div class="diff-line diff-line--add"><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-gutter">—</span><span class="diff-text diff-text--add">${e}</span></div>`;
+		return `<div class="diff-line diff-line--add"><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-gutter">+</span><span class="diff-text diff-text--add">${escDiff(line.slice(1))}</span></div>`;
 	if (c0 === 45)
-		return `<div class="diff-line diff-line--del"><span class="diff-gutter">—</span><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-text diff-text--del">${e}</span></div>`;
-	return `<div class="diff-line"><span class="diff-gutter">—</span><span class="diff-gutter">—</span><span class="diff-text">${e}</span></div>`;
+		return `<div class="diff-line diff-line--del"><span class="diff-gutter">-</span><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-text diff-text--del">${escDiff(line.slice(1))}</span></div>`;
+	// Context lines keep the marker column aligned too: strip the single
+	// leading space (lines like `\ No newline` have no prefix — keep those).
+	const ctx = line.startsWith(' ') ? line.slice(1) : line;
+	return `<div class="diff-line"><span class="diff-gutter">—</span><span class="diff-gutter">—</span><span class="diff-text">${escDiff(ctx)}</span></div>`;
 }
 
 function renderLines(arr, from, to) {
