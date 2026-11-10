@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
 	renderDiff,
 	renderDiffLines,
@@ -119,6 +122,22 @@ describe('dashboard diff renderer', () => {
 		);
 		// `\ No newline` has no marker column — kept verbatim
 		assert.match(html, /<span class="diff-text">\\ No newline<\/span>/);
+	});
+
+	it('gutter geometry is locked against flex shrink (GH #116)', () => {
+		// Long unwrapped lines make each .diff-line flex container overflow;
+		// without locked gutters they shrink to glyph width and the text
+		// column jags — only on long-line files, which is why PR 147 showed
+		// it and short diffs never did.
+		const __dirname = path.dirname(fileURLToPath(import.meta.url));
+		const css = fs.readFileSync(
+			path.join(__dirname, '..', 'dashboard/styles/components/diff.css'),
+			'utf8',
+		);
+		const block = css.match(/\.diff-gutter\s*{([^}]*)}/);
+		assert.ok(block, '.diff-gutter rule must exist');
+		assert.match(block[1], /flex:\s*none/, 'gutters never shrink');
+		assert.match(block[1], /overflow:\s*hidden/, 'gutters never stretch');
 	});
 
 	it('renderDiffLines renders one row per line with the right classes', () => {

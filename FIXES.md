@@ -10,6 +10,7 @@ Fixed:
 - `dashboard/js/diff.js` `lineHtml`: add rows render `—` + `+` gutters, del rows `-` + `—`, and the single-char prefix is stripped from the text (content dashes survive: `-- x` → text `- x`). Context and hunk rows byte-identical.
 - `test/dashboard-diff.test.mjs`: gutter contract test (exact row markup, content-dash survival, context untouched). Full suite: 547 pass. `format:check` clean.
 - Follow-up: stripping only add/del left context lines one column right (their marker-column space survived). Context now strips a single leading space too (`\ No newline` has no prefix and stays verbatim), so all three row types start text in the same column.
+- Follow-up 2: gutter still jagged on long-line files (PR 147). `.file-pre` doesn't wrap, so long rows overflow their flex container and the 28px gutters shrank to glyph width — which differs per `—`/`+`/`-`. `.diff-gutter` now `flex: none` + fixed width + `overflow: hidden`, so the box (and the text column) can't move; static contract test pins it.
 
 ## 2026-11-10 — diff header showed hardcoded 3 files +18 −7 (GH #116 round 4)
 

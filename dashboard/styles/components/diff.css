@@ -20,7 +20,10 @@
 }
 
 .diff-gutter {
+	flex: none;
 	width: 28px;
+	min-width: 28px;
+	overflow: hidden;
 	text-align: right;
 	color: var(--text-faint);
 	font-family: 'JetBrains Mono';
