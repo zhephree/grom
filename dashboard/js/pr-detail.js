@@ -1,0 +1,2156 @@
+// pr-detail.js — PR detail view (diff, conflicts, merge/deploy/actions) (GH #115: split from dashboard/index.html).
+import { S, $app } from './state.js';
+import {
+	esc,
+	fmtAge,
+	fmtDate,
+	prCommentDate,
+	badge,
+	ciDot,
+	scmLabel,
+	getRepoScmHost,
+	scmPrUrl,
+	scmRepoUrl,
+	scmIssueUrl,
+	prLinkedIssueIdsOf,
+	prLinkedBugIdOf,
+	linkifyIssues,
+	reviewBadgeHtml,
+	normalizeMergeConfigClient,
+	getMergeCfg,
+	closeResultSummaryHtml,
+	mdToHtml,
+	ansiToHtml,
+	stripAnsi,
+	renderConflictPreview,
+} from './utils.js';
+import { fetchPrComments } from './api.js';
+import { pushUrl, replaceUrl } from './router.js';
+import { render } from './app.js';
+import { updateChrome, showToast } from './chrome.js';
+import {
+	load,
+	markPrSettled,
+	prunePrFromOverview,
+	pruneBugFromOverview,
+	isPrSettled,
+} from './overview-store.js';
+import { trackBackgroundTask } from './tasks.js';
+import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
+import {
+	ensureBranches,
+	markBranchHasOpenPr,
+	branchHasMergedPr,
+} from './branches.js';
+
+export async function renderPR() {
+	if (window._renderingPR) return;
+	window._renderingPR = true;
+	try {
+		const repo = S.selectedRepo;
+		const prNum = S.selectedPR;
+		let repoState = S.overview?.repos.find((r) => r.repo === repo);
+		let pr = repoState?.openPRs.find(
+			(p) => String(p.number) === String(prNum),
+		);
+		if (!pr) {
+			// PR may be merged and no longer in open list — fetch directly
+			try {
+				const r = await fetch(`/api/prs/${repo}/${prNum}`);
+				if (r.ok) {
+					const fresh = await r.json();
+					// normalize already done server-side, but ensure fields
+					pr = fresh;
+					// create a synthetic repoState if missing (for merged PRs)
+					if (!repoState)
+						repoState = { repo, deployedSha: null, lastRun: null };
+				}
+			} catch {}
+		}
+		if (!pr) {
+			$app.innerHTML = `<div class="x-pr-13"><div class="meta">PR not found</div><button class="btn" id="backBtn">← PRs</button></div>`;
+			document
+				.getElementById('backBtn')
+				?.addEventListener('click', () => {
+					S.view = 'prs';
+					pushUrl();
+					render();
+				});
+			return;
+		}
+		// ensure repoState exists for merged PRs that are no longer in S.overview
+		if (!repoState)
+			repoState = S.overview?.repos.find((r) => r.repo === repo) || {
+				repo,
+				deployedSha: null,
+				lastRun: null,
+				openPRs: [],
+			};
+		const _sh = getRepoScmHost(repo);
+		const _scm = repoState.scm || _sh.scm || 'github';
+		const _host = repoState.host || _sh.host || null;
+		const _prUrl = scmPrUrl(repo, prNum, _scm, _host);
+		const _repoUrl = scmRepoUrl(repo, _scm, _host);
+		const _hostLabel = scmLabel(_scm);
+		const _linkedBug = prLinkedBugIdOf(pr, _scm);
+		const _linkedIssues = prLinkedIssueIdsOf(pr);
+		let h = `<div class="x-pr-14"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span class="x-pr-15">→</span><span class="x-pr-16">PR review</span><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div>`;
+		h += `<div class="x-pr-18"><div class="x-pr-19">`;
+		h += `<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
+			if (!_linkedIssues.length) return '';
+			return (
+				' · ' +
+				_linkedIssues
+					.map(
+						(n) =>
+							`<a class="x-pr-25" href="${esc(scmIssueUrl(repo, n, _scm, _host))}" target="_blank">Closes #${esc(n)} ↗</a>`,
+					)
+					.join(' ')
+			);
+		})()}</span>${(() => {
+			const _lb = _linkedBug;
+			if (!_lb) return '';
+			const bug =
+				(S.overview?.queue || []).find((b) => b.id === _lb) ||
+				(S.overview?.repos || [])
+					.flatMap((r) => r.pendingBugs || [])
+					.find((b) => b.id === _lb);
+			let badgeHtml = '';
+			if (bug) {
+				const p = bug.priority || 'none';
+				const sec = !!bug.isSecurityVulnerability;
+				let bcls = 'prio-tag prio-tag--none',
+					label = '';
+				if (p === 'P1') {
+					bcls = 'prio-tag prio-tag--p1';
+					label = 'P1' + (sec ? ' · SECURITY' : '');
+				} else if (p === 'P2') {
+					bcls = 'prio-tag prio-tag--p2';
+					label = 'P2' + (sec ? ' · SEC' : '');
+				} else if (p === 'P3') {
+					bcls = 'prio-tag prio-tag--p3';
+					label = 'P3';
+				} else {
+					label = 'none' + (sec ? ' · SEC' : '');
+				}
+				if (bug.source === 'scan' && bug.category) label = bug.category;
+				badgeHtml = `<span class="${bcls} prio-tag--sm">${esc(label)}</span>`;
+			} else {
+				badgeHtml = `<span class="x-pr-24">linked</span>`;
+			}
+			return (
+				badgeHtml +
+				`<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ↗</a>`
+			);
+		})()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${_linkedBug || pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${_linkedBug || pr.number}</div></div></div>`;
+		h += `</div></div>`;
+		// build description card for left column (alongside rail, below header)
+		let descHtml = '';
+		if (pr.body) {
+			const isLong = pr.body.length > 1800;
+			const previewId = 'pr-body-' + pr.number;
+			descHtml =
+				`<div class="x-pr-28">` +
+				`<div class="x-pr-29">` +
+				`<span class="filter-label">Description</span>` +
+				`<span class="x-pr-30">rendered markdown · ${pr.body.length} chars</span>` +
+				`<span class="x-pr-31">` +
+				`<a class="x-pr-32" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>` +
+				`</span>` +
+				`</div>` +
+				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyIssues(mdToHtml(pr.body), repo, _scm, _host)}</div></div>` +
+				(isLong
+					? `<div class="desc-more"><button class="btn btn--clear" onclick="const el=document.getElementById('${previewId}'); el.classList.toggle('is-long'); this.textContent = el.classList.contains('is-long') ? 'Show more' : 'Show less'">Show more</button></div>`
+					: '') +
+				`</div>`;
+		}
+		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="x-pr-30" id="prTimelineCount">expand to load</span><span class="x-pr-31"><span class="x-pr-32">read-only · no compose here</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading conversation…</span></div></div></details>`;
+		const _cacheKey = `${repo}:${prNum}`;
+		const _cached = window._diffCache && window._diffCache[_cacheKey];
+		const _cachedHtml = _cached
+			? renderDiff(_cached.text, _cached.conflicted)
+			: null;
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30">3 files</span><span class="x-pr-34">+18</span><span class="x-pr-35">−7</span></div></div><div class="x-pr-36" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
+		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
+		const isDraft = !!pr.isDraft;
+		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
+		const ciDisplay =
+			pr.ci === 'unknown'
+				? 'no checks'
+				: ciOk
+					? 'CI passing'
+					: 'CI ' + pr.ci;
+		const ciColor =
+			pr.ci === 'unknown' ? '#9CA3AF' : ciOk ? '#059669' : '#F59E0B';
+		const _mergeCfg = getMergeCfg(repo);
+		const _blockedByReview =
+			_mergeCfg.blockOnChangesRequested &&
+			String(pr.reviewDecision || '').toUpperCase() ===
+				'CHANGES_REQUESTED';
+		const canMerge =
+			!isMerged &&
+			!isDraft &&
+			pr.mergeable !== 'CONFLICTING' &&
+			!_blockedByReview;
+		const hasConflict = !isMerged && pr.mergeable === 'CONFLICTING';
+		h += `<div class="right-rail">`;
+		// Checks + Deploy moved to rail (diff-first, per mockup — no deploy command here, modal only)
+		// Surface CI failures explicitly so user doesn't need to open GitHub
+		{
+			const rollup = pr.statusCheckRollup || [];
+			const isFail = pr.ci === 'fail';
+			const isPending = pr.ci === 'pending';
+			const cardCls =
+				'check-card' +
+				(isFail ? ' is-fail' : isPending ? ' is-pending' : '');
+			const failCount = rollup.filter((c) => {
+				const v = (c.conclusion || c.state || '').toUpperCase();
+				return v === 'FAILURE' || v === 'FAILED' || v === 'ERROR';
+			}).length;
+			const headerText = !rollup.length
+				? 'Checks \u00b7 no checks'
+				: isFail
+					? `Checks \u00b7 ${failCount} failing`
+					: isPending
+						? 'Checks \u00b7 pending'
+						: `Checks \u00b7 ${rollup.length} passing`;
+			h += `<div class="${cardCls}"><div class="check-card-head">${esc(headerText)}${isFail ? `<span class="check-flag check-flag--fail">fail</span>` : isPending ? `<span class="check-flag check-flag--pending">pending</span>` : ''}<span class="check-ci">${esc(pr.ci || 'unknown')}</span></div>`;
+			if (!rollup.length) {
+				h += `<div class="check-empty">No checks reported</div>`;
+			} else {
+				const orderForCheck = (c) => {
+					const s = (c.conclusion || c.state || '').toUpperCase();
+					if (s === 'FAILURE' || s === 'FAILED' || s === 'ERROR')
+						return 0;
+					if (
+						s === 'PENDING' ||
+						s === 'IN_PROGRESS' ||
+						s === 'QUEUED' ||
+						s === 'WAITING' ||
+						s === 'ACTION_REQUIRED'
+					)
+						return 1;
+					if (s === 'SUCCESS' || s === 'SKIPPED' || s === 'NEUTRAL')
+						return 2;
+					return 1;
+				};
+				const sorted = [...rollup].sort(
+					(a, b) =>
+						orderForCheck(a) - orderForCheck(b) ||
+						(a.name || '').localeCompare(b.name || ''),
+				);
+				const toShow = sorted.slice(0, 8);
+				for (const chk of toShow) {
+					const raw = (
+						chk.conclusion ||
+						chk.state ||
+						''
+					).toUpperCase();
+					const isChkFail =
+						raw === 'FAILURE' ||
+						raw === 'FAILED' ||
+						raw === 'ERROR';
+					const isChkPending =
+						raw === 'PENDING' ||
+						raw === 'IN_PROGRESS' ||
+						raw === 'QUEUED' ||
+						raw === 'WAITING' ||
+						raw === 'ACTION_REQUIRED';
+					const isChkPass =
+						raw === 'SUCCESS' ||
+						raw === 'SKIPPED' ||
+						raw === 'NEUTRAL';
+					const icon = isChkFail
+						? '\u2715'
+						: isChkPending
+							? '\u25CF'
+							: isChkPass
+								? '\u2713'
+								: '\u00b7';
+					const rowCls =
+						'pr-check-row' + (isChkFail ? ' is-fail' : ' is-pass');
+					const iconCls =
+						'pr-check-icon' +
+						(isChkFail
+							? ' pr-check-icon--fail'
+							: isChkPending
+								? ' pr-check-icon--pending'
+								: isChkPass
+									? ' pr-check-icon--ok'
+									: '');
+					const name = esc(chk.name || chk.workflowName || 'check');
+					const conclusion = esc(chk.conclusion || chk.state || '');
+					const url =
+						chk.detailsUrl || chk.targetUrl || chk.url || '';
+					const nameHtml = url
+						? `<a class="x-pr-39" href="${esc(url)}" target="_blank">${name} \u2197</a>`
+						: `<span class="x-pr-40">${name}</span>`;
+					h += `<div class="${rowCls}"><span class="${iconCls}">${icon}</span>${nameHtml}<span class="pr-check-state${isChkFail ? ' pr-check-state--fail' : isChkPending ? ' pr-check-state--pending' : ' pr-check-state--ok'}">${conclusion}</span></div>`;
+				}
+				if (sorted.length > 8) {
+					const remaining = sorted.length - 8;
+					const failedRemaining = sorted.slice(8).filter((c) => {
+						const s = (c.conclusion || c.state || '').toUpperCase();
+						return (
+							s === 'FAILURE' || s === 'FAILED' || s === 'ERROR'
+						);
+					}).length;
+					h += `<div class="x-pr-41">+${remaining} more${failedRemaining ? ` (${failedRemaining} failing)` : ''} \u2014 <a class="x-pr-42" href="${esc(_prUrl)}" target="_blank">view on ${_hostLabel} \u2197</a></div>`;
+				} else if (isFail) {
+					h += `<div class="x-pr-43"><a class="x-pr-11" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
+				}
+			}
+			if (isFail && !isMerged) {
+				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn">Autofix failing checks</button><div id="checksAutofixBody" class="conflict-body"></div></div>`;
+			}
+			h += `</div>`;
+		}
+		h += `<div class="mini-card"><div class="filter-label">Deploy</div><div class="mini-card-note">${repoState.deployedSha ? esc(repoState.deployedSha) + ' ✓' : 'unknown — last run Oct 21'}</div></div>`;
+		if (!isMerged && pr.mergeable === 'CONFLICTING') {
+			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err">0</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body"></div><div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn">Autofix conflict</button></div></div></div>`;
+		}
+		if (!isMerged && isDraft) {
+			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn">◐</span><div class="draft-main"><div class="draft-title">Draft — not mergeable</div><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>. PR #${pr.number} is still a draft.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span> · then you can merge</div></div></div>`;
+		}
+		if (isMerged) {
+			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd">gh pr merge ${pr.number} --squash</div></div></div>`;
+		} else {
+			// unified disabled: same card/bubble/button treatment for 1/2/3
+			const isDisabled = !canMerge;
+			h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled ? ' is-faint' : ''}">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : ciDisplay + ' · ' + esc(pr.mergeable || 'unknown')}</div><div class="mono rail-step-cmd">${canMerge ? 'gh pr merge ' + pr.number + ' --squash' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label></div>`;
+		}
+		const deployEnabled = isMerged;
+		const prStateNorm =
+			String(pr.state || 'OPEN').toUpperCase() === 'DECLINED'
+				? 'CLOSED'
+				: String(pr.state || 'OPEN').toUpperCase();
+		const prScm = _scm;
+		const prCloseLabel = prScm === 'bitbucket' ? 'Decline' : 'Close';
+		const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
+		const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
+		if (prStateNorm === 'OPEN') {
+			h += `<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Open${_reviewSuffix}</div><div class="rail-step-ci">${prCloseLabel} without merging, or request changes</div></div><div class="rail-btn-row"><button class="btn danger" id="lifecycleClose">${prCloseLabel}</button><button class="btn" id="lifecycleReview">Request changes</button></div></div>`;
+		} else if (prStateNorm === 'CLOSED') {
+			h += `<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · ${prScm === 'bitbucket' ? 'Declined' : 'Closed'}${_reviewSuffix}</div><div class="rail-step-ci">Reopen this PR without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="lifecycleReopen">Reopen</button></div></div>`;
+		} else {
+			h += `<div class="rail-step lifecycle-card is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">Lifecycle · Merged${_reviewSuffix}</div><div class="rail-step-ci is-faint">Merged PRs can't be reopened</div></div><div class="rail-btn-row"><button class="btn" id="lifecycleReopen" disabled>Reopen</button></div></div>`;
+		}
+		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${deployEnabled ? ' step-num--light' : ' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? 'streams stdout/stderr live · failure stops the chain' : 'Available after merge'}</div></div></div>`;
+		const closeEnabled =
+			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
+		h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub">${esc(_linkedBug ? `close ${_linkedBug} --state resolved` : 'no linked bug on this PR')}${_linkedIssues.length ? ` · Closes ${_linkedIssues.map((n) => '#' + n).join(' ')}` : ''}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
+		h += `<div class="x-pr-44"><a class="btn x-pr-45" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div></div></div>`;
+		$app.innerHTML = h;
+		document.getElementById('backBtn')?.addEventListener('click', () => {
+			S.view = 'prs';
+			pushUrl();
+			render();
+		});
+		document.getElementById('prRepoBtn')?.addEventListener('click', () => {
+			S.selectedRepo = repo;
+			S.view = 'repo';
+			pushUrl();
+			render();
+		});
+		const _tl = document.getElementById('prTimeline');
+		if (_tl) {
+			_tl.addEventListener('toggle', async () => {
+				_tl.classList.toggle('is-open', _tl.open);
+				if (!_tl.open || _tl.dataset.loaded === '1') return;
+				_tl.dataset.loaded = '1';
+				try {
+					const c = await fetchPrComments(repo, prNum);
+					const countEl = document.getElementById('prTimelineCount');
+					if (countEl)
+						countEl.textContent = `${c.comments.length} comment${c.comments.length === 1 ? '' : 's'}`;
+					const bodyEl = document.getElementById('prTimelineBody');
+					if (!bodyEl) return;
+					if (!c.comments.length) {
+						bodyEl.innerHTML = `<div class="check-empty">${esc(c.note || 'No comments')}</div>`;
+					} else {
+						bodyEl.innerHTML =
+							c.comments
+								.map(
+									(cm) =>
+										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="x-pr-39" href="${esc(cm.url)}" target="_blank">↗</a>` : ''}</div><div class="markdown pr-comment-body">${mdToHtml(cm.body || '')}</div></div>`,
+								)
+								.join('') +
+							(c.more
+								? `<div class="x-pr-41">+${c.more} more — <a class="x-pr-42" href="${esc(c.moreLink || _prUrl)}" target="_blank">view on ${_hostLabel} ↗</a></div>`
+								: '') +
+							(c.note
+								? `<div class="meta">${esc(c.note)}</div>`
+								: '');
+					}
+				} catch (e) {
+					_tl.dataset.loaded = '';
+					const bodyEl = document.getElementById('prTimelineBody');
+					if (bodyEl)
+						bodyEl.innerHTML = `<div class="check-empty">Conversation failed: ${esc(e.message)}</div>`;
+				}
+			});
+		}
+		document
+			.getElementById('markReadyBtn')
+			?.addEventListener('click', async () => {
+				const btn = document.getElementById('markReadyBtn');
+				if (!btn) return;
+				btn.disabled = true;
+				const prev = btn.innerHTML;
+				btn.innerHTML =
+					'<span class="spinner x-pr-05"></span> marking ready…';
+				try {
+					const r = await fetch(`/api/prs/${repo}/${prNum}/ready`, {
+						method: 'POST',
+					});
+					const j = await r.json();
+					if (!r.ok) throw new Error(j.error || 'failed');
+					showToast(
+						j.alreadyReady
+							? 'Already ready for review'
+							: 'Marked ready for review ✓',
+					);
+					await load();
+					await renderPR();
+					updateChrome();
+					btn.innerHTML = 'Ready ✓';
+				} catch (e) {
+					btn.disabled = false;
+					btn.innerHTML = prev;
+					showToast('Mark ready failed: ' + e.message, 3500);
+				}
+			});
+		document
+			.getElementById('mergeBtn2')
+			?.addEventListener('click', () =>
+				openMergeModal(repo, prNum, _linkedBug),
+			);
+		document
+			.getElementById('railDeploy')
+			?.addEventListener('click', () => openDeployModal(repo));
+		document
+			.getElementById('railDry')
+			?.addEventListener('click', () => openDeployModal(repo));
+		document
+			.getElementById('railClose')
+			?.addEventListener('click', () => openCloseModal(_linkedBug, repo));
+		document
+			.getElementById('lifecycleClose')
+			?.addEventListener('click', () =>
+				openPrActionModal(repo, prNum, 'close', _linkedBug),
+			);
+		document
+			.getElementById('lifecycleReopen')
+			?.addEventListener('click', () =>
+				openPrActionModal(repo, prNum, 'reopen', _linkedBug),
+			);
+		document
+			.getElementById('lifecycleReview')
+			?.addEventListener('click', () =>
+				openPrActionModal(repo, prNum, 'review', _linkedBug),
+			);
+		const autofixBtn = document.getElementById('autofixConflictBtn');
+		// Clear any intervals leaked from a previous PR detail render (stale closure would
+		// otherwise keep polling for the old prNum/repo and overwrite the new PR's button
+		// with the old PR's autofixing state — the bug where visiting PR B after starting
+		// autofix on PR A shows B as autofixing).
+		if (window._prAutofixPoll) {
+			clearInterval(window._prAutofixPoll);
+			window._prAutofixPoll = null;
+		}
+		if (window._prPrPoll) {
+			clearInterval(window._prPrPoll);
+			window._prPrPoll = null;
+		}
+		if (window._prChecksPoll) {
+			clearInterval(window._prChecksPoll);
+			window._prChecksPoll = null;
+		}
+		if (window._prChecksPrPoll) {
+			clearInterval(window._prChecksPrPoll);
+			window._prChecksPrPoll = null;
+		}
+		if (window._prCiPoll) {
+			clearInterval(window._prCiPoll);
+			window._prCiPoll = null;
+		}
+		let autofixPoll = null;
+		let prPoll = null;
+		async function refreshAutofixConflictState() {
+			// Guard against stale closure: if user navigated to a different PR while this async fetch was in-flight,
+			// don't overwrite the new PR's button with the old PR's job. Captured repo/prNum must still match globals.
+			const expectedRepo = repo;
+			const expectedPrNum = prNum;
+			const isStale = () =>
+				S.view !== 'pr' ||
+				S.selectedRepo !== expectedRepo ||
+				S.selectedPR !== expectedPrNum;
+			if (isStale()) return;
+			const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
+			const candidates = [];
+			async function tryFetch(id) {
+				if (!id) return;
+				try {
+					const r = await fetch(
+						`/api/autofix/${encodeURIComponent(id)}`,
+					);
+					if (r.ok) {
+						const j = await r.json();
+						candidates.push(j);
+					}
+				} catch {}
+			}
+			await tryFetch(_linkedBug);
+			if (fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
+			try {
+				const r = await fetch('/api/autofix');
+				if (r.ok) {
+					const data = await r.json();
+					const jobs = data.jobs || [];
+					for (const j of jobs) {
+						if (String(j.pr) === String(prNum) && j.repo === repo) {
+							if (!candidates.some((c) => c.bugId === j.bugId))
+								candidates.push(j);
+						} else if (
+							!j.pr &&
+							_linkedBug &&
+							j.bugId === _linkedBug &&
+							!candidates.some((c) => c.bugId === j.bugId)
+						)
+							candidates.push(j);
+					}
+				}
+			} catch {}
+			let job =
+				candidates.find((j) => j.status === 'running' || j.running) ||
+				candidates[0] ||
+				null;
+			const btn = document.getElementById('autofixConflictBtn');
+			if (!btn) return;
+			if (isStale()) return;
+			// POST /api/autofix-conflict takes seconds (gh S.view + fetch + merge-tree +
+			// worktree before the job exists). While our own start is in flight, hold
+			// the button in "starting…" instead of flashing back to idle.
+			try {
+				if (!job && window._prConflictStarting === `${repo}:${prNum}`) {
+					btn.disabled = true;
+					btn.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+					if (!autofixPoll) {
+						autofixPoll = setInterval(
+							refreshAutofixConflictState,
+							5000,
+						);
+						window._prAutofixPoll = autofixPoll;
+					}
+					return;
+				}
+			} catch {}
+			if (job && (job.status === 'running' || job.running)) {
+				btn.disabled = true;
+				btn.innerHTML = `<span class="spinner x-pr-05"></span> autofixing…`;
+				if (!autofixPoll) {
+					autofixPoll = setInterval(
+						refreshAutofixConflictState,
+						5000,
+					);
+					window._prAutofixPoll = autofixPoll;
+					if (!prPoll) {
+						prPoll = setInterval(async () => {
+							if (isStale()) return;
+							try {
+								const rr = await fetch(
+									`/api/prs/${repo}/${prNum}`,
+								);
+								const jj = await rr.json();
+								if (
+									jj.mergeable &&
+									jj.mergeable !== 'CONFLICTING'
+								) {
+									clearInterval(prPoll);
+									window._prPrPoll = null;
+									prPoll = null;
+									clearInterval(autofixPoll);
+									window._prAutofixPoll = null;
+									autofixPoll = null;
+									await load();
+									await renderPR();
+									updateChrome();
+								}
+							} catch {}
+						}, 7000);
+						window._prPrPoll = prPoll;
+						setTimeout(() => {
+							if (autofixPoll) {
+								clearInterval(autofixPoll);
+								window._prAutofixPoll = null;
+								autofixPoll = null;
+							}
+							if (prPoll) {
+								clearInterval(prPoll);
+								window._prPrPoll = null;
+								prPoll = null;
+							}
+						}, 600000);
+					}
+				}
+			} else if (
+				job &&
+				(job.status === 'done' ||
+					job.status === 'handed-off' ||
+					job.status === 'no-pr' ||
+					job.status === 'lookup-failed')
+			) {
+				btn.disabled = false;
+				btn.innerHTML = `Autofix conflict`;
+				try {
+					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+					const jj = await rr.json();
+					if (jj.mergeable !== 'CONFLICTING') {
+						await load();
+						await renderPR();
+						updateChrome();
+					}
+				} catch {}
+				if (autofixPoll) {
+					clearInterval(autofixPoll);
+					window._prAutofixPoll = null;
+					autofixPoll = null;
+				}
+				if (prPoll) {
+					clearInterval(prPoll);
+					window._prPrPoll = null;
+					prPoll = null;
+				}
+			} else {
+				btn.disabled = false;
+				btn.innerHTML = `Autofix conflict`;
+				if (autofixPoll) {
+					clearInterval(autofixPoll);
+					window._prAutofixPoll = null;
+					autofixPoll = null;
+				}
+				if (prPoll) {
+					clearInterval(prPoll);
+					window._prPrPoll = null;
+					prPoll = null;
+				}
+			}
+		}
+		// on load, show spinner if an autofix is already running for this PR/bug (covers navigate-away-and-back)
+		refreshAutofixConflictState();
+		autofixBtn?.addEventListener('click', async () => {
+			const _optKey = `${repo}:${prNum}`;
+			const _optBId =
+				_linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
+			// Pending-start flag: render() below replaces the button DOM (detaching any
+			// direct reference), and refreshAutofixConflictState() would otherwise flash
+			// back to idle since the server job doesn't exist until POST returns.
+			try {
+				window._prConflictStarting = _optKey;
+			} catch {}
+			const btn = document.getElementById('autofixConflictBtn');
+			if (btn) {
+				btn.disabled = true;
+				btn.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+			}
+			// Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
+			try {
+				S.autofixPrKeys.add(_optKey);
+			} catch {}
+			try {
+				if (
+					!S.autofixJobs.some(
+						(x) =>
+							x.repo === repo && String(x.pr) === String(prNum),
+					)
+				)
+					S.autofixJobs.push({
+						repo,
+						pr: String(prNum),
+						bugId: _optBId,
+						status: 'running',
+					});
+				S.autofixRunning.add(_optBId);
+				S._optimisticAutofix.set(_optKey, {
+					ts: Date.now(),
+					job: {
+						repo,
+						pr: String(prNum),
+						bugId: _optBId,
+						status: 'running',
+					},
+				});
+				S._optimisticAutofix.set(_optBId, {
+					ts: Date.now(),
+					job: {
+						bugId: _optBId,
+						repo,
+						pr: String(prNum),
+						status: 'running',
+					},
+				});
+				if (S.view === 'prs' || S.view === 'pr') render();
+				updateChrome();
+				// render() replaced the button — re-apply starting state on the live node
+				const btn2 = document.getElementById('autofixConflictBtn');
+				if (btn2) {
+					btn2.disabled = true;
+					btn2.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+				}
+				// fire-and-forget refresh to confirm server state quickly
+				refreshAutofixRunning();
+			} catch {}
+			try {
+				const r = await fetch('/api/autofix-conflict', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						repo,
+						pr: prNum,
+						bugId: _linkedBug,
+					}),
+				});
+				const j = await r.json();
+				if (!r.ok) throw new Error(j.error || 'failed');
+				// Reconcile optimistic with server's actual bugId (may differ)
+				try {
+					const bId = j.bugId || _optBId;
+					if (bId !== _optBId) {
+						// replace optimistic entry with server's real id
+						S.autofixRunning.delete(_optBId);
+						S.autofixRunning.add(bId);
+						// update job
+						const idx = S.autofixJobs.findIndex(
+							(x) =>
+								x.repo === repo &&
+								String(x.pr) === String(prNum),
+						);
+						if (idx !== -1) S.autofixJobs[idx].bugId = bId;
+						S._optimisticAutofix.delete(_optBId);
+						S._optimisticAutofix.delete(_optKey);
+						S._optimisticAutofix.set(`${repo}:${prNum}`, {
+							ts: Date.now(),
+							job: {
+								repo,
+								pr: String(prNum),
+								bugId: bId,
+								status: 'running',
+							},
+						});
+						S._optimisticAutofix.set(bId, {
+							ts: Date.now(),
+							job: {
+								bugId: bId,
+								repo,
+								pr: String(prNum),
+								status: 'running',
+							},
+						});
+						if (S.view === 'prs' || S.view === 'pr') render();
+						updateChrome();
+					}
+				} catch {}
+				try {
+					if (window._prConflictStarting === _optKey)
+						window._prConflictStarting = null;
+				} catch {}
+				const btnLive = document.getElementById('autofixConflictBtn');
+				if (btnLive) {
+					btnLive.disabled = true;
+					btnLive.innerHTML = `<span class="spinner x-pr-05"></span> autofixing…`;
+				}
+				const el = document.getElementById('conflictBody');
+				if (el)
+					el.innerHTML += `<div class="x-pr-46">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || _linkedBug || '')}">view bug</a></div>`;
+				refreshAutofixConflictState();
+			} catch (e) {
+				try {
+					if (window._prConflictStarting === _optKey)
+						window._prConflictStarting = null;
+				} catch {}
+				// roll back optimistic entries so the button doesn't look stuck
+				try {
+					S.autofixRunning.delete(_optBId);
+					S._optimisticAutofix.delete(_optKey);
+					S._optimisticAutofix.delete(_optBId);
+					const _idx = S.autofixJobs.findIndex(
+						(x) =>
+							x.repo === repo && String(x.pr) === String(prNum),
+					);
+					if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
+					S.autofixPrKeys.delete(_optKey);
+				} catch {}
+				const btnFail = document.getElementById('autofixConflictBtn');
+				if (btnFail) {
+					btnFail.disabled = false;
+					btnFail.textContent = 'Autofix conflict';
+				}
+				try {
+					if (S.view === 'prs' || S.view === 'pr') {
+						render();
+						updateChrome();
+					}
+				} catch {}
+				alert('autofix failed: ' + e.message);
+			}
+		});
+		let checksPoll = null;
+		let checksPrPoll = null;
+		async function refreshAutofixChecksState() {
+			const expectedRepo = repo;
+			const expectedPrNum = prNum;
+			const isStale = () =>
+				S.view !== 'pr' ||
+				S.selectedRepo !== expectedRepo ||
+				S.selectedPR !== expectedPrNum;
+			if (isStale()) return;
+			const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
+			const candidates = [];
+			async function tryFetch(id) {
+				if (!id) return;
+				try {
+					const r = await fetch(
+						`/api/autofix/${encodeURIComponent(id)}`,
+					);
+					if (r.ok) {
+						const j = await r.json();
+						candidates.push(j);
+					}
+				} catch {}
+			}
+			await tryFetch(_linkedBug);
+			if (fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
+			try {
+				const r = await fetch('/api/autofix');
+				if (r.ok) {
+					const data = await r.json();
+					const jobs = data.jobs || [];
+					for (const j of jobs) {
+						if (String(j.pr) === String(prNum) && j.repo === repo) {
+							if (!candidates.some((c) => c.bugId === j.bugId))
+								candidates.push(j);
+						} else if (
+							!j.pr &&
+							_linkedBug &&
+							j.bugId === _linkedBug &&
+							!candidates.some((c) => c.bugId === j.bugId)
+						)
+							candidates.push(j);
+					}
+				}
+			} catch {}
+			let job =
+				candidates.find((j) => j.status === 'running' || j.running) ||
+				candidates[0] ||
+				null;
+			const btn = document.getElementById('autofixChecksBtn');
+			if (!btn) return;
+			if (isStale()) return;
+			try {
+				if (!job && window._prChecksStarting === `${repo}:${prNum}`) {
+					btn.disabled = true;
+					btn.innerHTML = `<span class="spinner x-pr-05"></span> starting...`;
+					if (!checksPoll) {
+						checksPoll = setInterval(
+							refreshAutofixChecksState,
+							5000,
+						);
+						window._prChecksPoll = checksPoll;
+					}
+					return;
+				}
+			} catch {}
+			if (job && (job.status === 'running' || job.running)) {
+				btn.disabled = true;
+				btn.innerHTML = `<span class="spinner x-pr-05"></span> autofixing...`;
+				if (!checksPoll) {
+					checksPoll = setInterval(refreshAutofixChecksState, 5000);
+					window._prChecksPoll = checksPoll;
+					if (!checksPrPoll) {
+						checksPrPoll = setInterval(async () => {
+							if (isStale()) return;
+							try {
+								const rr = await fetch(
+									`/api/prs/${repo}/${prNum}`,
+								);
+								const jj = await rr.json();
+								if (jj.ci && jj.ci !== 'fail') {
+									clearInterval(checksPrPoll);
+									window._prChecksPrPoll = null;
+									checksPrPoll = null;
+									clearInterval(checksPoll);
+									window._prChecksPoll = null;
+									checksPoll = null;
+									await load();
+									await renderPR();
+									updateChrome();
+								}
+							} catch {}
+						}, 7000);
+						window._prChecksPrPoll = checksPrPoll;
+						setTimeout(() => {
+							if (checksPoll) {
+								clearInterval(checksPoll);
+								window._prChecksPoll = null;
+								checksPoll = null;
+							}
+							if (checksPrPoll) {
+								clearInterval(checksPrPoll);
+								window._prChecksPrPoll = null;
+								checksPrPoll = null;
+							}
+						}, 600000);
+					}
+				}
+			} else if (
+				job &&
+				(job.status === 'done' ||
+					job.status === 'handed-off' ||
+					job.status === 'no-pr' ||
+					job.status === 'lookup-failed')
+			) {
+				btn.disabled = false;
+				btn.innerHTML = `Autofix failing checks`;
+				try {
+					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+					const jj = await rr.json();
+					if (jj.ci !== 'fail') {
+						await load();
+						await renderPR();
+						updateChrome();
+					}
+				} catch {}
+				if (checksPoll) {
+					clearInterval(checksPoll);
+					window._prChecksPoll = null;
+					checksPoll = null;
+				}
+				if (checksPrPoll) {
+					clearInterval(checksPrPoll);
+					window._prChecksPrPoll = null;
+					checksPrPoll = null;
+				}
+			} else {
+				btn.disabled = false;
+				btn.innerHTML = `Autofix failing checks`;
+				if (checksPoll) {
+					clearInterval(checksPoll);
+					window._prChecksPoll = null;
+					checksPoll = null;
+				}
+				if (checksPrPoll) {
+					clearInterval(checksPrPoll);
+					window._prChecksPrPoll = null;
+					checksPrPoll = null;
+				}
+			}
+		}
+		refreshAutofixChecksState();
+		document
+			.getElementById('autofixChecksBtn')
+			?.addEventListener('click', async () => {
+				const _optKey = `${repo}:${prNum}`;
+				const _optBId =
+					_linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
+				try {
+					window._prChecksStarting = _optKey;
+				} catch {}
+				const btn = document.getElementById('autofixChecksBtn');
+				if (btn) {
+					btn.disabled = true;
+					btn.innerHTML = `<span class="spinner x-pr-05"></span> starting...`;
+				}
+				try {
+					S.autofixPrKeys.add(_optKey);
+				} catch {}
+				try {
+					if (
+						!S.autofixJobs.some(
+							(x) =>
+								x.repo === repo &&
+								String(x.pr) === String(prNum),
+						)
+					)
+						S.autofixJobs.push({
+							repo,
+							pr: String(prNum),
+							bugId: _optBId,
+							status: 'running',
+						});
+					S.autofixRunning.add(_optBId);
+					S._optimisticAutofix.set(_optKey, {
+						ts: Date.now(),
+						job: {
+							repo,
+							pr: String(prNum),
+							bugId: _optBId,
+							status: 'running',
+						},
+					});
+					S._optimisticAutofix.set(_optBId, {
+						ts: Date.now(),
+						job: {
+							bugId: _optBId,
+							repo,
+							pr: String(prNum),
+							status: 'running',
+						},
+					});
+					if (S.view === 'prs' || S.view === 'pr') render();
+					updateChrome();
+					const btn2 = document.getElementById('autofixChecksBtn');
+					if (btn2) {
+						btn2.disabled = true;
+						btn2.innerHTML = `<span class="spinner x-pr-05"></span> starting...`;
+					}
+					refreshAutofixRunning();
+				} catch {}
+				try {
+					const rollup = pr.statusCheckRollup || [];
+					const failingChecks = rollup
+						.filter((c) => {
+							const v = String(
+								c.conclusion || c.state || '',
+							).toUpperCase();
+							return (
+								v === 'FAILURE' ||
+								v === 'FAILED' ||
+								v === 'ERROR' ||
+								v === 'TIMED_OUT' ||
+								v === 'STARTUP_FAILURE'
+							);
+						})
+						.map((c) => ({
+							name: c.name || c.workflowName || 'check',
+							conclusion: c.conclusion || c.state || '',
+							detailsUrl:
+								c.detailsUrl || c.targetUrl || c.url || '',
+						}));
+					const r = await fetch('/api/autofix-checks', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({
+							repo,
+							pr: prNum,
+							bugId: _linkedBug,
+							baseRef: pr.baseRefName,
+							headRef: pr.headRefName,
+							failingChecks,
+						}),
+					});
+					const j = await r.json();
+					if (!r.ok) throw new Error(j.error || 'failed');
+					try {
+						const bId = j.bugId || _optBId;
+						if (bId !== _optBId) {
+							S.autofixRunning.delete(_optBId);
+							S.autofixRunning.add(bId);
+							const idx = S.autofixJobs.findIndex(
+								(x) =>
+									x.repo === repo &&
+									String(x.pr) === String(prNum),
+							);
+							if (idx !== -1) S.autofixJobs[idx].bugId = bId;
+							S._optimisticAutofix.delete(_optBId);
+							S._optimisticAutofix.delete(_optKey);
+							S._optimisticAutofix.set(`${repo}:${prNum}`, {
+								ts: Date.now(),
+								job: {
+									repo,
+									pr: String(prNum),
+									bugId: bId,
+									status: 'running',
+								},
+							});
+							S._optimisticAutofix.set(bId, {
+								ts: Date.now(),
+								job: {
+									bugId: bId,
+									repo,
+									pr: String(prNum),
+									status: 'running',
+								},
+							});
+							if (S.view === 'prs' || S.view === 'pr') render();
+							updateChrome();
+						}
+					} catch {}
+					try {
+						if (window._prChecksStarting === _optKey)
+							window._prChecksStarting = null;
+					} catch {}
+					const btnLive = document.getElementById('autofixChecksBtn');
+					if (btnLive) {
+						btnLive.disabled = true;
+						btnLive.innerHTML = `<span class="spinner x-pr-05"></span> autofixing...`;
+					}
+					const el = document.getElementById('checksAutofixBody');
+					if (el)
+						el.innerHTML += `<div class="x-pr-46">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a></div>`;
+					refreshAutofixChecksState();
+				} catch (e) {
+					try {
+						if (window._prChecksStarting === _optKey)
+							window._prChecksStarting = null;
+					} catch {}
+					try {
+						S.autofixRunning.delete(_optBId);
+						S._optimisticAutofix.delete(_optKey);
+						S._optimisticAutofix.delete(_optBId);
+						const _idx = S.autofixJobs.findIndex(
+							(x) =>
+								x.repo === repo &&
+								String(x.pr) === String(prNum),
+						);
+						if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
+						S.autofixPrKeys.delete(_optKey);
+					} catch {}
+					const btnFail = document.getElementById('autofixChecksBtn');
+					if (btnFail) {
+						btnFail.disabled = false;
+						btnFail.textContent = 'Autofix failing checks';
+					}
+					try {
+						if (S.view === 'prs' || S.view === 'pr') {
+							render();
+							updateChrome();
+						}
+					} catch {}
+					alert('autofix failed: ' + e.message);
+				}
+			});
+		// Live CI poll — the 60s global S.overview refresh is too slow when staring at
+		// a PR with running tests. While ci==='pending', hit the cheap single-PR
+		// endpoint every 10s and re-render on any checks/state change. Cleared on
+		// navigation via window._prCiPoll above (same pattern as the autofix polls).
+		let ciPoll = null;
+		let ciFetching = false;
+		function ciRollupSig(rollup) {
+			return (rollup || [])
+				.map(
+					(c) =>
+						`${c.name || c.workflowName || 'check'}:${String(c.conclusion || c.state || '').toUpperCase()}`,
+				)
+				.sort()
+				.join('|');
+		}
+		const _ciBase = {
+			ci: pr.ci,
+			mergeable: pr.mergeable,
+			state: pr.state,
+			rollup: ciRollupSig(pr.statusCheckRollup),
+		};
+		async function refreshCiState() {
+			const expectedRepo = repo;
+			const expectedPrNum = prNum;
+			if (
+				S.view !== 'pr' ||
+				S.selectedRepo !== expectedRepo ||
+				S.selectedPR !== expectedPrNum
+			)
+				return;
+			if (ciFetching) return;
+			ciFetching = true;
+			try {
+				const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+				if (!rr.ok) return;
+				const jj = await rr.json();
+				if (
+					S.view !== 'pr' ||
+					S.selectedRepo !== expectedRepo ||
+					S.selectedPR !== expectedPrNum
+				)
+					return;
+				const next = {
+					ci: jj.ci,
+					mergeable: jj.mergeable,
+					state: jj.state,
+					rollup: ciRollupSig(jj.statusCheckRollup),
+				};
+				const changed =
+					next.ci !== _ciBase.ci ||
+					next.mergeable !== _ciBase.mergeable ||
+					next.state !== _ciBase.state ||
+					next.rollup !== _ciBase.rollup;
+				if (changed) {
+					// full reload so S.overview + chrome stay consistent, then re-render
+					// (the fresh render restarts this poll if still pending, or clears it)
+					await load();
+					await renderPR();
+					updateChrome();
+				} else if (jj.ci !== 'pending') {
+					// converged without a diff we track (e.g. S.overview already fresh) — stop polling
+					if (ciPoll) {
+						clearInterval(ciPoll);
+						window._prCiPoll = null;
+						ciPoll = null;
+					}
+				}
+			} catch {
+			} finally {
+				ciFetching = false;
+			}
+		}
+		if (
+			pr.ci === 'pending' &&
+			String(pr.state || 'OPEN').toUpperCase() === 'OPEN'
+		) {
+			ciPoll = setInterval(refreshCiState, 10000);
+			window._prCiPoll = ciPoll;
+			// don't poll forever on a background tab — 30min cap, global 60s refresh takes over after
+			setTimeout(() => {
+				if (ciPoll) {
+					clearInterval(ciPoll);
+					window._prCiPoll = null;
+					ciPoll = null;
+				}
+			}, 1800000);
+		}
+		// shared conflicts cache — card and diff both need it, don't fetch twice
+		const _conflictsKey = `${repo}:${prNum}`;
+		async function getConflictsCached(signal) {
+			window._conflictsCache = window._conflictsCache || {};
+			if (window._conflictsCache[_conflictsKey])
+				return window._conflictsCache[_conflictsKey];
+			const r = await fetch(
+				`/api/prs/${repo}/${prNum}/conflicts`,
+				signal ? { signal } : {},
+			);
+			const j = await r.json();
+			window._conflictsCache[_conflictsKey] = j;
+			return j;
+		}
+		if (pr.mergeable === 'CONFLICTING') {
+			(async () => {
+				try {
+					const j = await getConflictsCached();
+					const el = document.getElementById('conflictBody');
+					if (!el) return;
+					if (j.error)
+						el.innerHTML = `<span class="x-repo-08">${esc(j.error)}</span>`;
+					else if (j.conflicts && j.conflicts.length) {
+						let h =
+							`<div class="x-pr-47"><div class="x-pr-48">${j.conflicts.length} file${j.conflicts.length === 1 ? '' : 's'} with conflict markers</div>` +
+							j.conflicts
+								.map(
+									(f) =>
+										`<div class="x-pr-49"><div class="x-pr-50"><span class="x-pr-51">≠</span><span class="mono x-pr-52">${esc(f)}</span></div><button class="btn x-pr-53" data-conflict-file="${esc(f)}">View →</button></div>`,
+								)
+								.join('') +
+							`</div><div class="x-pr-54">tap View to see hunks split by file</div>`;
+						el.innerHTML = h;
+						el.querySelectorAll('[data-conflict-file]').forEach(
+							(btn) => {
+								btn.addEventListener('click', () =>
+									openConflictDetailModal(
+										j,
+										btn.dataset.conflictFile,
+									),
+								);
+							},
+						);
+					} else if (
+						j.allChangedInBoth &&
+						j.allChangedInBoth.length
+					) {
+						let h =
+							`<div class="x-pr-55">` +
+							j.allChangedInBoth
+								.map(
+									(f) =>
+										`<div class="mono x-pr-56">${esc(f)}</div>`,
+								)
+								.join('') +
+							`</div><div class="x-pr-57">changed in both — check locally</div>`;
+						if (j.rawPreview)
+							h += `<div class="x-pr-58"><div class="x-pr-59">Preview — ${esc(j.allChangedInBoth[0])}${j.allChangedInBoth.length > 1 ? ' +' + (j.allChangedInBoth.length - 1) + ' more' : ''}</div><div class="x-pr-60">${renderConflictPreview(j.rawPreview.slice(0, 6000))}</div></div>`;
+						el.innerHTML = h;
+					} else
+						el.innerHTML = `<span class="x-repo-04">no conflicted files parsed — try <span class="mono">git merge-tree $(git merge-base origin/${esc(pr.baseRefName)} origin/${esc(pr.headRefName)}) origin/${esc(pr.headRefName)} origin/${esc(pr.baseRefName)}</span></span>`;
+				} catch (e) {
+					const el = document.getElementById('conflictBody');
+					if (el)
+						el.innerHTML = `<span class="x-repo-08">failed: ${esc(e.message)}</span>`;
+				}
+			})();
+		}
+		// modal for per-file conflict detail — split files into separate code boxes
+		function openConflictDetailModal(conflictsData, initialFile) {
+			const box = document.getElementById('modalBox');
+			const modalEl = document.getElementById('modal');
+			const files = conflictsData.fileDetails
+				?.filter((fd) => fd.hasConflicts)
+				.map((fd) => fd.file).length
+				? conflictsData.fileDetails
+						.filter((fd) => fd.hasConflicts)
+						.map((fd) => fd.file)
+				: conflictsData.conflicts || [];
+			const details = conflictsData.fileDetails || [];
+			const activeFile = initialFile || files[0] || '';
+			// build modal
+			let html = `<div class="x-pr-61">`;
+			html += `<div class="x-pr-62"><div class="x-pr-63"><div class="x-pr-64">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono x-pr-65">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn x-pr-66" id="conflictDetailClose">✕</button></div>`;
+			if (files.length > 1) {
+				html += `<div class="x-pr-67">`;
+				for (const f of files) {
+					const isActive = f === activeFile;
+					html += `<button class="btn btn--tab${isActive ? ' is-active' : ''}" data-conflict-tab="${esc(f)}">${esc(f)}</button>`;
+				}
+				html += `</div>`;
+			} else if (files.length === 1) {
+				html += `<div class="x-pr-68">${esc(files[0])}</div>`;
+			}
+			html += `<div class="x-pr-69">`;
+			if (details.length && details.some((d) => d.hasConflicts)) {
+				let fileIdx = 0;
+				for (const fd of details.filter((d) => d.hasConflicts)) {
+					const isActive = fd.file === activeFile;
+					const preview =
+						(fd.preview || fd.rawBlock || '').slice(0, 8000) ||
+						'no preview';
+					const count = (preview.match(/<<<<<<</g) || []).length;
+					const safeFile = fd.file.replace(/[^a-z0-9]/gi, '-');
+					html += `<div data-conflict-pane="${esc(fd.file)}" class="conflict-pane${isActive ? ' is-active' : ''}"><div class="x-pr-70"><span class="x-pr-71"></span><span class="mono x-pr-72">${esc(fd.file)}</span><span class="x-pr-73"><span class="mono x-pr-74">${count} conflict${count === 1 ? '' : 's'}</span><button class="btn btn--pg" data-conflict-prev="${esc(fd.file)}" ${count <= 1 ? 'disabled' : ''}>← Prev</button><button class="btn btn--pg" data-conflict-next="${esc(fd.file)}" ${count <= 1 ? 'disabled' : ''}>Next →</button><span class="mono x-pr-75" data-conflict-pos="${esc(fd.file)}">1 / ${count || 1}</span></span></div><div class="x-pr-76" data-conflict-scroll="${esc(fd.file)}">${renderConflictPreview(preview, { prefix: 'conflict-' + fileIdx })}</div></div>`;
+					fileIdx++;
+				}
+			} else {
+				const raw = (conflictsData.rawPreview || '').slice(0, 8000);
+				html += `<div class="x-pr-77">${renderConflictPreview(raw)}</div>`;
+			}
+			html += `</div>`;
+			html += `<div class="x-pr-78"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix conflict</button></div>`;
+			html += `</div>`;
+			box.innerHTML = html;
+			box.classList.add('modal-box--wide');
+			modalEl.classList.add('open');
+			const close = () => {
+				modalEl.classList.remove('open');
+				box.classList.remove('modal-box--wide');
+			};
+			document
+				.getElementById('conflictDetailClose')
+				?.addEventListener('click', close);
+			document
+				.getElementById('conflictDetailClose2')
+				?.addEventListener('click', close);
+			modalEl.addEventListener(
+				'click',
+				(e) => {
+					if (e.target === modalEl) close();
+				},
+				{ once: true },
+			);
+			// tabs
+			box.querySelectorAll('[data-conflict-tab]').forEach((btn) => {
+				btn.addEventListener('click', () => {
+					const target = btn.dataset.conflictTab;
+					box.querySelectorAll('[data-conflict-tab]').forEach((b) => {
+						const isActive = b.dataset.conflictTab === target;
+						b.classList.toggle('is-active', isActive);
+					});
+					box.querySelectorAll('[data-conflict-pane]').forEach(
+						(pane) => {
+							const isActive =
+								pane.dataset.conflictPane === target;
+							pane.classList.toggle('is-active', isActive);
+						},
+					);
+				});
+			});
+			// prev/next navigation per file — jumps between <<<<<<< markers
+			const conflictNavState = {};
+			function scrollToConflict(file, idx) {
+				const pane = box.querySelector(
+					`[data-conflict-pane="${CSS.escape(file)}"]`,
+				);
+				if (!pane) return;
+				const scrollEl =
+					pane.querySelector(
+						`[data-conflict-scroll="${CSS.escape(file)}"]`,
+					) || pane;
+				const markers = pane.querySelectorAll('[data-conflict-start]');
+				if (!markers.length) return;
+				const clamped =
+					((idx % markers.length) + markers.length) % markers.length;
+				conflictNavState[file] = clamped;
+				markers[clamped].scrollIntoView({
+					behavior: 'smooth',
+					block: 'center',
+				});
+				// flash highlight
+				markers[clamped].classList.add('mark-flash');
+				setTimeout(
+					() => markers[clamped].classList.remove('mark-flash'),
+					900,
+				);
+				const posEl = box.querySelector(
+					`[data-conflict-pos="${CSS.escape(file)}"]`,
+				);
+				if (posEl)
+					posEl.textContent = `${clamped + 1} / ${markers.length}`;
+			}
+			box.querySelectorAll('[data-conflict-prev]').forEach((btn) => {
+				btn.addEventListener('click', () => {
+					const file = btn.dataset.conflictPrev;
+					const pane = box.querySelector(
+						`[data-conflict-pane="${CSS.escape(file)}"]`,
+					);
+					const markers = pane
+						? pane.querySelectorAll('[data-conflict-start]')
+						: [];
+					if (!markers.length) return;
+					const cur = conflictNavState[file] ?? 0;
+					scrollToConflict(file, cur - 1);
+				});
+			});
+			box.querySelectorAll('[data-conflict-next]').forEach((btn) => {
+				btn.addEventListener('click', () => {
+					const file = btn.dataset.conflictNext;
+					const pane = box.querySelector(
+						`[data-conflict-pane="${CSS.escape(file)}"]`,
+					);
+					const markers = pane
+						? pane.querySelectorAll('[data-conflict-start]')
+						: [];
+					if (!markers.length) return;
+					const cur = conflictNavState[file] ?? 0;
+					scrollToConflict(file, cur + 1);
+				});
+			});
+			document
+				.getElementById('conflictDetailAutofix')
+				?.addEventListener('click', async () => {
+					const mBtn = document.getElementById(
+						'conflictDetailAutofix',
+					);
+					if (mBtn) {
+						mBtn.disabled = true;
+						mBtn.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+					}
+					try {
+						document.getElementById('autofixConflictBtn')?.click();
+						// give the main handler a tick to plant its optimistic "starting…" state
+						await new Promise((r) => setTimeout(r, 200));
+						close();
+						showToast('Autofix starting…', 2500);
+					} catch {
+						if (mBtn) {
+							mBtn.disabled = false;
+							mBtn.textContent = 'Autofix conflict';
+						}
+					}
+				});
+		}
+		window.openConflictDetailModal = openConflictDetailModal;
+		// diff cache + abort guard: don't re-fetch same PR if already painted, abort in-flight if re-entered
+		const _diffKey = `${repo}:${prNum}`;
+		// if we already have this diff cached, keep the initially-rendered HTML and just bind toggles
+		if (window._diffCache && window._diffCache[_diffKey]) {
+			window._lastDiffKey = _diffKey;
+			bindDiffToggles();
+			return;
+		}
+		const _diffEl = document.getElementById('diffWrap');
+		if (
+			window._lastDiffKey === _diffKey &&
+			_diffEl &&
+			_diffEl.dataset.loaded === '1' &&
+			!_diffEl.innerHTML.includes('Loading diff')
+		) {
+			bindDiffToggles();
+			return;
+		}
+		if (window._prDiffPending) {
+			try {
+				window._prDiffPending.abort();
+			} catch {}
+		}
+		const _ctrl = new AbortController();
+		window._prDiffPending = _ctrl;
+		let _conflictedForDiff = null;
+		if (pr.mergeable === 'CONFLICTING') {
+			try {
+				const jj = await getConflictsCached(_ctrl.signal);
+				if (jj.conflicts) _conflictedForDiff = new Set(jj.conflicts);
+			} catch (e) {
+				if (e.name === 'AbortError') return;
+			}
+		}
+		if (_ctrl.signal.aborted) return;
+		// serve from cache if we raced and it appeared while we fetched conflicts
+		if (window._diffCache && window._diffCache[_diffKey]) {
+			const cached = window._diffCache[_diffKey];
+			_conflictedForDiff = _conflictedForDiff || cached.conflicted;
+			const el = document.getElementById('diffWrap');
+			if (el && el.dataset.loaded !== '1') {
+				el.innerHTML = renderDiff(cached.text, _conflictedForDiff);
+				el.dataset.loaded = '1';
+			}
+			bindDiffToggles();
+			if (window._prDiffPending === _ctrl) window._prDiffPending = null;
+			return;
+		}
+		try {
+			const r = await fetch(`/api/prs/${repo}/${prNum}/diff`, {
+				signal: _ctrl.signal,
+			});
+			const text = await r.text();
+			if (_ctrl.signal.aborted) return;
+			window._diffCache = window._diffCache || {};
+			window._diffCache[_diffKey] = {
+				text,
+				conflicted: _conflictedForDiff,
+			};
+			window._lastDiffKey = _diffKey;
+			const el = document.getElementById('diffWrap');
+			if (el) {
+				el.innerHTML = renderDiff(text, _conflictedForDiff);
+				el.dataset.loaded = '1';
+			}
+			bindDiffToggles();
+		} catch (e) {
+			if (e.name === 'AbortError') return;
+			const el = document.getElementById('diffWrap');
+			if (el)
+				el.innerHTML = `<div class="x-pr-79">Diff failed: ${esc(e.message)}</div>`;
+		} finally {
+			if (window._prDiffPending === _ctrl) window._prDiffPending = null;
+		}
+	} finally {
+		window._renderingPR = false;
+	}
+}
+
+export function renderDiff(diffText, conflictedSet) {
+	if (!diffText.trim()) return '<div class="x-pr-80">No diff.</div>';
+	const files = diffText.split(/^diff --git /m).filter(Boolean);
+	let html = '';
+	for (let chunk of files) {
+		const lines = chunk.split('\n');
+		const header = lines[0] || '';
+		const file = header.split(' ').pop()?.replace(/^b\//, '') || header;
+		const isConflicted = conflictedSet && conflictedSet.has(file);
+		const body = lines.slice(1).join('\n');
+		const adds = (body.match(/^\+[^+]/gm) || []).length;
+		const dels = (body.match(/^-[^-]/gm) || []).length;
+		const id = 'f-' + Math.random().toString(36).slice(2);
+		html += `<div class="file-block${isConflicted ? ' is-conflicted' : ''}"><div class="file-block-head is-open" data-toggle="${id}"><div class="queue-controls-actions"><span class="file-glyph${isConflicted ? ' is-warn' : ''}">${isConflicted ? '⚠' : ''}</span><span class="mono file-name">${esc(file)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${adds} −${dels}</span></div><span class="mono file-link">View on GitHub</span></div><div id="${id}"><pre class="file-pre">${renderDiffLines(body)}</pre></div></div>`;
+	}
+	return html || `<pre class="x-pr-81">${esc(diffText.slice(0, 8000))}</pre>`;
+}
+export function renderDiffLines(body) {
+	return body
+		.split('\n')
+		.map((l) => {
+			const e = esc(l);
+			if (
+				l.startsWith('+++') ||
+				l.startsWith('---') ||
+				l.startsWith('@@')
+			)
+				return `<div class="diff-line diff-line--hunk">${e}</div>`;
+			if (l.startsWith('+'))
+				return `<div class="diff-line diff-line--add"><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-gutter">—</span><span class="diff-text diff-text--add">${e}</span></div>`;
+			if (l.startsWith('-'))
+				return `<div class="diff-line diff-line--del"><span class="diff-gutter">—</span><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-text diff-text--del">${e}</span></div>`;
+			return `<div class="diff-line"><span class="diff-gutter">—</span><span class="diff-gutter">—</span><span class="diff-text">${e}</span></div>`;
+		})
+		.join('');
+}
+export function bindDiffToggles() {
+	document.querySelectorAll('[data-toggle]').forEach((h) => {
+		h.addEventListener('click', () => {
+			const id = h.dataset.toggle;
+			const el = document.getElementById(id);
+			if (!el) return;
+			el.classList.toggle('is-hidden');
+			h.classList.toggle('is-open');
+		});
+	});
+}
+
+export function openMergeModal(repo, pr, bugId) {
+	const railDel =
+		document.getElementById('deleteBranchRail')?.checked || false;
+	let branchName = '';
+	let _blocked = false;
+	try {
+		const r = S.overview?.repos.find((x) => x.repo === repo);
+		const p = r?.openPRs.find((x) => String(x.number) === String(pr));
+		branchName = p?.headRefName || '';
+		const _mc = getMergeCfg(repo);
+		_blocked =
+			_mc.blockOnChangesRequested &&
+			String(p?.reviewDecision || '').toUpperCase() ===
+				'CHANGES_REQUESTED';
+	} catch {}
+	if (!branchName && bugId) branchName = 'fix/' + bugId;
+	const box = document.getElementById('modalBox');
+	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Merge PR #${pr}?</h3>${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><div class="meta">This runs <span class="mono">gh pr merge ${pr} --repo ${repo} --squash</span> <span class="mono x-pr-84" id="mCmdSuffix"></span></div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="x-pr-86"><input type="checkbox" id="mergeBg"> Run in background</label><div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div><div id="mOut" class="stream modal-output"></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	const delCheck = document.getElementById('deleteBranchCheck');
+	const updateCmd = () => {
+		const suffix = delCheck.checked ? ' --delete-branch' : '';
+		const s1 = document.getElementById('mCmdSuffix');
+		if (s1) s1.textContent = suffix;
+		const s2 = document.getElementById('mPreSuffix');
+		if (s2) s2.textContent = suffix;
+	};
+	delCheck.addEventListener('change', updateCmd);
+	updateCmd();
+	document.getElementById('mCancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	document.getElementById('mDo').onclick = async () => {
+		const deleteBranch = delCheck.checked;
+		const bg = !!document.getElementById('mergeBg')?.checked;
+		const out = document.getElementById('mOut');
+		const btn = document.getElementById('mDo');
+		out.classList.add('is-visible');
+		out.innerHTML = ansiToHtml('Merging…');
+		btn.disabled = true;
+		btn.innerHTML = ansiToHtml('Merging…');
+		const stepEl = document.getElementById('railStep1');
+		if (stepEl) {
+			stepEl.classList.add('is-warn');
+			const suffix = deleteBranch ? ' --delete-branch' : '';
+			stepEl.innerHTML = `<span class="x-pr-89"><span class="spinner x-pr-38"></span></span><div class="x-pr-90"><div class="x-pr-91">Merging...</div><div class="mono x-pr-92">gh pr merge ${pr} --squash${suffix}</div><div class="shimmer-bar x-pr-93"></div></div>`;
+		}
+		try {
+			const r = await fetch('/api/merge', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					repo,
+					pr,
+					deleteBranch,
+					background: bg,
+				}),
+			});
+			const j = await r.json();
+			if (j.background && j.taskId) {
+				document.getElementById('modal').classList.remove('open');
+				trackBackgroundTask(
+					j.taskId,
+					'merge',
+					'Merging ' + repo + '#' + pr,
+				);
+				return;
+			}
+			if (j.ok) {
+				if (j.alreadyMerged)
+					out.innerHTML = ansiToHtml(
+						(j.warning ||
+							'PR already merged — treating as success.') +
+							'\n\n' +
+							JSON.stringify(j, null, 2),
+					);
+				else
+					out.innerHTML = ansiToHtml(
+						'Merged ✓\n' +
+							(j.result?.stdout || '') +
+							'\n' +
+							JSON.stringify(j, null, 2),
+					);
+				const chk = document.getElementById('check-merge');
+				if (chk) {
+					chk.classList.add('done');
+					chk.innerHTML = ansiToHtml('✓');
+				}
+				try {
+					prunePrFromOverview(repo, pr);
+					markPrSettled(repo, pr);
+					updateChrome();
+				} catch {}
+				setTimeout(async () => {
+					document.getElementById('modal').classList.remove('open');
+					await load();
+					S.view = 'pr';
+					await renderPR();
+					updateChrome();
+				}, 600);
+				btn.innerHTML = ansiToHtml('Merged');
+				return;
+			}
+			let msg = j.error || 'Merge failed';
+			const isConflict =
+				String(j.mergeable || '').toUpperCase() === 'CONFLICTING' ||
+				/conflict|conflicting|merge conflicts|is a draft|draft —/i.test(
+					j.error || '',
+				) ||
+				/conflict/i.test(j.raw || '');
+			if (j.retryable)
+				msg +=
+					'\n\nThis was a transient GitHub 504 (Unicorn) — retry in a few seconds, or check https://github.com/' +
+					repo +
+					'/pull/' +
+					pr;
+			if (isConflict)
+				msg +=
+					'\n\nFix conflicts or mark ready before retrying — "Retry" would fail again.';
+			out.innerHTML = ansiToHtml(
+				msg +
+					'\n\n' +
+					(j.raw ? j.raw.slice(0, 1200) : JSON.stringify(j, null, 2)),
+			);
+			btn.disabled = false;
+			if (isConflict) {
+				btn.innerHTML = ansiToHtml('Close');
+				btn.onclick = () =>
+					document.getElementById('modal').classList.remove('open');
+			} else {
+				btn.innerHTML = ansiToHtml('Retry merge');
+			}
+		} catch (e) {
+			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			btn.disabled = false;
+			const isConflictErr = /conflict|draft/i.test(e.message || '');
+			if (isConflictErr) {
+				btn.innerHTML = ansiToHtml('Close');
+				btn.onclick = () =>
+					document.getElementById('modal').classList.remove('open');
+			} else {
+				btn.innerHTML = ansiToHtml('Retry merge');
+			}
+		}
+	};
+}
+export function openDeployModal(repo) {
+	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
+	const cmd =
+		rInfo?.deployInfo?.sshCmd ||
+		rInfo?.deployInfo?.cmd ||
+		'no deploy configured';
+	const box = document.getElementById('modalBox');
+	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Deploy ${esc(repo)}?</h3><div class="mono x-repo-10">${esc(cmd)}</div><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div id="dOut" class="stream modal-output"></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	document.getElementById('dCancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	document.getElementById('dDry').onclick = async () => {
+		const out = document.getElementById('dOut');
+		out.classList.add('is-visible');
+		out.innerHTML = ansiToHtml('Dry run — no changes.');
+		const r = S.overview?.repos.find((x) => x.repo === repo);
+		out.innerHTML = ansiToHtml(
+			'Deploy type: ' +
+				(r?.deployConfigured ? 'configured' : 'none') +
+				' — ' +
+				(r?.deployConfigured
+					? JSON.stringify(
+							S.overview.repos.find((x) => x.repo === repo),
+							null,
+							2,
+						)
+					: 'no deploy configured'),
+		);
+	};
+	document.getElementById('dDo').onclick = async () => {
+		const out = document.getElementById('dOut');
+		const btn = document.getElementById('dDo');
+		const cancelBtn = document.getElementById('dCancel');
+		const dryBtn = document.getElementById('dDry');
+		out.classList.add('is-visible');
+		out.innerHTML = `<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Deploying…</span></div><div class="shimmer-bar x-repo-13"></div><div class="mono x-repo-14">${esc(cmd)}</div><div class="x-repo-15" id="dLive"></div>`;
+		const live = document.getElementById('dLive');
+		btn.disabled = true;
+		btn.innerHTML = `<span class="spinner x-pr-05"></span> Deploying…`;
+		if (cancelBtn) cancelBtn.disabled = true;
+		if (dryBtn) dryBtn.disabled = true;
+		const bg0 = !!document.getElementById('deployBg')?.checked;
+		if (bg0) {
+			try {
+				const br = await fetch('/api/deploy', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ repo, background: true }),
+				});
+				const bj = await br.json();
+				if (!br.ok && !bj.background)
+					throw new Error(bj.error || 'deploy failed');
+				document.getElementById('modal').classList.remove('open');
+				trackBackgroundTask(bj.taskId, 'deploy', 'Deploying ' + repo);
+				return;
+			} catch (be) {
+				out.classList.add('is-visible');
+				out.innerHTML = ansiToHtml('Failed: ' + be.message);
+				btn.disabled = false;
+				return;
+			}
+		}
+		let all = '';
+		try {
+			const r = await fetch('/api/deploy?stream=1', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ repo }),
+			});
+			const ct = r.headers.get('content-type') || '';
+			if (!r.ok && ct.includes('application/json')) {
+				const j = await r.json();
+				throw new Error(j.error || 'deploy failed');
+			}
+			if (!r.body || !ct.includes('text/event-stream')) {
+				const j = await r.json();
+				if (j.ok) {
+					all = (j.result?.stdout || '') + (j.result?.stderr || '');
+					if (live)
+						live.innerHTML = ansiToHtml(
+							all || JSON.stringify(j, null, 2),
+						);
+					out.innerHTML =
+						`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
+						ansiToHtml(all || JSON.stringify(j, null, 2));
+					btn.innerHTML = `Deployed ✓`;
+					const closeBtn = document.getElementById('railClose');
+					if (closeBtn) {
+						closeBtn.disabled = false;
+						closeBtn.textContent = 'Close now';
+						closeBtn.classList.remove('is-blocked');
+						closeBtn.classList.add('is-ready');
+						const card = closeBtn.closest('.rail-step');
+						if (card) card.classList.remove('is-disabled');
+					}
+				} else {
+					throw new Error(j.error || JSON.stringify(j));
+				}
+				return;
+			}
+			const reader = r.body.getReader();
+			const decoder = new TextDecoder();
+			let buf = '';
+			const liveEl = document.getElementById('dLive') || live;
+			const append = (s) => {
+				all += s;
+				if (liveEl) {
+					liveEl.innerHTML = ansiToHtml(all);
+					liveEl.scrollTop = liveEl.scrollHeight;
+					out.scrollTop = out.scrollHeight;
+				}
+			};
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				buf += decoder.decode(value, { stream: true });
+				let parts = buf.split('\n\n');
+				buf = parts.pop() || '';
+				for (const part of parts) {
+					if (!part.startsWith('data: ')) continue;
+					try {
+						const data = JSON.parse(part.slice(6));
+						if (data.type === 'stdout' || data.type === 'stderr') {
+							append(data.chunk);
+						} else if (data.type === 'error') {
+							append('\n\n✗ ' + data.error + '\n');
+							throw new Error(data.error);
+						} else if (data.type === 'done') {
+							append('\n\n✓ Done\n');
+						}
+					} catch (e) {
+						if (e.message && e.message.includes('✗')) throw e;
+					}
+				}
+			}
+			if (buf.startsWith('data: ')) {
+				try {
+					const data = JSON.parse(buf.slice(6));
+					if (data.type === 'stdout' || data.type === 'stderr')
+						append(data.chunk);
+				} catch {}
+			}
+			btn.innerHTML = `Deployed ✓`;
+			out.innerHTML =
+				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
+				ansiToHtml(all);
+			const closeBtn2 = document.getElementById('railClose');
+			if (closeBtn2) {
+				closeBtn2.disabled = false;
+				closeBtn2.textContent = 'Close now';
+				closeBtn2.classList.remove('is-blocked');
+				closeBtn2.classList.add('is-ready');
+				const card2 = closeBtn2.closest('.rail-step');
+				if (card2) card2.classList.remove('is-disabled');
+			}
+		} catch (e) {
+			const live3 = document.getElementById('dLive');
+			if (all) {
+				if (live3)
+					live3.innerHTML = ansiToHtml(all + '\n\n✗ ' + e.message);
+				else out.innerHTML = ansiToHtml(all + '\n\n✗ ' + e.message);
+			} else {
+				out.innerHTML = ansiToHtml('Deploy failed:\n' + e.message);
+			}
+			btn.disabled = false;
+			btn.innerHTML = `Deploy now`;
+			if (cancelBtn) cancelBtn.disabled = false;
+			if (dryBtn) dryBtn.disabled = false;
+		}
+	};
+}
+export function openCloseModal(bugId, repo) {
+	if (!bugId) {
+		alert('No linked bug id on this PR — cannot close.');
+		return;
+	}
+	const box = document.getElementById('modalBox');
+	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues (idempotent).</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	document.getElementById('cCancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	document.getElementById('cDo').onclick = async () => {
+		const out = document.getElementById('cOut');
+		const btn = document.getElementById('cDo');
+		const cancelBtn = document.getElementById('cCancel');
+		out.classList.add('is-visible');
+		out.innerHTML = `<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`;
+		btn.disabled = true;
+		btn.innerHTML = `<span class="spinner x-pr-05"></span> Closing…`;
+		if (cancelBtn) cancelBtn.disabled = true;
+		try {
+			const r = await fetch('/api/close', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(repo ? { bugId, repo } : { bugId }),
+			});
+			const j = await r.json();
+			if (j.error) throw new Error(j.error);
+			try {
+				pruneBugFromOverview(bugId);
+				updateChrome();
+			} catch {}
+			out.innerHTML =
+				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Closed ✓</div>` +
+				ansiToHtml(JSON.stringify(j, null, 2));
+			btn.innerHTML = `Closed ✓`;
+			const railBtn = document.getElementById('railClose');
+			if (railBtn) {
+				railBtn.disabled = true;
+				railBtn.textContent = 'Closed ✓';
+				railBtn.classList.remove('is-ready');
+				railBtn.classList.add('is-blocked');
+				const card = railBtn.closest('.rail-step');
+				if (card) card.classList.add('is-dim');
+			}
+		} catch (e) {
+			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			btn.disabled = false;
+			btn.innerHTML = `Close now`;
+			if (cancelBtn) cancelBtn.disabled = false;
+		}
+	};
+}
+
+export function openPrActionModal(repo, prNum, action, bugId) {
+	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
+	const scm = rInfo?.scm || 'github';
+	const closeLabel = scm === 'bitbucket' ? 'Decline' : 'Close';
+	const titles = {
+		close: `${closeLabel} PR #${prNum}?`,
+		reopen: `Reopen PR #${prNum}?`,
+		review: `Request changes on PR #${prNum}?`,
+	};
+	const endpoints = {
+		close: `/api/prs/${repo}/${prNum}/close`,
+		reopen: `/api/prs/${repo}/${prNum}/reopen`,
+		review: `/api/prs/${repo}/${prNum}/review`,
+	};
+	const confirmLabels = {
+		close: closeLabel,
+		reopen: 'Reopen',
+		review: 'Request changes',
+	};
+	const box = document.getElementById('modalBox');
+	const linkedRow =
+		action === 'close'
+			? `<label class="modal-check${bugId ? '' : ' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId ? '' : 'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId ? '' : 'disabled'}><option value="dismissed">Dismiss (won't fix)</option><option value="resolved">Resolve (fixed)</option></select><div class="meta">Scan findings → fixed/dismissed · Detail bugs → resolved/dismissed · GitHub issues → closed</div>`
+			: '';
+	const branchRow =
+		action === 'close'
+			? `<label class="modal-check"><input type="checkbox" id="prActionDeleteBranch"> Delete branch after ${closeLabel.toLowerCase()}</label>`
+			: '';
+	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action] || action)}</h3><div class="meta">POST <span class="mono">${esc(endpoints[action])}</span> · provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	document.getElementById('prActionCancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	document.getElementById('prActionDo').onclick = async () => {
+		const out = document.getElementById('prActionOut');
+		const btn = document.getElementById('prActionDo');
+		const cancelBtn = document.getElementById('prActionCancel');
+		const body = (
+			document.getElementById('prActionBody')?.value || ''
+		).trim();
+		if (action === 'review' && !body) {
+			showToast(
+				'Request changes needs a reason — body is required',
+				3000,
+			);
+			return;
+		}
+		const alreadyMsg = (kind) => `Already ${kind} — refreshed.`;
+		const disableLifecycle = (hint) => {
+			const ids =
+				action === 'close'
+					? ['lifecycleClose', 'lifecycleReview']
+					: action === 'reopen'
+						? ['lifecycleReopen']
+						: ['lifecycleReview'];
+			for (const id of ids) {
+				const el = document.getElementById(id);
+				if (el) {
+					el.disabled = true;
+					el.classList.add('is-disabled');
+					el.title = hint;
+				}
+			}
+			const ci = document.querySelector('.lifecycle-card .rail-step-ci');
+			if (ci) {
+				ci.classList.add('is-faint');
+				ci.textContent = hint;
+			}
+		};
+		const refreshAndLock = async (kind, hint) => {
+			showToast(alreadyMsg(kind), 2500);
+			document.getElementById('modal').classList.remove('open');
+			if (window._prCommentsCache)
+				delete window._prCommentsCache[`${repo}:${prNum}`];
+			await load();
+			S.view = 'pr';
+			await renderPR();
+			updateChrome();
+			disableLifecycle(hint || alreadyMsg(kind));
+		};
+		// Preflight (client) — cached state may be ~60s stale, so toast says refreshed + unconditional reload
+		try {
+			const cached = S.overview?.repos
+				.find((x) => x.repo === repo)
+				?.openPRs.find((p) => String(p.number) === String(prNum));
+			const cs = cached
+				? String(cached.state || 'OPEN').toUpperCase()
+				: null;
+			if (cs) {
+				if (
+					action === 'close' &&
+					(cs === 'CLOSED' || cs === 'DECLINED' || cs === 'MERGED')
+				) {
+					await refreshAndLock(cs === 'MERGED' ? 'merged' : 'closed');
+					return;
+				}
+				if (action === 'reopen' && cs === 'OPEN') {
+					await refreshAndLock('open');
+					return;
+				}
+				if (
+					action === 'review' &&
+					(cs === 'CLOSED' || cs === 'DECLINED' || cs === 'MERGED')
+				) {
+					await refreshAndLock(cs === 'MERGED' ? 'merged' : 'closed');
+					return;
+				}
+			}
+		} catch {}
+		const payload =
+			action === 'close'
+				? {
+						comment: body || null,
+						deleteBranch: !!document.getElementById(
+							'prActionDeleteBranch',
+						)?.checked,
+						closeLinkedIssue:
+							!!document.getElementById('prActionCloseIssue')
+								?.checked,
+						closeState:
+							document.getElementById('prActionCloseState')
+								?.value || 'dismissed',
+					}
+				: action === 'reopen'
+					? { comment: body || null }
+					: { event: 'REQUEST_CHANGES', body };
+		out.classList.add('is-visible');
+		out.innerHTML = ansiToHtml(
+			action === 'close'
+				? closeLabel + '…'
+				: action === 'reopen'
+					? 'Reopening…'
+					: 'Requesting changes…',
+		);
+		btn.disabled = true;
+		if (cancelBtn) cancelBtn.disabled = true;
+		try {
+			const r = await fetch(endpoints[action], {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(payload),
+			});
+			const j = await r.json();
+			if (!r.ok) {
+				const code = j.code || '';
+				if (
+					r.status === 409 &&
+					(code === 'ALREADY_CLOSED' ||
+						code === 'ALREADY_MERGED' ||
+						code === 'ALREADY_OPEN')
+				) {
+					const kind =
+						code === 'ALREADY_MERGED'
+							? 'merged'
+							: code === 'ALREADY_OPEN'
+								? 'open'
+								: 'closed';
+					await refreshAndLock(kind);
+					return;
+				}
+				const err = new Error(
+					j.error || `${action} failed (${r.status})`,
+				);
+				err.code = code;
+				throw err;
+			}
+			const doneMsg =
+				action === 'close'
+					? `${closeLabel}d ✓`
+					: action === 'reopen'
+						? 'Reopened ✓'
+						: `Changes requested ✓${j.reviewDecision ? ' · ' + j.reviewDecision : ''}`;
+			if (window._prCommentsCache)
+				delete window._prCommentsCache[`${repo}:${prNum}`];
+			if (j.closeWarning) showToast(j.closeWarning, 3500);
+			else
+				showToast(
+					doneMsg + (j.deletedBranch ? ' · branch deleted' : ''),
+					2500,
+				);
+			out.innerHTML =
+				ansiToHtml(doneMsg) +
+				(j.warning
+					? `<div class="meta">branch: ${esc(j.warning)}</div>`
+					: '') +
+				closeResultSummaryHtml(j.closeResult);
+			btn.innerHTML = ansiToHtml('Done ✓');
+			try {
+				if (action === 'close') {
+					prunePrFromOverview(repo, prNum);
+					markPrSettled(repo, prNum);
+					if (j.closeResult?.bugId)
+						pruneBugFromOverview(j.closeResult.bugId);
+				}
+				updateChrome();
+			} catch {}
+			setTimeout(async () => {
+				const _tlWasOpen =
+					!!document.getElementById('prTimeline')?.open;
+				document.getElementById('modal').classList.remove('open');
+				await load();
+				S.view = 'pr';
+				await renderPR();
+				updateChrome();
+				if (_tlWasOpen) {
+					const t = document.getElementById('prTimeline');
+					if (t && !t.open) t.open = true;
+				}
+			}, 600);
+		} catch (e) {
+			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			btn.disabled = false;
+			btn.innerHTML = ansiToHtml(confirmLabels[action] || action);
+			if (cancelBtn) cancelBtn.disabled = false;
+		}
+	};
+}

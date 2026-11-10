@@ -11,14 +11,14 @@ import { fileURLToPath } from 'node:url';
 // swallowed the rest of the page. Generated <a>/<code> tags are now stashed
 // before emphasis parsing, so URL underscores can't pair with prose markers.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HTML = fs.readFileSync(path.join(__dirname, '..', 'dashboard/index.html'), 'utf8');
+const UTILS_JS = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/utils.js'), 'utf8');
 
 function loadMd() {
-  const start = HTML.indexOf('function esc(s)');
-  const anchor = '\n  return text;\n}';
-  const end = HTML.indexOf(anchor, HTML.indexOf('function mdToHtml(md)')) + anchor.length;
-  assert.ok(start !== -1 && end > start, 'esc/mdToHtml must be extractable from dashboard/index.html');
-  const src = HTML.slice(start, end);
+  const start = UTILS_JS.indexOf('function esc(s)');
+  const anchor = '\n\treturn text;\n}';
+  const end = UTILS_JS.indexOf(anchor, UTILS_JS.indexOf('function mdToHtml(md)')) + anchor.length;
+  assert.ok(start !== -1 && end > start, 'esc/mdToHtml must be extractable from dashboard/js/utils.js');
+  const src = UTILS_JS.slice(start, end).replace(/^export /gm, '');
   return new Function(`${src}; return { esc, mdToHtml };`)();
 }
 

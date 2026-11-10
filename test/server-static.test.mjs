@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Static dashboard assets: self-hosted fonts + styles allowlist.
+// Static dashboard assets: self-hosted fonts + styles allowlist + JS modules (GH #115).
 describe('server static routes', () => {
   let server;
   let port;
@@ -84,5 +84,39 @@ describe('server static routes', () => {
     const fontsAt = html.indexOf('/styles/fonts.css');
     const tokensAt = html.indexOf('/styles/tokens.css');
     assert.ok(fontsAt !== -1 && tokensAt !== -1 && fontsAt < tokensAt);
+  });
+
+  it('serves dashboard ESM entry with the JS content-type', async () => {
+    const r = await get('/js/app.js');
+    assert.equal(r.status, 200);
+    assert.match(r.headers['content-type'], /text\/javascript/);
+    assert.match(r.body.toString('utf8'), /parseUrl|render\(\)/);
+  });
+
+  it('serves every module the entry imports', async () => {
+    const appJs = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/app.js'), 'utf8');
+    const mods = [...appJs.matchAll(/from '\.\/([\w-]+)\.js'/g)].map(m => m[1]);
+    assert.ok(mods.length > 5, `expected several module imports, got ${mods.length}`);
+    for (const m of new Set(mods)) {
+      const r = await get(`/js/${m}.js`);
+      assert.equal(r.status, 200, `/js/${m}.js should serve`);
+      assert.match(r.headers['content-type'], /text\/javascript/);
+    }
+  });
+
+  it('blocks traversal and non-js under /js/', async () => {
+    assert.equal((await get('/js/..%2f..%2flib/server.mjs')).status, 404);
+    assert.equal((await get('/js/evil.css')).status, 404);
+    assert.equal((await get('/js/nope.js')).status, 404);
+  });
+
+  it('dashboard entry is a module script with no inline JS block', async () => {
+    const r = await get('/');
+    assert.equal(r.status, 200);
+    const html = r.body.toString('utf8');
+    assert.match(html, /<script type="module" src="\/js\/app\.js"><\/script>/);
+    // FOUC guard in <head> stays; the old inline bundle must be gone
+    assert.equal(html.split('<script').length - 1, 2);
+    assert.ok(!html.includes('const $app'), 'old inline state should not remain');
   });
 });

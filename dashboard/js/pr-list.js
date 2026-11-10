@@ -1,0 +1,898 @@
+// pr-list.js — PR list view + bulk merge/close modals (GH #115: split from dashboard/index.html).
+import { S, $app } from './state.js';
+import { esc, ciDot, fmtAge } from './utils.js';
+import { getFilteredPRs, syncPRFilterPanel } from './filters.js';
+import { replaceUrl, pushUrl } from './router.js';
+import { render } from './app.js';
+import { updateChrome, showToast } from './chrome.js';
+import { load } from './overview-store.js';
+import { trackBackgroundTask } from './tasks.js';
+import { renderTaskBar } from './tasks.js';
+import { isPrAutofixing } from './autofix.js';
+import { mountCreatePrSlot } from './branches.js';
+import { setGlobalRepo } from './repo-focus.js';
+
+export function bulkKey(pr) {
+	return `${pr.repo}:${pr.number}`;
+}
+export function isBulkSelected(pr) {
+	return S.bulkSelected.has(bulkKey(pr));
+}
+export function openBulkMergeModal() {
+	let selected = getFilteredPRs().filter((pr) =>
+		S.bulkSelected.has(bulkKey(pr)),
+	);
+	// if some selected are outside filtered (e.g. after filter change), also include them from S.overview
+	if (selected.length !== S.bulkSelected.size) {
+		const all = S.overview.repos.flatMap((r) =>
+			(r.openPRs || []).map((pr) => ({ ...pr, repo: r.repo })),
+		);
+		for (const k of S.bulkSelected) {
+			if (!selected.some((p) => bulkKey(p) === k)) {
+				const found = all.find((p) => bulkKey(p) === k);
+				if (found) selected.push(found);
+			}
+		}
+	}
+	if (!selected.length) {
+		showToast('No PRs selected');
+		return;
+	}
+	const mergeable = selected.filter(
+		(pr) =>
+			String(pr.mergeable || '').toUpperCase() !== 'CONFLICTING' &&
+			String(pr.state || 'OPEN').toUpperCase() === 'OPEN',
+	);
+	const conflicting = selected.filter(
+		(pr) => String(pr.mergeable || '').toUpperCase() === 'CONFLICTING',
+	);
+	const box = document.getElementById('modalBox');
+	let h = `<div class="x-pr-01"><h3 class="x-pr-02">Merge ${selected.length} PRs?</h3><div class="mono x-pr-03">${mergeable.length} mergeable · ${conflicting.length} conflicting${conflicting.length ? ' (blocked unless force)' : ''}</div>`;
+	h += `<div class="x-pr-04">`;
+	for (const pr of selected) {
+		const isConflict =
+			String(pr.mergeable || '').toUpperCase() === 'CONFLICTING';
+		const ciColor = ciDot(pr.ci);
+		h += `<div class="pr-inline-head${isConflict ? ' is-conflict' : ''}"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span>${isConflict ? `<span class="mini-flag mini-flag--err">conflicts</span>` : `<span class="ci-dot ci-dot--${pr.ci || 'unknown'}"></span><span class="mono bulk-ci">${esc(pr.ci || 'unknown')}</span>`}</div>`;
+	}
+	h += `</div>`;
+	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (ignore CI / conflicts)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
+	h += `<div class="modal-row"><button class="btn" id="bulkCancel">Cancel</button><button class="btn primary" id="bulkDo">Merge ${selected.length} PRs</button></div><div id="bulkOut" class="stream modal-output"></div></div>`;
+	box.innerHTML = h;
+	document.getElementById('modal').classList.add('open');
+	document.getElementById('bulkCancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	let bulkMinKey = null;
+	document.getElementById('bulkDo').onclick = async () => {
+		const force = document.getElementById('bulkDeleteBranch')
+			? document.getElementById('bulkForce').checked
+			: false;
+		const deleteBranch =
+			document.getElementById('bulkDeleteBranch').checked;
+		const bg = !!document.getElementById('bulkBg')?.checked;
+		const btn = document.getElementById('bulkDo');
+		const out = document.getElementById('bulkOut');
+		S.bulkMerging = true;
+		btn.disabled = true;
+		btn.innerHTML = '<span class="spinner x-pr-05"></span> Merging…';
+		out.classList.add('is-visible');
+		out.innerHTML = `<div class="busy-row"><span class="spinner spinner--lg"></span><span>Merging ${selected.length} PRs…</span></div>`;
+		const moveTimer = setTimeout(() => {
+			const o = document.getElementById('bulkOut');
+			if (!o || !o.isConnected || o.querySelector('#bulkMinBtn')) return;
+			o.insertAdjacentHTML(
+				'beforeend',
+				`<div class="modal-row modal-row--spaced"><button class="btn btn--slim" id="bulkMinBtn">Move to background</button></div>`,
+			);
+			document
+				.getElementById('bulkMinBtn')
+				?.addEventListener('click', () => {
+					bulkMinKey = 'blocking-bulk-merge-' + Date.now();
+					S._optimisticTasks.set(bulkMinKey, {
+						ts: Date.now(),
+						job: {
+							id: bulkMinKey,
+							type: 'bulk-merge',
+							status: 'running',
+							progress: {
+								total: selected.length,
+								done: 0,
+								succeeded: 0,
+								failed: 0,
+							},
+							startedAt: new Date().toISOString(),
+						},
+					});
+					document.getElementById('modal').classList.remove('open');
+					renderTaskBar();
+					showToast('Bulk merge moved to background');
+				});
+		}, 2000);
+		try {
+			const merges = selected.map((pr) => ({
+				repo: pr.repo,
+				pr: String(pr.number),
+			}));
+			const r = await fetch('/api/merge/bulk', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					merges,
+					force,
+					deleteBranch,
+					background: bg,
+				}),
+			});
+			const j = await r.json();
+			clearTimeout(moveTimer);
+			if (bulkMinKey) {
+				S._optimisticTasks.delete(bulkMinKey);
+				bulkMinKey = null;
+				renderTaskBar();
+			}
+			if (j.background && j.taskId) {
+				S.bulkMerging = false;
+				document.getElementById('modal').classList.remove('open');
+				trackBackgroundTask(
+					j.taskId,
+					'bulk-merge',
+					`Bulk merge of ${selected.length} PRs`,
+				);
+				return;
+			}
+			if (!r.ok && !j.results)
+				throw new Error(j.error || 'bulk merge failed');
+			const results = j.results || [];
+			let html = `<div class="x-pr-06">`;
+			for (const rr of results) {
+				const ok = rr.ok;
+				const label = `${esc(rr.repo)}#${esc(String(rr.pr))}`;
+				if (ok)
+					html += `<div class="x-pr-07"><span>✓</span><span class="mono x-pr-08">${label}</span><span class="x-pr-08">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+				else
+					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${label}</span><span class="x-pr-08">${esc(rr.error || 'failed')}</span></div>`;
+			}
+			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
+			out.innerHTML = html;
+			// optimistic list update — remove merged PRs immediately and patch failed PRs' conflict/CI status so the list reflects reality before the next autorefresh
+			const succeededKeys = new Set(
+				results.filter((r) => r.ok).map((r) => `${r.repo}:${r.pr}`),
+			);
+			const failedResults = results.filter((r) => !r.ok);
+			let didPatchFailed = false;
+			if (S.overview) {
+				if (succeededKeys.size) {
+					for (const repo of S.overview.repos) {
+						repo.openPRs = (repo.openPRs || []).filter(
+							(pr) =>
+								!succeededKeys.has(`${repo.repo}:${pr.number}`),
+						);
+					}
+					// keep failures selected, drop successes
+					for (const k of [...S.bulkSelected])
+						if (succeededKeys.has(k)) S.bulkSelected.delete(k);
+				}
+				// patch failed PRs that are now conflicted (or CI changed) so the row flips to "⚠ conflicts" instantly
+				for (const r of failedResults) {
+					if (!r.mergeable && !r.ci && !r.state) continue;
+					const repo = S.overview.repos.find(
+						(rr) => rr.repo === r.repo,
+					);
+					if (!repo) continue;
+					const pr = (repo.openPRs || []).find(
+						(p) => String(p.number) === String(r.pr),
+					);
+					if (!pr) continue;
+					if (r.mergeable && pr.mergeable !== r.mergeable) {
+						pr.mergeable = r.mergeable;
+						didPatchFailed = true;
+					}
+					if (r.ci && pr.ci !== r.ci) {
+						pr.ci = r.ci;
+						didPatchFailed = true;
+					}
+					if (r.state && pr.state !== r.state) {
+						pr.state = r.state;
+						didPatchFailed = true;
+					}
+				}
+			}
+			S.bulkMerging = false;
+			if (j.summary && j.summary.failed === 0) {
+				btn.innerHTML = 'Done ✓';
+				// update list instantly, then revalidate in background — don't wait for the 60s autorefresh
+				setTimeout(() => {
+					document.getElementById('modal').classList.remove('open');
+					// render already reflects removal; re-render to sync counts
+					render();
+					updateChrome();
+					showToast(`Merged ${j.summary.succeeded} PRs ✓`);
+					// background revalidation to reconcile with GitHub (in case GH hasn't indexed yet)
+					load().then(() => {
+						render();
+						updateChrome();
+					});
+				}, 450);
+			} else {
+				// partial/failure: show the updated list immediately (merged gone, failed patched to conflicted if needed, still selected)
+				if (succeededKeys.size || didPatchFailed) {
+					render();
+					updateChrome();
+				}
+				// keep only failed PRs for retry
+				const failedKeys = new Set(
+					failedResults.map((r) => `${r.repo}:${r.pr}`),
+				);
+				selected = selected.filter((pr) => failedKeys.has(bulkKey(pr)));
+				// update modal header to reflect remaining
+				const hdr = document.querySelector('#modalBox h3');
+				if (hdr)
+					hdr.textContent = `Merge ${selected.length} PRs? (retry)`;
+				btn.disabled = false;
+				btn.textContent = `Retry ${j.summary.failed} PRs`;
+				if (j.summary)
+					showToast(
+						`${j.summary.succeeded} merged, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`,
+					);
+				S.bulkMerging = false;
+				// revalidate in background so CI/conflict state is fresh even when nothing succeeded
+				load().then(() => {
+					render();
+					updateChrome();
+				});
+			}
+		} catch (e) {
+			clearTimeout(moveTimer);
+			if (bulkMinKey) {
+				S._optimisticTasks.delete(bulkMinKey);
+				bulkMinKey = null;
+				renderTaskBar();
+			}
+			out.innerHTML = `<span class="x-pr-11">Failed: ${esc(e.message)}</span>`;
+			btn.disabled = false;
+			btn.textContent = `Retry`;
+			S.bulkMerging = false;
+		}
+	};
+}
+
+export function openBulkCloseModal() {
+	let selected = getFilteredPRs().filter((pr) =>
+		S.bulkSelected.has(bulkKey(pr)),
+	);
+	if (selected.length !== S.bulkSelected.size) {
+		const all = S.overview.repos.flatMap((r) =>
+			(r.openPRs || []).map((pr) => ({
+				...pr,
+				repo: r.repo,
+				scm: r.scm || 'github',
+			})),
+		);
+		for (const k of S.bulkSelected) {
+			if (!selected.some((p) => bulkKey(p) === k)) {
+				const found = all.find((p) => bulkKey(p) === k);
+				if (found) selected.push(found);
+			}
+		}
+	}
+	selected = selected.filter(
+		(pr) => String(pr.state || 'OPEN').toUpperCase() === 'OPEN',
+	);
+	if (!selected.length) {
+		showToast('No open PRs selected');
+		return;
+	}
+	const allBB = selected.every(
+		(pr) =>
+			(S.overview.repos.find((r) => r.repo === pr.repo)?.scm ||
+				'github') === 'bitbucket',
+	);
+	const label = allBB ? 'Decline' : 'Close';
+	const box = document.getElementById('modalBox');
+	let h = `<div class="x-pr-01"><h3 class="x-pr-02">${label} ${selected.length} PRs?</h3><div class="mono x-pr-03">${selected.length} open · already-closed ones are skipped per item</div>`;
+	h += `<div class="x-pr-04">`;
+	for (const pr of selected) {
+		h += `<div class="pr-inline-head"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span></div>`;
+	}
+	h += `</div>`;
+	h += `<label class="field-col modal-check--spaced"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkCloseReason" class="config-input" placeholder="reason"></label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseDeleteBranch"> Delete branches after ${label.toLowerCase()}</label>`;
+	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseBg"> Run in background</label><div class="modal-row"><button class="btn" id="bulkCloseCancel">Cancel</button><button class="btn btn--destructive" id="bulkCloseDo">${label} ${selected.length} PRs</button></div><div id="bulkCloseOut" class="stream modal-output"></div></div>`;
+	box.innerHTML = h;
+	document.getElementById('modal').classList.add('open');
+	document.getElementById('bulkCloseCancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	let bulkCloseMinKey = null;
+	document.getElementById('bulkCloseDo').onclick = async () => {
+		const comment =
+			(document.getElementById('bulkCloseReason')?.value || '').trim() ||
+			null;
+		const deleteBranch = !!document.getElementById('bulkCloseDeleteBranch')
+			?.checked;
+		const bg = !!document.getElementById('bulkCloseBg')?.checked;
+		const btn = document.getElementById('bulkCloseDo');
+		const out = document.getElementById('bulkCloseOut');
+		S.bulkClosing = true;
+		btn.disabled = true;
+		btn.innerHTML = '<span class="spinner x-pr-05"></span> Closing…';
+		out.classList.add('is-visible');
+		out.innerHTML = `<div class="busy-row"><span class="spinner spinner--lg"></span><span>${label}ing ${selected.length} PRs…</span></div>`;
+		const moveTimer = setTimeout(() => {
+			const o = document.getElementById('bulkCloseOut');
+			if (!o || !o.isConnected || o.querySelector('#bulkCloseMinBtn'))
+				return;
+			o.insertAdjacentHTML(
+				'beforeend',
+				`<div class="modal-row modal-row--spaced"><button class="btn btn--slim" id="bulkCloseMinBtn">Move to background</button></div>`,
+			);
+			document
+				.getElementById('bulkCloseMinBtn')
+				?.addEventListener('click', () => {
+					bulkCloseMinKey = 'blocking-bulk-close-' + Date.now();
+					S._optimisticTasks.set(bulkCloseMinKey, {
+						ts: Date.now(),
+						job: {
+							id: bulkCloseMinKey,
+							type: 'bulk-close',
+							status: 'running',
+							progress: {
+								total: selected.length,
+								done: 0,
+								succeeded: 0,
+								failed: 0,
+							},
+							startedAt: new Date().toISOString(),
+						},
+					});
+					document.getElementById('modal').classList.remove('open');
+					renderTaskBar();
+					showToast(
+						'Bulk ' + label.toLowerCase() + ' moved to background',
+					);
+				});
+		}, 2000);
+		try {
+			const items = selected.map((pr) => ({
+				repo: pr.repo,
+				pr: String(pr.number),
+			}));
+			const r = await fetch('/api/prs/bulk-close', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					items,
+					comment,
+					deleteBranch,
+					background: bg,
+				}),
+			});
+			const j = await r.json();
+			clearTimeout(moveTimer);
+			if (bulkCloseMinKey) {
+				S._optimisticTasks.delete(bulkCloseMinKey);
+				bulkCloseMinKey = null;
+				renderTaskBar();
+			}
+			if (j.background && j.taskId) {
+				S.bulkClosing = false;
+				document.getElementById('modal').classList.remove('open');
+				trackBackgroundTask(
+					j.taskId,
+					'bulk-close',
+					`${label} of ${selected.length} PRs`,
+				);
+				return;
+			}
+			if (!r.ok && !j.results)
+				throw new Error(j.error || 'bulk close failed');
+			const results = j.results || [];
+			let html = `<div class="x-pr-06">`;
+			for (const rr of results) {
+				const ok = rr.ok;
+				const lbl = `${esc(rr.repo || '')}#${esc(String(rr.pr || ''))}`;
+				if (ok)
+					html += `<div class="x-pr-07"><span>✓</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+				else
+					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${esc(rr.error || rr.code || 'failed')}</span></div>`;
+			}
+			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
+			out.innerHTML = html;
+			const closedKeys = new Set(
+				results.filter((x) => x.ok).map((x) => `${x.repo}:${x.pr}`),
+			);
+			let didPatch = false;
+			if (S.overview && closedKeys.size) {
+				for (const repo of S.overview.repos) {
+					for (const pr of repo.openPRs || []) {
+						if (
+							closedKeys.has(`${repo.repo}:${pr.number}`) &&
+							String(pr.state || 'OPEN').toUpperCase() === 'OPEN'
+						) {
+							pr.state = 'CLOSED';
+							didPatch = true;
+						}
+					}
+				}
+				for (const k of [...S.bulkSelected])
+					if (closedKeys.has(k)) S.bulkSelected.delete(k);
+			}
+			S.bulkClosing = false;
+			if (j.summary && j.summary.failed === 0) {
+				btn.innerHTML = 'Done ✓';
+				setTimeout(() => {
+					document.getElementById('modal').classList.remove('open');
+					render();
+					updateChrome();
+					showToast(`${label}d ${j.summary.succeeded} PRs ✓`);
+					load().then(() => {
+						render();
+						updateChrome();
+					});
+				}, 450);
+			} else {
+				if (didPatch) {
+					render();
+					updateChrome();
+				}
+				const failedKeys = new Set(
+					results
+						.filter((x) => !x.ok)
+						.map((x) => `${x.repo}:${x.pr}`),
+				);
+				selected = selected.filter((pr) => failedKeys.has(bulkKey(pr)));
+				const hdr = document.querySelector('#modalBox h3');
+				if (hdr)
+					hdr.textContent = `${label} ${selected.length} PRs? (retry)`;
+				btn.disabled = false;
+				btn.textContent = `Retry ${j.summary.failed} PRs`;
+				if (j.summary)
+					showToast(
+						`${j.summary.succeeded} closed, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`,
+					);
+				load().then(() => {
+					render();
+					updateChrome();
+				});
+			}
+		} catch (e) {
+			clearTimeout(moveTimer);
+			if (bulkCloseMinKey) {
+				S._optimisticTasks.delete(bulkCloseMinKey);
+				bulkCloseMinKey = null;
+				renderTaskBar();
+			}
+			out.innerHTML = `<span class="x-pr-11">Failed: ${esc(e.message)}</span>`;
+			btn.disabled = false;
+			btn.textContent = `Retry`;
+			S.bulkClosing = false;
+		}
+	};
+}
+
+export function renderPRsList() {
+	if (!S.overview) {
+		$app.innerHTML = '<div class="load-fail">Loading…</div>';
+		return;
+	}
+	const wasSearchFocused =
+		document.activeElement &&
+		document.activeElement.id === 'prFilterSearch';
+	const wasSearchSelection = wasSearchFocused
+		? [
+				document.activeElement.selectionStart,
+				document.activeElement.selectionEnd,
+			]
+		: null;
+	const prevScrollY = window.scrollY;
+	const prevRepoScroll =
+		document.getElementById('prFilterRepoList')?.scrollTop ?? 0;
+	const allRaw = S.overview.repos.flatMap((r) =>
+		(r.openPRs || []).map((pr) => ({ ...pr, repo: r.repo, path: r.path })),
+	);
+	const all = getFilteredPRs();
+	// prune selections that no longer exist (e.g. after merge they drop from S.overview)
+	const allKeys = new Set(
+		S.overview.repos.flatMap((r) =>
+			(r.openPRs || []).map((pr) => `${r.repo}:${pr.number}`),
+		),
+	);
+	for (const k of [...S.bulkSelected])
+		if (!allKeys.has(k)) S.bulkSelected.delete(k);
+	const selectedCount = S.bulkSelected.size;
+	const filteredSelectedCount = all.filter((pr) =>
+		S.bulkSelected.has(bulkKey(pr)),
+	).length;
+	const allFilteredKeys = all.map((pr) => bulkKey(pr));
+	const allFilteredSelected =
+		all.length > 0 && all.every((pr) => S.bulkSelected.has(bulkKey(pr)));
+	const someFilteredSelected =
+		!allFilteredSelected &&
+		all.some((pr) => S.bulkSelected.has(bulkKey(pr)));
+	let h =
+		'<div class="list-toolbar"><button class="btn" id="backBtn">← Queue</button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span><button class="btn btn--filter" id="prFilterBtn">Filter</button></div></div>';
+	h += '<div class="list-wrap">';
+	if (S.globalRepo != null) h += `<div id="createPrSlot"></div>`;
+	h += '<div class="list-card">';
+	h +=
+		'<div class="list-head"><span class="filter-label">Open PRs · ' +
+		all.length +
+		(all.length !== allRaw.length ? ' / ' + allRaw.length : '') +
+		'</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select></div></div>';
+	// bulk action bar
+	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
+	h +=
+		'<label class="bulk-select"><input type="checkbox" id="bulkSelectAll" ' +
+		(allFilteredSelected ? 'checked' : '') +
+		'> <span class="strong">Select all</span> <span class="bulk-meta">· ' +
+		all.length +
+		' filtered · ' +
+		filteredSelectedCount +
+		' / ' +
+		selectedCount +
+		' selected</span></label>';
+	if (all.length)
+		h +=
+			'<span class="bulk-some">' +
+			(someFilteredSelected ? 'some selected' : '') +
+			'</span>';
+	if (selectedCount) {
+		const mergeableCount = (() => {
+			let c = 0;
+			for (const k of S.bulkSelected) {
+				const pr = S.overview.repos
+					.flatMap((r) =>
+						(r.openPRs || []).map((p) => ({ ...p, repo: r.repo })),
+					)
+					.find((p) => bulkKey(p) === k);
+				if (
+					pr &&
+					String(pr.mergeable || '').toUpperCase() !== 'CONFLICTING'
+				)
+					c++;
+			}
+			return c;
+		})();
+		const openSelected = (() => {
+			const out = [];
+			for (const k of S.bulkSelected) {
+				const pr = S.overview.repos
+					.flatMap((r) =>
+						(r.openPRs || []).map((p) => ({
+							...p,
+							repo: r.repo,
+							scm: r.scm || 'github',
+						})),
+					)
+					.find((p) => bulkKey(p) === k);
+				if (pr && String(pr.state || 'OPEN').toUpperCase() === 'OPEN')
+					out.push(pr);
+			}
+			return out;
+		})();
+		const bulkCloseLabel =
+			openSelected.length &&
+			openSelected.every((p) => p.scm === 'bitbucket')
+				? 'Decline'
+				: 'Close';
+		h += '<div class="bulk-actions">';
+		h +=
+			'<span class="bulk-count">' +
+			selectedCount +
+			' selected' +
+			(mergeableCount !== selectedCount
+				? ` · ${mergeableCount} mergeable`
+				: '') +
+			'</span>';
+		h +=
+			'<button class="btn btn--bulk-clear" id="bulkClear">Clear</button>';
+		h +=
+			'<button class="btn primary btn--bulk-merge" id="bulkMergeBtn" ' +
+			(S.bulkMerging ? 'disabled' : '') +
+			'>' +
+			(S.bulkMerging
+				? '<span class="spinner"></span> Merging…'
+				: 'Merge selected →') +
+			'</button>';
+		if (openSelected.length)
+			h +=
+				'<button class="btn danger" id="bulkCloseBtn" ' +
+				(S.bulkClosing ? 'disabled' : '') +
+				'>' +
+				(S.bulkClosing
+					? '<span class="spinner"></span> Closing…'
+					: bulkCloseLabel + ' selected') +
+				'</button>';
+		h += '</div>';
+	} else {
+		h +=
+			'<span class="bulk-hint">tick PRs to merge multiple at once — green gate applies unless you force</span>';
+	}
+	h += '</div>';
+	h +=
+		'<div id="prFilterPanel" class="filter-panel filter-panel--inner' +
+		(S.prFilterPanelOpen ? ' is-visible' : '') +
+		'">';
+	h += '<div class="x-pr-12"><span class="filter-label">State</span>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-state="OPEN" checked> open</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-state="MERGED"> merged</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-state="CLOSED"> closed</label></div>';
+	h += '<div class="filter-col"><span class="filter-label">CI status</span>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-ci="pass" checked> <span class="ci-dot ci-dot--pass"></span> pass</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-ci="pending" checked> <span class="ci-dot ci-dot--pending"></span> pending</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-ci="fail" checked> <span class="ci-dot ci-dot--fail"></span> fail</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-ci="unknown" checked> unknown</label></div>';
+	h += '<div class="filter-col"><span class="filter-label">Mergeable</span>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="MERGEABLE" checked> mergeable</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="CONFLICTING" checked> conflicting</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="UNKNOWN" checked> unknown</label></div>';
+	h +=
+		'<div class="filter-col"><span class="filter-label">Review</span><div id="prFilterReviewList" class="filter-repo-list"></div></div>';
+	h += '<div class="filter-col"><span class="filter-label">Linked bug</span>';
+	h +=
+		'<select id="prFilterLinked" class="filter-select"><option value="all">All PRs</option><option value="with">With linked bug</option><option value="without">Without linked bug</option></select></div>';
+	h +=
+		'<div class="filter-col filter-col--wide"><div class="filter-repo-head"><span class="filter-label">Repo</span><button class="btn btn--tiny" id="prFilterRepoAll">All</button></div><div id="prFilterRepoList" class="filter-repo-list"></div><span id="prFilterRepoHint" class="filter-hint is-hidden"></span></div>';
+	h +=
+		'<div class="filter-col filter-col--wide"><span class="filter-label">Search</span><input id="prFilterSearch" class="filter-input" placeholder="title, repo, branch, # or bug" value="' +
+		esc(S.prFilterState.search) +
+		'"><button class="btn btn--clear btn--clear-mt" id="prFilterClear">Clear filters</button></div>';
+	h += '</div>';
+	if (!allRaw.length) {
+		h += '<div class="empty-note">No open PRs</div>';
+	} else if (!all.length) {
+		h +=
+			'<div class="empty-note">No PRs match filters — <button class="btn btn--clear" id="prFilterClear2">Clear filters</button></div>';
+	} else {
+		for (const pr of all) {
+			const ciColor = ciDot(pr.ci);
+			const updatedStr = pr.updatedAt
+				? new Date(pr.updatedAt).toLocaleDateString('en-US', {
+						month: 'short',
+						day: 'numeric',
+					}) +
+					' · ' +
+					fmtAge(pr.updatedAt)
+				: '—';
+			const sel = S.bulkSelected.has(bulkKey(pr));
+			const isConflict =
+				String(pr.mergeable || '').toUpperCase() === 'CONFLICTING';
+			const isAutofix = isPrAutofixing(pr);
+			const isDraft = !!pr.isDraft;
+			const rowCls =
+				'pr-row' +
+				(isAutofix
+					? ' is-autofix'
+					: isDraft
+						? ' is-draft'
+						: isConflict
+							? ' is-conflict'
+							: '') +
+				(sel ? ' is-selected' : '');
+			const autofixPill = isAutofix
+				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
+				: '';
+			const draftPill =
+				!isAutofix && isDraft
+					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
+					: '';
+			const dot = isAutofix
+				? ``
+				: isDraft
+					? `<span class="state-dot state-dot--warn"></span>`
+					: isConflict
+						? `<span class="state-dot state-dot--err"></span>`
+						: '';
+			const numberCls = isAutofix
+				? 'pr-num is-warn'
+				: isDraft
+					? 'pr-num is-warn'
+					: isConflict
+						? 'pr-num is-conflict'
+						: 'pr-num';
+			const titleCls = isAutofix
+				? 'pr-title is-warn'
+				: isDraft
+					? 'pr-title is-warn'
+					: isConflict
+						? 'pr-title is-conflict'
+						: 'pr-title';
+			const ciPill = isConflict
+				? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
+				: pr.ci && pr.ci !== 'unknown'
+					? `<span class="pill pill--ci"><span class="ci-dot ci-dot--${pr.ci}"></span>${esc(pr.ci)}</span>`
+					: '';
+
+			h +=
+				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
+				`<input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''}>` +
+				dot +
+				`<span class="mono ${numberCls}">#${pr.number}</span>` +
+				`<div class="pr-main"><div class="${titleCls} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.repo)} · ${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · <span class="pr-date">${esc(updatedStr)}</span></div></div>` +
+				autofixPill +
+				draftPill +
+				ciPill +
+				`<button class="btn btn--review-pr${isAutofix || isDraft ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>`;
+		}
+	}
+	h += '</div></div>';
+	$app.innerHTML = h;
+	document.getElementById('backBtn').addEventListener('click', () => {
+		S.view = 'queue';
+		pushUrl();
+		render();
+	});
+	// sync controls to state
+	const sortEl = document.getElementById('prSort');
+	if (sortEl) {
+		sortEl.value = S.prFilterState.sort;
+		sortEl.addEventListener('change', (e) => {
+			S.prFilterState.sort = e.target.value;
+			replaceUrl();
+			render();
+		});
+	}
+	document.getElementById('prFilterBtn')?.addEventListener('click', () => {
+		S.prFilterPanelOpen = !S.prFilterPanelOpen;
+		const p = document.getElementById('prFilterPanel');
+		if (p) p.classList.toggle('is-visible', S.prFilterPanelOpen);
+		if (S.prFilterPanelOpen) syncPRFilterPanel();
+	});
+	document.querySelectorAll('[data-pr-filter-state]').forEach((cb) => {
+		const v = cb.dataset.prFilterState;
+		cb.checked = S.prFilterState.state.has(v);
+		cb.addEventListener('change', () => {
+			if (cb.checked) S.prFilterState.state.add(v);
+			else S.prFilterState.state.delete(v);
+			replaceUrl();
+			render();
+		});
+	});
+	document.querySelectorAll('[data-pr-filter-ci]').forEach((cb) => {
+		const v = cb.dataset.prFilterCi;
+		cb.checked = S.prFilterState.ci.has(v);
+		cb.addEventListener('change', () => {
+			if (cb.checked) S.prFilterState.ci.add(v);
+			else S.prFilterState.ci.delete(v);
+			replaceUrl();
+			render();
+		});
+	});
+	document.querySelectorAll('[data-pr-filter-merge]').forEach((cb) => {
+		const v = cb.dataset.prFilterMerge;
+		cb.checked = S.prFilterState.mergeable.has(v);
+		cb.addEventListener('change', () => {
+			if (cb.checked) S.prFilterState.mergeable.add(v);
+			else S.prFilterState.mergeable.delete(v);
+			replaceUrl();
+			render();
+		});
+	});
+	const linkedEl = document.getElementById('prFilterLinked');
+	if (linkedEl) {
+		linkedEl.value = S.prFilterState.linked;
+		linkedEl.addEventListener('change', (e) => {
+			S.prFilterState.linked = e.target.value;
+			replaceUrl();
+			render();
+		});
+	}
+	const searchEl = document.getElementById('prFilterSearch');
+	if (searchEl) {
+		searchEl.addEventListener('input', (e) => {
+			S.prFilterState.search = e.target.value;
+			replaceUrl();
+			render();
+		});
+	}
+	const resetPrFilters = () => {
+		if (S.globalRepo) setGlobalRepo(null); // clearing filters drops focus too — otherwise header and list disagree
+		S.prFilterState = {
+			repos: new Set(),
+			state: new Set(['OPEN']),
+			ci: new Set(['pass', 'pending', 'fail', 'unknown']),
+			mergeable: new Set(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
+			review: new Set(),
+			linked: 'all',
+			search: '',
+			sort: 'updated_desc',
+		};
+		replaceUrl();
+		render();
+	};
+	document
+		.getElementById('prFilterClear')
+		?.addEventListener('click', resetPrFilters);
+	document
+		.getElementById('prFilterClear2')
+		?.addEventListener('click', resetPrFilters);
+	// bulk selection handlers
+	const bulkAllCb = document.getElementById('bulkSelectAll');
+	if (bulkAllCb) {
+		// indeterminate when partially selected
+		bulkAllCb.indeterminate = someFilteredSelected;
+		bulkAllCb.addEventListener('change', () => {
+			if (bulkAllCb.checked) {
+				for (const pr of all) S.bulkSelected.add(bulkKey(pr));
+			} else {
+				for (const pr of all) S.bulkSelected.delete(bulkKey(pr));
+			}
+			render();
+		});
+	}
+	document.getElementById('bulkClear')?.addEventListener('click', () => {
+		S.bulkSelected.clear();
+		render();
+	});
+	document
+		.getElementById('bulkMergeBtn')
+		?.addEventListener('click', () => openBulkMergeModal());
+	document
+		.getElementById('bulkCloseBtn')
+		?.addEventListener('click', () => openBulkCloseModal());
+	$app.querySelectorAll('[data-bulk]').forEach((cb) => {
+		cb.addEventListener('change', (e) => {
+			e.stopPropagation();
+			const k = cb.dataset.bulk;
+			if (cb.checked) S.bulkSelected.add(k);
+			else S.bulkSelected.delete(k);
+			render();
+		});
+		cb.addEventListener('click', (e) => e.stopPropagation());
+	});
+	// shift-click range selection for bulk checkboxes — track last clicked index
+	syncPRFilterPanel();
+	if (wasSearchFocused) {
+		const el = document.getElementById('prFilterSearch');
+		if (el) {
+			el.focus();
+			if (wasSearchSelection)
+				try {
+					el.setSelectionRange(
+						wasSearchSelection[0],
+						wasSearchSelection[1],
+					);
+				} catch {}
+		}
+	}
+	// keep page position — repo checkbox toggles call render() which rebuilds $app and would otherwise jump to top
+	if (typeof prevScrollY === 'number' && window.scrollY !== prevScrollY) {
+		window.scrollTo(0, prevScrollY);
+	}
+	// also preserve the repo list's own scrollTop if it was scrolled
+	const repoList2 = document.getElementById('prFilterRepoList');
+	if (repoList2) repoList2.scrollTop = prevRepoScroll;
+	$app.querySelectorAll('[data-pr]').forEach((btn) =>
+		btn.addEventListener('click', () => {
+			S.selectedRepo = btn.dataset.repo;
+			S.selectedPR = btn.dataset.pr;
+			S.view = 'pr';
+			pushUrl();
+			render();
+		}),
+	);
+	$app.querySelectorAll('[data-pr-row]').forEach((row) =>
+		row.addEventListener('click', (e) => {
+			if (
+				e.target.closest('button') ||
+				e.target.closest('input[type="checkbox"]')
+			)
+				return;
+			const [repo, num] = row.dataset.prRow.split(':');
+			S.selectedRepo = repo;
+			S.selectedPR = num;
+			S.view = 'pr';
+			pushUrl();
+			render();
+		}),
+	);
+	if (S.globalRepo != null) mountCreatePrSlot(S.globalRepo, 'createPrSlot');
+}

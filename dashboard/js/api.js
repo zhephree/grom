@@ -1,0 +1,68 @@
+// api.js — fetch layer (credentials wrapper, overview + comment fetchers) (GH #115: split from dashboard/index.html).
+import { showAuthBanner } from './auth.js';
+
+export async function fetchOverview(cached = false) {
+	const qs = cached ? '?cached=1' : '';
+	const r = await fetch('/api/overview' + qs, { credentials: 'same-origin' });
+	if (r.status === 401) {
+		showAuthBanner(true);
+		throw new Error('unauthorized — enter token');
+	}
+	if (!r.ok) throw new Error('overview failed ' + r.status);
+	return r.json();
+}
+export async function fetchPrComments(repo, prNum, { force = false } = {}) {
+	window._prCommentsCache = window._prCommentsCache || {};
+	const key = `${repo}:${prNum}`;
+	if (!force && window._prCommentsCache[key])
+		return window._prCommentsCache[key];
+	const r = await fetch(`/api/prs/${repo}/${prNum}/comments`);
+	const j = await r.json().catch(() => ({}));
+	const out = {
+		comments: j.comments || [],
+		more: j.more || 0,
+		moreLink: j.moreLink || null,
+		note: j.note || j.error || null,
+		scm: j.scm || null,
+	};
+	window._prCommentsCache[key] = out;
+	return out;
+}
+export async function fetchBugComments(bugId, repo, { force = false } = {}) {
+	window._bugCommentsCache = window._bugCommentsCache || {};
+	if (!force && window._bugCommentsCache[bugId])
+		return window._bugCommentsCache[bugId];
+	const qs = repo ? `?repo=${encodeURIComponent(repo)}` : '';
+	const r = await fetch(
+		`/api/bugs/${encodeURIComponent(bugId)}/comments${qs}`,
+	);
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || 'failed to load comments');
+	const out = {
+		comments: j.comments || [],
+		more: j.more || 0,
+		moreLink: j.moreLink || null,
+		note: j.note || null,
+		source: j.source || null,
+	};
+	window._bugCommentsCache[bugId] = out;
+	return out;
+}
+
+// credentials wrapper — ensure cookies sent
+(function () {
+	const orig = window.fetch;
+	window.fetch = function (url, opts) {
+		opts = opts || {};
+		if (!opts.credentials) opts.credentials = 'same-origin';
+		return orig.call(this, url, opts).then((r) => {
+			if (
+				r.status === 401 &&
+				String(url).startsWith('/api/') &&
+				url !== '/api/health'
+			)
+				showAuthBanner(true);
+			return r;
+		});
+	};
+})();

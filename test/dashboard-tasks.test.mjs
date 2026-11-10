@@ -6,9 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 // Static contract for the task-queue dashboard surface: the floating bar,
 // background checkboxes, move-to-background, /tasks view and polling.
-// (No DOM here — these pin the markup/CSS/JS markers the bar depends on.)
+// (No DOM here — these pin the markup/CSS/JS markers the bar depends on.
+// Dashboard JS lives in dashboard/js/ ESM modules (GH #115); HTML holds markup only.)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'dashboard/index.html'), 'utf8');
+const JS_DIR = path.join(__dirname, '..', 'dashboard/js');
+const JS = fs
+	.readdirSync(JS_DIR)
+	.filter((f) => f.endsWith('.js'))
+	.sort()
+	.map((f) => fs.readFileSync(path.join(JS_DIR, f), 'utf8'))
+	.join('\n');
 const COMPONENTS_DIR = path.join(__dirname, '..', 'dashboard/styles/components');
 const COMPONENTS = fs.readdirSync(COMPONENTS_DIR).filter(f => f.endsWith('.css')).sort().map(f => fs.readFileSync(path.join(COMPONENTS_DIR, f), 'utf8')).join('\n');
 
@@ -25,7 +33,7 @@ describe('dashboard task queue surface', () => {
     assert.match(COMPONENTS, /\.task-bar__row\.is-done/);
     assert.match(COMPONENTS, /\.task-bar__fill--p100\s*\{\s*width:\s*100%\s*;?\s*\}/);
     // task code drives progress through bucket classes, never el.style
-    const taskJs = HTML.slice(HTML.indexOf('background task queue (GET /api/tasks'));
+    const taskJs = fs.readFileSync(path.join(JS_DIR, 'tasks.js'), 'utf8');
     assert.ok(!/\.style\./.test(taskJs), 'task JS must not use el.style');
     assert.ok(!/cssText/.test(taskJs), 'task JS must not use cssText');
   });
@@ -38,63 +46,63 @@ describe('dashboard task queue surface', () => {
   });
 
   it('bulk modals offer Run in background + Move to background', () => {
-    assert.match(HTML, /id="bulkBg"/);
-    assert.match(HTML, /id="bulkCloseBg"/);
-    assert.match(HTML, /id="bulkMinBtn"/);
-    assert.match(HTML, /id="bulkCloseMinBtn"/);
-    assert.match(HTML, /Move to background/);
-    assert.match(HTML, /background: bg/);
+    assert.match(JS, /id="bulkBg"/);
+    assert.match(JS, /id="bulkCloseBg"/);
+    assert.match(JS, /id="bulkMinBtn"/);
+    assert.match(JS, /id="bulkCloseMinBtn"/);
+    assert.match(JS, /Move to background/);
+    assert.match(JS, /background: bg/);
   });
 
   it('single merge + deploy modals offer Run in background', () => {
-    assert.match(HTML, /id="mergeBg"/);
-    assert.match(HTML, /id="deployBg"/);
-    assert.match(HTML, /trackBackgroundTask\(j\.taskId, 'merge'/);
-    assert.match(HTML, /trackBackgroundTask\(bj\.taskId, 'deploy'/);
+    assert.match(JS, /id="mergeBg"/);
+    assert.match(JS, /id="deployBg"/);
+    assert.match(JS, /trackBackgroundTask\(\s*j\.taskId,\s*'merge',/);
+    assert.match(JS, /trackBackgroundTask\(bj\.taskId, 'deploy'/);
   });
 
   it('/tasks view is routed and rendered', () => {
-    assert.match(HTML, /else if\(view==='tasks'\) path='\/tasks'/);
-    assert.match(HTML, /if\(p==='\/tasks'\)\{ view='tasks'/);
-    assert.match(HTML, /function renderTasksView\(\)/);
-    assert.match(HTML, /data-task="prune"/);
-    assert.match(HTML, /Clear done/);
+    assert.match(JS, /else if \(S\.view === 'tasks'\) path = '\/tasks';/);
+    assert.match(JS, /if \(p === '\/tasks'\) \{\s*S\.view = 'tasks';/);
+    assert.match(JS, /function renderTasksView\(\)/);
+    assert.match(JS, /data-task="prune"/);
+    assert.match(JS, /Clear done/);
   });
 
   it('tasks poll every 5s with optimistic + toast plumbing', () => {
-    assert.match(HTML, /setInterval\(\(\)=>\{ refreshAutofixRunning\(\); refreshTasks\(\); \},5000\)/);
-    assert.match(HTML, /_optimisticTasks/);
-    assert.match(HTML, /_taskPrevStatus/);
-    assert.match(HTML, /function taskKill\(id\)/);
-    assert.match(HTML, /function taskLog\(id\)/);
-    assert.match(HTML, /function taskPrune\(\)/);
-    assert.match(HTML, /data-task="kill"/);
-    assert.match(HTML, /data-task="log"/);
-    assert.match(HTML, /data-task="open-pr"/);
+    assert.match(JS, /setInterval\(\(\) => \{\s*refreshAutofixRunning\(\);\s*refreshTasks\(\);\s*\}, 5000\);/);
+    assert.match(JS, /_optimisticTasks/);
+    assert.match(JS, /_taskPrevStatus/);
+    assert.match(JS, /function taskKill\(id\)/);
+    assert.match(JS, /function taskLog\(id\)/);
+    assert.match(JS, /function taskPrune\(\)/);
+    assert.match(JS, /data-task="kill"/);
+    assert.match(JS, /data-task="log"/);
+    assert.match(JS, /data-task="open-pr"/);
   });
 
   it('confirmed merges/closes stay out of the list until the server converges', () => {
     // settled-PR suppression: gh pr list is search-backed and can report a
     // just-merged PR as OPEN, resurrecting the optimistic prune on load()
-    assert.match(HTML, /function markPrSettled\(repo, prNum\)/);
-    assert.match(HTML, /function isPrSettled\(repo, prNum\)/);
-    assert.match(HTML, /all = all\.filter\(pr=> !isPrSettled\(pr\.repo, pr\.number\)\)/);
+    assert.match(JS, /function markPrSettled\(repo, prNum\)/);
+    assert.match(JS, /function isPrSettled\(repo, prNum\)/);
+    assert.match(JS, /all = all\.filter\(\(pr\) => !isPrSettled\(pr\.repo, pr\.number\)\);/);
     // nav pill, queue stat + header selector counts agree with the list
-    assert.match(HTML, /!isPrSettled\(r\.repo, pr\.number\)/);
+    assert.match(JS, /!isPrSettled\(r\.repo, pr\.number\)/);
     // single merge + single close settle (reopen/review paths untouched)
-    assert.match(HTML, /prunePrFromOverview\(repo, pr\); markPrSettled\(repo, pr\)/);
-    assert.match(HTML, /prunePrFromOverview\(repo, prNum\); markPrSettled\(repo, prNum\)/);
+    assert.match(JS, /prunePrFromOverview\(repo, pr\);\s*markPrSettled\(repo, pr\);/);
+    assert.match(JS, /prunePrFromOverview\(repo, prNum\);\s*markPrSettled\(repo, prNum\);/);
     // background merge/bulk completions settle succeeded items + revalidate
-    assert.match(HTML, /markPrSettled\(item\.repo, item\.pr\)/);
-    assert.match(HTML, /if\(tasksSettled\)/);
+    assert.match(JS, /markPrSettled\(item\.repo, item\.pr\)/);
+    assert.match(JS, /if \(tasksSettled\)/);
     // suppression survives reload (refresh right after merge must not resurrect)
-    assert.match(HTML, /devflow:settledPrs/);
-    assert.match(HTML, /function persistSettledPrs\(\)/);
+    assert.match(JS, /devflow:settledPrs/);
+    assert.match(JS, /function persistSettledPrs\(\)/);
   });
 
   it('scan rows show category and never offer Kill', () => {
     // Kill is owned-tasks only — a scan heartbeat pid may be the server itself
-    assert.match(HTML, /const canKill=active && t\.source==='task';/);
-    assert.match(HTML, /t\.type==='scan' && t\.category \? `\$\{t\.repo\} · \$\{t\.category\}` : t\.repo/);
+    assert.match(JS, /const canKill = active && t\.source === 'task';/);
+    assert.match(JS, /t\.type === 'scan' && t\.category/);
   });
 });
