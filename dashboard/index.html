@@ -3062,6 +3062,20 @@ function markBranchHasOpenPr(repo, branchName){
   const openPrBranches = Array.from(new Set([...(data.openPrBranches || []), branchName]));
   window._branchesCache.set(repo, { at: Date.now(), data: { ...data, branches, openPrBranches, prsIncomplete: false } });
 }
+function branchHasMergedPr(repo, branchName){
+  // A branch whose PR already merged must never be nudged again. Git can't
+  // tell us (squash merges leave the branch tip intact, so ahead/behind
+  // checks still read it as "ahead") — only PR state knows. Overview's
+  // openPRs is "all open + recent 30", so a just-merged PR is in there.
+  // Absence of evidence suppresses nothing: stale/missing overview falls
+  // back to today's behavior rather than killing the nudge entirely.
+  try{
+    const r = overview?.repos?.find(x=>x.repo===repo);
+    return (r?.openPRs||[]).some(pr =>
+      (pr.headRefName || pr.branch || pr.source_branch) === branchName &&
+      String(pr.state || 'OPEN').toUpperCase() === 'MERGED');
+  }catch{ return false; }
+}
 function pickBannerCandidate(data){
   if(!data || !Array.isArray(data.branches) || !data.branches.length) return null;
   // PR state unknown (listPRs raced/failed) — never nudge rather than risk
@@ -3069,7 +3083,7 @@ function pickBannerCandidate(data){
   if(data.prsIncomplete) return null;
   const nowSec = Date.now() / 1000;
   const dayAgo = nowSec - 24 * 3600;
-  const cands = (data.branches || []).filter(b => b.name !== data.defaultBranch && !b.hasOpenPr && (b.lastCommitAt || 0) > dayAgo && b.aheadOfBase !== false);
+  const cands = (data.branches || []).filter(b => b.name !== data.defaultBranch && !b.hasOpenPr && !branchHasMergedPr(data.repo, b.name) && (b.lastCommitAt || 0) > dayAgo && b.aheadOfBase !== false);
   if(!cands.length) return null;
   cands.sort((a, b)=>{
     const aFix = /^fix\//i.test(a.name) ? 1 : 0;
