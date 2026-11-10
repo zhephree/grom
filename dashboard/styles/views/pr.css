@@ -22,6 +22,10 @@
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
 }
+.pr-row.is-mergefail {
+	background: var(--amber-50);
+	border-left: 3px solid var(--amber-500);
+}
 .pr-row.is-selected {
 	background: var(--blue-50);
 }
@@ -630,6 +634,38 @@
 	color: var(--text-faint);
 	margin-top: 6px;
 	text-align: center;
+}
+/* last merge attempt failed (recorded client-side) — sits above the merge rail step */
+.mergefail-wrap {
+	background: var(--amber-50);
+	border: 1px solid var(--amber-200);
+	border-radius: var(--box-border-radius, 12px);
+	padding: 12px 14px;
+	display: flex;
+	gap: 10px;
+}
+.mergefail-title {
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--amber-800);
+}
+.mergefail-err {
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+	color: var(--text-secondary);
+	margin-top: 6px;
+	word-break: break-word;
+	overflow-wrap: anywhere;
+	max-height: 72px;
+	overflow: auto;
+}
+.mergefail-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: 10px;
 }
 .rail-step-main {
 	flex: 1;

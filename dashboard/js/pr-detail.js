@@ -34,6 +34,9 @@ import {
 	prunePrFromOverview,
 	pruneBugFromOverview,
 	isPrSettled,
+	recordPrMergeFailure,
+	getPrMergeFailure,
+	clearPrMergeFailure,
 } from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
@@ -315,6 +318,21 @@ export async function renderPR() {
 		if (isMerged) {
 			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd">gh pr merge ${pr.number} --squash</div></div></div>`;
 		} else {
+			// last merge attempt failed (recorded by openMergeModal) — flag it here
+			// so it's still visible after the modal closes
+			try {
+				const _mf = getPrMergeFailure(repo, prNum);
+				if (_mf) {
+					const _mfWhen =
+						fmtAge(_mf.at) +
+						' ' +
+						new Date(_mf.at).toLocaleTimeString('en-US', {
+							hour: 'numeric',
+							minute: '2-digit',
+						});
+					h += `<div id="mergeFailWrap" class="mergefail-wrap"><span class="step-num step-num--warn">!</span><div class="conflict-main"><div class="mergefail-title">Merge failed · ${esc(_mfWhen)}${_mf.retryable ? ' · retryable' : ''}</div><div class="mergefail-err">${esc((_mf.error || 'Merge failed').slice(0, 300))}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="mergeFailRetry">Retry merge</button><button class="btn" id="mergeFailDismiss">Dismiss</button></div></div></div>`;
+				}
+			} catch {}
 			// unified disabled: same card/bubble/button treatment for 1/2/3
 			const isDisabled = !canMerge;
 			h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled ? ' is-faint' : ''}">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : ciDisplay + ' · ' + esc(pr.mergeable || 'unknown')}</div><div class="mono rail-step-cmd">${canMerge ? 'gh pr merge ' + pr.number + ' --squash' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label></div>`;
@@ -419,6 +437,18 @@ export async function renderPR() {
 					btn.innerHTML = prev;
 					showToast('Mark ready failed: ' + e.message, 3500);
 				}
+			});
+		document
+			.getElementById('mergeFailRetry')
+			?.addEventListener('click', () =>
+				openMergeModal(repo, prNum, _linkedBug),
+			);
+		document
+			.getElementById('mergeFailDismiss')
+			?.addEventListener('click', () => {
+				clearPrMergeFailure(repo, prNum);
+				renderPR();
+				updateChrome();
 			});
 		document
 			.getElementById('mergeBtn2')
@@ -1659,6 +1689,7 @@ export function openMergeModal(repo, pr, bugId) {
 				try {
 					prunePrFromOverview(repo, pr);
 					markPrSettled(repo, pr);
+					clearPrMergeFailure(repo, pr);
 					updateChrome();
 				} catch {}
 				setTimeout(async () => {
@@ -1678,9 +1709,17 @@ export function openMergeModal(repo, pr, bugId) {
 					j.error || '',
 				) ||
 				/conflict/i.test(j.raw || '');
+			// persist so the PR list row + detail rail still flag it after the modal closes
+			try {
+				recordPrMergeFailure(repo, pr, {
+					error: j.error,
+					raw: j.raw,
+					retryable: !!j.retryable,
+				});
+			} catch {}
 			if (j.retryable)
 				msg +=
-					'\n\nThis was a transient GitHub 504 (Unicorn) — retry in a few seconds, or check https://github.com/' +
+					'\n\nThis was a transient GitHub hiccup — retry in a few seconds, or check https://github.com/' +
 					repo +
 					'/pull/' +
 					pr;
@@ -1701,6 +1740,15 @@ export function openMergeModal(repo, pr, bugId) {
 				btn.innerHTML = ansiToHtml('Retry merge');
 			}
 		} catch (e) {
+			try {
+				recordPrMergeFailure(repo, pr, {
+					error: e.message,
+					raw: '',
+					retryable: /timeout|network|failed to fetch|502|504/i.test(
+						e.message || '',
+					),
+				});
+			} catch {}
 			out.innerHTML = ansiToHtml('Failed: ' + e.message);
 			btn.disabled = false;
 			const isConflictErr = /conflict|draft/i.test(e.message || '');
