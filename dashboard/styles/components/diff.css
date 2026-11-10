@@ -62,3 +62,12 @@
 .diff-line .diff-text {
 	color: var(--gray-700);
 }
+
+.diff-more {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border-top: 1px solid var(--border-default);
+	background: var(--surface-muted-background);
+}

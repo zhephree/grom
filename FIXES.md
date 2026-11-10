@@ -2,6 +2,47 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-10 — diff header showed hardcoded 3 files +18 −7 (GH #116 round 4)
+
+The `DIFF 3 files +18 −7` header was a hardcoded mockup placeholder the renderer never filled in — every PR showed the same numbers. The per-file `+N −N` counts were always computed; only the header lied.
+
+Fixed:
+- `dashboard/js/diff.js`: new `countDiffStats(text)` — same single-scan classification as the renderer (`+++`/`---` excluded, in-body markers can't split), returns `{files, adds, dels}`.
+- `dashboard/js/pr-detail.js`: header spans got ids and real values from cache when available, `…` placeholders otherwise; new `updateDiffStats` fills them everywhere the diff paints (cache-mid + fetch paths). Same `−` (U+2212) styling, no CSS change.
+- `test/dashboard-diff.test.mjs`: `countDiffStats` parity case (matches the renderer's counts on the shared fixture) + header-exclusion/multi-file edges. Full suite: 546 pass. `format:check` clean.
+
+## 2026-11-10 — main diff blocked on conflicts + cheaper conflict source (GH #116 round 3)
+
+Two questions came back on the conflicts work: is there a less intensive way to get the conflict diff, and is the main diff blocked by it? Answer to the second was yes — the previous change overlapped the *fetches* but the diff still didn't *paint* until `/conflicts` resolved, because `renderDiff` needs the conflicted set for badges.
+
+Fixed:
+- `dashboard/js/diff.js`: file blocks carry `data-diff-file`; new `markConflictedFiles(container, set)` patches `is-conflicted` + glyph + flag onto an already-rendered diff (mirrors the render-time markup exactly).
+- `dashboard/js/pr-detail.js`: two-phase paint — the diff fetch starts immediately and renders the moment it arrives (badges absent), conflict badges patch in via `_patchConflicts` whenever `/conflicts` resolves (stale-view guarded, cache updated for later renders). Cached renders get the same patch treatment. Conflicts failure can no longer hold the diff hostage.
+- `lib/server.mjs` `/conflicts`: accepts `?baseRef=&headRef=` (validated ref-ish tokens, `execFile` arg-safe) and skips `gh pr view` when both are present — the PR view already knows them from the overview (saves 0.5–1.6s every load). `git fetch origin` throttled per checkout (90s, only successful fetches update the stamp; failures retry). Merge-tree itself was never the cost (10ms) so the parse is untouched.
+- Tests: `markConflictedFiles` + `data-diff-file` cases in `test/dashboard-diff.test.mjs` (fake-DOM, incl. double-patch no-op); `?baseRef=&headRef=` case in `test/server-pr-conflicts.test.mjs` asserting `mergeable: null` (proves no `gh` call) plus repeat-view agreement under the throttle. Full suite: 545 pass. `format:check` clean.
+- Trade-off noted: with caller refs + throttle, the conflict list can lag a very fresh push by ~1–2 min (overview refresh + 90s window). The modal links out to GitHub, which stays authoritative.
+
+## 2026-11-10 — conflicted PRs still slow after the diff rewrite (GH #116 follow-up)
+
+The renderer rewrite didn't touch the real wait on conflicted PRs: `GET /api/prs/:o/:r/:n/conflicts` took 5–8s on zhephree/504comedy#661, and the client fetched conflicts and diff serially on top. Timed per stage: `gh pr view` ~0.5–1.6s, `findLocalRepos` ~0.3s, `detail repos list --format json` ~0.5–2.6s (no timeout on the exec), `git fetch origin` ~0.7s, `merge-tree` ~0.01s — all serial, and the `detail` call was pure overhead (the origin URL already identifies the checkout).
+
+Fixed:
+- `lib/server.mjs` conflicts handler: explicit `repos.<full>.path` skips discovery entirely; otherwise `gh pr view` and `findLocalRepos` run in parallel, the checkout resolves straight from local findings, and the detail registry is fallback-only. Same precedence as before (config path wins). Also replaced an O(n²) `fileDetails.some` fill-in loop with a `Set`.
+- `dashboard/js/pr-detail.js`: the diff fetch starts before the conflicts wait instead of after (error/abort semantics unchanged).
+- New `test/server-pr-conflicts.test.mjs`: fake `gh` + real git fixture with conflicting `base`/`head` branches, fake `detail` that sleeps 5s and leaves a marker — asserts 200 with correct conflicts and no marker. Fails on old code (6.3s + marker), passes on new (0.76s). Full suite: 542 pass. `npm run format:check` clean.
+- Kept `git fetch origin` as-is: skipping it when refs exist would serve stale conflict lists on active PRs — freshness wins over the 0.7s.
+
+## 2026-11-10 — diff rendering was very slow on big PRs (GH #116)
+
+`renderDiff`/`renderDiffLines` in `dashboard/js/pr-detail.js` re-scanned every file body four times (split + join + two `/^.../gm` count passes + a second split for rendering), allocated a per-line closure and escape-map object, and used `Math.random` ids — but string building was never the real cost (a 757KB diff builds in ~9ms). The freeze came from unbounded DOM: every line becomes 2–4 flex-layout nodes, so one 10k-line lockfile diff dropped ~40k nodes into `innerHTML` in a single frame.
+
+Fixed (hand-rolled rewrite, no new dependency — a library would need a build step, which this repo doesn't have):
+- New pure module `dashboard/js/diff.js`: one `split('\n')` + one linear scan per diff (counts, filenames, and row HTML in the same pass), hoisted escape map, array push + join, deterministic `df-N` file ids. Markup per line is byte-identical to the old renderer.
+- Files over `MAX_DIFF_LINES_PER_FILE` (500) render the first 500 rows plus a "showing first N of M lines / Show all" footer; the button expands via `expandDiffFile` wired in `bindDiffToggles`. The +N/−N counts always reflect the full file.
+- Two drive-by correctness fixes the rewrite exposed: the old splitter left the `\n` before each `diff --git` boundary inside the previous chunk, rendering a phantom empty row at the end of every file but the last; and lone `+`/`-` lines (empty added/removed lines) were never counted. Both now behave.
+- `pr-detail.js` imports from `diff.js` (re-exported under the same names); new `.diff-more` footer styled in `dashboard/styles/components/diff.css` with semantic vars only.
+- New `test/dashboard-diff.test.mjs` (12 tests: classes/counts/escaping, `+++/---` exclusion, marker-in-body, conflict flags, truncation + expand + second-expand no-op, 300KB perf smoke). Full suite: 541 pass. `npm run format:check` clean.
+
 ## 2026-11-09 — create-PR nudge kept suggesting after PR creation (#128)
 
 Banner stayed up after the PR was made, even with no new pushes. The picker only looked at `hasOpenPr` from the branches endpoint, and that PR lookup is best-effort: it races `listPRs` at 3.5s and returns `[]` on timeout or error, so unknown PR state read as "no PR" and the branch stayed a candidate. Stale 60s client cache (plus an in-flight GET resolving after the modal's cache delete) could also re-seed pre-create data.
