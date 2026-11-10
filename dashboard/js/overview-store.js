@@ -83,6 +83,46 @@ export function prunePrFromOverview(repo, prNum) {
 	r.openPRs = r.openPRs.filter((pr) => String(pr.number) !== String(prNum));
 	return r.openPRs.length !== before;
 }
+// Optimistic insert for a just-created PR: POST /api/prs/create already
+// returned number/url/title from the SCM, so seed the overview entry and
+// paint the detail view instantly instead of staring at the previous page
+// while the full overview reload (or the single-PR fetch) comes back. ci is
+// seeded 'pending' — honest for a seconds-old PR, and it arms renderPR's 10s
+// live poll, which converges the view (load + re-render) when checks report.
+export function seedCreatedPr(repo, created, meta) {
+	if (!S.overview || !repo || created?.number == null) return false;
+	const r = (S.overview.repos || []).find((x) => x.repo === repo);
+	if (!r) return false;
+	if (!Array.isArray(r.openPRs)) r.openPRs = [];
+	const num = String(created.number);
+	if (r.openPRs.some((p) => String(p.number) === num)) return false;
+	const m = meta || {};
+	r.openPRs.unshift({
+		number: created.number,
+		title: created.title || m.title || '',
+		body: m.body || '',
+		state: 'OPEN',
+		headRefName: created.headRefName || m.head || '',
+		branch: created.headRefName || m.head || '',
+		baseRefName: created.baseRefName || m.base || '',
+		url: created.url || null,
+		isDraft: !!created.isDraft,
+		ci: 'pending',
+		statusCheckRollup: [],
+	});
+	return true;
+}
+// Merge the full single-PR view over an optimistic seed (or any entry) —
+// keeps number stable, lets the server's fields win.
+export function patchPrInOverview(repo, prNum, fresh) {
+	const r = (S.overview?.repos || []).find((x) => x.repo === repo);
+	if (!r || !Array.isArray(r.openPRs)) return false;
+	const i = r.openPRs.findIndex((p) => String(p.number) === String(prNum));
+	if (i === -1 || !fresh || typeof fresh !== 'object') return false;
+	const seeded = r.openPRs[i];
+	r.openPRs[i] = { ...seeded, ...fresh, number: seeded.number };
+	return true;
+}
 // Merge failures worth surfacing after you leave the modal: `gh pr merge`
 // can fail transiently (GitHub 504/GraphQL hiccup) and the modal is the only
 // place that shows it. Recorded per repo:pr in memory + localStorage so the

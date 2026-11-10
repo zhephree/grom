@@ -59,3 +59,37 @@
 .pr-gen:disabled {
 	color: var(--text-faint);
 }
+#createPrTitle.is-generating,
+#createPrBody.is-generating {
+	border-color: var(--pr-gen-glow-from);
+	animation: pr-gen-glow 1.6s ease-in-out infinite;
+}
+#createPrTitle.is-generating:focus,
+#createPrBody.is-generating:focus {
+	outline: none;
+	border-color: var(--pr-gen-glow-to);
+	animation: pr-gen-glow 1.6s ease-in-out infinite;
+}
+@keyframes pr-gen-glow {
+	0%,
+	100% {
+		border-color: var(--pr-gen-glow-from);
+		box-shadow:
+			0 0 0 3px var(--pr-gen-glow-ring-from-soft),
+			0 0 12px var(--pr-gen-glow-ring-from);
+	}
+	50% {
+		border-color: var(--pr-gen-glow-to);
+		box-shadow:
+			0 0 0 3px var(--pr-gen-glow-ring-to-soft),
+			0 0 16px var(--pr-gen-glow-ring-to);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#createPrTitle.is-generating,
+	#createPrBody.is-generating {
+		animation: none;
+		border-color: var(--pr-gen-glow-from);
+		box-shadow: 0 0 0 3px var(--pr-gen-glow-ring-from-soft);
+	}
+}

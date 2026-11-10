@@ -245,3 +245,20 @@ Fixed (dashboard only, polling ramps up solely while an autofix is active):
 - `refreshAutofixRunning()` completion path now chains an explicit render after the overview reload for prs/queue views (same pattern as the tasks-settled path).
 - New `ensurePrsAutofixPoll()`: 10s overview refresh + render while (and only while) `autofixRunning`/`autofixPrKeys` is non-empty and view is 'prs'; final refresh when the last job finishes, `window._prsAutofixPoll` cleared on navigation, 10min cap so backgrounded tabs fall back to the 60s tick.
 - New `test/dashboard-prs-autofix.test.mjs` (5 static contract checks mirroring dashboard-pr-pending.test.mjs). Full suite: 465 pass.
+
+## 2026-11-10 — PR markdown showed double arrows on linked bugs (#142)
+
+`linkifyIssues` in `dashboard/js/utils.js` ran two replacements in the wrong order: the closing-keyword pass first inserted `<a …>#n ↗</a>`, then the bare-`#n` pass re-matched `#n` inside that just-created anchor (preceded by `>`), nesting anchors and rendering `#123 ↗↗`.
+
+Fixed:
+- `dashboard/js/utils.js`: bare-`#n` pass now runs first. The keyword pass needs literal `keyword #n` adjacency, and the inserted `<a …>` tag between keyword and `#n` means it can't re-match inside its own output. No-space form (`Fixes#5`, which the bare pass can't match) still links via the keyword pass.
+- Regression in `test/dashboard-markdown.test.mjs`: `Closes #123` is one link / one arrow with no nesting, multi-issue bodies link each ref once, `Fixes#5` still links, pre-existing links and code blocks untouched.
+
+## 2026-11-10 — create-PR sat on the old view before navigating to the new PR
+
+After POST /api/prs/create succeeded, the modal closed and `render()` ran, but renderPR found no PR in S.overview — so the first paint waited on the single-PR fetch (full findLocalRepos scan when no per-repo scm is set, plus gh) while the stale page sat behind it, and the concurrent full-overview `load({isAuto:true})` never re-rendered detail views anyway.
+
+Fixed:
+- `dashboard/js/overview-store.js`: new `seedCreatedPr()` (optimistic openPRs insert from the create response + the typed title/body, `ci: 'pending'` so renderPR's 10s live poll arms and converges checks) and `patchPrInOverview()` (merge the full PR view over the seed, number stable).
+- `dashboard/js/branches.js`: success path seeds, then sets view/pushUrl/render for an instant paint; a targeted `GET /api/prs/:repo/:n` enriches the seed and re-renders if still on that PR; background `load({isAuto:true})` still converges global state.
+- New `test/dashboard-create-seed.test.mjs` (extracts the real store functions: seed shape, no-dupe, unknown-repo false, patch merge + stability, patch misses).

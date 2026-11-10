@@ -3,7 +3,7 @@ import { S } from './state.js';
 import { esc, ansiToHtml, fmtAge, getRepoScmHost } from './utils.js';
 import { showToast, updateChrome } from './chrome.js';
 import { render } from './app.js';
-import { load } from './overview-store.js';
+import { load, seedCreatedPr, patchPrInOverview } from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { pushUrl } from './router.js';
 
@@ -235,8 +235,20 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			}
 			const out = document.getElementById('createPrOut');
 			genBtn.disabled = true;
+			const bodyEl = document.getElementById('createPrBody');
+			titleEl.classList.add('is-generating');
+			if (bodyEl) bodyEl.classList.add('is-generating');
 			out.classList.add('is-visible');
-			out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating title + body…</span></div>`;
+			out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span data-pr-gen-status>Generating title + body…</span></div>`;
+			// one-shot request, server kills the agent at 120s — update the
+			// label so a slow cold-start doesn't look hung, no action needed.
+			const statusEl = () => out.querySelector('[data-pr-gen-status]');
+			const statusTimer = setInterval(() => {
+				const el = statusEl();
+				if (el)
+					el.textContent =
+						'Still generating… model cold-start can take over a minute';
+			}, 30000);
 			try {
 				const r = await fetch('/api/prs/generate', {
 					method: 'POST',
@@ -268,6 +280,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 					3000,
 				);
 			} finally {
+				clearInterval(statusTimer);
+				titleEl.classList.remove('is-generating');
+				if (bodyEl) bodyEl.classList.remove('is-generating');
 				refreshGenBtn();
 			}
 		};
@@ -326,11 +341,30 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			markBranchHasOpenPr(repo, j.pr?.headRefName || head);
 			document.getElementById('modal').classList.remove('open');
 			if (j.pr?.number != null) {
+				// Paint the detail view instantly from the create response —
+				// don't wait on the full overview reload to navigate.
+				seedCreatedPr(repo, j.pr, { title, body: bodyV, head, base });
 				S.selectedRepo = repo;
 				S.selectedPR = String(j.pr.number);
 				S.view = 'pr';
 				pushUrl();
 				render();
+				// Enrich the seed with the full PR view (checks, mergeable)
+				// without waiting for the slow full-overview reload.
+				fetch(`/api/prs/${repo}/${j.pr.number}`)
+					.then((rr) => (rr.ok ? rr.json().catch(() => null) : null))
+					.then((fresh) => {
+						if (!fresh || typeof fresh !== 'object') return;
+						if (!patchPrInOverview(repo, j.pr.number, fresh))
+							return;
+						if (
+							S.view === 'pr' &&
+							S.selectedRepo === repo &&
+							String(S.selectedPR) === String(j.pr.number)
+						)
+							render();
+					})
+					.catch(() => {});
 				load({ isAuto: true }).catch(() => {});
 			} else {
 				await load({ isAuto: true });
