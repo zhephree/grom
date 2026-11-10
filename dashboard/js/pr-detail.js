@@ -25,6 +25,14 @@ import {
 	renderConflictPreview,
 } from './utils.js';
 import { fetchPrComments } from './api.js';
+import {
+	renderDiff,
+	renderDiffLines,
+	expandDiffFile,
+	markConflictedFiles,
+	countDiffStats,
+} from './diff.js';
+export { renderDiff, renderDiffLines };
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
@@ -173,7 +181,15 @@ export async function renderPR() {
 		const _cachedHtml = _cached
 			? renderDiff(_cached.text, _cached.conflicted)
 			: null;
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30">3 files</span><span class="x-pr-34">+18</span><span class="x-pr-35">−7</span></div></div><div class="x-pr-36" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
+		// The header counts are real stats, not placeholders (GH #116): fill
+		// from cache when available, otherwise update once the diff arrives.
+		const _cachedStats = _cached ? countDiffStats(_cached.text) : null;
+		const _statFiles = _cachedStats
+			? `${_cachedStats.files} file${_cachedStats.files === 1 ? '' : 's'}`
+			: '…';
+		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
+		const _statDels = _cachedStats ? `−${_cachedStats.dels}` : '…';
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30" id="diffFileCount">${_statFiles}</span><span class="x-pr-34" id="diffAddCount">${_statAdds}</span><span class="x-pr-35" id="diffDelCount">${_statDels}</span></div></div><div class="x-pr-36" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
 		const isDraft = !!pr.isDraft;
 		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
@@ -1238,14 +1254,17 @@ export async function renderPR() {
 		}
 		// shared conflicts cache — card and diff both need it, don't fetch twice
 		const _conflictsKey = `${repo}:${prNum}`;
-		async function getConflictsCached(signal) {
+		async function getConflictsCached(signal, refs) {
 			window._conflictsCache = window._conflictsCache || {};
 			if (window._conflictsCache[_conflictsKey])
 				return window._conflictsCache[_conflictsKey];
-			const r = await fetch(
-				`/api/prs/${repo}/${prNum}/conflicts`,
-				signal ? { signal } : {},
-			);
+			let url = `/api/prs/${repo}/${prNum}/conflicts`;
+			const qs = new URLSearchParams();
+			if (refs?.baseRef) qs.set('baseRef', refs.baseRef);
+			if (refs?.headRef) qs.set('headRef', refs.headRef);
+			const q = qs.toString();
+			if (q) url += '?' + q;
+			const r = await fetch(url, signal ? { signal } : {});
 			const j = await r.json();
 			window._conflictsCache[_conflictsKey] = j;
 			return j;
@@ -1253,7 +1272,10 @@ export async function renderPR() {
 		if (pr.mergeable === 'CONFLICTING') {
 			(async () => {
 				try {
-					const j = await getConflictsCached();
+					const j = await getConflictsCached(null, {
+						baseRef: pr.baseRefName,
+						headRef: pr.headRefName,
+					});
 					const el = document.getElementById('conflictBody');
 					if (!el) return;
 					if (j.error)
@@ -1478,6 +1500,33 @@ export async function renderPR() {
 		if (window._diffCache && window._diffCache[_diffKey]) {
 			window._lastDiffKey = _diffKey;
 			bindDiffToggles();
+			// The cached render may predate conflict info — patch badges in.
+			if (
+				pr.mergeable === 'CONFLICTING' &&
+				!window._diffCache[_diffKey].conflicted
+			) {
+				getConflictsCached(null, {
+					baseRef: pr.baseRefName,
+					headRef: pr.headRefName,
+				}).then(
+					(jj) => {
+						try {
+							if (!jj || !jj.conflicts) return;
+							if (
+								S.view !== 'pr' ||
+								S.selectedRepo !== repo ||
+								String(S.selectedPR) !== String(prNum)
+							)
+								return;
+							const set = new Set(jj.conflicts);
+							window._diffCache[_diffKey].conflicted = set;
+							const el = document.getElementById('diffWrap');
+							if (el) markConflictedFiles(el, set);
+						} catch {}
+					},
+					() => {},
+				);
+			}
 			return;
 		}
 		const _diffEl = document.getElementById('diffWrap');
@@ -1497,14 +1546,48 @@ export async function renderPR() {
 		}
 		const _ctrl = new AbortController();
 		window._prDiffPending = _ctrl;
+		// Two-phase paint (GH #116): the diff fetch starts immediately and
+		// renders the moment it arrives; conflict badges patch in whenever
+		// /conflicts resolves. Neither waits for the other.
+		const _diffP = fetch(`/api/prs/${repo}/${prNum}/diff`, {
+			signal: _ctrl.signal,
+		});
+		// Pre-handled so early returns below never leave an unhandled rejection.
+		_diffP.catch(() => {});
+		// Patch conflict badges onto the live diff (or the cache for later
+		// renders). The stale-view guard keeps slow responses from marking a
+		// PR the user already navigated away from.
+		const _patchConflicts = (set) => {
+			try {
+				if (
+					!set ||
+					S.view !== 'pr' ||
+					S.selectedRepo !== repo ||
+					String(S.selectedPR) !== String(prNum)
+				)
+					return;
+				const el = document.getElementById('diffWrap');
+				if (el && el.dataset.loaded === '1')
+					markConflictedFiles(el, set);
+				const cached = window._diffCache && window._diffCache[_diffKey];
+				if (cached && !cached.conflicted) cached.conflicted = set;
+			} catch {}
+		};
 		let _conflictedForDiff = null;
 		if (pr.mergeable === 'CONFLICTING') {
-			try {
-				const jj = await getConflictsCached(_ctrl.signal);
-				if (jj.conflicts) _conflictedForDiff = new Set(jj.conflicts);
-			} catch (e) {
-				if (e.name === 'AbortError') return;
-			}
+			getConflictsCached(_ctrl.signal, {
+				baseRef: pr.baseRefName,
+				headRef: pr.headRefName,
+			}).then(
+				(jj) => {
+					if (_ctrl.signal.aborted) return;
+					if (jj && jj.conflicts) {
+						_conflictedForDiff = new Set(jj.conflicts);
+						_patchConflicts(_conflictedForDiff);
+					}
+				},
+				() => {},
+			);
 		}
 		if (_ctrl.signal.aborted) return;
 		// serve from cache if we raced and it appeared while we fetched conflicts
@@ -1516,14 +1599,30 @@ export async function renderPR() {
 				el.innerHTML = renderDiff(cached.text, _conflictedForDiff);
 				el.dataset.loaded = '1';
 			}
+			updateDiffStats(cached.text);
 			bindDiffToggles();
+			// Badges may still land after this paint — patch them in.
+			if (
+				pr.mergeable === 'CONFLICTING' &&
+				!_conflictedForDiff &&
+				!cached.conflicted
+			) {
+				getConflictsCached(null, {
+					baseRef: pr.baseRefName,
+					headRef: pr.headRefName,
+				}).then(
+					(jj) => {
+						if (jj && jj.conflicts)
+							_patchConflicts(new Set(jj.conflicts));
+					},
+					() => {},
+				);
+			}
 			if (window._prDiffPending === _ctrl) window._prDiffPending = null;
 			return;
 		}
 		try {
-			const r = await fetch(`/api/prs/${repo}/${prNum}/diff`, {
-				signal: _ctrl.signal,
-			});
+			const r = await _diffP;
 			const text = await r.text();
 			if (_ctrl.signal.aborted) return;
 			window._diffCache = window._diffCache || {};
@@ -1537,6 +1636,7 @@ export async function renderPR() {
 				el.innerHTML = renderDiff(text, _conflictedForDiff);
 				el.dataset.loaded = '1';
 			}
+			updateDiffStats(text);
 			bindDiffToggles();
 		} catch (e) {
 			if (e.name === 'AbortError') return;
@@ -1551,42 +1651,20 @@ export async function renderPR() {
 	}
 }
 
-export function renderDiff(diffText, conflictedSet) {
-	if (!diffText.trim()) return '<div class="x-pr-80">No diff.</div>';
-	const files = diffText.split(/^diff --git /m).filter(Boolean);
-	let html = '';
-	for (let chunk of files) {
-		const lines = chunk.split('\n');
-		const header = lines[0] || '';
-		const file = header.split(' ').pop()?.replace(/^b\//, '') || header;
-		const isConflicted = conflictedSet && conflictedSet.has(file);
-		const body = lines.slice(1).join('\n');
-		const adds = (body.match(/^\+[^+]/gm) || []).length;
-		const dels = (body.match(/^-[^-]/gm) || []).length;
-		const id = 'f-' + Math.random().toString(36).slice(2);
-		html += `<div class="file-block${isConflicted ? ' is-conflicted' : ''}"><div class="file-block-head is-open" data-toggle="${id}"><div class="queue-controls-actions"><span class="file-glyph${isConflicted ? ' is-warn' : ''}">${isConflicted ? '⚠' : ''}</span><span class="mono file-name">${esc(file)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${adds} −${dels}</span></div><span class="mono file-link">View on GitHub</span></div><div id="${id}"><pre class="file-pre">${renderDiffLines(body)}</pre></div></div>`;
-	}
-	return html || `<pre class="x-pr-81">${esc(diffText.slice(0, 8000))}</pre>`;
+// Fill the diff header (file/add/del counts) once the diff text arrives.
+// The header renders `…` placeholders until then (GH #116).
+function updateDiffStats(diffText) {
+	try {
+		const s = countDiffStats(diffText);
+		const f = document.getElementById('diffFileCount');
+		if (f) f.textContent = `${s.files} file${s.files === 1 ? '' : 's'}`;
+		const a = document.getElementById('diffAddCount');
+		if (a) a.textContent = `+${s.adds}`;
+		const d = document.getElementById('diffDelCount');
+		if (d) d.textContent = `−${s.dels}`;
+	} catch {}
 }
-export function renderDiffLines(body) {
-	return body
-		.split('\n')
-		.map((l) => {
-			const e = esc(l);
-			if (
-				l.startsWith('+++') ||
-				l.startsWith('---') ||
-				l.startsWith('@@')
-			)
-				return `<div class="diff-line diff-line--hunk">${e}</div>`;
-			if (l.startsWith('+'))
-				return `<div class="diff-line diff-line--add"><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-gutter">—</span><span class="diff-text diff-text--add">${e}</span></div>`;
-			if (l.startsWith('-'))
-				return `<div class="diff-line diff-line--del"><span class="diff-gutter">—</span><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-text diff-text--del">${e}</span></div>`;
-			return `<div class="diff-line"><span class="diff-gutter">—</span><span class="diff-gutter">—</span><span class="diff-text">${e}</span></div>`;
-		})
-		.join('');
-}
+
 export function bindDiffToggles() {
 	document.querySelectorAll('[data-toggle]').forEach((h) => {
 		h.addEventListener('click', () => {
@@ -1595,6 +1673,16 @@ export function bindDiffToggles() {
 			if (!el) return;
 			el.classList.toggle('is-hidden');
 			h.classList.toggle('is-open');
+		});
+	});
+	document.querySelectorAll('[data-diff-expand]').forEach((b) => {
+		b.addEventListener('click', (e) => {
+			e.stopPropagation();
+			const id = b.dataset.diffExpand;
+			const full = expandDiffFile(id);
+			const wrap = document.getElementById(id);
+			if (!full || !wrap) return;
+			wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
 		});
 	});
 }

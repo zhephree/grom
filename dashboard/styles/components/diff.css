@@ -20,7 +20,10 @@
 }
 
 .diff-gutter {
+	flex: none;
 	width: 28px;
+	min-width: 28px;
+	overflow: hidden;
 	text-align: right;
 	color: var(--text-faint);
 	font-family: 'JetBrains Mono';
@@ -61,4 +64,13 @@
 
 .diff-line .diff-text {
 	color: var(--gray-700);
+}
+
+.diff-more {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border-top: 1px solid var(--border-default);
+	background: var(--surface-muted-background);
 }
