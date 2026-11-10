@@ -262,3 +262,13 @@ Fixed:
 - `dashboard/js/overview-store.js`: new `seedCreatedPr()` (optimistic openPRs insert from the create response + the typed title/body, `ci: 'pending'` so renderPR's 10s live poll arms and converges checks) and `patchPrInOverview()` (merge the full PR view over the seed, number stable).
 - `dashboard/js/branches.js`: success path seeds, then sets view/pushUrl/render for an instant paint; a targeted `GET /api/prs/:repo/:n` enriches the seed and re-renders if still on that PR; background `load({isAuto:true})` still converges global state.
 - New `test/dashboard-create-seed.test.mjs` (extracts the real store functions: seed shape, no-dupe, unknown-repo false, patch merge + stability, patch misses).
+
+## 2026-11-10 — phantom gh-123 linked bug on PRs (GH #145)
+
+PR #145's header/rail showed linked bug `gh-123` and `linkedIssueIds` came back `["123","5","142"]`. Its Testing section discussed `` `Closes #123` `` and `` `Fixes#5` `` in backticks — the closes-keyword extractors regexed the raw body with no code awareness, so illustration refs became linked (and close-targeted) issues, and the first phantom id won `linkedBugId`.
+
+Fixed:
+- `lib/scm/provider.mjs`: new shared `stripMarkdownCode()` (fenced blocks + inline code). All four providers' `extractLinkedIssueIds`/`extractBugId` and base `extractLinkedIssueIdsFromBody` strip before matching — no import cycle, providers already import from `provider.mjs`.
+- `dashboard/js/utils.js`: `prLinkedIssueIdsOf` (raw-body fallback for cached PRs) applies the same strip.
+- Verified against the real #145 body: ids `["142"]`, bug `gh-142`. Note: the `, #143` continuation in `Closes #142, #143` is still not captured (unchanged behavior — only explicitly keyword-prefixed refs drive close targeting).
+- Regressions: `test/pr-linked-issues.test.mjs` (per-platform code-span cases for closes + bug ids) and `test/dashboard-markdown.test.mjs` (fallback ignores backtick refs). Full suite: 529 pass.

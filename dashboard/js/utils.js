@@ -80,7 +80,13 @@ export function prLinkedIssueIdsOf(pr) {
 		return pr.linkedIssueIds.map(String);
 	if (Array.isArray(pr.closesIssues) && pr.closesIssues.length)
 		return pr.closesIssues.map(String);
-	const body = String(pr.body ?? pr.description ?? '');
+	const raw = String(pr.body ?? pr.description ?? '');
+	if (!raw) return [];
+	// Same code-span rule as stripMarkdownCode in lib/scm/provider.mjs: a
+	// body discussing `Closes #123` in backticks must not link gh-123.
+	const body = raw
+		.replace(/```[\s\S]*?(?:```|$)/g, '')
+		.replace(/`[^`\n]+`/g, '');
 	if (!body) return [];
 	return [
 		...body.matchAll(

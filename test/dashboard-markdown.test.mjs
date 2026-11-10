@@ -43,6 +43,18 @@ function loadLinkify() {
 	return new Function(`${src}; return { linkifyIssues };`)();
 }
 
+function loadLinkedIds() {
+	const start = UTILS_JS.indexOf('function prLinkedIssueIdsOf');
+	const anchor = '\n}';
+	const end = UTILS_JS.indexOf(anchor, start) + anchor.length;
+	assert.ok(
+		start !== -1 && end > start,
+		'prLinkedIssueIdsOf must be extractable from dashboard/js/utils.js',
+	);
+	const src = UTILS_JS.slice(start, end).replace(/^export /gm, '');
+	return new Function(`${src}; return { prLinkedIssueIdsOf };`)();
+}
+
 describe('dashboard mdToHtml emphasis vs URLs', () => {
 	it('emphasis wrapping a link with underscores stays balanced with href intact', () => {
 		const { mdToHtml } = loadMd();
@@ -141,5 +153,21 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 			'github',
 		);
 		assert.ok(!/<a[\s>]/g.test(code), code);
+	});
+});
+
+describe('dashboard prLinkedIssueIdsOf ignores code spans', () => {
+	it('backtick refs never become linked issues', () => {
+		const { prLinkedIssueIdsOf } = loadLinkedIds();
+		assert.deepEqual(
+			prLinkedIssueIdsOf({
+				body: 'cases (`Closes #123` single, `Fixes#5`) done\n```\nCloses #999\n```\nCloses #142',
+			}),
+			['142'],
+		);
+		assert.deepEqual(
+			prLinkedIssueIdsOf({ body: 'real Closes #7 plus `Closes #8`' }),
+			['7'],
+		);
 	});
 });
