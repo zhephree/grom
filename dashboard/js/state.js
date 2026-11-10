@@ -42,6 +42,10 @@ export const S = {
 	_lastRenderPR: null,
 	_lastRenderBug: null,
 	_lastRenderRepo: null,
+	_staleSig: null,
+	_staleView: null,
+	_staleSel: null,
+	_staleVisible: false,
 	filterState: {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
 		secOnly: false,

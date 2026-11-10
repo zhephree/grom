@@ -927,7 +927,9 @@ export async function renderBug() {
 				let prNow2 = null;
 				try {
 					if (isStaleBug()) return;
-					await load();
+					// data-only refresh mid-poll: a full load() would re-render
+					// (flash "Loading bug…" + restart this poll via bugPollGen)
+					await load({ isAuto: true });
 					if (isStaleBug()) return;
 					prNow2 = S.overview?.repos
 						.flatMap((r) =>

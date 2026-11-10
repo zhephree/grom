@@ -114,9 +114,9 @@ export async function refreshAutofixRunning() {
 			// A job finished (or new one started) — the set of open PRs may have changed
 			// (autofix creates a new PR on success). Refresh S.overview promptly so the
 			// nav PR count doesn't stay stale until the next 60s auto-refresh.
-			// NOTE: load() early-returns for the prs S.view (updateChrome only, no
-			// render), so chain an explicit render — otherwise the PR list keeps
-			// showing the old CI/mergeable status after autofix completes (#125).
+			// NOTE: auto load() never re-renders (GH #113 banner instead), so chain
+			// an explicit render — otherwise the PR list keeps showing the old
+			// CI/mergeable status after autofix completes (#125).
 			if (prevSize !== next.size)
 				load({ isAuto: true }).then(() => {
 					try {
