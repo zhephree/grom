@@ -49,9 +49,46 @@ describe('PR closes-links are linked bugs', () => {
   });
 
   it('closesToBugId maps the first closes id to a bug id', async () => {
-    const { closesToBugId } = await import('../lib/scm/base.mjs');
+    const closesToBugId = (await import('../lib/scm/base.mjs')).closesToBugId;
     assert.equal(closesToBugId(['123'], 'github'), 'gh-123');
     assert.equal(closesToBugId(['7'], 'forgejo'), 'forgejo-7');
     assert.equal(closesToBugId([], 'github'), null);
+  });
+
+  it('code spans are not linked bugs on any provider (GH #145 phantom gh-123)', async () => {
+    const gh = await import('../lib/scm/github.mjs');
+    const gl = await import('../lib/scm/gitlab.mjs');
+    const bb = await import('../lib/scm/bitbucket.mjs');
+    const fj = await import('../lib/scm/forgejo.mjs');
+    const fns = {
+      github: gh.extractClosesIssueIds,
+      gitlab: gl.extractLinkedIssueIds,
+      bitbucket: bb.extractLinkedIssueIds,
+      forgejo: fj.extractLinkedIssueIds,
+    };
+    // PR #145's Testing section discussed `Closes #123` / `Fixes#5` in
+    // backticks — those phantom refs became linkedIssueIds ["123","5","142"]
+    // and the header rendered gh-123.
+    const body = [
+      'cover linkify cases (`Closes #123` single link, `Fixes#5`, untouched)',
+      '```',
+      'Closes #999',
+      '```',
+      'Closes #142, #143',
+    ].join('\n');
+    for (const [name, fn] of Object.entries(fns)) {
+      assert.deepEqual(fn(body), ['142'], name);
+    }
+  });
+
+  it('code spans are not bug ids on any provider', async () => {
+    const { extractBugId: gh } = await import('../lib/scm/github.mjs');
+    const { extractBugId: gl } = await import('../lib/scm/gitlab.mjs');
+    const { extractBugId: bb } = await import('../lib/scm/bitbucket.mjs');
+    const { extractBugId: fj } = await import('../lib/scm/forgejo.mjs');
+    for (const [name, fn] of Object.entries({ github: gh, gitlab: gl, bitbucket: bb, forgejo: fj })) {
+      assert.equal(fn('discusses `bug_deadbeef` in code, real scan-abc-123'), 'scan-abc-123', name);
+      assert.equal(fn('only `gh-123` in ticks'), null, name);
+    }
   });
 });
