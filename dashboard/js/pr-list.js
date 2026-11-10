@@ -5,7 +5,12 @@ import { getFilteredPRs, syncPRFilterPanel } from './filters.js';
 import { replaceUrl, pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
-import { load } from './overview-store.js';
+import {
+	load,
+	recordPrMergeFailure,
+	getPrMergeFailure,
+	clearPrMergeFailure,
+} from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { renderTaskBar } from './tasks.js';
 import { isPrAutofixing } from './autofix.js';
@@ -143,6 +148,18 @@ export function openBulkMergeModal() {
 			if (!r.ok && !j.results)
 				throw new Error(j.error || 'bulk merge failed');
 			const results = j.results || [];
+			// persist merge failures so the list rows stay flagged after the modal closes
+			for (const rr of results) {
+				try {
+					if (rr.ok) clearPrMergeFailure(rr.repo, rr.pr);
+					else
+						recordPrMergeFailure(rr.repo, rr.pr, {
+							error: rr.error,
+							raw: rr.raw,
+							retryable: rr.retryable,
+						});
+				} catch {}
+			}
 			let html = `<div class="x-pr-06">`;
 			for (const rr of results) {
 				const ok = rr.ok;
@@ -667,6 +684,7 @@ export function renderPRsList() {
 				String(pr.mergeable || '').toUpperCase() === 'CONFLICTING';
 			const isAutofix = isPrAutofixing(pr);
 			const isDraft = !!pr.isDraft;
+			const mergeFail = getPrMergeFailure(pr.repo, pr.number);
 			const rowCls =
 				'pr-row' +
 				(isAutofix
@@ -675,7 +693,9 @@ export function renderPRsList() {
 						? ' is-draft'
 						: isConflict
 							? ' is-conflict'
-							: '') +
+							: mergeFail
+								? ' is-mergefail'
+								: '') +
 				(sel ? ' is-selected' : '');
 			const autofixPill = isAutofix
 				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
@@ -684,27 +704,36 @@ export function renderPRsList() {
 				!isAutofix && isDraft
 					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
 					: '';
+			const mergeFailPill = mergeFail
+				? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
+				: '';
 			const dot = isAutofix
 				? ``
 				: isDraft
 					? `<span class="state-dot state-dot--warn"></span>`
 					: isConflict
 						? `<span class="state-dot state-dot--err"></span>`
-						: '';
+						: mergeFail
+							? `<span class="state-dot state-dot--warn"></span>`
+							: '';
 			const numberCls = isAutofix
 				? 'pr-num is-warn'
 				: isDraft
 					? 'pr-num is-warn'
 					: isConflict
 						? 'pr-num is-conflict'
-						: 'pr-num';
+						: mergeFail
+							? 'pr-num is-warn'
+							: 'pr-num';
 			const titleCls = isAutofix
 				? 'pr-title is-warn'
 				: isDraft
 					? 'pr-title is-warn'
 					: isConflict
 						? 'pr-title is-conflict'
-						: 'pr-title';
+						: mergeFail
+							? 'pr-title is-warn'
+							: 'pr-title';
 			const ciPill = isConflict
 				? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
 				: pr.ci && pr.ci !== 'unknown'
@@ -713,14 +742,15 @@ export function renderPRsList() {
 
 			h +=
 				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
-				`<input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''}>` +
+				`<input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''}>` +
 				dot +
 				`<span class="mono ${numberCls}">#${pr.number}</span>` +
 				`<div class="pr-main"><div class="${titleCls} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.repo)} · ${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · <span class="pr-date">${esc(updatedStr)}</span></div></div>` +
 				autofixPill +
 				draftPill +
+				mergeFailPill +
 				ciPill +
-				`<button class="btn btn--review-pr${isAutofix || isDraft ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>`;
+				`<button class="btn btn--review-pr${isAutofix || isDraft || mergeFail ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>`;
 		}
 	}
 	h += '</div></div>';

@@ -83,6 +83,88 @@ export function prunePrFromOverview(repo, prNum) {
 	r.openPRs = r.openPRs.filter((pr) => String(pr.number) !== String(prNum));
 	return r.openPRs.length !== before;
 }
+// Merge failures worth surfacing after you leave the modal: `gh pr merge`
+// can fail transiently (GitHub 504/GraphQL hiccup) and the modal is the only
+// place that shows it. Recorded per repo:pr in memory + localStorage so the
+// PR list row and the PR detail rail can flag it. Cleared on merge success,
+// manual dismiss, after 24h, or once the server stops reporting the PR as OPEN.
+export function persistPrMergeFailures() {
+	// refresh-safe: a reload right after a failed merge must not lose the flag
+	try {
+		const obj = {};
+		for (const [k, v] of S._prMergeFailures) {
+			if (Date.now() - v.at < 24 * 60 * 60 * 1000) obj[k] = v;
+		}
+		const keys = Object.keys(obj).slice(-50);
+		const trimmed = {};
+		for (const k of keys) trimmed[k] = obj[k];
+		localStorage.setItem(
+			'devflow:prMergeFailures',
+			JSON.stringify(trimmed),
+		);
+	} catch {}
+}
+export function recordPrMergeFailure(
+	repo,
+	prNum,
+	{ error, raw, retryable } = {},
+) {
+	if (!repo || prNum == null) return;
+	S._prMergeFailures.set(`${repo}:${prNum}`, {
+		error: String(error || 'Merge failed').slice(0, 500),
+		raw: String(raw || '').slice(0, 1200),
+		retryable: !!retryable,
+		at: Date.now(),
+	});
+	persistPrMergeFailures();
+}
+export function getPrMergeFailure(repo, prNum) {
+	const k = `${repo}:${prNum}`;
+	const f = S._prMergeFailures.get(k);
+	if (!f) return null;
+	if (Date.now() - f.at > 24 * 60 * 60 * 1000) {
+		S._prMergeFailures.delete(k);
+		persistPrMergeFailures();
+		return null;
+	}
+	let cur = null;
+	try {
+		cur = S.overview?.repos
+			.find((r) => r.repo === repo)
+			?.openPRs.find((p) => String(p.number) === String(prNum));
+	} catch {}
+	// server converged (no longer OPEN) → the flag served its purpose
+	if (cur && String(cur.state || '').toUpperCase() !== 'OPEN') {
+		S._prMergeFailures.delete(k);
+		persistPrMergeFailures();
+		return null;
+	}
+	return f;
+}
+export function clearPrMergeFailure(repo, prNum) {
+	if (!repo || prNum == null) return false;
+	const had = S._prMergeFailures.delete(`${repo}:${prNum}`);
+	if (had) persistPrMergeFailures();
+	return had;
+}
+export function pruneStalePrMergeFailures() {
+	// drop flags for PRs that are no longer open (merged/closed since the
+	// failure) so the list doesn't cry wolf after a successful retry
+	try {
+		const open = new Set();
+		for (const r of S.overview?.repos || [])
+			for (const p of r.openPRs || [])
+				if (String(p.state || 'OPEN').toUpperCase() === 'OPEN')
+					open.add(`${r.repo}:${p.number}`);
+		let changed = false;
+		for (const k of [...S._prMergeFailures.keys()])
+			if (!open.has(k)) {
+				S._prMergeFailures.delete(k);
+				changed = true;
+			}
+		if (changed) persistPrMergeFailures();
+	} catch {}
+}
 export async function load(opts = {}) {
 	const viewAtStart = S.view;
 	const isDetailAtStart = [
@@ -124,6 +206,7 @@ export async function load(opts = {}) {
 		S.overview = live;
 		S.lastGeneratedAt = live.generatedAt;
 		validateGlobalRepo();
+		pruneStalePrMergeFailures();
 		// if user navigated away during fetch, don't re-render and reset scroll
 		if (S.view !== viewAtStart) {
 			updateChrome();
@@ -197,6 +280,20 @@ try {
 		for (const [k, ts] of Object.entries(obj)) {
 			if (typeof ts === 'number' && Date.now() - ts < 5 * 60 * 1000)
 				S._settledPrs.set(k, ts);
+		}
+	}
+} catch {}
+try {
+	const raw = localStorage.getItem('devflow:prMergeFailures');
+	if (raw) {
+		const obj = JSON.parse(raw);
+		for (const [k, v] of Object.entries(obj)) {
+			if (
+				v &&
+				typeof v.at === 'number' &&
+				Date.now() - v.at < 24 * 60 * 60 * 1000
+			)
+				S._prMergeFailures.set(k, v);
 		}
 	}
 } catch {}
