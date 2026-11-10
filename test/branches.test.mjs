@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDefaultBranch, listLocalBranches, gitFetch, isAheadOfBase } from '../lib/git/branches.mjs';
+import { getDefaultBranch, listLocalBranches, gitFetch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
 
 describe('git branches helper', () => {
   it('getDefaultBranch parses symbolic-ref', async () => {
@@ -74,5 +74,40 @@ describe('git branches helper', () => {
     };
     assert.equal(await isAheadOfBase('/tmp/x', 'feat', 'main', { execFn }), false);
     assert.equal(await isAheadOfBase('/tmp/x', 'main', 'main', {}), false);
+  });
+
+  it('getBranchCommits returns oneline log, falls back to local base', async () => {
+    const calls = [];
+    const execFn = async (args) => {
+      calls.push(args.join(' '));
+      if (args.includes('origin/main..feat')) throw new Error('no origin');
+      if (args.includes('main..feat')) return { stdout: 'abc feat\n' };
+      throw new Error('unexpected ' + args.join(' '));
+    };
+    assert.equal(await getBranchCommits('/tmp/x', 'main', 'feat', { execFn }), 'abc feat');
+    assert.ok(calls[0].includes('origin/main..feat'));
+  });
+
+  it('getBranchCommits never throws, empty on same or error', async () => {
+    assert.equal(await getBranchCommits('/tmp/x', 'main', 'main', {}), '');
+    assert.equal(await getBranchCommits('/tmp/x', 'main', 'feat', { execFn: async () => { throw new Error('down'); } }), '');
+  });
+
+  it('getBranchStat returns stat text', async () => {
+    const execFn = async () => ({ stdout: ' a.txt | 2 ++\n' });
+    assert.equal(await getBranchStat('/tmp/x', 'main', 'feat', { execFn }), 'a.txt | 2 ++');
+  });
+
+  it('getBranchDiff truncates lines and chars, never throws', async () => {
+    const big = Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n');
+    const execFn = async () => ({ stdout: big });
+    const out = await getBranchDiff('/tmp/x', 'main', 'feat', { execFn });
+    assert.equal(out.truncated, true);
+    assert.ok(out.diff.split('\n').length <= 400);
+    const out2 = await getBranchDiff('/tmp/x', 'main', 'feat', { execFn, maxChars: 100 });
+    assert.ok(out2.diff.length <= 100);
+    assert.equal(out2.truncated, true);
+    const empty = await getBranchDiff('/tmp/x', 'main', 'feat', { execFn: async () => { throw new Error('down'); } });
+    assert.deepEqual(empty, { diff: '', truncated: false });
   });
 });

@@ -3181,18 +3181,57 @@ function openCreatePrModal(repo, data, preselectHead){
   box.innerHTML = `<div class="modal-pad create-pr-modal__form"><h3 class="modal-title">New PR in ${esc(repo)}</h3><div class="meta">POST <span class="mono">/api/prs/create</span> · provider: <span class="mono">${esc(scm)}</span>${data.warning ? ` · <span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span>` : ''}</div>`
     + `<div class="modal-stack"><label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>`
     + `<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select">${baseOpts}</select>`
-    + `<label class="filter-label">Title (required)</label><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">`
+    + `<div class="pr-gen-row"><label class="filter-label">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn">✨ Generate</button></div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">`
     + `<label class="filter-label">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text" placeholder="Description (markdown)"></textarea>`
+    + `<div class="pr-gen-note meta" id="prGenNote"></div>`
     + (isBitbucket ? `<div class="meta">draft not supported on this host</div>` : `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label>`)
     + `</div><div class="modal-row modal-row--spaced"><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div><div id="createPrOut" class="stream modal-output"></div></div>`;
   document.getElementById('modal').classList.add('open');
   const titleEl = document.getElementById('createPrTitle');
   const doBtn = document.getElementById('createPrDo');
   titleEl.addEventListener('input', ()=>{ doBtn.disabled = !titleEl.value.trim(); });
+  // ✨ Generate — one-shot agent draft, fields stay editable before Create
+  const genBtn = document.getElementById('prGenBtn');
+  const genNote = document.getElementById('prGenNote');
+  const refreshGenBtn = ()=>{
+    const h = document.getElementById('createPrHead')?.value || '';
+    const b = document.getElementById('createPrBase')?.value || '';
+    if(genBtn) genBtn.disabled = !h || !b || h === b;
+  };
+  document.getElementById('createPrHead')?.addEventListener('change', refreshGenBtn);
+  document.getElementById('createPrBase')?.addEventListener('change', refreshGenBtn);
+  refreshGenBtn();
+  if(genBtn) genBtn.onclick = async ()=>{
+    const h = document.getElementById('createPrHead')?.value || '';
+    const b = document.getElementById('createPrBase')?.value || '';
+    if(!h || !b || h === b){ showToast('Pick distinct head and base first', 2500); return; }
+    const out = document.getElementById('createPrOut');
+    genBtn.disabled = true;
+    out.classList.add('is-visible');
+    out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating title + body…</span></div>`;
+    try{
+      const r = await fetch('/api/prs/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, head: h, base: b }) });
+      const j = await r.json().catch(()=>({}));
+      if(!r.ok) throw new Error(j.error || ('generate failed (' + r.status + ')'));
+      titleEl.value = j.title || '';
+      document.getElementById('createPrBody').value = j.body || '';
+      doBtn.disabled = !titleEl.value.trim();
+      if(genNote) genNote.textContent = j.truncated ? 'Generated ✓ — diff truncated, review before Create' : 'Generated ✓ — edit before Create';
+      showToast('Generated ✓ — edit before Create', 2500);
+      out.classList.remove('is-visible');
+      out.innerHTML = '';
+    }catch(e){
+      out.innerHTML = ansiToHtml('Generate failed: ' + (e.message || String(e)));
+      showToast('Generate failed: ' + (e.message || String(e)).slice(0, 120), 3000);
+    }finally{
+      refreshGenBtn();
+    }
+  };
   // preselect head if the banner gave us one
   if(preselectHead){
     const headEl = document.getElementById('createPrHead');
     if(headEl) headEl.value = preselectHead;
+    refreshGenBtn();
   }
   document.getElementById('createPrCancel').onclick = ()=> document.getElementById('modal').classList.remove('open');
   doBtn.onclick = async()=>{
