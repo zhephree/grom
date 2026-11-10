@@ -9,20 +9,25 @@ import { fileURLToPath } from 'node:url';
 // ahead/behind checks still read the branch as "ahead" — only PR state knows
 // it merged. The picker consults overview's openPRs ("all open + recent 30").
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HTML = fs.readFileSync(path.join(__dirname, '..', 'dashboard/index.html'), 'utf8');
+const BRANCHES_JS = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/branches.js'), 'utf8');
 
 function extractFn(name) {
-  const m = HTML.match(new RegExp(`function ${name}\\(([^)]*)\\)\\{([\\s\\S]*?)\\n\\}`));
-  assert.ok(m, `expected function ${name} in dashboard/index.html`);
+  const m = BRANCHES_JS.match(new RegExp(`function ${name}\\(([^)]*)\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
+  assert.ok(m, `expected function ${name} in dashboard/js/branches.js`);
   return { params: m[1].split(',').map((s) => s.trim()), body: m[2] };
 }
 
 const mergedSrc = extractFn('branchHasMergedPr');
 const pickerSrc = extractFn('pickBannerCandidate');
-const hasMergedPr = new Function(...mergedSrc.params, 'overview', mergedSrc.body);
-const pickerFn = new Function(...pickerSrc.params, 'branchHasMergedPr', pickerSrc.body);
+// module bodies read shared state via S — inject a minimal { overview } stand-in
+const hasMergedPr = new Function(...mergedSrc.params, 'S', mergedSrc.body);
+const pickerFn = new Function(...pickerSrc.params, 'branchHasMergedPr', 'S', pickerSrc.body);
 const pick = (data, overview) =>
-  pickerFn(data, (repo, branchName) => hasMergedPr(repo, branchName, overview));
+  pickerFn(
+    data,
+    (repo, branchName) => hasMergedPr(repo, branchName, { overview }),
+    { overview },
+  );
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 const freshBranch = (name, extra = {}) => ({

@@ -1,0 +1,309 @@
+// router.js — history / deep-linking (?repo=, view paths, PR filters in URL) (GH #115: split from dashboard/index.html).
+import { S } from './state.js';
+
+export function prFilterStateToQuery() {
+	try {
+		if (typeof S.prFilterState === 'undefined') return '';
+		const p = new URLSearchParams();
+		if (S.prFilterState.repos && S.prFilterState.repos.size)
+			p.set('pr_repo', [...S.prFilterState.repos].join(','));
+		if (
+			S.prFilterState.state &&
+			S.prFilterState.state.size &&
+			!(
+				S.prFilterState.state.size === 1 &&
+				S.prFilterState.state.has('OPEN')
+			)
+		) {
+			if (S.prFilterState.state.size < 3)
+				p.set('pr_state', [...S.prFilterState.state].join(','));
+		}
+		if (
+			S.prFilterState.ci &&
+			S.prFilterState.ci.size &&
+			S.prFilterState.ci.size < 4
+		)
+			p.set('pr_ci', [...S.prFilterState.ci].join(','));
+		if (
+			S.prFilterState.mergeable &&
+			S.prFilterState.mergeable.size &&
+			S.prFilterState.mergeable.size < 3
+		)
+			p.set('pr_mergeable', [...S.prFilterState.mergeable].join(','));
+		if (S.prFilterState.review && S.prFilterState.review.size)
+			p.set('pr_review', [...S.prFilterState.review].join(','));
+		if (S.prFilterState.linked && S.prFilterState.linked !== 'all')
+			p.set('pr_linked', S.prFilterState.linked);
+		if (S.prFilterState.search) p.set('pr_search', S.prFilterState.search);
+		if (S.prFilterState.sort && S.prFilterState.sort !== 'updated_desc')
+			p.set('pr_sort', S.prFilterState.sort);
+		const s = p.toString();
+		return s;
+	} catch {
+		return '';
+	}
+}
+export function applyPrFilterFromQuery(search) {
+	try {
+		if (typeof S.prFilterState === 'undefined') return;
+		const p = new URLSearchParams(search || location.search);
+		// reset to defaults first
+		S.prFilterState.repos = new Set();
+		S.prFilterState.state = new Set(['OPEN']);
+		S.prFilterState.ci = new Set(['pass', 'pending', 'fail', 'unknown']);
+		S.prFilterState.mergeable = new Set([
+			'MERGEABLE',
+			'CONFLICTING',
+			'UNKNOWN',
+		]);
+		S.prFilterState.review = new Set();
+		S.prFilterState.linked = 'all';
+		S.prFilterState.search = '';
+		S.prFilterState.sort = 'updated_desc';
+		if (p.has('pr_repo')) {
+			const v = p.get('pr_repo');
+			if (v)
+				v.split(',')
+					.filter(Boolean)
+					.forEach((r) => S.prFilterState.repos.add(r));
+		}
+		if (p.has('pr_state')) {
+			const v = p.get('pr_state');
+			if (v) {
+				S.prFilterState.state = new Set();
+				v.split(',')
+					.filter(Boolean)
+					.forEach((c) => S.prFilterState.state.add(c.toUpperCase()));
+			}
+		}
+		if (p.has('pr_ci')) {
+			const v = p.get('pr_ci');
+			if (v) {
+				S.prFilterState.ci = new Set();
+				v.split(',')
+					.filter(Boolean)
+					.forEach((c) => S.prFilterState.ci.add(c));
+			}
+		}
+		if (p.has('pr_mergeable')) {
+			const v = p.get('pr_mergeable');
+			if (v) {
+				S.prFilterState.mergeable = new Set();
+				v.split(',')
+					.filter(Boolean)
+					.forEach((c) => S.prFilterState.mergeable.add(c));
+			}
+		}
+		if (p.has('pr_review')) {
+			const v = p.get('pr_review');
+			if (v)
+				v.split(',')
+					.filter(Boolean)
+					.forEach((c) =>
+						S.prFilterState.review.add(c.toUpperCase()),
+					);
+		}
+		if (p.has('pr_linked'))
+			S.prFilterState.linked = p.get('pr_linked') || 'all';
+		if (p.has('pr_search'))
+			S.prFilterState.search = p.get('pr_search') || '';
+		if (p.has('pr_sort'))
+			S.prFilterState.sort = p.get('pr_sort') || 'updated_desc';
+	} catch {}
+}
+export function buildUrl() {
+	let path = '/';
+	let query = '';
+	if (S.view === 'queue') path = '/';
+	else if (S.view === 'repos') path = '/repos';
+	else if (S.view === 'repo' && S.selectedRepo)
+		path = '/repos/' + S.selectedRepo;
+	else if (S.view === 'prs') {
+		path = '/prs';
+		query = prFilterStateToQuery();
+	} else if (S.view === 'pr' && S.selectedRepo && S.selectedPR)
+		path = '/prs/' + S.selectedRepo + '/' + S.selectedPR;
+	else if (S.view === 'bug' && S.selectedBugId)
+		path = '/bugs/' + S.selectedBugId;
+	else if (S.view === 'tasks') path = '/tasks';
+	else if (S.view === 'config') {
+		if (S.configSection === 'repos' && S.configRepo)
+			path = '/config/repos/' + encodeURIComponent(S.configRepo);
+		else if (S.configSection === 'repos') path = '/config/repos';
+		else if (S.configSection !== 'discovery')
+			path = '/config/' + S.configSection;
+		else path = '/config/discovery';
+	}
+	// ?repo= (global focus) rides along on every S.view; pr_repo comes from prFilterStateToQuery above
+	// when focused (setter keeps S.prFilterState.repos in sync), so ?repo= wins on read and both stay in step
+	const p = new URLSearchParams(query || '');
+	if (S.globalRepo) p.set('repo', S.globalRepo);
+	if (S.view === 'config' && S.configSection === 'repos' && S.configRepo)
+		p.set('tab', S.configTab);
+	const s = p.toString();
+	return path + (s ? '?' + s : '');
+}
+export function pushUrl() {
+	const url = buildUrl();
+	const full = location.pathname + location.search;
+	if (full !== url)
+		history.pushState(
+			{
+				view: S.view,
+				selectedRepo: S.selectedRepo,
+				selectedPR: S.selectedPR,
+				selectedBugId: S.selectedBugId,
+			},
+			'',
+			url,
+		);
+}
+export function replaceUrl() {
+	const url = buildUrl();
+	const full = location.pathname + location.search;
+	if (full !== url)
+		history.replaceState(
+			{
+				view: S.view,
+				selectedRepo: S.selectedRepo,
+				selectedPR: S.selectedPR,
+				selectedBugId: S.selectedBugId,
+			},
+			'',
+			url,
+		);
+}
+export function parseUrl() {
+	const p = location.pathname;
+	const search = location.search || '';
+	// ?repo= wins over legacy ?pr_repo=; a bare value without a slash is garbage, ignore it
+	const rawRepo = new URLSearchParams(search).get('repo');
+	S.pendingGlobalRepo = rawRepo && rawRepo.includes('/') ? rawRepo : null;
+	if (p === '/' || p === '/queue' || p === '/index.html') {
+		S.view = 'queue';
+		S.selectedRepo = null;
+		S.selectedPR = null;
+		S.selectedBugId = null;
+		return;
+	}
+	if (p === '/repos') {
+		S.view = 'repos';
+		S.selectedRepo = null;
+		return;
+	}
+	if (p.startsWith('/repos/')) {
+		const repo = p.slice('/repos/'.length);
+		if (repo) {
+			S.view = 'repo';
+			S.selectedRepo = decodeURIComponent(repo);
+			S.selectedPR = null;
+			S.selectedBugId = null;
+			if (!S.pendingGlobalRepo) S.pendingGlobalRepo = S.selectedRepo;
+			return;
+		}
+	}
+	if (p === '/prs' || p === '/prs/') {
+		S.view = 'prs';
+		applyPrFilterFromQuery(search);
+		return;
+	}
+	if (p.startsWith('/prs/')) {
+		const rest = p.slice('/prs/'.length); // owner/repo/num
+		const m = rest.match(/^([^\/]+\/[^\/]+)\/(\d+)$/);
+		if (m) {
+			S.view = 'pr';
+			S.selectedRepo = m[1];
+			S.selectedPR = m[2];
+			return;
+		}
+		// also handle /prs/owner/repo without number? fallback to repo
+		const m2 = rest.match(/^([^\/]+\/[^\/]+)$/);
+		if (m2) {
+			S.view = 'repo';
+			S.selectedRepo = m2[1];
+			return;
+		}
+	}
+	if (p.startsWith('/bugs/')) {
+		const id = p.slice('/bugs/'.length);
+		if (id) {
+			S.view = 'bug';
+			S.selectedBugId = decodeURIComponent(id);
+			return;
+		}
+	}
+	if (p.startsWith('/bug/')) {
+		const id = p.slice('/bug/'.length);
+		if (id) {
+			S.view = 'bug';
+			S.selectedBugId = decodeURIComponent(id);
+			return;
+		}
+	}
+	if (p === '/tasks') {
+		S.view = 'tasks';
+		S.selectedRepo = null;
+		S.selectedPR = null;
+		S.selectedBugId = null;
+		return;
+	}
+	if (p === '/config' || p.startsWith('/config/')) {
+		S.view = 'config';
+		if (p === '/config') {
+			S.configSection = 'discovery';
+			S.configRepo = null;
+			S.configTab = 'overview';
+			return;
+		}
+		const seg = p.slice('/config/'.length);
+		if (
+			[
+				'discovery',
+				'automation',
+				'scanning',
+				'notifications',
+				'notify',
+				'network',
+				'repos',
+				'appearance',
+			].includes(seg)
+		) {
+			S.configSection = seg === 'notify' ? 'notifications' : seg;
+			S.configRepo = null;
+			S.configTab = 'overview';
+			return;
+		}
+		if (seg === 'defaults') {
+			S.configSection = 'discovery';
+			S.configRepo = null;
+			S.configTab = 'overview';
+			return;
+		}
+		if (seg === 'agent') {
+			S.configSection = 'automation';
+			S.configRepo = null;
+			S.configTab = 'overview';
+			return;
+		}
+		if (seg.startsWith('repos/')) {
+			S.configSection = 'repos';
+			S.configRepo = decodeURIComponent(seg.slice(6));
+			const tb = new URLSearchParams(search).get('tab');
+			S.configTab = ['overview', 'deploy', 'automation', 'scan'].includes(
+				tb,
+			)
+				? tb
+				: 'overview';
+			return;
+		}
+		S.configSection = 'discovery';
+		S.configRepo = null;
+		S.configTab = 'overview';
+		return;
+	}
+	// fallback
+	S.view = 'queue';
+}
+
+// --- global repo focus (single writer: setGlobalRepo) ---
+// invariant: S.globalRepo != null => S.filterState.repos === S.prFilterState.repos === Set([S.globalRepo])

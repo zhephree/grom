@@ -1,0 +1,552 @@
+// utils.js — pure display helpers (esc, dates, badges, scm urls, markdown, ansi) (GH #115: split from dashboard/index.html).
+import { S } from './state.js';
+
+export function fmtAge(ts) {
+	if (!ts) return '—';
+	const d = new Date(ts);
+	const days = Math.floor((Date.now() - d) / 86400000);
+	if (days === 0) return 'today';
+	if (days === 1) return '1d';
+	return days + 'd';
+}
+export function fmtDate(ts) {
+	if (!ts) return '—';
+	return new Date(ts).toLocaleDateString('en-US', {
+		month: 'short',
+		day: 'numeric',
+	});
+}
+export function badge(b) {
+	const p = b.priority || 'none';
+	const sec = b.isSecurityVulnerability;
+	if (p === 'P1') {
+		return `<div class="badge p1">P1${sec ? ' · SECURITY' : ''}</div>${sec ? '<div class="sec-flag"><span class="dot dot--fail"></span><span class="meta meta--exploitable">exploitable</span></div>' : ''}`;
+	}
+	if (p === 'P2')
+		return `<div class="badge p2">P2${sec ? ' · SEC' : ''}</div>`;
+	if (p === 'P3') return `<div class="badge p3">P3</div>`;
+	return `<div class="badge none">none${sec ? ' · SEC' : ''}</div>`;
+}
+export function ciDot(ci) {
+	if (ci === 'pass') return '#059669';
+	if (ci === 'fail') return '#DC2626';
+	if (ci === 'pending') return '#F59E0B';
+	return '#9CA3AF';
+}
+
+export function scmLabel(scm) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab') return 'GitLab';
+	if (s === 'bitbucket') return 'Bitbucket';
+	if (s === 'forgejo') return 'Forgejo';
+	return 'GitHub';
+}
+export function getRepoScmHost(repo) {
+	const r = S.overview?.repos.find((x) => x.repo === repo);
+	return { scm: r?.scm || 'github', host: r?.host || null };
+}
+export function scmPrUrl(repo, n, scm, host) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab')
+		return `https://${host || 'gitlab.com'}/${repo}/-/merge_requests/${n}`;
+	if (s === 'bitbucket')
+		return `https://bitbucket.org/${repo}/pull-requests/${n}`;
+	if (s === 'forgejo')
+		return `https://${host || 'codeberg.org'}/${repo}/pulls/${n}`;
+	return `https://github.com/${repo}/pull/${n}`;
+}
+export function scmRepoUrl(repo, scm, host) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab') return `https://${host || 'gitlab.com'}/${repo}`;
+	if (s === 'bitbucket') return `https://bitbucket.org/${repo}`;
+	if (s === 'forgejo') return `https://${host || 'codeberg.org'}/${repo}`;
+	return `https://github.com/${repo}`;
+}
+export function scmIssueUrl(repo, n, scm, host) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab')
+		return `https://${host || 'gitlab.com'}/${repo}/-/issues/${n}`;
+	if (s === 'bitbucket') return `https://bitbucket.org/${repo}/issues/${n}`;
+	if (s === 'forgejo')
+		return `https://${host || 'codeberg.org'}/${repo}/issues/${n}`;
+	return `https://github.com/${repo}/issues/${n}`;
+}
+// Effective linked bug for a PR: explicit detailBugId first, else the first
+// "Closes #n" mapped to a bug id (forgejo -> forgejo-N, else gh-N). Mirrors
+// prLinkedBugId() in lib/scm/base.mjs for cached PRs that predate linkedBugId.
+export function prLinkedIssueIdsOf(pr) {
+	if (!pr) return [];
+	if (Array.isArray(pr.linkedIssueIds) && pr.linkedIssueIds.length)
+		return pr.linkedIssueIds.map(String);
+	if (Array.isArray(pr.closesIssues) && pr.closesIssues.length)
+		return pr.closesIssues.map(String);
+	const body = String(pr.body ?? pr.description ?? '');
+	if (!body) return [];
+	return [
+		...body.matchAll(
+			/\b(?:closes?|closed|closing|fix(?:es|ed)?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*#(\d+)/gi,
+		),
+	].map((m) => m[1]);
+}
+export function prLinkedBugIdOf(pr, scm) {
+	if (!pr) return null;
+	if (pr.linkedBugId) return pr.linkedBugId;
+	if (pr.detailBugId) return pr.detailBugId;
+	const ids = prLinkedIssueIdsOf(pr);
+	if (!ids.length) return null;
+	return String(scm || 'github').toLowerCase() === 'forgejo'
+		? `forgejo-${ids[0]}`
+		: `gh-${ids[0]}`;
+}
+// Linkify closing keywords + bare #n refs in already-escaped PR body HTML.
+// Skips code/pre/a blocks via placeholders (same stash trick as mdToHtml).
+export function linkifyIssues(html, repo, scm, host) {
+	if (!html || !repo) return html;
+	const tags = [];
+	let s = String(html).replace(
+		/<(a|code|pre)\b[^>]*>[\s\S]*?<\/\1>/gi,
+		(m) => {
+			const i = tags.length;
+			tags.push(m);
+			return `\u0000LINKTAG${i}\u0000`;
+		},
+	);
+	const issueUrl = (n) => scmIssueUrl(repo, n, scm, host);
+	s = s.replace(
+		/((?:clos(?:e[sd]?|ing)|fix(?:e[sd])?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*)#(\d+)\b/gi,
+		(_, kw, n) =>
+			`${kw}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
+	);
+	s = s.replace(
+		/(^|[\s(>"'])#(\d+)\b/g,
+		(_, pre, n) =>
+			`${pre}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
+	);
+	s = s.replace(/\u0000LINKTAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
+	return s;
+}
+export function reviewBadgeHtml(decision) {
+	const d = String(decision || '').toUpperCase();
+	if (d === 'CHANGES_REQUESTED')
+		return `<span class="review-badge review-badge--changes prio-tag--sm">changes requested</span>`;
+	if (d === 'APPROVED')
+		return `<span class="review-badge review-badge--approved prio-tag--sm">approved</span>`;
+	if (d === 'COMMENTED')
+		return `<span class="review-badge review-badge--commented prio-tag--sm">commented</span>`;
+	return '';
+}
+export function normalizeMergeConfigClient(v) {
+	if (v == null || v === '')
+		return { strategy: 'squash', blockOnChangesRequested: false };
+	if (typeof v === 'string')
+		return {
+			strategy: ['squash', 'merge', 'rebase'].includes(v) ? v : 'squash',
+			blockOnChangesRequested: false,
+		};
+	if (typeof v === 'object')
+		return {
+			strategy: ['squash', 'merge', 'rebase'].includes(v.strategy)
+				? v.strategy
+				: 'squash',
+			blockOnChangesRequested: !!v.blockOnChangesRequested,
+		};
+	return { strategy: 'squash', blockOnChangesRequested: false };
+}
+export function getMergeCfg(repo) {
+	try {
+		const cfg = S.configData || {};
+		const per = cfg.repos?.[repo]?.merge;
+		if (per != null && per !== '') return normalizeMergeConfigClient(per);
+		return normalizeMergeConfigClient(cfg.defaults?.merge);
+	} catch {
+		return { strategy: 'squash', blockOnChangesRequested: false };
+	}
+}
+export function closeResultSummaryHtml(cr) {
+	if (!cr) return '';
+	const lines = [];
+	const already =
+		cr.detailResult?.alreadyClosed ||
+		cr.githubResult?.alreadyClosed ||
+		cr.forgejoResult?.alreadyClosed;
+	if (cr.source === 'scan')
+		lines.push(
+			`Scan: ${esc(cr.bugId || '')} → ${esc(cr.scanResult?.status || cr.state || 'done')}`,
+		);
+	else if (cr.source === 'github')
+		lines.push(
+			already
+				? `GitHub: ${esc(cr.bugId || '')} already closed`
+				: `GitHub: closed ${esc(cr.bugId || '')} in ${esc(cr.bugRepo || '')}`,
+		);
+	else if (cr.source === 'forgejo')
+		lines.push(
+			already
+				? `Forgejo: ${esc(cr.bugId || '')} already ${esc(cr.state || 'closed')}`
+				: `Forgejo: closed ${esc(cr.bugId || '')} → ${esc(cr.state || '')}`,
+		);
+	else {
+		lines.push(
+			already
+				? `Detail: ${esc(cr.bugId || '')} already ${esc(cr.state || 'closed')}`
+				: `Detail: closed ${esc(cr.bugId || '')} → ${esc(cr.state || '')}`,
+		);
+		for (const gr of cr.githubResults || [])
+			lines.push(
+				gr.ok
+					? gr.alreadyClosed
+						? `GitHub: #${esc(gr.iid || '')} already closed`
+						: `GitHub: closed #${esc(gr.iid || '')}`
+					: `GitHub #${esc(gr.iid || '')} failed: ${esc(gr.error || '')}`,
+			);
+	}
+	if (cr.warning) lines.push(`branch: ${esc(cr.warning)}`);
+	if (!lines.length) return '';
+	return (
+		`<div class="pr-action-summary">` +
+		lines.map((l) => `<div class="pr-action-line">${l}</div>`).join('') +
+		`</div>`
+	);
+}
+export function prCommentDate(ts) {
+	if (!ts) return '';
+	try {
+		return new Date(ts).toLocaleString('en-US', {
+			month: 'short',
+			day: 'numeric',
+			hour: 'numeric',
+			minute: '2-digit',
+		});
+	} catch {
+		return '';
+	}
+}
+export function esc(s) {
+	return String(s || '').replace(
+		/[&<>"']/g,
+		(c) =>
+			({
+				'&': '&amp;',
+				'<': '&lt;',
+				'>': '&gt;',
+				'"': '&quot;',
+				"'": '&#39;',
+			})[c],
+	);
+}
+export function renderConflictPreview(text, opts = {}) {
+	let conflictIdx = 0;
+	let inConflict = false;
+	let side = null;
+	const prefix = opts.prefix || 'conflict';
+	const baseCls = 'conflict-code';
+	return text
+		.split('\n')
+		.map((l) => {
+			const e = esc(l);
+			// handle optional leading +/-/space before markers (merge-tree prefixes markers with + in some views)
+			const trimmedStart = l.trimStart();
+			const core = trimmedStart.replace(/^[+\-]/, '').trimStart();
+			if (core.startsWith('<<<<<<<')) {
+				inConflict = true;
+				side = 'our';
+				const id = `${prefix}-${conflictIdx++}`;
+				return `<div id="${id}" data-conflict-start="${conflictIdx - 1}" class="${baseCls} conflict-side--start">${e}</div>`;
+			}
+			if (core.startsWith('=======')) {
+				side = 'their';
+				return `<div class="${baseCls} conflict-side--mid">${e}</div>`;
+			}
+			if (core.startsWith('>>>>>>>')) {
+				const out = `<div class="${baseCls} conflict-side--end">${e}</div>`;
+				inConflict = false;
+				side = null;
+				return out;
+			}
+			if (l.startsWith('@@'))
+				return `<div class="${baseCls} conflict-side--hunk">${e}</div>`;
+			if (inConflict) {
+				if (side === 'our')
+					return `<div class="${baseCls} conflict-side--our">${e}</div>`;
+				if (side === 'their')
+					return `<div class="${baseCls} conflict-side--their">${e}</div>`;
+			}
+			return `<div class="${baseCls} conflict-side--ctx">${e}</div>`;
+		})
+		.join('');
+}
+export function mdToHtml(md) {
+	if (!md) return '';
+	// extract code blocks first
+	const blocks = [];
+	let text = String(md).replace(
+		/```(\w*)\n([\s\S]*?)```/g,
+		(_, lang, code) => {
+			const idx = blocks.length;
+			blocks.push(
+				`<pre><code class="language-${esc(lang)}">${esc(code.trim())}</code></pre>`,
+			);
+			return `\u0000BLOCK${idx}\u0000`;
+		},
+	);
+	// escape remaining html
+	text = esc(text);
+	// inline code `...`
+	text = text.replace(/`([^`]+?)`/g, (_, c) => `<code>${c}</code>`);
+	// links [text](url) — http(s) only: javascript:/data: URLs from PR bodies would run
+	// in the dashboard origin (XSS). Anything else renders as plain text.
+	const safeLink = (_, t, u) =>
+		/^https?:\/\//i.test(u)
+			? `<a href="${u}" target="_blank" rel="noopener">${t}</a>`
+			: `${t} (${u})`;
+	text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, safeLink);
+	text = text.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, safeLink);
+	// stash generated links/code: _ and * inside URLs (org_72f0ad82-…) or code spans
+	// must not pair with emphasis markers in the prose (unclosed <em> italicizes the page)
+	const tags = [];
+	text = text.replace(/<(a|code)\b[^>]*>[\s\S]*?<\/\1>/g, (m) => {
+		const ti = tags.length;
+		tags.push(m);
+		return `\u0000TAG${ti}\u0000`;
+	});
+	// bold **text** and __text__
+	text = text.replace(/\*\*([^\*]+?)\*\*/g, '<strong>$1</strong>');
+	text = text.replace(/__([^_]+?)__/g, '<strong>$1</strong>');
+	// italic *text* and _text_ (avoid catching bold)
+	text = text.replace(/(?<!\*)\*([^\*\n]+?)\*(?!\*)/g, '<em>$1</em>');
+	text = text.replace(/(?<!_)_(?!_)([^_\n]+?)_(?!_)/g, '<em>$1</em>');
+	text = text.replace(
+		/\u0000TAG(\d+)\u0000/g,
+		(_, n) => tags[Number(n)] || '',
+	);
+	// headings
+	text = text.replace(/^######\s+(.*)$/gm, '<h3>$1</h3>');
+	text = text.replace(/^#####\s+(.*)$/gm, '<h3>$1</h3>');
+	text = text.replace(/^####\s+(.*)$/gm, '<h3>$1</h3>');
+	text = text.replace(/^###\s+(.*)$/gm, '<h3>$1</h3>');
+	text = text.replace(/^##\s+(.*)$/gm, '<h2>$1</h2>');
+	text = text.replace(/^#\s+(.*)$/gm, '<h1>$1</h1>');
+	// blockquote
+	text = text.replace(/^&gt;\s?(.*)$/gm, '<blockquote>$1</blockquote>');
+	// hr
+	text = text.replace(/^\s*---+\s*$/gm, '<hr>');
+	// unordered lists (group consecutive lines starting with - or * or •)
+	text = text.replace(/(?:^[-*•]\s+.*\n?)+/gm, (m) => {
+		const items = m
+			.trim()
+			.split('\n')
+			.map((l) => l.replace(/^[-*•]\s+/, '').trim())
+			.filter(Boolean);
+		return '<ul>' + items.map((i) => `<li>${i}</li>`).join('') + '</ul>';
+	});
+	// ordered lists (1. 2. )
+	text = text.replace(/(?:^\d+\.\s+.*\n?)+/gm, (m) => {
+		const items = m
+			.trim()
+			.split('\n')
+			.map((l) => l.replace(/^\d+\.\s+/, '').trim())
+			.filter(Boolean);
+		return '<ol>' + items.map((i) => `<li>${i}</li>`).join('') + '</ol>';
+	});
+	// paragraphs: split by double newline, wrap loose text
+	const parts = text
+		.split(/\n{2,}/)
+		.map((p) => {
+			const t = p.trim();
+			if (!t) return '';
+			if (/^\u0000BLOCK\d+\u0000$/.test(t)) return t;
+			if (/^<(h[1-3]|ul|ol|pre|blockquote|hr)/.test(t)) return t;
+			// single line blockquote already handled, but keep as p otherwise
+			// replace single newlines with <br> inside paragraphs
+			const inner = t.replace(/\n/g, '<br>');
+			return `<p>${inner}</p>`;
+		})
+		.join('\n');
+	text = parts;
+	// restore code blocks
+	text = text.replace(
+		/\u0000BLOCK(\d+)\u0000/g,
+		(_, n) => blocks[Number(n)] || '',
+	);
+	// merge consecutive blockquotes (optional, keep simple)
+	text = text.replace(/<\/blockquote>\n<blockquote>/g, '<br>');
+	return text;
+}
+export function stripAnsi(str) {
+	if (!str) return '';
+	const ESC = String.fromCharCode(27);
+	return String(str)
+		.replace(new RegExp(ESC + '\\[[0-9;?]*[A-Za-z]', 'g'), '')
+		.replace(new RegExp(ESC + '\\][^\\x07]*\\x07', 'g'), '')
+		.replace(new RegExp(ESC + '\\(B', 'g'), '')
+		.replace(/\r/g, '');
+}
+export function ansiToHtml(str) {
+	if (!str) return '';
+	const ESC = String.fromCharCode(27);
+	// escape html first, then turn ansi into spans
+	let s = String(str).replace(
+		/[&<>"']/g,
+		(c) =>
+			({
+				'&': '&amp;',
+				'<': '&lt;',
+				'>': '&gt;',
+				'"': '&quot;',
+				"'": '&#39;',
+			})[c],
+	);
+	// normalize line endings and handle \r (carriage return) overwrites per line before parsing
+	s = s.replace(/\r\n/g, '\n');
+	s = s
+		.split('\n')
+		.map((line) => {
+			const idx = line.lastIndexOf('\r');
+			return idx !== -1 ? line.slice(idx + 1) : line;
+		})
+		.join('\n');
+	const colors = {
+		30: '#374151',
+		31: '#DC2626',
+		32: '#059669',
+		33: '#D97706',
+		34: '#2563EB',
+		35: '#7C3AED',
+		36: '#0891B2',
+		37: '#F3F4F6',
+		90: '#9CA3AF',
+		91: '#F87171',
+		92: '#34D399',
+		93: '#FBBF24',
+		94: '#60A5FA',
+		95: '#A78BFA',
+		96: '#22D3EE',
+		97: '#FFFFFF',
+	};
+	const bgColors = {
+		40: '#111111',
+		41: '#FEF2F2',
+		42: '#ECFDF5',
+		43: '#FFFBEB',
+		44: '#EFF6FF',
+		45: '#F5F3FF',
+		46: '#ECFEFF',
+		47: '#F9FAFB',
+		100: '#1F2937',
+		101: '#FECACA',
+		102: '#A7F3D0',
+		103: '#FDE68A',
+		104: '#BFDBFE',
+		105: '#DDD6FE',
+		106: '#A5F3FC',
+		107: '#FFFFFF',
+	};
+	let open = false;
+	let cur = {
+		fg: null,
+		bg: null,
+		bold: false,
+		italic: false,
+		underline: false,
+	};
+	const openTag = () => {
+		const styles = [];
+		if (cur.fg) styles.push('color:' + cur.fg);
+		if (cur.bg) styles.push('background:' + cur.bg);
+		if (cur.bold) styles.push('font-weight:700');
+		if (cur.italic) styles.push('font-style:italic');
+		if (cur.underline) styles.push('text-decoration:underline');
+		if (!styles.length) return '';
+		open = true;
+		return '<span class="x-pr-94" style="' + styles.join(';') + '">';
+	};
+	const closeTag = () => {
+		if (!open) return '';
+		open = false;
+		return '</span>';
+	};
+	const re = new RegExp(ESC + '\\[([0-9;]*)m', 'g');
+	let result = '';
+	let last = 0;
+	let m;
+	while ((m = re.exec(s)) !== null) {
+		result += s.slice(last, m.index);
+		result += closeTag();
+		let codes = (m[1] || '')
+			.split(';')
+			.filter((s) => s !== '')
+			.map((n) => parseInt(n, 10));
+		if (codes.length === 0) codes = [0];
+		for (let i = 0; i < codes.length; i++) {
+			const c = codes[i];
+			if (c === 0) {
+				cur = {
+					fg: null,
+					bg: null,
+					bold: false,
+					italic: false,
+					underline: false,
+				};
+			} else if (c === 1) cur.bold = true;
+			else if (c === 3) cur.italic = true;
+			else if (c === 4) cur.underline = true;
+			else if (c === 22) cur.bold = false;
+			else if (c === 23) cur.italic = false;
+			else if (c === 24) cur.underline = false;
+			else if (c === 39) cur.fg = null;
+			else if (c === 49) cur.bg = null;
+			else if (colors[c]) cur.fg = colors[c];
+			else if (bgColors[c]) cur.bg = bgColors[c];
+			else if (c === 38 || c === 48) {
+				const isFg = c === 38;
+				const nxt = codes[i + 1];
+				if (nxt === 5 && typeof codes[i + 2] === 'number') {
+					const n = codes[i + 2];
+					const pal = [
+						'#000000',
+						'#DC2626',
+						'#059669',
+						'#D97706',
+						'#2563EB',
+						'#7C3AED',
+						'#0891B2',
+						'#D1D5DB',
+						'#6B7280',
+						'#F87171',
+						'#34D399',
+						'#FBBF24',
+						'#60A5FA',
+						'#A78BFA',
+						'#22D3EE',
+						'#FFFFFF',
+					];
+					const col =
+						n < 16
+							? pal[n]
+							: `hsl(0,0%,${Math.round((n / 255) * 100)}%)`;
+					if (isFg) cur.fg = col;
+					else cur.bg = col;
+					i += 2;
+				} else if (
+					nxt === 2 &&
+					typeof codes[i + 3] === 'number' &&
+					typeof codes[i + 4] === 'number'
+				) {
+					const col = `rgb(${codes[i + 2]},${codes[i + 3]},${codes[i + 4]})`;
+					if (isFg) cur.fg = col;
+					else cur.bg = col;
+					i += 4;
+				}
+			}
+		}
+		result += openTag();
+		last = re.lastIndex;
+	}
+	result += s.slice(last);
+	result += closeTag();
+	// strip any remaining ANSI sequences (cursor, erase, etc) that were not SGR
+	result = result.replace(new RegExp(ESC + '\\[[0-9;?]*[A-Za-z]', 'g'), '');
+	result = result.replace(new RegExp(ESC + '\\][^\\x07]*\\x07', 'g'), '');
+	result = result.replace(new RegExp(ESC + '\\(B', 'g'), '');
+	return result;
+}

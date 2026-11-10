@@ -1,0 +1,315 @@
+// app.js — entry: render() dispatch, global wiring, boot (GH #115: split from dashboard/index.html).
+import { S, $app } from './state.js';
+import {
+	parseUrl,
+	pushUrl,
+	replaceUrl,
+	applyPrFilterFromQuery,
+} from './router.js';
+import {
+	setGlobalRepo,
+	syncGlobalRepoFromLocation,
+	topBug,
+} from './repo-focus.js';
+import { updateChrome, showToast } from './chrome.js';
+import { renderQueue } from './queue.js';
+import { renderPRsList } from './pr-list.js';
+import { renderPR } from './pr-detail.js';
+import { renderBug } from './bug-detail.js';
+import { renderReposList, renderRepo } from './repo-views.js';
+import { renderConfig } from './config.js';
+import { renderTasksView, refreshTasks } from './tasks.js';
+import { load } from './overview-store.js';
+import { refreshAutofixRunning } from './autofix.js';
+
+export function render() {
+	// When navigating to a new S.view/PR/bug/repo, start at top — don't preserve scroll from previous page (e.g. scrolled PR list → PR detail should not stay scrolled).
+	const navChanged =
+		S.view !== S._lastRenderView ||
+		S.selectedPR !== S._lastRenderPR ||
+		S.selectedBugId !== S._lastRenderBug ||
+		S.selectedRepo !== S._lastRenderRepo;
+	if (navChanged) {
+		// Kill inflight PR diff fetch and bug/PR autofix timers so they don't land on the wrong S.view
+		if (window._prDiffPending) {
+			try {
+				window._prDiffPending.abort();
+			} catch {}
+			window._prDiffPending = null;
+		}
+		if (window._bugAutoFixPoll) {
+			clearTimeout(window._bugAutoFixPoll);
+			window._bugAutoFixPoll = null;
+		}
+		if (window._prAutofixPoll) {
+			clearInterval(window._prAutofixPoll);
+			window._prAutofixPoll = null;
+		}
+		if (window._prPrPoll) {
+			clearInterval(window._prPrPoll);
+			window._prPrPoll = null;
+		}
+		if (window._prsAutofixPoll) {
+			clearInterval(window._prsAutofixPoll);
+			window._prsAutofixPoll = null;
+		}
+		if (
+			navChanged &&
+			[
+				'pr',
+				'bug',
+				'repo',
+				'repos',
+				'prs',
+				'config',
+				'queue',
+				'tasks',
+			].includes(S.view)
+		) {
+			window.scrollTo(0, 0);
+		}
+	}
+	S._lastRenderView = S.view;
+	S._lastRenderPR = S.selectedPR;
+	S._lastRenderBug = S.selectedBugId;
+	S._lastRenderRepo = S.selectedRepo;
+	// Clear stale PR-detail autofix intervals when navigating away from pr detail —
+	// otherwise the old closure keeps polling for the old prNum and overwrites the
+	// new PR's button (bug: PR B shows autofixing because PR A's job is still running).
+	if (S.view !== 'pr') {
+		if (window._prAutofixPoll) {
+			clearInterval(window._prAutofixPoll);
+			window._prAutofixPoll = null;
+		}
+		if (window._prPrPoll) {
+			clearInterval(window._prPrPoll);
+			window._prPrPoll = null;
+		}
+	}
+	// PR-list autofix poll only runs on S.view='prs' — drop it when navigating away
+	// so it doesn't keep refreshing S.overview for a backgrounded list (#125).
+	if (S.view !== 'prs') {
+		if (window._prsAutofixPoll) {
+			clearInterval(window._prsAutofixPoll);
+			window._prsAutofixPoll = null;
+		}
+	}
+	if (S.view === 'config') {
+		document
+			.getElementById('app')
+			.setAttribute('data-config-density', 'linear');
+		renderConfig();
+		updateChrome();
+		return;
+	}
+	document.getElementById('app').removeAttribute('data-config-density');
+	if (S.view === 'tasks') {
+		renderTasksView();
+		updateChrome();
+		return;
+	}
+	if (S.view === 'repos') {
+		renderReposList();
+		updateChrome();
+		return;
+	}
+	if (S.view === 'prs') {
+		renderPRsList();
+		updateChrome();
+		return;
+	}
+	if (S.view === 'bug') {
+		renderBug();
+		updateChrome();
+		return;
+	}
+	if (!S.overview) {
+		$app.innerHTML = '<div class="load-fail">Loading…</div>';
+		return;
+	}
+	if (S.view === 'queue') renderQueue();
+	else if (S.view === 'repo') renderRepo();
+	else if (S.view === 'pr') renderPR();
+	else if (S.view === 'prs') renderPRsList();
+	updateChrome();
+}
+window.addEventListener('popstate', (e) => {
+	if (e.state && e.state.view) {
+		S.view = e.state.view;
+		S.selectedRepo = e.state.selectedRepo || null;
+		S.selectedPR = e.state.selectedPR || null;
+		S.selectedBugId = e.state.selectedBugId || null;
+		applyPrFilterFromQuery(location.search);
+	} else parseUrl();
+	syncGlobalRepoFromLocation();
+	render();
+	updateChrome();
+});
+document.getElementById('refreshBtn').addEventListener('click', async () => {
+	const btn = document.getElementById('refreshBtn');
+	const prev = btn.textContent;
+	btn.textContent = '⟳ Refreshing…';
+	btn.disabled = true;
+	try {
+		await load();
+		showToast(
+			'Refreshed — ' +
+				(S.overview?.diagnostics?.gaps?.length
+					? S.overview.diagnostics.gaps.length +
+						' gap' +
+						(S.overview.diagnostics.gaps.length === 1 ? '' : 's')
+					: (S.overview?.repos?.length || 0) + ' repos'),
+		);
+	} finally {
+		btn.textContent = prev;
+		btn.disabled = false;
+	}
+});
+document
+	.getElementById('devflowNextBtn')
+	.addEventListener('click', async () => {
+		const b = topBug();
+		if (b) {
+			S.selectedBugId = b.id;
+			S.view = 'bug';
+			pushUrl();
+			render();
+		} else
+			alert(
+				S.globalRepo
+					? 'No pending bugs in ' + S.globalRepo
+					: 'No pending bugs',
+			);
+	});
+document.getElementById('navQueue').addEventListener('click', () => {
+	S.view = 'queue';
+	pushUrl();
+	render();
+});
+document.getElementById('navRepos').addEventListener('click', () => {
+	S.view = 'repos';
+	pushUrl();
+	render();
+});
+document.getElementById('navPRs').addEventListener('click', () => {
+	S.view = 'prs';
+	pushUrl();
+	render();
+});
+document.getElementById('configBtn').addEventListener('click', () => {
+	S.view = 'config';
+	S.configRepo = null;
+	if (S.configSection === 'defaults') S.configSection = 'discovery';
+	else if (S.configSection === 'agent') S.configSection = 'automation';
+	else if (S.configSection === 'notify') S.configSection = 'notifications';
+	pushUrl();
+	render();
+});
+document.getElementById('brandLink')?.addEventListener('click', (e) => {
+	e.preventDefault();
+	S.view = 'queue';
+	S.selectedRepo = null;
+	S.selectedPR = null;
+	S.selectedBugId = null;
+	pushUrl();
+	render();
+	window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+document.getElementById('globalRepoSelect').addEventListener('change', (e) => {
+	setGlobalRepo(e.target.value || null);
+});
+// stat cards navigation
+document.getElementById('pendingCard').addEventListener('click', () => {
+	S.view = 'queue';
+	pushUrl();
+	render();
+	window.scrollTo({
+		top: document.getElementById('app').offsetTop - 80,
+		behavior: 'smooth',
+	});
+});
+document.getElementById('prsCard').addEventListener('click', () => {
+	S.view = 'prs';
+	pushUrl();
+	render();
+});
+document.getElementById('nextUpCard').addEventListener('click', () => {
+	const b = topBug();
+	if (b) {
+		S.selectedBugId = b.id;
+		S.view = 'bug';
+		pushUrl();
+		render();
+	} else {
+		S.view = 'queue';
+		pushUrl();
+		render();
+	}
+});
+// --- filters & sorting ---
+document.getElementById('modal').addEventListener('click', (e) => {
+	if (e.target.id === 'modal') e.currentTarget.classList.remove('open');
+});
+
+parseUrl();
+if (S.pendingGlobalRepo) setGlobalRepo(S.pendingGlobalRepo); // seed focus + filter sets from ?repo= before first render
+replaceUrl();
+render();
+load();
+refreshAutofixRunning();
+refreshTasks();
+window.addEventListener('beforeunload', (e) => {
+	if (S.configDirty) {
+		e.preventDefault();
+		e.returnValue = 'You have unsaved config changes — leave anyway?';
+		return e.returnValue;
+	}
+});
+window.addEventListener('keydown', (e) => {
+	if (
+		(e.metaKey || e.ctrlKey) &&
+		e.key.toLowerCase() === 's' &&
+		S.configDirty &&
+		S.view === 'config'
+	) {
+		e.preventDefault();
+		const btn = document.getElementById('config-save-global');
+		if (btn && !btn.disabled) btn.click();
+	}
+});
+setInterval(() => {
+	load({ isAuto: true });
+}, 60000);
+setInterval(() => {
+	refreshAutofixRunning();
+	refreshTasks();
+}, 5000);
+setInterval(() => {
+	if (S.lastGeneratedAt)
+		document.getElementById('refreshedAgo').textContent =
+			`refreshed ${Math.round((Date.now() - new Date(S.lastGeneratedAt)) / 1000)}s ago`;
+}, 1000);
+
+// delegated nav for data-nav / data-nav-bug links (replaces inline onclick=, GH #115)
+document.addEventListener('click', (e) => {
+	const nav =
+		e.target && e.target.closest ? e.target.closest('[data-nav]') : null;
+	if (nav) {
+		e.preventDefault();
+		S.view = nav.dataset.nav;
+		pushUrl();
+		render();
+		return;
+	}
+	const nb =
+		e.target && e.target.closest
+			? e.target.closest('[data-nav-bug]')
+			: null;
+	if (nb) {
+		e.preventDefault();
+		S.selectedBugId = nb.dataset.navBug;
+		S.view = 'bug';
+		pushUrl();
+		render();
+	}
+});

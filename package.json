@@ -12,8 +12,8 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "format": "prettier --write \"dashboard/styles/**/*.css\"",
-    "format:check": "prettier --check \"dashboard/styles/**/*.css\""
+    "format": "prettier --write \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\"",
+    "format:check": "prettier --check \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\""
   },
   "devDependencies": {
     "prettier": "^3.9.10"

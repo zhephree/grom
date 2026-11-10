@@ -6,21 +6,21 @@ import { fileURLToPath } from 'node:url';
 // Regression tests for the stuck bug-detail page (2026-11-09): renderBug()
 // read `_isClosedBug` before its `const` declaration (temporal dead zone
 // ReferenceError), so every bug page died after "Loading bug…" and never
-// rendered. Static order pins — the dashboard is inline JS with no DOM here.
+// rendered. Static order pins — dashboard JS has no DOM here (GH #115: modules).
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HTML = fs.readFileSync(path.join(__dirname, '..', 'dashboard/index.html'), 'utf8');
+const JS = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/bug-detail.js'), 'utf8');
 
 describe('dashboard bug view init order', () => {
   it('_isClosedBug is initialized before _splitHtml reads it', () => {
-    const decl = HTML.indexOf('const _isClosedBug');
-    const use = HTML.indexOf('const _splitHtml = _isClosedBug');
+    const decl = JS.indexOf('const _isClosedBug');
+    const use = JS.indexOf('const _splitHtml = _isClosedBug');
     assert.ok(decl !== -1, 'expected a const _isClosedBug declaration');
     assert.ok(use !== -1, 'expected _splitHtml to branch on _isClosedBug');
     assert.ok(decl < use, 'declaration must precede first read (TDZ ReferenceError otherwise)');
   });
 
   it('unknown bug ids render a not-found card instead of hanging on Loading', () => {
-    assert.match(HTML, /Bug \$\{esc\(bugId\)\} not found/);
+    assert.match(JS, /Bug \$\{esc\(bugId\)\} not found/);
   });
 });
 
@@ -59,7 +59,7 @@ describe('dashboard bug close split button', () => {
     assert.match(splitCss, /\.btn--split-arrow::after\s*\{[^}]*M2\.5\s+4\.5\s+6\s+8l3\.5-3\.5/);
     assert.match(splitCss, /stroke='%23FFFFFF'/, 'white chevron for the black light-theme primary');
     assert.match(splitCss, /:root\[data-theme=['"]dark['"]\][^{]*\.btn--split-arrow::after\s*\{[^}]*stroke='%236B7280'/, 'select-gray chevron for the white dark-theme primary');
-    assert.ok(!/>▾<\/button><div class="dropdown/.test(HTML), 'no triangle glyph in the split arrow markup');
+    assert.ok(!/>▾<\/button><div class="dropdown/.test(JS), 'no triangle glyph in the split arrow markup');
   });
 
   it('no raw hex in the split rules', () => {

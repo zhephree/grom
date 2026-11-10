@@ -1,0 +1,1975 @@
+// config.js — config views (rail, sections, save) (GH #115: split from dashboard/index.html).
+import { S, $app } from './state.js';
+import { esc, normalizeMergeConfigClient } from './utils.js';
+import {
+	resolveTheme,
+	resolveSource,
+	themeCaption,
+	applyTheme,
+} from './theme.js';
+import { pushUrl, replaceUrl } from './router.js';
+import { render } from './app.js';
+import { updateChrome, showToast } from './chrome.js';
+import { load } from './overview-store.js';
+import { checkAuth } from './auth.js';
+
+export function cfgLabel(t) {
+	return `<label class="config-label">${t}</label>`;
+}
+export const FIELD_KEY_BY_ID = {
+	'cfg-scanRoots': 'scanRoots',
+	'cfg-hosts': 'hosts',
+	'cfg-defaults-bugs': 'defaults.bugs',
+	'cfg-defaults-scm': 'defaults.scm',
+	'cfg-defaults-autoDiscover': 'defaults.autoDiscover',
+	'cfg-defaults-max': 'defaults.maxAutoDiscovered',
+	'cfg-scan-ignore': 'scan.ignorePatterns',
+	'cfg-agent-preset': 'defaults.agent',
+	'cfg-agent-command': 'defaults.agent.command',
+	'cfg-agent-args': 'defaults.agent.args',
+	'cfg-agent-cwd': 'defaults.agent.cwd',
+	'cfg-defaults-autofixModel': 'defaults.autofixModel',
+	'cfg-defaults-autofixTimeout': 'defaults.autofixTimeout',
+	'cfg-defaults-mergeBlock': 'defaults.merge.blockOnChangesRequested',
+	'cfg-scan-preset': 'scan.agent',
+	'cfg-scan-command': 'scan.agent.command',
+	'cfg-scan-args': 'scan.agent.args',
+	'cfg-scan-model': 'scan.model',
+	'cfg-scan-verifierModel': 'scan.verifierModel',
+	'cfg-scan-verifierBatch': 'scan.verifierBatch',
+	'cfg-scan-verifierEndpoint': 'scan.verifierEndpoint',
+	'cfg-scan-verifierApiKeyEnv': 'scan.verifierApiKeyEnv',
+	'cfg-scan-enabled': 'scan.enabled',
+	'cfg-scan-max': 'scan.maxFindingsPerScan',
+	'cfg-scan-keepPromoted': 'scan.keepPromoted',
+	'cfg-scan-interval': 'scan.daemon.intervalMinutes',
+	'cfg-scan-chunk': 'scan.daemon.chunkSize',
+	'cfg-scan-maxPRsPerDay': 'scan.limits.maxPRsPerDay',
+	'cfg-scan-maxPRsPerTick': 'scan.limits.maxPRsPerTick',
+	'cfg-notify-type': 'notify',
+	'cfg-notify-cmd': 'notify.cmd',
+	'cfg-notify-exec-cmd': 'notify.command',
+	'cfg-notify-exec-args': 'notify.args',
+	'cfg-notify-webhook-url': 'notify.url',
+	'cfg-notify-webhook-method': 'notify.method',
+	'cfg-notify-webhook-headers': 'notify.headers',
+	'cfg-notify-webhook-body': 'notify.body',
+	'cfg-notify-script-path': 'notify.path',
+	'cfg-serve-host': 'serve.host',
+	'cfg-serve-port': 'serve.port',
+	'cfg-serve-token': 'serve.token',
+};
+export function configKeyForEl(el) {
+	const f = el.getAttribute && el.getAttribute('data-f');
+	if (f) {
+		const card = el.closest ? el.closest('[data-repo]') : null;
+		const repo = card && card.dataset.repo;
+		return repo ? `repos["${repo}"].${f}` : f;
+	}
+	const cat =
+		el.getAttribute &&
+		((el.hasAttribute('data-scan-cat-enabled') && [
+			'enabled',
+			el.getAttribute('data-scan-cat-enabled'),
+		]) ||
+			(el.hasAttribute('data-scan-cat-schedule') && [
+				'schedule',
+				el.getAttribute('data-scan-cat-schedule'),
+			]) ||
+			(el.hasAttribute('data-scan-cat-action') && [
+				'action',
+				el.getAttribute('data-scan-cat-action'),
+			]) ||
+			(el.hasAttribute('data-scan-cat-minconf') && [
+				'minConfidence',
+				el.getAttribute('data-scan-cat-minconf'),
+			]) ||
+			(el.hasAttribute('data-scan-cat-verifier') && [
+				'verifierModel',
+				el.getAttribute('data-scan-cat-verifier'),
+			]) ||
+			(el.hasAttribute('data-scan-cat-vbatch') && [
+				'verifierBatch',
+				el.getAttribute('data-scan-cat-vbatch'),
+			]));
+	if (cat) {
+		const card = el.closest ? el.closest('[data-repo]') : null;
+		const repo = card && card.dataset.repo;
+		const kp = `categories.${cat[1]}.${cat[0]}`;
+		return repo ? `repos["${repo}"].scan.${kp}` : `scan.${kp}`;
+	}
+	if (el.id && FIELD_KEY_BY_ID[el.id]) return FIELD_KEY_BY_ID[el.id];
+	return null;
+}
+export function annotateFieldKeys() {
+	const pane = document.getElementById('configPane');
+	if (!pane) return;
+	pane.querySelectorAll('.field-key').forEach((b) => b.remove());
+	const skip = new Set([
+		'config-repos-search',
+		'cfg-add-repo',
+		'cfg-new-path',
+		'cfg-raw',
+	]);
+	pane.querySelectorAll('input, select, textarea').forEach((el) => {
+		if (el.id && skip.has(el.id)) return;
+		const key = configKeyForEl(el);
+		if (!key) return;
+		const lab = el.previousElementSibling;
+		if (
+			!lab ||
+			!lab.classList ||
+			!lab.classList.contains('config-label') ||
+			lab.querySelector('.field-key')
+		)
+			return;
+		const b = document.createElement('button');
+		b.type = 'button';
+		b.className = 'field-key';
+		b.title = 'Copy config key';
+		b.dataset.key = key;
+		b.innerHTML = `<span>${esc(key)}</span><span aria-hidden="true">⧉</span>`;
+		b.addEventListener('click', async (e) => {
+			e.stopPropagation();
+			try {
+				await navigator.clipboard.writeText(key);
+				showToast('Copied ' + key);
+			} catch {
+				showToast('Copy failed');
+			}
+		});
+		lab.appendChild(b);
+	});
+}
+
+export async function renderConfig() {
+	// never clobber dirty edits — e.g. auto-refresh race or stray render() while typing
+	if (
+		S.configDirty &&
+		S.configData &&
+		document.getElementById('configPane')
+	) {
+		renderConfigRail();
+		renderConfigSection();
+		return;
+	}
+	document
+		.getElementById('app')
+		.setAttribute('data-config-density', 'linear');
+	$app.innerHTML = `<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane"><div class="meta">Loading config…</div></div></div>`;
+	try {
+		const r = await fetch('/api/config');
+		const j = await r.json();
+		// if we became dirty while fetching, keep the user's edits (don't overwrite S.configData)
+		if (S.configDirty && S.configData) {
+			try {
+				const ap = await fetch('/api/agent-presets');
+				if (ap.ok) S.agentPresetsCache = await ap.json();
+			} catch {}
+			renderConfigRail();
+			renderConfigSection();
+			return;
+		}
+		S.configData = j.config || {};
+		S.configErrors = j.errors || [];
+		S.configSnapshot = JSON.parse(JSON.stringify(S.configData));
+		try {
+			applyTheme(resolveTheme());
+		} catch {}
+		try {
+			const ap = await fetch('/api/agent-presets');
+			if (ap.ok) S.agentPresetsCache = await ap.json();
+		} catch {}
+		renderConfigRail();
+		renderConfigSection();
+	} catch (e) {
+		const pane = document.getElementById('configPane');
+		if (pane)
+			pane.innerHTML = `<div class="x-config-01">Failed to load config: ${esc(e.message)}</div>`;
+	}
+}
+
+export function renderConfigRail() {
+	const rail = document.getElementById('configRail');
+	if (!rail || !S.configData) return;
+	const railItem = (id, label) =>
+		`<div class="config-rail-item ${S.configSection === id && !S.configRepo ? 'active' : ''}" data-config-section="${id}" role="tab" aria-selected="${S.configSection === id && !S.configRepo}" tabindex="0">${label}</div>`;
+	let h = `<div class="config-rail-group">Source</div>`;
+	h += railItem('discovery', 'Discovery');
+	h += `<div class="config-rail-group">Intelligence</div>`;
+	h += railItem('automation', 'Automation');
+	h += railItem('scanning', 'Scanning');
+	h += `<div class="config-rail-group">Platform</div>`;
+	h += railItem('notifications', 'Notifications');
+	h += railItem('network', 'Network');
+	h += `<div class="config-rail-group">Display</div>`;
+	h += railItem('appearance', 'Appearance');
+	h += `<div class="config-rail-group">Repos</div>`;
+	const counts = {};
+	if (S.overview)
+		for (const r of S.overview.repos)
+			counts[r.repo] =
+				(r.pendingBugs || []).length + (r.openPRs || []).length;
+	const allKeys = S.overview
+		? S.overview.repos.map((r) => r.repo)
+		: Object.keys(S.configData.repos || {});
+	const top = [...new Set(allKeys)]
+		.sort(
+			(a, b) =>
+				(counts[b] || 0) - (counts[a] || 0) ||
+				(S.overview
+					? a.localeCompare(b)
+					: String(a).localeCompare(String(b))),
+		)
+		.slice(0, 5);
+	for (const repo of top) {
+		const active = S.configSection === 'repos' && S.configRepo === repo;
+		h += `<div class="config-rail-item ${active ? 'active' : ''}" data-config-section="repos" data-config-repo="${esc(repo)}" role="tab" aria-selected="${active}" tabindex="0" title="${esc(repo)}"><span class="x-config-55 x-config-55--ellipsis">${esc(repo)}</span></div>`;
+	}
+	const total = S.overview
+		? S.overview.repos.length
+		: Object.keys(S.configData.repos || {}).length;
+	const listActive = S.configSection === 'repos' && !S.configRepo;
+	if (total > 5)
+		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">More… →</div>`;
+	else
+		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">All repos →</div>`;
+	rail.innerHTML = h;
+	rail.querySelectorAll('[data-config-section]').forEach((el) => {
+		const go = () =>
+			configNavigate(
+				el.dataset.configSection,
+				el.dataset.configRepo || null,
+			);
+		el.addEventListener('click', go);
+		el.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				go();
+			}
+		});
+	});
+}
+
+export function configNavigate(section, repo) {
+	if (section === 'repos' && repo) S.configTab = 'overview';
+	if (S.configDirty) {
+		showDirtyModal(() => {
+			S.configDirty = false;
+			S.configSection = section;
+			S.configRepo = repo;
+			replaceUrl();
+			renderConfig();
+		});
+		return;
+	}
+	S.configSection = section;
+	S.configRepo = repo;
+	replaceUrl();
+	renderConfig();
+}
+
+export function showDirtyModal(onDiscard) {
+	const box = document.getElementById('modalBox');
+	box.innerHTML = `<div class="x-pr-01"><h3 class="x-config-02">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div class="x-repo-11"><button class="btn" id="dm-cancel">Cancel</button><button class="btn" id="dm-discard">Discard</button><button class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta x-repo-13"></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	document.getElementById('dm-cancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	document.getElementById('dm-discard').onclick = () => {
+		document.getElementById('modal').classList.remove('open');
+		onDiscard();
+	};
+	document.getElementById('dm-save').onclick = async () => {
+		const out = document.getElementById('dm-out');
+		out.textContent = 'Saving…';
+		const ok = await saveConfigGlobal();
+		if (ok) {
+			document.getElementById('modal').classList.remove('open');
+			onDiscard();
+		} else out.textContent = 'Save failed — fix errors first';
+	};
+}
+
+export function markConfigDirty() {
+	S.configDirty = true;
+	updateConfigSaveBar();
+}
+
+export function renderConfigSection() {
+	const pane = document.getElementById('configPane');
+	if (!pane || !S.configData) return;
+	const prevY = window.scrollY;
+	const detailsOpen = new Map();
+	pane.querySelectorAll('details[id]').forEach((dt) =>
+		detailsOpen.set(dt.id, dt.open),
+	);
+	// preserve dirty inputs across re-renders (e.g. repos search filtering or stray render() calls)
+	let dirtySnapshot = null;
+	let dirtyFocus = null;
+	if (S.configDirty) {
+		dirtySnapshot = new Map();
+		pane.querySelectorAll('input, select, textarea').forEach((el) => {
+			const key =
+				el.id ||
+				el.getAttribute('data-f') ||
+				el.getAttribute('data-scan-cat-enabled') ||
+				el.getAttribute('data-scan-cat-schedule') ||
+				el.getAttribute('data-scan-cat-action') ||
+				el.getAttribute('data-scan-cat-minconf') ||
+				el.getAttribute('data-scan-cat-verifier') ||
+				el.getAttribute('data-scan-cat-vbatch') ||
+				el.getAttribute('data-scan-cat-verifier') ||
+				el.getAttribute('data-scan-cat-vbatch');
+			if (!key) return;
+			const k =
+				el.tagName === 'INPUT' && el.type === 'checkbox'
+					? key + ':checked'
+					: key;
+			dirtySnapshot.set(
+				k,
+				el.type === 'checkbox' ? el.checked : el.value,
+			);
+			if (document.activeElement === el) {
+				try {
+					dirtyFocus = {
+						key: k,
+						start: el.selectionStart,
+						end: el.selectionEnd,
+					};
+				} catch {
+					dirtyFocus = { key: k };
+				}
+			}
+		});
+	}
+	let body = '';
+	if (S.configSection === 'discovery') body = cfgDiscoveryHtml();
+	else if (S.configSection === 'automation') body = cfgAutomationHtml();
+	else if (S.configSection === 'scanning') body = cfgScanningHtml();
+	else if (S.configSection === 'network') body = cfgNetworkHtml();
+	else if (
+		S.configSection === 'notifications' ||
+		S.configSection === 'notify'
+	)
+		body = cfgNotifyHtml();
+	else if (S.configSection === 'appearance') body = cfgAppearanceHtml();
+	else if (S.configSection === 'repos')
+		body = S.configRepo
+			? cfgRepoDetailHtml(S.configRepo)
+			: cfgReposListHtml();
+	else body = cfgDiscoveryHtml();
+	const errorsHtml = S.configErrors.length
+		? `<div class="x-config-03"><b>Validation:</b><br>${S.configErrors.map(esc).join('<br>')}</div>`
+		: '';
+	const focusHtml =
+		S.globalRepo != null
+			? `<div class="x-config-04">Focused on <span class="mono x-config-05">${esc(S.globalRepo)}</span>. Clear the header selector to edit everything.</div>`
+			: '';
+	pane.innerHTML =
+		errorsHtml +
+		focusHtml +
+		body +
+		cfgAdvancedHtml() +
+		`<div id="config-pane-out"></div>`;
+	updateConfigSaveBar();
+	wireConfigSection();
+	annotateFieldKeys();
+	detailsOpen.forEach((wasOpen, id) => {
+		const dt = document.getElementById(id);
+		if (dt && wasOpen) {
+			dt.open = true;
+			if (id === 'config-advanced') pane.classList.add('show-field-keys');
+		}
+	});
+	if (dirtySnapshot) {
+		pane.querySelectorAll('input, select, textarea').forEach((el) => {
+			const key =
+				el.id ||
+				el.getAttribute('data-f') ||
+				el.getAttribute('data-scan-cat-enabled') ||
+				el.getAttribute('data-scan-cat-schedule') ||
+				el.getAttribute('data-scan-cat-action') ||
+				el.getAttribute('data-scan-cat-minconf') ||
+				el.getAttribute('data-scan-cat-verifier') ||
+				el.getAttribute('data-scan-cat-vbatch') ||
+				el.getAttribute('data-scan-cat-verifier') ||
+				el.getAttribute('data-scan-cat-vbatch');
+			if (!key) return;
+			const k =
+				el.tagName === 'INPUT' && el.type === 'checkbox'
+					? key + ':checked'
+					: key;
+			if (dirtySnapshot.has(k)) {
+				if (el.type === 'checkbox') el.checked = dirtySnapshot.get(k);
+				else el.value = dirtySnapshot.get(k);
+			}
+		});
+		if (dirtyFocus) {
+			let target = null;
+			pane.querySelectorAll('input, select, textarea').forEach((el) => {
+				const key =
+					el.id ||
+					el.getAttribute('data-f') ||
+					el.getAttribute('data-scan-cat-enabled') ||
+					el.getAttribute('data-scan-cat-schedule') ||
+					el.getAttribute('data-scan-cat-action') ||
+					el.getAttribute('data-scan-cat-minconf') ||
+					el.getAttribute('data-scan-cat-verifier') ||
+					el.getAttribute('data-scan-cat-vbatch') ||
+					el.getAttribute('data-scan-cat-verifier') ||
+					el.getAttribute('data-scan-cat-vbatch');
+				if (!key) return;
+				const k =
+					el.tagName === 'INPUT' && el.type === 'checkbox'
+						? key + ':checked'
+						: key;
+				if (k === dirtyFocus.key) target = el;
+			});
+			if (target) {
+				target.focus();
+				try {
+					if (dirtyFocus.start != null)
+						target.setSelectionRange(
+							dirtyFocus.start,
+							dirtyFocus.end,
+						);
+				} catch {}
+			}
+		}
+	}
+	if (window.scrollY !== prevY) window.scrollTo(0, prevY);
+}
+
+export function cfgDiscoveryHtml() {
+	const d = S.configData.defaults || {};
+	const dBugs = d.bugs || 'github';
+	const dScm = d.scm || 'github';
+	const dAuto = d.autoDiscover !== false;
+	const dMax = d.maxAutoDiscovered ?? 50;
+	const dMergeBlock = normalizeMergeConfigClient(
+		d.merge,
+	).blockOnChangesRequested;
+	const hosts = S.configData.hosts || {};
+	const hostsLines = Object.entries(hosts)
+		.map(([h, scm]) => `${h}=${scm}`)
+		.join('\n');
+	const scan = S.configData.scan || {};
+	return `<div class="config-section-head"><h2>Discovery</h2><div class="meta">Scan roots · hosts · defaults</div></div><div class="config-card"><h4>Scan roots</h4><div class="meta">one per line · depth 4</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input x-config-14">${esc((S.configData.scanRoots || []).join('\n'))}</textarea></div>
+  <div class="config-card x-config-15"><h4>Hosts</h4><div class="meta">host = scm</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input x-config-14">${esc(hostsLines)}</textarea></div>
+  <div class="config-card config-card--divided x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">block merge on changes-requested</span></div><div class="x-repo-13"><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></div>
+  <div class="config-card x-config-15"><h4>Ignore</h4>${cfgLabel('scan.ignorePatterns')}<textarea id="cfg-scan-ignore" class="config-input x-config-24">${esc((scan.ignorePatterns || []).join('\n'))}</textarea></div>`;
+}
+
+export function cfgAutomationHtml() {
+	const presets = S.agentPresetsCache.presets || {};
+	const dflts = S.configData.defaults || {};
+	const rawAgent = dflts.agent;
+	const curAgent =
+		typeof rawAgent === 'string'
+			? presets[rawAgent]
+				? {
+						command: presets[rawAgent].command,
+						args: [...presets[rawAgent].args],
+						cwd: presets[rawAgent].cwd || '',
+					}
+				: { command: rawAgent, args: ['{prompt}'], cwd: '{worktree}' }
+			: {
+					command: (rawAgent && rawAgent.command) || 'opencode',
+					args:
+						rawAgent && Array.isArray(rawAgent.args)
+							? rawAgent.args
+							: null,
+					cwd:
+						rawAgent && typeof rawAgent.cwd === 'string'
+							? rawAgent.cwd
+							: null,
+				};
+	const matchKey =
+		Object.entries(presets).find(
+			([k, pr]) =>
+				pr.command === curAgent.command &&
+				(!curAgent.args ||
+					JSON.stringify(pr.args) ===
+						JSON.stringify(curAgent.args)) &&
+				(curAgent.cwd == null ||
+					(pr.cwd || '') === (curAgent.cwd || '')),
+		)?.[0] || 'custom';
+	const agentOpts =
+		Object.entries(presets)
+			.map(
+				([k, pr]) =>
+					`<option value="${esc(k)}" ${matchKey === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
+			)
+			.join('') +
+		`<option value="custom" ${matchKey === 'custom' ? 'selected' : ''}>custom…</option>`;
+	const scan = S.configData.scan || {
+		agent: 'opencode',
+		model: null,
+		verifierModel: null,
+		verifierBatch: true,
+		verifierEndpoint: null,
+		verifierApiKeyEnv: null,
+	};
+	const scanAgentRaw = scan.agent || 'opencode';
+	const scanAgentStr =
+		typeof scanAgentRaw === 'string'
+			? scanAgentRaw
+			: scanAgentRaw.command || 'opencode';
+	const isScanPreset = !!presets[scanAgentStr];
+	const scanPresetOpts =
+		Object.entries(presets)
+			.map(
+				([k, pr]) =>
+					`<option value="${esc(k)}" ${scanAgentStr === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
+			)
+			.join('') +
+		`<option value="custom" ${!isScanPreset ? 'selected' : ''}>custom…</option>`;
+	const scanAgentCmd =
+		typeof scanAgentRaw === 'string'
+			? presets[scanAgentRaw]?.command || scanAgentRaw
+			: scanAgentRaw.command || 'opencode';
+	const scanAgentArgs =
+		typeof scanAgentRaw === 'string'
+			? (presets[scanAgentRaw]?.args || ['{prompt}']).join('\n')
+			: Array.isArray(scanAgentRaw.args)
+				? scanAgentRaw.args.join('\n')
+				: '{prompt}';
+	const ph = (S.agentPresetsCache.placeholders || [])
+		.map(
+			(v) =>
+				`<span class="x-config-39"><span class="x-pr-83">${esc(v)}</span> ${esc((S.agentPresetsCache.help || {})[v] || '')}</span>`,
+		)
+		.join('');
+	const scanHelp =
+		S.agentPresetsCache.scanHelp || S.agentPresetsCache.help || {};
+	const scanPh = (S.agentPresetsCache.placeholders || [])
+		.map(
+			(v) =>
+				`<span class="x-config-39"><span class="x-pr-83">${esc(v)}</span> ${esc(scanHelp[v] || '')}</span>`,
+		)
+		.join('');
+	const dAutofixModel = dflts.autofixModel || '';
+	const dAutofixTimeout = dflts.autofixTimeout || '15m';
+	return `<div class="config-section-head"><h2>◈ Automation</h2><div class="meta">Agents, models, verifiers in one hub.</div></div>
+  <div class="x-config-86"><div class="config-card config-card--divided"><h4>Autofix agent</h4><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input x-config-49">${esc((curAgent.args || ['{prompt}']).join('\n'))}</textarea></div><div class="x-repo-13">${cfgLabel('cwd (blank = inherit devflow’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd || '')}" placeholder="{worktree}" class="config-input"></div><div class="mono x-config-41">Placeholders:<br>${ph}</div><div class="x-config-21"><div>${cfgLabel('autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div></div>
+  <div class="config-card config-card--divided"><h4>Scan agent</h4><div>${cfgLabel('preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-scan-args" class="config-input x-config-22">${esc(scanAgentArgs)}</textarea></div><div class="mono x-config-41">Placeholders:<br>${scanPh}</div><div class="x-repo-13">${cfgLabel('scan model (dashed = inherit agent default)')}<input id="cfg-scan-model" value="${esc(scan.model || '')}" placeholder="agent default" class="config-input input--inherit"></div></div>
+  <div class="config-card config-card--divided"><h4>Verifier</h4><div class="x-config-21"><div>${cfgLabel('model')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel || '')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch !== false ? 'selected' : ''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch === false ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div><div class="x-config-21"><div>${cfgLabel('endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint || '')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv || '')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta x-config-25">leave blank to disable. Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div></div>
+`;
+}
+
+export function cfgScanningHtml() {
+	const scan = S.configData.scan || {
+		enabled: false,
+		agent: 'opencode',
+		model: null,
+		maxFindingsPerScan: 5,
+		limits: { maxPRsPerDay: 3, maxPRsPerTick: 2 },
+		daemon: { intervalMinutes: 60, chunkSize: 50 },
+		ignorePatterns: [],
+		categories: {},
+	};
+	const limits = scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 };
+	const cats = scan.categories || {};
+	function catRow(k, meta) {
+		const v = cats[k] || {
+			enabled: k === 'doc-drift',
+			schedule: k === 'doc-drift' ? 'diff-and-full' : 'full-only',
+			action: k === 'doc-drift' ? 'pr' : 'pr',
+		};
+		const action = v.action || (k === 'doc-drift' ? 'pr' : 'pr');
+		return `<tr><td class="x-config-06"><span class="mono x-config-07">${esc(k)}</span><div class="meta x-config-08">${esc(meta.desc)}</div></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
+	}
+	const catRows = [
+		['doc-drift', { label: 'Doc drift', desc: 'README vs code' }],
+		['dead-code', { label: 'Dead code', desc: 'Unused exports' }],
+	]
+		.map(([k, meta]) => catRow(k, meta))
+		.join('');
+	const extraCats = Object.keys(cats)
+		.filter((k) => !['doc-drift', 'dead-code'].includes(k))
+		.map((k) => {
+			const v = cats[k];
+			const action = v.action || 'issue';
+			return `<tr><td class="x-config-06"><span class="mono x-config-12">${esc(k)}</span></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
+		})
+		.join('');
+	function advRow(k, labelHtml) {
+		const v = cats[k] || {};
+		const minConf =
+			v.minConfidence || (k === 'doc-drift' ? 'medium' : 'high');
+		const vModel = v.verifierModel || '';
+		const vBatch = v.verifierBatch !== false;
+		return `<tr><td class="x-config-06">${labelHtml}</td><td class="x-config-06"><select data-scan-cat-minconf="${esc(k)}" class="config-input x-config-10"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="x-config-06"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" class="config-input x-config-11"></td><td class="x-config-06"><select data-scan-cat-vbatch="${esc(k)}" class="config-input x-config-11"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
+	}
+	const advRows = [
+		['doc-drift', `<span class="mono x-config-07">doc-drift</span>`],
+		['dead-code', `<span class="mono x-config-07">dead-code</span>`],
+		...Object.keys(cats)
+			.filter((k) => !['doc-drift', 'dead-code'].includes(k))
+			.map((k) => [k, `<span class="mono x-config-12">${esc(k)}</span>`]),
+	]
+		.map(([k, label]) => advRow(k, label))
+		.join('');
+	return `
+  <div class="config-section-head"><h2>Scanning</h2><label class="switch"><input type="checkbox" id="cfg-scan-enabled" ${scan.enabled ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${scan.enabled ? 'Enabled' : 'Disabled'}</span></div>
+  <div class="config-card config-card--divided x-config-15"><div class="meta x-config-16">Progressive, chunked scan staged locally — promote to GitHub/Forgejo, autofix, or dismiss. Daemon runs inside <span class="mono">serve</span> (30s check, respects interval).</div>
+    <div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-scan-keepPromoted" ${scan.keepPromoted ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">Keep promoted in queue</span><span class="meta x-config-19">Detail repos keep GitHub promotions visible until closed/merged</span></div>
+    <div class="config-cols-3"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes || 60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize || 50))}" class="config-input"></div><div>${cfgLabel('max per tick')}<input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan || 5))}" class="config-input"></div></div>
+    <div class="x-config-27"><h4 class="x-config-28">Categories</h4><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-32">On</th><th class="x-config-31">Schedule</th><th class="x-config-31">Action</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta x-config-33">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox.</div></div>
+  </div>
+  <details class="config-card x-config-15" id="cfg-scan-advanced"><summary>Advanced — limits & per-category overrides</summary><div class="x-config-23"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay || 3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick || 2))}" class="config-input"></div></div><div class="meta x-config-25">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
+  <div class="x-config-27"><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-31">Min conf</th><th class="x-config-31">Verifier</th><th class="x-config-31">Batch</th></tr></thead><tbody>${advRows}</tbody></table><div class="meta x-config-33">Min confidence gates staging. Verifier empty = inherit Automation hub global.</div></div></details>`;
+}
+
+export function cfgNetworkHtml() {
+	const serve = S.configData.serve || { host: '127.0.0.1', port: 4747 };
+	const hosts = S.configData.hosts || {};
+	const hostsLines = Object.entries(hosts)
+		.map(([h, s]) => `${h}=${s}`)
+		.join('\n');
+	const tokenMasked = serve.token ? '••••••••••••••••' : '';
+	const tokenHasValue = !!serve.token;
+	return `<div class="config-section-head"><h2>Network</h2></div><div class="config-card config-card--divided"><div class="x-config-21"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host || '127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta x-config-34">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">DEVFLOW_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port || 4747))}" class="config-input"><div class="meta x-config-34"><span class="mono">DEVFLOW_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div><div class="x-config-15">${cfgLabel('serve.token')} <div class="x-repo-12"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? tokenMasked + ' (saved) — enter new to replace' : 'leave empty to disable — prefer DEVFLOW_TOKEN env (≥16 chars)'}" class="config-input x-config-35" autocomplete="off"><button class="btn x-config-36" id="cfg-serve-token-generate" type="button">Generate</button>${tokenHasValue ? `<label class="x-config-37"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}</div><div class="meta x-config-34">${tokenHasValue ? '<span class="x-config-38">● token set in file</span> — env <span class="mono">DEVFLOW_TOKEN</span> wins if set. Check clear + save to remove. <span class="mono">Generate</span> fills a 64-hex token — save to persist.' : 'Opt-in auth for VPS: all <span class="mono">/api/*</span> + dashboard require bearer or cookie except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates 64-hex (same as <span class="mono">openssl rand -hex 32</span>). Prefer <span class="mono">DEVFLOW_TOKEN</span> env over file.'} Direct loopback without proxy headers still bypasses.</div></div></div>`;
+}
+
+export function cfgNotifyHtml() {
+	const n = S.configData.notify;
+	let notifyStr = '';
+	let notifyType = 'auto';
+	if (n == null) notifyType = 'off';
+	else if (typeof n === 'string') notifyType = n;
+	else if (typeof n === 'object' && n.type) notifyType = n.type;
+	// prepare fields per type
+	const isObj = typeof n === 'object' && n !== null;
+	const cmd = isObj && n.type === 'command' ? n.cmd || '' : '';
+	const execCmd = isObj && n.type === 'exec' ? n.command || '' : '';
+	const execArgs =
+		isObj && n.type === 'exec' && Array.isArray(n.args)
+			? n.args.join('\n')
+			: '';
+	const webhookUrl = isObj && n.type === 'webhook' ? n.url || '' : '';
+	const webhookMethod =
+		isObj && n.type === 'webhook' ? n.method || 'POST' : 'POST';
+	const webhookBody = isObj && n.type === 'webhook' ? n.body || '' : '';
+	const webhookHeaders =
+		isObj && n.type === 'webhook' && n.headers
+			? JSON.stringify(n.headers, null, 2)
+			: '';
+	const scriptPath = isObj && n.type === 'script' ? n.path || '' : '';
+	const rawJson =
+		(isObj && !['command', 'exec', 'webhook', 'script'].includes(n.type)) ||
+		(typeof n === 'string' && !['auto', 'off'].includes(n))
+			? JSON.stringify(n, null, 2)
+			: '';
+	const showRaw = !!rawJson;
+	const notifyPlaceholders = [
+		['{title}', 'title'],
+		['{message}', 'message'],
+		['{subtitle}', 'subtitle'],
+		['{repo}', 'owner/repo'],
+		['{pr}', 'PR number'],
+		['{bugId}', 'bug id'],
+		['{ci}', 'CI status'],
+	]
+		.map(
+			([k, v]) =>
+				`<span class="x-config-39"><span class="x-pr-83">${esc(k)}</span> ${esc(v)}</span>`,
+		)
+		.join('');
+	return `<div class="config-section-head"><h2>Notifications</h2></div><div class="config-card config-card--divided"><div class="meta x-config-40">Global <span class="mono">notify</span>. Per-repo <span class="mono">repos[repo].notify</span> overrides. Precedence <span class="mono">repos[repo].notify ?? config.notify ?? "auto"</span>. Failures → <span class="mono">~/.cache/devflow/notify.log</span>.</div><div class="mono x-config-41">Placeholders:<br>${notifyPlaceholders}</div>${cfgLabel('type')}<select id="cfg-notify-type" class="config-input"><option value="auto" ${notifyType === 'auto' ? 'selected' : ''}>auto — osascript → notify-send → noop</option><option value="off" ${notifyType === 'off' ? 'selected' : ''}>off — disabled</option><option value="command" ${notifyType === 'command' ? 'selected' : ''}>command — shell (bash -c)</option><option value="exec" ${notifyType === 'exec' ? 'selected' : ''}>exec — direct binary</option><option value="webhook" ${notifyType === 'webhook' ? 'selected' : ''}>webhook — HTTP POST</option><option value="script" ${notifyType === 'script' ? 'selected' : ''}>script — file</option><option value="custom" ${showRaw ? 'selected' : ''}>custom — raw JSON</option></select><div id="cfg-notify-hints" class="meta x-pr-93"></div><div id="cfg-notify-fields"></div></div><div class="config-card x-config-15"><h4>Per-repo notify</h4><div class="meta x-config-13">Edit a repo → <span class="mono">notify</span> to override. Current global shown below — leave per-repo blank to inherit.</div><div class="mono x-config-42">Current global: <span class="x-pr-83">${esc(typeof n === 'string' ? n : n == null ? 'null' : JSON.stringify(n))}</span></div></div>`;
+}
+export function getNotifyFormValues() {
+	const t = document.getElementById('cfg-notify-type')?.value || 'auto';
+	if (t === 'auto') return 'auto';
+	if (t === 'off') return 'off';
+	if (t === 'custom') {
+		const raw = document.getElementById('cfg-notify-raw')?.value.trim();
+		if (!raw) return 'auto';
+		try {
+			return JSON.parse(raw);
+		} catch {
+			return raw;
+		}
+	}
+	if (t === 'command') {
+		const cmd = document.getElementById('cfg-notify-cmd')?.value || '';
+		return { type: 'command', cmd };
+	}
+	if (t === 'exec') {
+		const command =
+			document.getElementById('cfg-notify-exec-cmd')?.value.trim() || '';
+		const args = (
+			document.getElementById('cfg-notify-exec-args')?.value || ''
+		)
+			.split(/\n/)
+			.map((s) => s.trim())
+			.filter(Boolean);
+		return { type: 'exec', command, ...(args.length ? { args } : {}) };
+	}
+	if (t === 'webhook') {
+		const url =
+			document.getElementById('cfg-notify-webhook-url')?.value.trim() ||
+			'';
+		const method =
+			document
+				.getElementById('cfg-notify-webhook-method')
+				?.value.trim() || 'POST';
+		const body =
+			document.getElementById('cfg-notify-webhook-body')?.value || '';
+		let headers = null;
+		try {
+			const h = document
+				.getElementById('cfg-notify-webhook-headers')
+				?.value.trim();
+			if (h) headers = JSON.parse(h);
+		} catch {}
+		const out = { type: 'webhook', url };
+		if (method && method !== 'POST') out.method = method;
+		if (headers) out.headers = headers;
+		if (body) out.body = body;
+		return out;
+	}
+	if (t === 'script') {
+		const p =
+			document.getElementById('cfg-notify-script-path')?.value.trim() ||
+			'';
+		return { type: 'script', path: p };
+	}
+	return 'auto';
+}
+export function updateNotifyFields() {
+	const n = S.configData.notify;
+	const isObj = typeof n === 'object' && n !== null;
+	const curType =
+		document.getElementById('cfg-notify-type')?.value ||
+		(n == null
+			? 'off'
+			: typeof n === 'string'
+				? n
+				: isObj && n.type
+					? n.type
+					: 'auto');
+	const container = document.getElementById('cfg-notify-fields');
+	const hints = document.getElementById('cfg-notify-hints');
+	if (!container) return;
+	let html = '';
+	let hint = '';
+	if (curType === 'auto')
+		hint =
+			'Probes <span class="mono">osascript</span> then <span class="mono">notify-send</span>, else no-op. Works on macOS and Linux.';
+	else if (curType === 'off') hint = 'No notifications.';
+	else if (curType === 'command') {
+		const cmd = isObj && n.type === 'command' ? n.cmd || '' : '';
+		html = `${cfgLabel('cmd (bash -c, placeholders allowed)')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="meta x-config-34">Shell — prefer <span class="mono">exec</span> to avoid injection.</div>`;
+		hint =
+			"Example: <span class=\"mono\">notify-send '{title}' '{message}'</span> or <span class=\"mono\">curl -X POST ... '{repo}'</span>";
+	} else if (curType === 'exec') {
+		const command = isObj && n.type === 'exec' ? n.command || '' : '';
+		const args =
+			isObj && n.type === 'exec' && Array.isArray(n.args)
+				? n.args.join('\n')
+				: '';
+		html = `${cfgLabel('command')}<input id="cfg-notify-exec-cmd" value="${esc(command)}" placeholder="/usr/bin/notify-send" class="config-input"><div class="x-repo-13">${cfgLabel('args (one per line, placeholders allowed)')}<textarea id="cfg-notify-exec-args" placeholder="{title}&#10;{message}" class="config-input x-config-22">${esc(args)}</textarea></div>`;
+		hint = 'Direct exec via <span class="mono">execFile</span>, no shell.';
+	} else if (curType === 'webhook') {
+		const url = isObj && n.type === 'webhook' ? n.url || '' : '';
+		const method =
+			isObj && n.type === 'webhook' ? n.method || 'POST' : 'POST';
+		const body = isObj && n.type === 'webhook' ? n.body || '' : '';
+		const headers =
+			isObj && n.type === 'webhook' && n.headers
+				? JSON.stringify(n.headers, null, 2)
+				: '';
+		html = `${cfgLabel('url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="x-config-43"><div>${cfgLabel('method')}<input id="cfg-notify-webhook-method" value="${esc(method)}" class="config-input"></div><div>${cfgLabel('headers (JSON)')}<textarea id="cfg-notify-webhook-headers" placeholder='{"Authorization":"Bearer ..."}' class="config-input x-config-22">${esc(headers)}</textarea></div></div><div class="x-repo-13">${cfgLabel('body (placeholders allowed, blank = JSON payload)')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input x-config-22">${esc(body)}</textarea></div>`;
+		hint =
+			'5s timeout, failures → notify.log. Use <span class="mono">Authorization</span> via env-substituted wrapper, not plain config.';
+	} else if (curType === 'script') {
+		const p = isObj && n.type === 'script' ? n.path || '' : '';
+		html = `${cfgLabel('path')}<input id="cfg-notify-script-path" value="${esc(p)}" placeholder="~/bin/hook.sh" class="config-input"><div class="meta x-config-34">Executed with no args. Placeholders expanded in path.</div>`;
+	} else if (curType === 'custom') {
+		const raw =
+			isObj && !['command', 'exec', 'webhook', 'script'].includes(n.type)
+				? JSON.stringify(n, null, 2)
+				: typeof n === 'string' && !['auto', 'off'].includes(n)
+					? JSON.stringify(n, null, 2)
+					: '';
+		html = `${cfgLabel('raw JSON')}<textarea id="cfg-notify-raw" class="config-input x-config-44">${esc(raw)}</textarea>`;
+	}
+	container.innerHTML = html;
+	if (hints) hints.innerHTML = hint;
+	// wire new inputs to dirty
+	container.querySelectorAll('input, textarea, select').forEach((el) => {
+		el.addEventListener('input', markConfigDirty);
+		el.addEventListener('change', markConfigDirty);
+	});
+	annotateFieldKeys();
+}
+
+export function cfgAppearanceHtml() {
+	const resolved = resolveTheme();
+	const source = resolveSource();
+	const opts = ['light', 'dark']
+		.map((v) => {
+			const active = resolved === v;
+			const label = v === 'light' ? 'Light' : 'Dark';
+			return `<button class="theme-opt${active ? ' active' : ''}" data-theme-opt="${v}" role="tab" aria-selected="${active}">${label}</button>`;
+		})
+		.join('');
+	const showFollow = source !== 'system';
+	return (
+		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · shared default</div></div>` +
+		`<div class="config-card theme-card"><h4>Theme</h4><div class="theme-seg" role="tablist" aria-label="Theme">${opts}</div>` +
+		`<div class="meta theme-caption" id="theme-caption">${esc(themeCaption())}</div>` +
+		`<div class="meta">Unset means following the OS (Settings → Appearance). Picking a theme saves it as the shared default.</div>` +
+		(showFollow
+			? `<div><button class="btn" id="theme-follow">Follow system</button></div>`
+			: '') +
+		`</div>`
+	);
+}
+
+export function cfgReposListHtml() {
+	const allRepos = S.overview
+		? S.overview.repos.map((r) => r.repo).sort()
+		: Object.keys(S.configData.repos || {}).sort();
+	const q = S.configReposSearch.toLowerCase();
+	const filtered = allRepos.filter((r) => r.toLowerCase().includes(q));
+	let rows = '';
+	if (!allRepos.length) {
+		rows = `<div class="x-config-50">No repos yet — add scanRoots or create one below.<div class="x-config-27"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input x-config-51"><button class="btn x-config-52" id="cfg-add-repo-btn">Add repo</button></div></div>`;
+	} else if (!filtered.length) {
+		rows = `<div class="x-config-53">No repos match “${esc(S.configReposSearch)}”.</div>`;
+	} else {
+		for (const repo of filtered) {
+			const v = (S.configData.repos || {})[repo] || {};
+			const enabled = v.enabled !== false;
+			const isFocus = S.globalRepo != null && repo === S.globalRepo;
+			const dep =
+				v.deploy && v.deploy.type && v.deploy.type !== 'none'
+					? `<span class="x-pr-34">deploy</span>`
+					: `<span class="x-config-54">no deploy</span>`;
+			rows += `<div class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><span class="mono x-config-55">${esc(repo)}</span><span class="mono x-config-56">${esc(v.path || '')}</span>${dep}<label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label><span class="x-pr-84">›</span></div>`;
+		}
+	}
+	const hint =
+		S.globalRepo != null
+			? `<div class="mono x-config-57">Focused on ${esc(S.globalRepo)} — clear the header selector to multi-search.</div>`
+			: '';
+	return `<div class="config-card x-config-58"><div class="x-config-59"><span class="mono x-config-60">${filtered.length}${filtered.length !== allRepos.length ? ' / ' + allRepos.length : ''} repos</span><input id="config-repos-search" placeholder="Filter repos…" value="${esc(S.configReposSearch)}" class="config-input x-config-61">${hint}</div>${rows}</div>`;
+}
+
+export function cfgRepoDetailHtml(repo) {
+	const allRepos = S.overview
+		? S.overview.repos.map((r) => r.repo).sort()
+		: Object.keys(S.configData.repos || {}).sort();
+	if (!allRepos.includes(repo) && !(S.configData.repos || {})[repo]) {
+		return `<div class="config-card"><h4>Repo not found</h4><div class="meta x-config-62">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div>${cfgLabel('Local path')}<input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div class="x-config-27"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`;
+	}
+	const v = (S.configData.repos || {})[repo] || {};
+	const dep = v.deploy || {};
+	const type = dep.type || 'none';
+	const dflts = S.configData.defaults || {};
+	const dBugs = dflts.bugs || 'github';
+	const dScm = dflts.scm || 'github';
+	const bugsVal = v.bugs || '';
+	const scmVal = v.scm || '';
+	const prioStr = v.priorityLabels ? JSON.stringify(v.priorityLabels) : '';
+	const enabled = v.enabled !== false;
+	const scanV = v.scan || null;
+	const scanEnabledSel =
+		scanV == null || scanV.enabled == null ? '' : String(scanV.enabled);
+	const scanKeepSel =
+		scanV == null || scanV.keepPromoted == null
+			? ''
+			: String(scanV.keepPromoted);
+	const globalScanEnabled = S.configData.scan?.enabled
+		? 'enabled'
+		: 'disabled';
+	const globalKeep = S.configData.scan?.keepPromoted ? 'on' : 'off';
+	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
+		? S.configTab
+		: 'overview';
+	const autoN = (v.autofixModel ? 1 : 0) + (v.autofixTimeout ? 1 : 0);
+	const scanN = scanV
+		? (scanV.enabled != null ? 1 : 0) +
+			(scanV.keepPromoted != null ? 1 : 0) +
+			(scanV.verifierModel ? 1 : 0) +
+			(scanV.verifierBatch != null ? 1 : 0) +
+			(scanV.limits && Object.keys(scanV.limits).length ? 1 : 0) +
+			(scanV.ignorePatterns && scanV.ignorePatterns.length ? 1 : 0) +
+			Object.keys(scanV.categories || {}).length
+		: 0;
+	const _mCfg = normalizeMergeConfigClient(v.merge);
+	const _mStrat =
+		typeof v.merge === 'string' && v.merge !== ''
+			? v.merge
+			: _mCfg.strategy === 'squash' && !v.merge
+				? ''
+				: _mCfg.strategy;
+	const _mBlock = _mCfg.blockOnChangesRequested;
+	return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><button class="btn btn--review x-config-64" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t === 'overview' ? ' active' : ''}" data-config-tab="overview" role="tab" aria-selected="${t === 'overview'}" tabindex="0">Overview</div><div class="config-tab${t === 'deploy' ? ' active' : ''}" data-config-tab="deploy" role="tab" aria-selected="${t === 'deploy'}" tabindex="0">Deploy</div><div class="config-tab${t === 'automation' ? ' active' : ''}" data-config-tab="automation" role="tab" aria-selected="${t === 'automation'}" tabindex="0">Automation</div><div class="config-tab${t === 'scan' ? ' active' : ''}" data-config-tab="scan" role="tab" aria-selected="${t === 'scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t === 'overview' ? '' : ' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path || '')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!_mStrat ? 'selected' : ''}>squash (default)</option><option value="squash" ${_mStrat === 'squash' ? 'selected' : ''}>squash</option><option value="merge" ${_mStrat === 'merge' ? 'selected' : ''}>merge</option><option value="rebase" ${_mStrat === 'rebase' ? 'selected' : ''}>rebase</option></select></div><div>${cfgLabel('merge gate')}<label class="modal-check"><input type="checkbox" data-f="mergeBlock" ${_mBlock ? 'checked' : ''}> block on changes-requested</label></div></div></div><div class="config-card"><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input${bugsVal ? '' : ' input--inherit'}"><option value="" ${!bugsVal ? 'selected' : ''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal === 'github' ? 'selected' : ''}>github</option><option value="detail" ${bugsVal === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${bugsVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input${scmVal ? '' : ' input--inherit'}"><option value="" ${!scmVal ? 'selected' : ''}>default (${esc(dScm)})</option><option value="github" ${scmVal === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${scmVal === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${scmVal === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${scmVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div></div><div class="config-card"><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify === 'string' ? v.notify : JSON.stringify(v.notify, null, 2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
+</div></div><div class="config-overview-col"><div class="config-card config-card--link" data-goto-tab="automation" role="link" tabindex="0"><h4>Automation</h4>${cfgLabel('autofix model')}<div class="config-input${v.autofixModel ? '' : ' input--inherit'}">${v.autofixModel ? esc(v.autofixModel) : 'inherit (global ' + esc(dflts.autofixModel || 'agent default') + ')'}</div>${cfgLabel('autofix timeout')}<div class="config-input${v.autofixTimeout ? '' : ' input--inherit'}">${v.autofixTimeout ? esc(v.autofixTimeout) : 'inherit (global ' + esc(dflts.autofixTimeout || '15m') + ')'}</div><div class="meta">${autoN === 1 && v.autofixModel ? 'only this field is overridden' : autoN ? 'overridden fields show values — rest inherits the hub' : 'inherits Automation hub'}</div></div><div class="config-card config-card--link input--inherit" data-goto-tab="scan" role="link" tabindex="0"><h4>Scan</h4><div class="meta">${scanN ? scanN + ' override' + (scanN === 1 ? '' : 's') + ' — see Scan tab' : 'inherit'}</div></div></div></div></div><div data-config-tabpane="deploy"${t === 'deploy' ? '' : ' class="is-hidden"'}><div class="config-card config-card--divided"><div class="x-config-23"><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type === 'none' ? 'selected' : ''}>none</option><option value="ssh-pull" ${type === 'ssh-pull' ? 'selected' : ''}>ssh-pull</option><option value="docker" ${type === 'docker' ? 'selected' : ''}>docker</option><option value="script" ${type === 'script' ? 'selected' : ''}>script</option></select></div></div><div class="x-config-67" data-deploy-fields><div class="x-config-21"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host || '')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir || '')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post || '')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd || '')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe || '')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="x-config-68">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div></div></div><div data-config-tabpane="automation"${t === 'automation' ? '' : ' class="is-hidden"'}><div class="config-card"><div class="x-repo-13">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel || '')}" placeholder="inherit (global ${esc(dflts.autofixModel || 'agent default')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout || '')}" placeholder="inherit (global ${esc(dflts.autofixTimeout || '15m')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div></div></div><div data-config-tabpane="scan"${t === 'scan' ? '' : ' class="is-hidden"'}><div class="x-config-71"><h4 class="x-config-72">Scan override for this repo</h4>
+<div class="x-config-21"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel == '' ? 'selected' : ''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel === 'true' ? 'selected' : ''}>enabled</option><option value="false" ${scanEnabledSel === 'false' ? 'selected' : ''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel == '' ? 'selected' : ''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel === 'true' ? 'selected' : ''}>keep in queue</option><option value="false" ${scanKeepSel === 'false' ? 'selected' : ''}>hide after promote</option></select></div></div>
+<div class="x-config-23"><div>${cfgLabel('verifier model')}<input data-f="scan.verifierModel" placeholder="inherit (global ${esc(S.configData.scan?.verifierModel || 'off')})" value="${esc(scanV?.verifierModel || '')}" class="config-input"></div><div>${cfgLabel('verifier batch')}<select data-f="scan.verifierBatch" class="config-input"><option value="" ${scanV?.verifierBatch == null ? 'selected' : ''}>inherit (global ${S.configData.scan?.verifierBatch !== false ? 'batch 5' : 'per-candidate'})</option><option value="true" ${String(scanV?.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(scanV?.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div>
+<div class="x-config-23"><div>${cfgLabel('limits: max PRs/day')}<input data-f="scan.limits.maxPRsPerDay" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerDay || 3))})" value="${esc(scanV?.limits?.maxPRsPerDay != null ? String(scanV.limits.maxPRsPerDay) : '')}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input data-f="scan.limits.maxPRsPerTick" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerTick || 2))})" value="${esc(scanV?.limits?.maxPRsPerTick != null ? String(scanV.limits.maxPRsPerTick) : '')}" class="config-input"></div></div>
+<div class="x-repo-13">${cfgLabel('additional ignore patterns (union with global, one per line)')}<textarea data-f="scan.ignorePatterns" class="config-input x-config-24" placeholder="${esc((S.configData.scan?.ignorePatterns || []).length ? 'global: ' + (S.configData.scan.ignorePatterns || []).join(', ') : 'no global patterns — e.g. vendor/**')}">${esc((scanV?.ignorePatterns || []).join('\n'))}</textarea><div class="meta x-config-25">Added to global ignorePatterns (${(S.configData.scan?.ignorePatterns || []).length} patterns). Empty = no extra. Effective: ${esc([...(S.configData.scan?.ignorePatterns || []), ...(scanV?.ignorePatterns || [])].filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'none')}</div></div>
+<div class="x-repo-13"><h4 class="x-config-28">Categories (per-repo override)</h4><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-73">Category</th><th class="x-config-74">Enabled</th><th class="x-config-73">Schedule</th><th class="x-config-73">Action</th><th class="x-config-73">Min conf</th><th class="x-config-73">Verifier</th><th class="x-config-73">Batch</th></tr></thead><tbody>${(() => {
+		const globalCats = S.configData.scan?.categories || {};
+		const catsForTable = [
+			'doc-drift',
+			'dead-code',
+			...Object.keys(globalCats).filter(
+				(k) => !['doc-drift', 'dead-code'].includes(k),
+			),
+		];
+		// also include any per-repo custom categories
+		const perRepoCats = scanV?.categories || {};
+		const allKeys = [
+			...new Set([...catsForTable, ...Object.keys(perRepoCats)]),
+		];
+		return allKeys
+			.map((k) => {
+				const gv = globalCats[k] || {
+					enabled: true,
+					schedule: 'off',
+					action: 'issue',
+					minConfidence: 'medium',
+					verifierModel: null,
+					verifierBatch: true,
+				};
+				const pv = perRepoCats[k] || {};
+				const enabledVal = pv.enabled == null ? '' : String(pv.enabled);
+				const enabledSel =
+					enabledVal === ''
+						? `inherit (global ${gv.enabled ? 'on' : 'off'})`
+						: enabledVal === 'true'
+							? 'on'
+							: 'off';
+				const schedVal = pv.schedule ?? '';
+				const actionVal = pv.action ?? '';
+				const minConfVal = pv.minConfidence ?? '';
+				return `<tr><td class="x-config-75"><span class="mono x-pr-08">${esc(k)}</span></td><td class="x-config-76"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input x-config-77"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="x-config-75"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input x-config-77"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>off</option></select></td><td class="x-config-75"><select data-f="scan.categories.${esc(k)}.action" class="config-input x-config-77"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>issue</option></select></td><td class="x-config-75"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input x-config-77"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>low</option></select></td><td class="x-config-75"><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" class="config-input x-config-77"></td><td class="x-config-75"><select data-f="scan.categories.${esc(k)}.verifierBatch" class="config-input x-config-77"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
+			})
+			.join('');
+	})()}</tbody></table><div class="meta x-config-25">Inherit uses global Scanning settings. Empty = inherit.</div></div>
+<div class="meta x-config-33">Per-repo scan inherits global scan when set to inherit. Use enabled to opt a repo in/out, keep promoted to keep its GitHub promotions visible in Queue (Detail repos).</div>
+</div>
+</div>
+<div class="meta x-config-78" data-save-out></div></div>`;
+}
+
+export function cfgAdvancedHtml() {
+	return `<details class="config-advanced" id="config-advanced"><summary>Advanced — Raw JSON (optional, overrides form on save)</summary><div class="config-advanced-body"><div class="x-config-79 hint-conditional" id="cfg-raw-banner">Raw JSON is non-empty — it will override form values on save.</div>${cfgLabel('Raw JSON')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input x-config-80"></textarea></div></details>`;
+}
+
+export function updateConfigSaveBar() {
+	const pane = document.getElementById('configPane');
+	if (!pane) return;
+	let bar = document.getElementById('config-global-save');
+	if (!S.configDirty) {
+		if (bar) bar.remove();
+		return;
+	}
+	if (bar) return;
+	bar = document.createElement('div');
+	bar.id = 'config-global-save';
+	bar.className = 'config-global-save';
+	pane.appendChild(bar);
+	bar.innerHTML = `<span class="x-config-81">Unsaved changes</span><button class="btn x-config-82" id="config-discard">Discard</button><button class="btn primary x-config-83" id="config-save-global">Save config</button><span class="x-config-84">Ctrl+S</span>`;
+	bar.querySelector('#config-discard').onclick = () => {
+		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
+		S.configDirty = false;
+		renderConfigSection();
+	};
+	bar.querySelector('#config-save-global').onclick = async () => {
+		const b = bar.querySelector('#config-save-global');
+		if (b.disabled) return;
+		b.disabled = true;
+		b.textContent = 'Saving…';
+		const ok = await saveConfigGlobal();
+		if (!document.body.contains(b)) {
+			/* bar was removed on success */ return;
+		}
+		b.disabled = false;
+		b.textContent = 'Save config';
+		if (ok) {
+			await load();
+		}
+	};
+}
+
+export function wireConfigSection() {
+	const pane = document.getElementById('configPane');
+	if (!pane) return;
+	const adv = document.getElementById('config-advanced');
+	if (adv) {
+		const syncAdv = () =>
+			document
+				.getElementById('configPane')
+				?.classList.toggle('show-field-keys', adv.open);
+		adv.addEventListener('toggle', syncAdv);
+		syncAdv();
+	}
+	pane.querySelectorAll('input, select, textarea').forEach((el) => {
+		if (el.id === 'config-repos-search' || el.id === 'cfg-add-repo') return;
+		el.addEventListener('input', markConfigDirty);
+		el.addEventListener('change', markConfigDirty);
+	});
+	const notifyTypeEl = document.getElementById('cfg-notify-type');
+	if (notifyTypeEl) {
+		// initial render of fields (in case renderConfigSection didn't)
+		updateNotifyFields();
+		notifyTypeEl.addEventListener('change', () => {
+			updateNotifyFields();
+			markConfigDirty();
+		});
+	}
+	const search = document.getElementById('config-repos-search');
+	if (search) {
+		search.addEventListener('input', (e) => {
+			S.configReposSearch = e.target.value;
+			renderConfigSection();
+			const s = document.getElementById('config-repos-search');
+			if (s) {
+				s.focus();
+				try {
+					s.setSelectionRange(s.value.length, s.value.length);
+				} catch {}
+			}
+		});
+	}
+	pane.querySelectorAll('[data-config-repo-row]').forEach((row) => {
+		row.addEventListener('click', (e) => {
+			if (e.target.closest('[data-config-repo-switch]')) return;
+			configNavigate('repos', row.dataset.configRepoRow);
+		});
+	});
+	pane.querySelectorAll('[data-config-repo-enabled]').forEach((cb) => {
+		cb.addEventListener('click', (e) => e.stopPropagation());
+		cb.addEventListener('change', async () => {
+			const repo = cb.dataset.configRepoEnabled;
+			const had = repo in (S.configData.repos || {});
+			const prev = had
+				? JSON.parse(JSON.stringify(S.configData.repos[repo]))
+				: null;
+			S.configData.repos = S.configData.repos || {};
+			const cur = S.configData.repos[repo] || {};
+			if (cb.checked) {
+				delete cur.enabled;
+			} else {
+				cur.enabled = false;
+			}
+			if (Object.keys(cur).length === 0) {
+				delete S.configData.repos[repo];
+			} else {
+				S.configData.repos[repo] = cur;
+			}
+			cb.disabled = true;
+			const ok = await saveConfigGlobal({ stay: true });
+			cb.disabled = false;
+			if (ok) {
+				renderConfigSection();
+			} else {
+				if (had) S.configData.repos[repo] = prev;
+				else delete S.configData.repos[repo];
+				cb.checked = !cb.checked;
+			}
+		});
+	});
+	pane.querySelectorAll('[data-config-tab],[data-goto-tab]').forEach(
+		(btn) => {
+			const goTab = () => {
+				const tb = btn.dataset.configTab || btn.dataset.gotoTab;
+				if (tb === S.configTab) return;
+				const go = () => {
+					S.configTab = tb;
+					replaceUrl();
+					renderConfigSection();
+				};
+				if (S.configDirty) {
+					showDirtyModal(() => {
+						S.configDirty = false;
+						go();
+					});
+					return;
+				}
+				go();
+			};
+			btn.addEventListener('click', goTab);
+			btn.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter' || e.key === ' ') {
+					e.preventDefault();
+					goTab();
+				}
+			});
+		},
+	);
+	document.getElementById('cfg-back-repos')?.addEventListener('click', () => {
+		configNavigate('repos', null);
+	});
+	document
+		.getElementById('cfg-apply-all')
+		?.addEventListener('click', wireApplyAll);
+	pane.querySelectorAll('[data-theme-opt]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const v = btn.dataset.themeOpt;
+			if (v !== 'light' && v !== 'dark') return;
+			S.configData.ui = S.configData.ui || { theme: 'system' };
+			S.configData.ui.theme = v;
+			try {
+				localStorage.setItem(THEME_KEY, 'system');
+			} catch {}
+			applyTheme(resolveTheme());
+			markConfigDirty();
+			renderConfigSection();
+		});
+	});
+	document.getElementById('theme-follow')?.addEventListener('click', () => {
+		S.configData.ui = S.configData.ui || { theme: 'system' };
+		S.configData.ui.theme = 'system';
+		try {
+			localStorage.setItem(THEME_KEY, 'system');
+		} catch {}
+		applyTheme(resolveTheme());
+		markConfigDirty();
+		renderConfigSection();
+	});
+	document
+		.getElementById('cfg-agent-preset')
+		?.addEventListener('change', (e) => {
+			const p = (S.agentPresetsCache.presets || {})[e.target.value];
+			if (!p) return;
+			document.getElementById('cfg-agent-command').value = p.command;
+			document.getElementById('cfg-agent-args').value = (
+				p.args || []
+			).join('\n');
+			document.getElementById('cfg-agent-cwd').value = p.cwd || '';
+		});
+	document
+		.getElementById('cfg-scan-preset')
+		?.addEventListener('change', (e) => {
+			const p = (S.agentPresetsCache.presets || {})[e.target.value];
+			if (!p) return;
+			document.getElementById('cfg-scan-command').value = p.command;
+			document.getElementById('cfg-scan-args').value = (
+				p.args || []
+			).join('\n');
+		});
+	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const card = btn.closest('[data-repo]');
+			const out =
+				card?.querySelector('[data-save-out]') ||
+				pane.querySelector('[data-save-out]');
+			const prio = pane.querySelector('[data-f="priorityLabels"]');
+			const prioErr = pane.querySelector('[data-prio-error]');
+			if (prio && prio.value.trim()) {
+				try {
+					JSON.parse(prio.value);
+					if (prioErr) prioErr.classList.add('is-hidden');
+				} catch (err) {
+					if (prioErr) {
+						prioErr.textContent =
+							'priorityLabels must be valid JSON';
+						prioErr.classList.remove('is-hidden');
+					}
+					if (out) out.textContent = 'Fix priorityLabels JSON first';
+					return;
+				}
+			}
+			btn.disabled = true;
+			const old = btn.textContent;
+			btn.textContent = 'Saving…';
+			if (out) out.textContent = '';
+			const ok = await saveConfigGlobal({ stay: true });
+			btn.disabled = false;
+			btn.textContent = old;
+			if (ok) {
+				if (out) out.textContent = 'Saved';
+				if (card) {
+					card.classList.add('save-flash');
+					setTimeout(() => card.classList.remove('save-flash'), 800);
+				}
+			} else if (out) out.textContent = 'Save failed — see errors above';
+		});
+	});
+	document
+		.getElementById('cfg-create-repo')
+		?.addEventListener('click', async () => {
+			const btn = document.getElementById('cfg-create-repo');
+			const repo = btn.dataset.repo;
+			const path =
+				document.getElementById('cfg-new-path')?.value.trim() || '';
+			S.configData.repos = S.configData.repos || {};
+			S.configData.repos[repo] = {};
+			if (path) S.configData.repos[repo].path = path;
+			S.configDirty = true;
+			const ok = await saveConfigGlobal({ stay: true });
+			if (ok) {
+				S.configReposSearch = '';
+				configNavigate('repos', repo);
+			}
+		});
+	document
+		.getElementById('cfg-add-repo-btn')
+		?.addEventListener('click', async () => {
+			const inp = document.getElementById('cfg-add-repo');
+			const repo = inp?.value.trim();
+			if (!repo || !repo.includes('/')) {
+				alert('Use owner/repo format');
+				return;
+			}
+			S.configData.repos = S.configData.repos || {};
+			S.configData.repos[repo] = {};
+			S.configDirty = true;
+			await saveConfigGlobal({ stay: true });
+			S.configReposSearch = '';
+			configNavigate('repos', repo);
+		});
+	const raw = document.getElementById('cfg-raw');
+	if (raw) {
+		raw.addEventListener('input', () => {
+			const b = document.getElementById('cfg-raw-banner');
+			if (b) b.classList.toggle('is-visible', !!raw.value.trim());
+			markConfigDirty();
+		});
+	}
+	const genBtn = document.getElementById('cfg-serve-token-generate');
+	if (genBtn) {
+		genBtn.addEventListener('click', () => {
+			const input = document.getElementById('cfg-serve-token');
+			const clearCb = document.getElementById('cfg-serve-token-clear');
+			if (clearCb) clearCb.checked = false;
+			const bytes = new Uint8Array(32);
+			crypto.getRandomValues(bytes);
+			const hex = [...bytes]
+				.map((b) => b.toString(16).padStart(2, '0'))
+				.join('');
+			if (input) {
+				input.value = hex;
+				input.type = 'text';
+				input.focus();
+				input.select();
+				markConfigDirty();
+			}
+			try {
+				navigator.clipboard.writeText(hex);
+			} catch {}
+			genBtn.textContent = 'Copied';
+			setTimeout(() => (genBtn.textContent = 'Generate'), 1200);
+		});
+	}
+	const depSel = pane.querySelector('[data-f="deploy.type"]');
+	if (depSel) {
+		const f = pane.querySelector('[data-deploy-fields]');
+		const t = () => {
+			if (f) f.classList.toggle('is-faded', depSel.value === 'none');
+		};
+		depSel.addEventListener('change', t);
+		t();
+	}
+	const bugsSel = pane.querySelector('[data-f="bugs"]');
+	const scmSel = pane.querySelector('[data-f="scm"]');
+	[bugsSel, scmSel].forEach((sel) => {
+		if (sel)
+			sel.addEventListener('change', () =>
+				sel.classList.toggle('input--inherit', !sel.value),
+			);
+	});
+	const en = pane.querySelector('[data-f="enabled"]');
+	if (en) {
+		en.addEventListener('change', () => {
+			const lab = pane.querySelector('[data-f="enabled"] + span');
+			if (lab) {
+				lab.textContent = en.checked ? 'Enabled' : 'Disabled';
+				lab.classList.toggle('is-on', en.checked);
+			}
+		});
+	}
+	if (S.globalRepo && S.configSection === 'repos' && !S.configRepo) {
+		pane.querySelector('.config-repo-row.focused')?.scrollIntoView({
+			block: 'center',
+		});
+	}
+}
+
+export function wireApplyAll() {
+	const dB = document.getElementById('cfg-defaults-bugs')?.value || 'github';
+	const dS = document.getElementById('cfg-defaults-scm')?.value || 'github';
+	const box = document.getElementById('modalBox');
+	box.innerHTML = `<div class="x-pr-01"><h3 class="x-config-02">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div class="x-config-85">Warning: <span class="mono">priorityLabels</span> etc. are kept; <span class="mono">bugs</span>/<span class="mono">scm</span> overwritten.</div><div class="x-repo-11"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	document.getElementById('aa-cancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	document.getElementById('aa-apply').onclick = () => {
+		const repos = S.configData.repos || {};
+		let n = 0;
+		for (const r of Object.keys(repos)) {
+			repos[r] = { ...repos[r], bugs: dB, scm: dS };
+			n++;
+		}
+		markConfigDirty();
+		document.getElementById('modal').classList.remove('open');
+		const out = document.getElementById('config-pane-out');
+		if (out)
+			out.innerHTML = `<div class="status-note">Applied bugs=${esc(dB)}, scm=${esc(dS)} to ${n} repos — click Save config.</div>`;
+	};
+}
+
+export async function saveConfigGlobal(opts = {}) {
+	const pane = document.getElementById('configPane');
+	const out = opts.outEl || document.getElementById('config-pane-out');
+	const setStatus = (msg, err) => {
+		if (out)
+			out.innerHTML = `<div class="status-note${err ? ' is-err' : ''}">${msg}</div>`;
+	};
+	setStatus('Saving…');
+	const raw = document.getElementById('cfg-raw')?.value.trim() || '';
+	let payload;
+	if (raw) {
+		try {
+			payload = JSON.parse(raw);
+		} catch (e) {
+			setStatus(`<b>Raw JSON invalid:</b> ${esc(e.message)}`, true);
+			return false;
+		}
+	} else {
+		const scanRootsEl = document.getElementById('cfg-scanRoots');
+		const scanRoots = scanRootsEl
+			? scanRootsEl.value
+					.split(/\n+/)
+					.map((s) => s.trim())
+					.filter(Boolean)
+			: S.configData.scanRoots || [];
+		const defaults = { ...(S.configData.defaults || {}) };
+		const dBugsEl = document.getElementById('cfg-defaults-bugs');
+		if (dBugsEl) defaults.bugs = dBugsEl.value;
+		const dScmEl = document.getElementById('cfg-defaults-scm');
+		if (dScmEl) defaults.scm = dScmEl.value;
+		const dAutoEl = document.getElementById('cfg-defaults-autoDiscover');
+		if (dAutoEl)
+			defaults.autoDiscover =
+				dAutoEl.type === 'checkbox'
+					? dAutoEl.checked
+					: dAutoEl.value === 'true';
+		const dMaxEl = document.getElementById('cfg-defaults-max');
+		if (dMaxEl) {
+			const v = dMaxEl.value;
+			if (v !== '' && v != null) {
+				const n = parseInt(v, 10);
+				if (!isNaN(n)) defaults.maxAutoDiscovered = n;
+			}
+		}
+		const dAutofixEl = document.getElementById('cfg-defaults-autofixModel');
+		if (dAutofixEl) defaults.autofixModel = dAutofixEl.value.trim() || null;
+		const dAutofixTimeoutEl = document.getElementById(
+			'cfg-defaults-autofixTimeout',
+		);
+		if (dAutofixTimeoutEl) {
+			const v = dAutofixTimeoutEl.value.trim();
+			defaults.autofixTimeout = v || '15m';
+		}
+		const dMergeBlockEl = document.getElementById(
+			'cfg-defaults-mergeBlock',
+		);
+		if (dMergeBlockEl) {
+			const want = !!dMergeBlockEl.checked;
+			const cur = defaults.merge;
+			if (typeof cur === 'string' && cur !== '') {
+				defaults.merge = want
+					? { strategy: cur, blockOnChangesRequested: true }
+					: cur;
+			} else if (cur && typeof cur === 'object') {
+				const next = { ...cur };
+				if (want) next.blockOnChangesRequested = true;
+				else delete next.blockOnChangesRequested;
+				if (!next.strategy) delete next.strategy;
+				defaults.merge = Object.keys(next).length ? next : undefined;
+				if (defaults.merge === undefined) delete defaults.merge;
+			} else if (want) {
+				defaults.merge = { blockOnChangesRequested: true };
+			}
+		}
+		const aCmdEl = document.getElementById('cfg-agent-command');
+		if (aCmdEl) {
+			const aCmd = aCmdEl.value.trim();
+			if (aCmd) {
+				const aArgs = (
+					document.getElementById('cfg-agent-args')?.value || ''
+				)
+					.split(/\n+/)
+					.map((s) => s.trim())
+					.filter(Boolean);
+				const aCwd =
+					document.getElementById('cfg-agent-cwd')?.value.trim() ||
+					'';
+				const aSel = document.getElementById('cfg-agent-preset')?.value;
+				const p =
+					aSel && aSel !== 'custom'
+						? (S.agentPresetsCache.presets || {})[aSel]
+						: null;
+				if (
+					p &&
+					p.command === aCmd &&
+					JSON.stringify(p.args || []) === JSON.stringify(aArgs) &&
+					(p.cwd || '') === (aCwd || '')
+				)
+					defaults.agent = aSel;
+				else
+					defaults.agent = {
+						command: aCmd,
+						args: aArgs,
+						...(aCwd ? { cwd: aCwd } : {}),
+					};
+			} else defaults.agent = 'opencode';
+		}
+		const base = { ...(S.configData.repos || {}) };
+		const card = pane ? pane.querySelector('[data-repo]') : null;
+		if (card) {
+			const repo = card.dataset.repo;
+			const pathVal = card.querySelector('[data-f="path"]')?.value.trim();
+			const merge = card.querySelector('[data-f="merge"]')?.value.trim();
+			const dtype = card.querySelector('[data-f="deploy.type"]')?.value;
+			const host = card
+				.querySelector('[data-f="deploy.host"]')
+				?.value.trim();
+			const dir = card
+				.querySelector('[data-f="deploy.dir"]')
+				?.value.trim();
+			const post = card
+				.querySelector('[data-f="deploy.post"]')
+				?.value.trim();
+			const cmd = card
+				.querySelector('[data-f="deploy.cmd"]')
+				?.value.trim();
+			const statusProbe = card
+				.querySelector('[data-f="deploy.statusProbe"]')
+				?.value.trim();
+			const bugs = card.querySelector('[data-f="bugs"]')?.value.trim();
+			const scm = card.querySelector('[data-f="scm"]')?.value.trim();
+			const prioRaw = card
+				.querySelector('[data-f="priorityLabels"]')
+				?.value.trim();
+			const enabledEl = card.querySelector('[data-f="enabled"]');
+			const enabled = enabledEl
+				? enabledEl.checked
+				: ((S.configData.repos || {})[repo] || {}).enabled !== false;
+			const e = {};
+			if (pathVal) e.path = pathVal;
+			const mergeBlock = card.querySelector(
+				'[data-f="mergeBlock"]',
+			)?.checked;
+			if (mergeBlock)
+				e.merge = {
+					...(merge ? { strategy: merge } : {}),
+					blockOnChangesRequested: true,
+				};
+			else if (merge) e.merge = merge;
+			if (bugs) e.bugs = bugs;
+			if (scm) e.scm = scm;
+			if (enabled === false) e.enabled = false;
+			const autofixModelVal = card
+				.querySelector('[data-f="autofixModel"]')
+				?.value.trim();
+			if (autofixModelVal) e.autofixModel = autofixModelVal;
+			const autofixTimeoutVal = card
+				.querySelector('[data-f="autofixTimeout"]')
+				?.value.trim();
+			if (autofixTimeoutVal) e.autofixTimeout = autofixTimeoutVal;
+			if (prioRaw) {
+				try {
+					const parsed = JSON.parse(prioRaw);
+					if (
+						parsed &&
+						typeof parsed === 'object' &&
+						Object.keys(parsed).length
+					)
+						e.priorityLabels = parsed;
+				} catch {
+					e.priorityLabels = prioRaw;
+				}
+			}
+			if (dtype && dtype !== 'none') {
+				e.deploy = { type: dtype };
+				if (host) e.deploy.host = host;
+				if (dir) e.deploy.dir = dir;
+				if (post) e.deploy.post = post;
+				if (cmd) e.deploy.cmd = cmd;
+				if (statusProbe) e.deploy.statusProbe = statusProbe;
+			}
+			// per-repo scan override (including limits + per-category with inherit)
+			const scanEnabledVal = card.querySelector(
+				'[data-f="scan.enabled"]',
+			)?.value;
+			const scanKeepVal = card.querySelector(
+				'[data-f="scan.keepPromoted"]',
+			)?.value;
+			const scanLimitDayVal = card
+				.querySelector('[data-f="scan.limits.maxPRsPerDay"]')
+				?.value.trim();
+			const scanLimitTickVal = card
+				.querySelector('[data-f="scan.limits.maxPRsPerTick"]')
+				?.value.trim();
+			const scanIgnoreEl = card.querySelector(
+				'[data-f="scan.ignorePatterns"]',
+			);
+			const scanIgnoreRaw = scanIgnoreEl
+				? scanIgnoreEl.value
+						.split('\n')
+						.map((s) => s.trim())
+						.filter(Boolean)
+				: [];
+			const scanIgnoreSeen = new Set();
+			const scanIgnoreDeduped = [];
+			for (const p of scanIgnoreRaw) {
+				if (!scanIgnoreSeen.has(p)) {
+					scanIgnoreSeen.add(p);
+					scanIgnoreDeduped.push(p);
+				}
+			}
+			const existingIgnore =
+				S.configData.repos?.[repo]?.scan?.ignorePatterns || [];
+			const ignoreChanged = scanIgnoreEl
+				? JSON.stringify(scanIgnoreDeduped) !==
+					JSON.stringify(existingIgnore)
+				: false;
+			// collect per-category overrides from this card
+			const perCatNodes = card.querySelectorAll(
+				'[data-f^="scan.categories."]',
+			);
+			let hasPerCatOverride = false;
+			const perCatOverride = {};
+			perCatNodes.forEach((el) => {
+				const attr = el.getAttribute('data-f'); // e.g. scan.categories.doc-drift.enabled
+				const m = attr.match(
+					/^scan\.categories\.(.+)\.(enabled|schedule|action|minConfidence|verifierModel|verifierBatch)$/,
+				);
+				if (!m) return;
+				const cat = m[1],
+					field = m[2];
+				const val = el.value;
+				if (val !== '' && val != null) {
+					hasPerCatOverride = true;
+					if (!perCatOverride[cat]) perCatOverride[cat] = {};
+					if (field === 'enabled')
+						perCatOverride[cat][field] = val === 'true';
+					else if (field === 'verifierBatch')
+						perCatOverride[cat][field] = val === 'true';
+					else if (field === 'verifierModel')
+						perCatOverride[cat][field] = val.trim() || null;
+					else perCatOverride[cat][field] = val;
+				}
+			});
+			const scanVerifierVal =
+				card
+					.querySelector('[data-f="scan.verifierModel"]')
+					?.value.trim() || '';
+			const scanVBatchVal =
+				card.querySelector('[data-f="scan.verifierBatch"]')?.value ||
+				'';
+			const hasScanOverride =
+				scanEnabledVal !== '' ||
+				scanKeepVal !== '' ||
+				scanVerifierVal !== '' ||
+				scanVBatchVal !== '' ||
+				(scanLimitDayVal !== '' && scanLimitDayVal != null) ||
+				(scanLimitTickVal !== '' && scanLimitTickVal != null) ||
+				hasPerCatOverride ||
+				ignoreChanged ||
+				scanIgnoreDeduped.length > 0;
+			const existingScan = S.configData.repos?.[repo]?.scan || null;
+			if (hasScanOverride) {
+				e.scan = {};
+				// start from existingScan only if we want to preserve other keys? But spec says only non-inherit keys written.
+				// So we only write what user explicitly set; don't copy stale keys.
+				if (scanEnabledVal === 'true') e.scan.enabled = true;
+				else if (scanEnabledVal === 'false') e.scan.enabled = false;
+				if (scanVerifierVal) e.scan.verifierModel = scanVerifierVal;
+				if (scanVBatchVal === 'true') e.scan.verifierBatch = true;
+				else if (scanVBatchVal === 'false')
+					e.scan.verifierBatch = false;
+				if (scanKeepVal === 'true') e.scan.keepPromoted = true;
+				else if (scanKeepVal === 'false') e.scan.keepPromoted = false;
+				if (scanLimitDayVal !== '' && scanLimitDayVal != null) {
+					const n = parseInt(scanLimitDayVal, 10);
+					if (!isNaN(n) && n >= 1) {
+						e.scan.limits = {
+							...(e.scan.limits || {}),
+							maxPRsPerDay: n,
+						};
+					}
+				}
+				if (scanLimitTickVal !== '' && scanLimitTickVal != null) {
+					const n = parseInt(scanLimitTickVal, 10);
+					if (!isNaN(n) && n >= 1) {
+						e.scan.limits = {
+							...(e.scan.limits || {}),
+							maxPRsPerTick: n,
+						};
+					}
+				}
+				// also preserve the other limit side if one side was inherited but we set the other? Already handled via e.scan.limits
+				// if both limits not set, don't create limits
+				if (scanIgnoreDeduped.length > 0) {
+					e.scan.ignorePatterns = [...scanIgnoreDeduped];
+				} else if (ignoreChanged) {
+					// cleared to empty — don't write key so global only applies; fall through without adding
+				}
+				if (hasPerCatOverride) {
+					e.scan.categories = { ...perCatOverride };
+				}
+				if (Object.keys(e.scan).length === 0) delete e.scan;
+				else {
+					// if limits has only one side set but existingScan had other side, we keep existing? No — inherit means global, so don't carry over.
+					// keep as is.
+				}
+			} else if (existingScan) {
+				// preserve existing scan if user didn't touch scan overrides
+				e.scan = { ...existingScan };
+				if (ignoreChanged && scanIgnoreDeduped.length === 0)
+					delete e.scan.ignorePatterns;
+				if (Object.keys(e.scan).length === 0) delete e.scan;
+				else if (
+					e.scan.ignorePatterns &&
+					e.scan.ignorePatterns.length === 0
+				)
+					delete e.scan.ignorePatterns;
+			}
+			base[repo] = e;
+		}
+		// hosts / serve / notify (network & notifications)
+		let hosts = { ...(S.configData.hosts || {}) };
+		const hostsEl = document.getElementById('cfg-hosts');
+		if (hostsEl) {
+			hosts = {};
+			const lines = hostsEl.value
+				.split(/\n+/)
+				.map((l) => l.trim())
+				.filter(Boolean);
+			for (const line of lines) {
+				const [h, scm] = line.split('=').map((x) => x.trim());
+				if (h && scm) hosts[h] = scm.toLowerCase();
+			}
+		}
+		let serve = {
+			...(S.configData.serve || { host: '127.0.0.1', port: 4747 }),
+		};
+		const serveHostEl = document.getElementById('cfg-serve-host');
+		const servePortEl = document.getElementById('cfg-serve-port');
+		const serveTokenEl = document.getElementById('cfg-serve-token');
+		if (serveHostEl) serve.host = serveHostEl.value.trim() || '127.0.0.1';
+		if (servePortEl) {
+			const p = parseInt(servePortEl.value, 10);
+			if (!isNaN(p)) serve.port = p;
+		}
+		if (serveTokenEl) {
+			const v = serveTokenEl.value;
+			// empty + was masked means unchanged — keep existing; explicit empty when no token means null; if user typed, use it; if user cleared a previously set token (input empty but no longer masked?) we need to allow clearing.
+			// We treat: if input has value → set to that value; else if previously had token and input is empty → check if user cleared intentionally via a data attribute? Simple: empty with existing token means keep — to clear, user must delete and we provide a clear button. For now: empty means keep existing.
+			// Instead we use: if input value is non-empty → new token; if input is empty and there was no token → null; if input empty and there was token → keep.
+			if (v && v.trim()) serve.token = v.trim();
+			else if (!v && !S.configData.serve?.token) serve.token = null;
+			else if (!v && S.configData.serve?.token) {
+				/* keep existing — to clear, handle below */
+			}
+			// allow explicit clear via a future clear checkbox — for now if user wants to clear, they can enter a single space? We add handling for empty + input was focused and cleared: if they delete the masked placeholder? Simpler: if they want to clear, they can manually edit config file or we add a checkbox.
+		}
+		// handle explicit clear: if token input is empty and user checked a clear flag (we add a tiny link)
+		const clearCb = document.getElementById('cfg-serve-token-clear');
+		if (clearCb && clearCb.checked) serve.token = null;
+		let notify = S.configData.notify;
+		const notifyTypeEl = document.getElementById('cfg-notify-type');
+		if (notifyTypeEl) {
+			notify = getNotifyFormValues();
+		}
+		// scan global (visible only on scanning tab, but always save if present)
+		let scan = {
+			...(S.configData.scan || {
+				enabled: false,
+				agent: 'opencode',
+				model: null,
+				maxFindingsPerScan: 5,
+				limits: { maxPRsPerDay: 3, maxPRsPerTick: 2 },
+				daemon: { intervalMinutes: 60, chunkSize: 50 },
+				ignorePatterns: [],
+				categories: {},
+			}),
+		};
+		const scanEnabledEl = document.getElementById('cfg-scan-enabled');
+		if (scanEnabledEl) scan.enabled = scanEnabledEl.checked;
+		const scanKeepEl = document.getElementById('cfg-scan-keepPromoted');
+		if (scanKeepEl) scan.keepPromoted = scanKeepEl.checked;
+		const scanMaxEl = document.getElementById('cfg-scan-max');
+		if (scanMaxEl) {
+			const v = parseInt(scanMaxEl.value, 10);
+			if (!isNaN(v) && v >= 1) scan.maxFindingsPerScan = v;
+		}
+		const scanModelEl = document.getElementById('cfg-scan-model');
+		if (scanModelEl) scan.model = scanModelEl.value.trim() || null;
+		const scanVerifierEl = document.getElementById(
+			'cfg-scan-verifierModel',
+		);
+		if (scanVerifierEl)
+			scan.verifierModel = scanVerifierEl.value.trim() || null;
+		const scanVBatchEl = document.getElementById('cfg-scan-verifierBatch');
+		if (scanVBatchEl) scan.verifierBatch = scanVBatchEl.value === 'true';
+		const scanVerifierEpEl = document.getElementById(
+			'cfg-scan-verifierEndpoint',
+		);
+		if (scanVerifierEpEl)
+			scan.verifierEndpoint = scanVerifierEpEl.value.trim() || null;
+		const scanVerifierKeyEl = document.getElementById(
+			'cfg-scan-verifierApiKeyEnv',
+		);
+		if (scanVerifierKeyEl)
+			scan.verifierApiKeyEnv = scanVerifierKeyEl.value.trim() || null;
+		const scanIgnoreEl = document.getElementById('cfg-scan-ignore');
+		if (scanIgnoreEl)
+			scan.ignorePatterns = scanIgnoreEl.value
+				.split(/\n+/)
+				.map((s) => s.trim())
+				.filter(Boolean);
+		const scanIntervalEl = document.getElementById('cfg-scan-interval');
+		const scanChunkEl = document.getElementById('cfg-scan-chunk');
+		if (scanIntervalEl || scanChunkEl) {
+			scan.daemon = {
+				...(scan.daemon || { intervalMinutes: 60, chunkSize: 50 }),
+			};
+			if (scanIntervalEl) {
+				const v = parseInt(scanIntervalEl.value, 10);
+				if (!isNaN(v)) scan.daemon.intervalMinutes = v;
+			}
+			if (scanChunkEl) {
+				const v = parseInt(scanChunkEl.value, 10);
+				if (!isNaN(v)) scan.daemon.chunkSize = v;
+			}
+		}
+		const scanLimitDayEl = document.getElementById('cfg-scan-maxPRsPerDay');
+		const scanLimitTickEl = document.getElementById(
+			'cfg-scan-maxPRsPerTick',
+		);
+		if (scanLimitDayEl || scanLimitTickEl) {
+			scan.limits = {
+				...(scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 }),
+			};
+			if (scanLimitDayEl) {
+				const v = parseInt(scanLimitDayEl.value, 10);
+				if (!isNaN(v) && v >= 1) scan.limits.maxPRsPerDay = v;
+			}
+			if (scanLimitTickEl) {
+				const v = parseInt(scanLimitTickEl.value, 10);
+				if (!isNaN(v) && v >= 1) scan.limits.maxPRsPerTick = v;
+			}
+		}
+		const scanCmdEl = document.getElementById('cfg-scan-command');
+		const scanArgsEl = document.getElementById('cfg-scan-args');
+		const scanPresetEl = document.getElementById('cfg-scan-preset');
+		if (scanCmdEl) {
+			const cmd = scanCmdEl.value.trim();
+			const args = (scanArgsEl?.value || '')
+				.split(/\n+/)
+				.map((s) => s.trim())
+				.filter(Boolean);
+			const sel = scanPresetEl?.value;
+			const p =
+				sel && sel !== 'custom'
+					? (S.agentPresetsCache.presets || {})[sel]
+					: null;
+			if (
+				p &&
+				p.command === cmd &&
+				JSON.stringify(p.args || []) === JSON.stringify(args)
+			)
+				scan.agent = sel;
+			else if (cmd) scan.agent = { command: cmd, args: args };
+			else scan.agent = 'opencode';
+		}
+		// categories (global scanning tab uses data-scan-cat-* attributes; per-repo also uses data-f but we handle global here)
+		// detect if we're on global scanning tab (no data-f categories); otherwise per-repo save handled below
+		const isGlobalScanning = !!document.getElementById('cfg-scan-enabled');
+		if (isGlobalScanning) {
+			const catEls = document.querySelectorAll(
+				'[data-scan-cat-enabled]:not([data-f])',
+			);
+			if (catEls.length) {
+				scan.categories = { ...(scan.categories || {}) };
+				catEls.forEach((el) => {
+					const k = el.dataset.scanCatEnabled;
+					const enabled = el.checked;
+					const sched =
+						document.querySelector(
+							`[data-scan-cat-schedule="${k}"]:not([data-f])`,
+						)?.value ||
+						el
+							.closest('tr')
+							?.querySelector('[data-scan-cat-schedule]')
+							?.value ||
+						'off';
+					const action =
+						document.querySelector(`[data-scan-cat-action="${k}"]`)
+							?.value || 'pr';
+					const minConf =
+						document.querySelector(`[data-scan-cat-minconf="${k}"]`)
+							?.value || 'medium';
+					const vModel =
+						document
+							.querySelector(`[data-scan-cat-verifier="${k}"]`)
+							?.value.trim() || null;
+					const vBatchRaw = document.querySelector(
+						`[data-scan-cat-vbatch="${k}"]`,
+					)?.value;
+					const vBatch =
+						vBatchRaw === 'true'
+							? true
+							: vBatchRaw === 'false'
+								? false
+								: true;
+					scan.categories[k] = {
+						enabled,
+						schedule: sched,
+						action,
+						minConfidence: minConf,
+						verifierModel: vModel,
+						verifierBatch: vBatch,
+					};
+				});
+				// also capture any extraCats that weren't in the checkbox set but have schedule/action/minConf
+				document
+					.querySelectorAll('[data-scan-cat-schedule]:not([data-f])')
+					.forEach((el) => {
+						const k = el.dataset.scanCatSchedule;
+						if (!scan.categories[k])
+							scan.categories[k] = {
+								enabled: true,
+								schedule: el.value,
+								action:
+									document.querySelector(
+										`[data-scan-cat-action="${k}"]`,
+									)?.value || 'issue',
+								minConfidence:
+									document.querySelector(
+										`[data-scan-cat-minconf="${k}"]`,
+									)?.value || 'medium',
+							};
+					});
+			} else {
+				// fallback for global tab when categories rendered with data-scan-cat-* but not :not filter
+				const fallbackEls = document.querySelectorAll(
+					'[data-scan-cat-enabled]',
+				);
+				if (fallbackEls.length && !card) {
+					scan.categories = { ...(scan.categories || {}) };
+					fallbackEls.forEach((el) => {
+						const k = el.dataset.scanCatEnabled;
+						if (card && card.contains(el)) return; // skip per-repo rows when saving global but per-repo card present?
+						const enabled = el.checked;
+						const sched =
+							document.querySelector(
+								`[data-scan-cat-schedule="${k}"]`,
+							)?.value || 'off';
+						const action =
+							document.querySelector(
+								`[data-scan-cat-action="${k}"]`,
+							)?.value || 'pr';
+						const minConf =
+							document.querySelector(
+								`[data-scan-cat-minconf="${k}"]`,
+							)?.value || 'medium';
+						const vModel =
+							document
+								.querySelector(
+									`[data-scan-cat-verifier="${k}"]`,
+								)
+								?.value.trim() || null;
+						const vBatchRaw = document.querySelector(
+							`[data-scan-cat-vbatch="${k}"]`,
+						)?.value;
+						const vBatch =
+							vBatchRaw === 'true'
+								? true
+								: vBatchRaw === 'false'
+									? false
+									: true;
+						scan.categories[k] = {
+							enabled,
+							schedule: sched,
+							action,
+							minConfidence: minConf,
+							verifierModel: vModel,
+							verifierBatch: vBatch,
+						};
+					});
+				}
+			}
+		}
+		// per-repo notify in detail card (data-f="notify")
+		const perNotifyEl = pane
+			? pane.querySelector('[data-f="notify"]')
+			: null;
+		if (perNotifyEl && card) {
+			const repo = card.dataset.repo;
+			const raw = perNotifyEl.value.trim();
+			if (raw) {
+				try {
+					base[repo].notify = JSON.parse(raw);
+				} catch {
+					// try to keep as string if not json (for auto/off)
+					if (raw === 'auto' || raw === 'off' || raw === 'null')
+						base[repo].notify = raw === 'null' ? null : raw;
+					else base[repo].notify = raw;
+				}
+			} else {
+				if (base[repo]) delete base[repo].notify;
+			}
+		}
+		const ui = { ...(S.configData.ui || { theme: 'system' }) };
+		if (
+			ui.theme == null ||
+			ui.theme === '' ||
+			!['light', 'dark', 'system'].includes(ui.theme)
+		)
+			ui.theme = 'system';
+		payload = {
+			scanRoots,
+			hosts,
+			serve,
+			notify,
+			repos: base,
+			defaults,
+			scan,
+			ui,
+		};
+	}
+	try {
+		const r = await fetch('/api/config', {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(payload),
+		});
+		const j = await r.json();
+		if (!r.ok) {
+			setStatus(
+				`<b>Validation failed:</b><br>${(j.errors || [j.error]).map(esc).join('<br>')}`,
+				true,
+			);
+			return false;
+		}
+		if (j.config) S.configData = j.config;
+		S.configSnapshot = JSON.parse(JSON.stringify(S.configData));
+		S.configDirty = false;
+		try {
+			applyTheme(resolveTheme());
+		} catch {}
+		setStatus(
+			'Saved ✓ — auth ' +
+				(S.configData.serve?.token ? 'enabled' : 'disabled') +
+				' (reload to apply)',
+		);
+		updateConfigSaveBar();
+		checkAuth();
+		return true;
+	} catch (e) {
+		setStatus(`Save failed: ${esc(e.message)}`, true);
+		return false;
+	}
+}
