@@ -236,3 +236,12 @@ Fixed (dashboard only):
 - Re-query the button after every `render()` (both before POST and on settle) instead of using the stale reference.
 - Roll back optimistic `autofixJobs`/`autofixRunning`/`_optimisticAutofix` entries on POST failure so the button doesn't stick.
 - Conflict modal button shows "starting…" itself, waits ~200ms for the main handler to plant its state, then closes with a "Autofix starting…" toast.
+
+## 2026-11-10 — PR list kept stale status after autofix completed (#125)
+
+The PR detail view live-polls (`/api/prs` every 7s while autofix runs, CI poll every 10s while pending) and re-renders on change, but the PR list (view='prs') only had the 60s global overview tick. Worse, `load({isAuto:true})` early-returns for the prs view (updateChrome only, no render), so even the one prompt reload that `refreshAutofixRunning()` fired when the autofix set changed never repainted the list — rows kept the old CI/mergeable status plus a stale autofix pill until the next minute tick.
+
+Fixed (dashboard only, polling ramps up solely while an autofix is active):
+- `refreshAutofixRunning()` completion path now chains an explicit render after the overview reload for prs/queue views (same pattern as the tasks-settled path).
+- New `ensurePrsAutofixPoll()`: 10s overview refresh + render while (and only while) `autofixRunning`/`autofixPrKeys` is non-empty and view is 'prs'; final refresh when the last job finishes, `window._prsAutofixPoll` cleared on navigation, 10min cap so backgrounded tabs fall back to the 60s tick.
+- New `test/dashboard-prs-autofix.test.mjs` (5 static contract checks mirroring dashboard-pr-pending.test.mjs). Full suite: 465 pass.
