@@ -1647,3 +1647,16 @@ select.config-input:disabled {
   display: flex;
   flex-direction: column;
 }
+.pr-gen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pr-gen-note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.pr-gen:disabled {
+  color: var(--text-faint);
+}
