@@ -236,7 +236,16 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			const out = document.getElementById('createPrOut');
 			genBtn.disabled = true;
 			out.classList.add('is-visible');
-			out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating title + body…</span></div>`;
+			out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span data-pr-gen-status>Generating title + body…</span></div>`;
+			// one-shot request, server kills the agent at 120s — update the
+			// label so a slow cold-start doesn't look hung, no action needed.
+			const statusEl = () => out.querySelector('[data-pr-gen-status]');
+			const statusTimer = setInterval(() => {
+				const el = statusEl();
+				if (el)
+					el.textContent =
+						'Still generating… model cold-start can take over a minute';
+			}, 30000);
 			try {
 				const r = await fetch('/api/prs/generate', {
 					method: 'POST',
@@ -268,6 +277,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 					3000,
 				);
 			} finally {
+				clearInterval(statusTimer);
 				refreshGenBtn();
 			}
 		};
