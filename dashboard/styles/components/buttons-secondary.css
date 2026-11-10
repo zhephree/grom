@@ -1,0 +1,198 @@
+/* Secondary dimensional v2 — neutral/white family (softer than primary) */
+/* .btn chain excludes: CTA (primary/promote/af/autofix-next/merge), black pills
+   (review/tab-active), dark-card whites (deploy/bulk-clear/bulk-merge/clear-focus/rail),
+   green pill (promoted), and warn/conflict carriers (review-pr/open-strong) whose
+   colored borders live in views and must win — those are covered by guarded aliases. */
+.btn:not(.primary):not(.btn--promote):not(.btn--promoted):not(.af-btn):not(
+		.btn--autofix-next
+	):not(.merge-btn):not(.btn--review):not(.btn-review):not(.btn--tab):not(
+		.btn--bulk-clear
+	):not(.btn--bulk-merge):not(.btn--deploy):not(.btn--clear-focus):not(
+		.btn--rail
+	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
+		.btn--open-strong
+	):not(.danger):not(.warn):not(.btn--danger),
+.btn--filter,
+.btn--clear,
+.btn--tiny,
+.btn--slim,
+.btn--copy,
+.btn--open,
+.btn--open-strong:not(.is-ready):not(.is-conflict),
+.btn--mini,
+.btn--pr,
+.btn--review-pr:not(.is-warn):not(.is-conflict),
+.btn--diag,
+.btn--add,
+.btn--tab:not(.is-active) {
+	border-radius: var(--button-secondary-radius);
+	border-color: var(--button-secondary-border-color);
+	border-color: color-mix(
+		in oklch,
+		var(--button-secondary-border-color)
+			calc(100% - var(--button-secondary-border-mix)),
+		black
+	);
+	background:
+		linear-gradient(
+			to bottom,
+			var(--button-secondary-gradient-top),
+			var(--button-secondary-gradient-bottom)
+		),
+		var(--button-background-color);
+	box-shadow: var(--button-secondary-shadow);
+	transition:
+		transform 120ms ease,
+		box-shadow 120ms ease,
+		border-color 120ms ease,
+		background 120ms ease;
+}
+
+.btn:not(.primary):not(.btn--promote):not(.btn--promoted):not(.af-btn):not(
+		.btn--autofix-next
+	):not(.merge-btn):not(.btn--review):not(.btn-review):not(.btn--tab):not(
+		.btn--bulk-clear
+	):not(.btn--bulk-merge):not(.btn--deploy):not(.btn--clear-focus):not(
+		.btn--rail
+	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
+		.btn--open-strong
+	):not(.danger):not(.warn):not(.btn--danger):hover:not(:disabled):not(
+		.is-off
+	):not(.is-busy),
+.btn--filter:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--clear:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--tiny:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--slim:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--copy:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--open:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--open-strong:hover:not(.is-ready):not(.is-conflict):not(:disabled):not(
+		.is-off
+	):not(.is-busy),
+.btn--mini:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--pr:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--review-pr:hover:not(.is-warn):not(.is-conflict):not(:disabled):not(
+		.is-off
+	):not(.is-busy),
+.btn--diag:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--add:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--tab:hover:not(.is-active):not(:disabled):not(.is-off):not(.is-busy) {
+	border-color: color-mix(
+		in oklch,
+		var(--button-secondary-border-color)
+			calc(100% - var(--button-secondary-border-hover-mix)),
+		black
+	);
+	box-shadow: var(--button-secondary-shadow-hover);
+	background:
+		linear-gradient(
+			to bottom,
+			var(--button-secondary-gradient-top),
+			var(--button-secondary-gradient-bottom)
+		),
+		var(--button-background-hover-color);
+}
+
+.btn:not(.primary):not(.btn--promote):not(.btn--promoted):not(.af-btn):not(
+		.btn--autofix-next
+	):not(.merge-btn):not(.btn--review):not(.btn-review):not(.btn--tab):not(
+		.btn--bulk-clear
+	):not(.btn--bulk-merge):not(.btn--deploy):not(.btn--clear-focus):not(
+		.btn--rail
+	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
+		.btn--open-strong
+	):not(.danger):not(.warn):not(.btn--danger):active:not(:disabled):not(
+		.is-off
+	):not(.is-busy),
+.btn--filter:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--clear:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--tiny:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--slim:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--copy:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--open:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--open-strong:active:not(.is-ready):not(.is-conflict):not(:disabled):not(
+		.is-off
+	):not(.is-busy),
+.btn--mini:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--pr:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--review-pr:active:not(.is-warn):not(.is-conflict):not(:disabled):not(
+		.is-off
+	):not(.is-busy),
+.btn--diag:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--add:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--tab:active:not(.is-active):not(:disabled):not(.is-off):not(.is-busy) {
+	transform: translateY(1px);
+	box-shadow: var(--button-secondary-shadow-active);
+	border-color: color-mix(
+		in oklch,
+		var(--button-secondary-border-color)
+			calc(100% - var(--button-secondary-border-active-mix)),
+		black
+	);
+}
+
+.btn:not(.primary):focus-visible,
+.btn--filter:focus-visible,
+.btn--clear:focus-visible,
+.btn--tiny:focus-visible,
+.btn--slim:focus-visible,
+.btn--copy:focus-visible,
+.btn--open:focus-visible,
+.btn--open-strong:focus-visible,
+.btn--mini:focus-visible,
+.btn--pr:focus-visible,
+.btn--review-pr:focus-visible,
+.btn--diag:focus-visible,
+.btn--add:focus-visible,
+.btn--tab:focus-visible {
+	outline: 2px solid var(--blue-600);
+	outline-offset: 2px;
+}
+
+/* tiny — drop outer shadow, chunky at 2px 6px */
+.btn--tiny {
+	box-shadow:
+		0 1px 2px var(--shadow-sec-sm),
+		inset 0 1px 0 var(--white-fade-95);
+}
+
+/* disabled/busy/off wins last */
+.btn:disabled,
+.btn.is-off,
+.btn.is-busy,
+.btn--filter.is-off,
+.btn--mini.is-off {
+	box-shadow: none;
+	transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.btn,
+	.btn--filter,
+	.btn--clear,
+	.btn--tiny,
+	.btn--slim,
+	.btn--mini,
+	.btn--pr,
+	.btn--copy,
+	.btn--open,
+	.btn--open-strong,
+	.btn--review-pr,
+	.btn--diag,
+	.btn--add,
+	.btn--tab {
+		transition: none;
+		transform: none !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.btn,
+	.btn--filter,
+	.btn--mini,
+	.btn--pr,
+	.btn--copy,
+	.btn--open {
+		box-shadow: none;
+		border: 1px solid CanvasText;
+	}
+}

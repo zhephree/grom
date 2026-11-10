@@ -1,0 +1,97 @@
+/* Danger dimensional v3 — solid red (same geometry as primary, palette differs) */
+/* .btn--conflict stays black primary (CTA block above) — not migrated; red conflict
+   would confuse destroy vs merge-conflict. Warn (.btn.warn) deferred: no warn CTA
+   exists yet; add --button-warn-* + block when a real spec lands. */
+.btn.danger,
+.btn--danger,
+.btn.primary.danger {
+	border-radius: var(--button-danger-radius);
+	color: var(--button-danger-text);
+	border-color: var(--button-danger-background);
+	border-color: color-mix(
+		in oklch,
+		var(--button-danger-background)
+			calc(100% - var(--button-danger-border-mix)),
+		black
+	);
+	background:
+		linear-gradient(
+			to bottom,
+			var(--button-danger-gradient-top),
+			var(--button-danger-gradient-bottom)
+		),
+		var(--button-danger-background);
+	box-shadow: var(--button-danger-shadow);
+	transition:
+		transform 120ms ease,
+		box-shadow 120ms ease,
+		border-color 120ms ease,
+		background 120ms ease;
+}
+
+.btn.danger:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--danger:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn.primary.danger:hover:not(:disabled):not(.is-off):not(.is-busy) {
+	border-color: color-mix(
+		in oklch,
+		var(--button-danger-background)
+			calc(100% - var(--button-danger-border-hover-mix)),
+		black
+	);
+	box-shadow: var(--button-danger-shadow-hover);
+	background:
+		linear-gradient(
+			to bottom,
+			var(--button-danger-gradient-top),
+			var(--button-danger-gradient-bottom)
+		),
+		var(--button-danger-background-hover);
+}
+
+.btn.danger:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn--danger:active:not(:disabled):not(.is-off):not(.is-busy),
+.btn.primary.danger:active:not(:disabled):not(.is-off):not(.is-busy) {
+	transform: translateY(1px);
+	box-shadow: var(--button-danger-shadow-active);
+	border-color: color-mix(
+		in oklch,
+		var(--button-danger-background)
+			calc(100% - var(--button-danger-border-active-mix)),
+		black
+	);
+}
+
+.btn.danger:focus-visible,
+.btn--danger:focus-visible,
+.btn.primary.danger:focus-visible {
+	outline: 2px solid var(--blue-600);
+	outline-offset: 2px;
+}
+
+/* disabled wins last */
+.btn.danger:disabled,
+.btn.danger.is-off,
+.btn.danger.is-busy,
+.btn--danger:disabled,
+.btn--danger.is-off {
+	box-shadow: none;
+	transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.btn.danger,
+	.btn--danger,
+	.btn.primary.danger {
+		transition: none;
+		transform: none !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.btn.danger,
+	.btn--danger,
+	.btn.primary.danger {
+		box-shadow: none;
+		border: 1px solid CanvasText;
+	}
+}

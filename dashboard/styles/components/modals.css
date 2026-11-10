@@ -1,0 +1,86 @@
+.modal {
+	position: fixed;
+	inset: 0;
+	background: var(--modal-overlay-background);
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	z-index: 50;
+}
+
+.modal.open {
+	display: flex;
+}
+
+.modal-box {
+	background: var(--surface-background);
+	border-radius: var(--radius-modal);
+	max-width: 640px;
+	width: 100%;
+	border: 1px solid var(--border-default);
+	overflow: hidden;
+}
+
+.modal-pad {
+	padding: 16px;
+}
+
+.modal-title {
+	margin: 0 0 8px;
+}
+
+.modal-title--tight {
+	margin: 0 0 4px;
+}
+
+.modal-sub {
+	font-size: 11px;
+	color: var(--text-muted);
+	margin-bottom: 12px;
+}
+
+.modal-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.modal-row {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
+}
+
+.modal-row--spaced {
+	margin-top: 12px;
+}
+
+.modal-row--spaced-lg {
+	margin-top: 16px;
+}
+
+.modal-check {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.modal-check--spaced {
+	margin: 8px 0;
+}
+
+.modal-cmd {
+	margin: 10px 0;
+}
+
+.modal-output {
+	display: none;
+	margin-top: 12px;
+}
+
+.modal-output.is-visible {
+	display: block;
+}

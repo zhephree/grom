@@ -1,0 +1,15 @@
+.logo {
+	width: 28px;
+	height: 28px;
+	background: var(--black);
+	border-radius: var(--radius-tag);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--white);
+	font-family: 'JetBrains Mono';
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: -0.04em;
+	flex-shrink: 0;
+}

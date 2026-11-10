@@ -1,0 +1,163 @@
+.repo-select {
+	border: 1px solid var(--border-default);
+	background-color: var(--gray-100);
+	border-radius: var(--radius-pill);
+	padding: 3px 28px 3px 10px;
+	font-family:
+		Space Grotesk,
+		system-ui,
+		sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-secondary);
+	cursor: pointer;
+	max-width: 300px;
+	appearance: none;
+	-webkit-appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236B7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 8px center;
+	background-size: 12px;
+}
+
+/* Selects dimensional v4 — paper family, 10px */
+.repo-select,
+.filter-select,
+.sort-select,
+select.config-input {
+	border-radius: var(--select-radius);
+	border-color: var(--select-border-color);
+	/* fallback before color-mix */
+	border-color: color-mix(
+		in oklch,
+		var(--select-border-color) calc(100% - var(--select-border-mix)),
+		black
+	);
+	background-color: var(--white);
+	background-image: linear-gradient(
+		to bottom,
+		var(--select-gradient-top),
+		var(--select-gradient-bottom)
+	);
+	box-shadow: var(--select-shadow);
+	transition:
+		transform 120ms ease,
+		box-shadow 120ms ease,
+		border-color 120ms ease,
+		background 120ms ease;
+}
+
+/* keep svg chevron on top — two layers, svg first */
+.repo-select,
+select.config-input,
+.sort-select {
+	background-image:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236B7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+		linear-gradient(
+			to bottom,
+			var(--select-gradient-top),
+			var(--select-gradient-bottom)
+		);
+	background-repeat: no-repeat, no-repeat;
+	background-position:
+		right 8px center,
+		0 0;
+	background-size: 12px, auto;
+}
+
+select.config-input {
+	background-position:
+		right 10px center,
+		0 0;
+}
+
+/* keep its 10px chevron offset */
+.repo-select:hover,
+.filter-select:hover,
+.sort-select:hover,
+select.config-input:hover {
+	border-color: color-mix(
+		in oklch,
+		var(--select-border-color) calc(100% - var(--select-border-hover-mix)),
+		black
+	);
+	box-shadow: var(--select-shadow-hover);
+}
+
+.repo-select:active,
+.filter-select:active,
+.sort-select:active,
+select.config-input:active {
+	transform: translateY(0.5px);
+	box-shadow: var(--select-shadow-active);
+	border-color: color-mix(
+		in oklch,
+		var(--select-border-color) calc(100% - var(--select-border-active-mix)),
+		black
+	);
+}
+
+.repo-select:focus-visible,
+.filter-select:focus-visible,
+.sort-select:focus-visible,
+select.config-input:focus-visible {
+	outline: 2px solid var(--blue-600);
+	outline-offset: 2px;
+	box-shadow: var(--select-shadow-focused);
+}
+
+.repo-select:disabled,
+.filter-select:disabled,
+.sort-select:disabled,
+select.config-input:disabled {
+	box-shadow: none;
+	opacity: 0.55;
+	cursor: not-allowed;
+	transform: none;
+}
+
+/* repo-select focused (black) — secondary weight, not primary heavy */
+.repo-select.focused {
+	border-radius: var(--select-radius);
+	background-image:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23FFFFFF' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+		linear-gradient(
+			to bottom,
+			var(--select-focused-gradient-top),
+			var(--select-focused-gradient-bottom)
+		);
+	background-color: var(--black);
+	background-repeat: no-repeat, no-repeat;
+	background-position:
+		right 8px center,
+		0 0;
+	background-size: 12px, auto;
+	border-color: var(--black);
+	border-color: color-mix(
+		in oklch,
+		var(--black) calc(100% - var(--select-border-mix)),
+		black
+	);
+	color: var(--white);
+	box-shadow: var(--select-focused-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.repo-select,
+	.filter-select,
+	.sort-select,
+	select.config-input {
+		transition: none;
+		transform: none !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.repo-select,
+	.filter-select,
+	.sort-select,
+	select.config-input {
+		box-shadow: none;
+		border: 1px solid CanvasText;
+	}
+}

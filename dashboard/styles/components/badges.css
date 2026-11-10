@@ -1,0 +1,136 @@
+.dot {
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-pill);
+}
+
+.badge {
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	border-radius: var(--radius-tag);
+	padding: 4px 8px;
+	text-align: center;
+}
+
+.badge.p1 {
+	background: var(--badge-p1-background-color);
+	color: var(--badge-p1-text-color);
+}
+
+.badge.p2 {
+	background: var(--badge-p2-background-color);
+	color: var(--badge-p2-text-color);
+}
+
+.badge.p3 {
+	background: var(--badge-p3-background-color);
+	color: var(--badge-p3-text-color);
+	border: 1px solid var(--badge-p3-border-color);
+}
+
+.badge.none {
+	background: var(--badge-none-background-color);
+	color: var(--badge-none-text-color);
+	border: 1px solid var(--border-default);
+}
+
+.badge.sec {
+	background: var(--badge-sec-background-color);
+	color: var(--badge-sec-text-color);
+	border: 1px solid var(--badge-sec-border-color);
+	font-size: 10px;
+	font-weight: 700;
+}
+
+.pill {
+	border-radius: var(--radius-pill);
+	padding: 3px 7px;
+	font-family: 'JetBrains Mono';
+	font-size: 10px;
+	font-weight: 700;
+}
+
+.pill--p1 {
+	background: var(--red-600);
+	color: var(--white);
+}
+
+.pill--p2 {
+	background: var(--black);
+	color: var(--white);
+}
+
+.pill--p3 {
+	background: var(--amber-100);
+	color: var(--amber-800);
+	border: 1px solid var(--amber-200);
+	padding: 2px 7px;
+}
+
+.pill--ctrl {
+	background: var(--black);
+	color: var(--white);
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 4px 10px;
+}
+
+.pill--ok {
+	background: var(--green-50);
+	border: 1px solid var(--green-200);
+	color: var(--green-600);
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 3px 8px;
+}
+
+.pill--ci {
+	background: var(--gray-50);
+	border: 1px solid var(--border-default);
+	color: var(--text-muted);
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 500;
+	padding: 3px 10px;
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	white-space: nowrap;
+}
+
+.pill--conflict {
+	background: var(--red-600);
+	color: var(--white);
+	border: 1px solid var(--red-600);
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 700;
+	padding: 3px 10px;
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.dot--live {
+	background: var(--green-600);
+}
+
+.dot--fail {
+	background: var(--red-600);
+}
+
+.config-btn {
+	padding: 4px 6px;
+	font-size: 22px;
+	line-height: 1;
+	cursor: pointer;
+	color: var(--text-muted);
+	background: none;
+	border: none;
+}

@@ -10,7 +10,24 @@
 <link rel="stylesheet" href="/styles/tokens.css">
 <link rel="stylesheet" href="/styles/base.css">
 <link rel="stylesheet" href="/styles/layout.css">
-<link rel="stylesheet" href="/styles/components.css">
+<!-- components (one file per concern) -->
+<link rel="stylesheet" href="/styles/components/buttons.css">
+<link rel="stylesheet" href="/styles/components/buttons-cta.css">
+<link rel="stylesheet" href="/styles/components/buttons-secondary.css">
+<link rel="stylesheet" href="/styles/components/buttons-danger.css">
+<link rel="stylesheet" href="/styles/components/forms.css">
+<link rel="stylesheet" href="/styles/components/selects.css">
+<link rel="stylesheet" href="/styles/components/switches.css">
+<link rel="stylesheet" href="/styles/components/badges.css">
+<link rel="stylesheet" href="/styles/components/cards.css">
+<link rel="stylesheet" href="/styles/components/modals.css">
+<link rel="stylesheet" href="/styles/components/feedback.css">
+<link rel="stylesheet" href="/styles/components/taskbar.css">
+<link rel="stylesheet" href="/styles/components/diagnostics.css">
+<link rel="stylesheet" href="/styles/components/diff.css">
+<link rel="stylesheet" href="/styles/components/splits.css">
+<link rel="stylesheet" href="/styles/components/banners.css">
+<link rel="stylesheet" href="/styles/components/misc.css">
 <link rel="stylesheet" href="/styles/views/queue.css">
 <link rel="stylesheet" href="/styles/views/pr.css">
 <link rel="stylesheet" href="/styles/views/repo.css">
@@ -3441,7 +3458,7 @@ function ansiToHtml(str){
     if(cur.underline) styles.push('text-decoration:underline');
     if(!styles.length) return '';
     open=true;
-    return '<span class="x-pr-94">';
+    return '<span class="x-pr-94" style="'+styles.join(';')+'">';
   };
   const closeTag = ()=>{ if(!open) return ''; open=false; return '</span>'; };
   const re = new RegExp(ESC + '\\[([0-9;]*)m', 'g');
@@ -4172,7 +4189,7 @@ function renderConfigRail(){
   const top=[...new Set(allKeys)].sort((a,b)=>(counts[b]||0)-(counts[a]||0) || (overview?a.localeCompare(b):String(a).localeCompare(String(b)))).slice(0,5);
   for(const repo of top){
     const active=configSection==='repos'&&configRepo===repo;
-    h+=`<div class="config-rail-item ${active?'active':''}" data-config-section="repos" data-config-repo="${esc(repo)}" role="tab" aria-selected="${active}" tabindex="0" title="${esc(repo)}"><span class="x-config-55" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(repo)}</span></div>`;
+    h+=`<div class="config-rail-item ${active?'active':''}" data-config-section="repos" data-config-repo="${esc(repo)}" role="tab" aria-selected="${active}" tabindex="0" title="${esc(repo)}"><span class="x-config-55 x-config-55--ellipsis">${esc(repo)}</span></div>`;
   }
   const total=overview ? overview.repos.length : Object.keys(configData.repos||{}).length;
   const listActive=configSection==='repos'&&!configRepo;

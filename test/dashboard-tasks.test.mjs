@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 // (No DOM here — these pin the markup/CSS/JS markers the bar depends on.)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'dashboard/index.html'), 'utf8');
-const COMPONENTS = fs.readFileSync(path.join(__dirname, '..', 'dashboard/styles/components.css'), 'utf8');
+const COMPONENTS_DIR = path.join(__dirname, '..', 'dashboard/styles/components');
+const COMPONENTS = fs.readdirSync(COMPONENTS_DIR).filter(f => f.endsWith('.css')).sort().map(f => fs.readFileSync(path.join(COMPONENTS_DIR, f), 'utf8')).join('\n');
 
 describe('dashboard task queue surface', () => {
   it('floating bar container exists', () => {
@@ -22,7 +23,7 @@ describe('dashboard task queue surface', () => {
     assert.match(COMPONENTS, /\.task-bar\.is-expanded \.task-bar__drawer/);
     assert.match(COMPONENTS, /\.task-bar__drawer\s*\{[^}]*max-height:\s*60vh/);
     assert.match(COMPONENTS, /\.task-bar__row\.is-done/);
-    assert.match(COMPONENTS, /\.task-bar__fill--p100\s*\{\s*width:\s*100%\s*\}/);
+    assert.match(COMPONENTS, /\.task-bar__fill--p100\s*\{\s*width:\s*100%\s*;?\s*\}/);
     // task code drives progress through bucket classes, never el.style
     const taskJs = HTML.slice(HTML.indexOf('background task queue (GET /api/tasks'));
     assert.ok(!/\.style\./.test(taskJs), 'task JS must not use el.style');

@@ -1,0 +1,64 @@
+.diff-line {
+	display: flex;
+	gap: 12px;
+	padding: 1px 14px;
+}
+
+.diff-line--hunk {
+	background: var(--diff-hunk-background);
+	border-bottom: 1px solid var(--border-default);
+	padding: 3px 14px;
+	color: var(--diff-hunk-text);
+}
+
+.diff-line--add {
+	background: var(--green-50);
+}
+
+.diff-line--del {
+	background: var(--red-50);
+}
+
+.diff-gutter {
+	width: 28px;
+	text-align: right;
+	color: var(--text-faint);
+	font-family: 'JetBrains Mono';
+}
+
+.diff-gutter + .diff-gutter {
+	border-right: 1px solid var(--diff-gutter-border);
+	padding-right: 12px;
+}
+
+.diff-line--add .diff-gutter {
+	color: var(--diff-add-marker);
+}
+
+.diff-line--del .diff-gutter {
+	color: var(--diff-del-marker);
+}
+
+.diff-gutter--blank {
+	color: var(--diff-gutter-blank);
+}
+
+.diff-text {
+	font-family: 'JetBrains Mono';
+}
+
+.diff-text--add {
+	color: var(--green-800);
+}
+
+.diff-text--del {
+	color: var(--red-800);
+}
+
+.diff-text {
+	color: var(--gray-700);
+}
+
+.diff-line .diff-text {
+	color: var(--gray-700);
+}
