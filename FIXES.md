@@ -245,3 +245,11 @@ Fixed (dashboard only, polling ramps up solely while an autofix is active):
 - `refreshAutofixRunning()` completion path now chains an explicit render after the overview reload for prs/queue views (same pattern as the tasks-settled path).
 - New `ensurePrsAutofixPoll()`: 10s overview refresh + render while (and only while) `autofixRunning`/`autofixPrKeys` is non-empty and view is 'prs'; final refresh when the last job finishes, `window._prsAutofixPoll` cleared on navigation, 10min cap so backgrounded tabs fall back to the 60s tick.
 - New `test/dashboard-prs-autofix.test.mjs` (5 static contract checks mirroring dashboard-pr-pending.test.mjs). Full suite: 465 pass.
+
+## 2026-11-10 — PR markdown showed double arrows on linked bugs (#142)
+
+`linkifyIssues` in `dashboard/js/utils.js` ran two replacements in the wrong order: the closing-keyword pass first inserted `<a …>#n ↗</a>`, then the bare-`#n` pass re-matched `#n` inside that just-created anchor (preceded by `>`), nesting anchors and rendering `#123 ↗↗`.
+
+Fixed:
+- `dashboard/js/utils.js`: bare-`#n` pass now runs first. The keyword pass needs literal `keyword #n` adjacency, and the inserted `<a …>` tag between keyword and `#n` means it can't re-match inside its own output. No-space form (`Fixes#5`, which the bare pass can't match) still links via the keyword pass.
+- Regression in `test/dashboard-markdown.test.mjs`: `Closes #123` is one link / one arrow with no nesting, multi-issue bodies link each ref once, `Fixes#5` still links, pre-existing links and code blocks untouched.

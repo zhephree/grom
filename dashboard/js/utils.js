@@ -112,15 +112,20 @@ export function linkifyIssues(html, repo, scm, host) {
 		},
 	);
 	const issueUrl = (n) => scmIssueUrl(repo, n, scm, host);
-	s = s.replace(
-		/((?:clos(?:e[sd]?|ing)|fix(?:e[sd])?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*)#(\d+)\b/gi,
-		(_, kw, n) =>
-			`${kw}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
-	);
+	// Bare #n first: it inserts <a>…#n ↗</a>, and the closing-keyword pass
+	// below needs literal `keyword #n` adjacency — the inserted tag between
+	// keyword and #n means it can't re-match inside its own output. The old
+	// keyword-first order let the bare pass match #n inside the just-created
+	// anchor (preceded by `>`), nesting anchors and doubling the ↗.
 	s = s.replace(
 		/(^|[\s(>"'])#(\d+)\b/g,
 		(_, pre, n) =>
 			`${pre}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
+	);
+	s = s.replace(
+		/((?:clos(?:e[sd]?|ing)|fix(?:e[sd])?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*)#(\d+)\b/gi,
+		(_, kw, n) =>
+			`${kw}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
 	);
 	s = s.replace(/\u0000LINKTAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;

@@ -235,6 +235,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			}
 			const out = document.getElementById('createPrOut');
 			genBtn.disabled = true;
+			const bodyEl = document.getElementById('createPrBody');
+			titleEl.classList.add('is-generating');
+			if (bodyEl) bodyEl.classList.add('is-generating');
 			out.classList.add('is-visible');
 			out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span data-pr-gen-status>Generating title + body…</span></div>`;
 			// one-shot request, server kills the agent at 120s — update the
@@ -278,6 +281,8 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				);
 			} finally {
 				clearInterval(statusTimer);
+				titleEl.classList.remove('is-generating');
+				if (bodyEl) bodyEl.classList.remove('is-generating');
 				refreshGenBtn();
 			}
 		};
