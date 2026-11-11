@@ -362,15 +362,30 @@ export function renderQueue() {
 	let html = '';
 	for (const b of q) {
 		const repoShort = b.repo.split('/')[1];
-		const linkedMeta = b.linkedIssues?.[0]
-			? `Detail bug ${b.id.slice(4, 8)} · introduced in PR #${b.introducedIn?.prNumber || '—'} by ${b.introducedIn?.author || '—'}`
-			: `Detail bug ${b.id.slice(4, 8)}`;
 		const hit = prByBug.get(b.id);
 		const isAutofix = S.autofixRunning.has(b.id);
 		const autofixHtml = isAutofix
 			? `<div class="autofix-mini"><span class="spinner spinner--sm"></span><span class="autofix-mini-label">autofix</span></div>`
 			: '';
 		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
+		const src = String(b.source || '').toLowerCase();
+		const isGh =
+			!isScan && (src === 'github' || String(b.id).startsWith('gh-'));
+		const isForgejo =
+			!isScan &&
+			!isGh &&
+			(src === 'forgejo' || String(b.id).startsWith('forgejo-'));
+		const issueNum =
+			b.number ?? String(b.id).match(/^(?:gh|forgejo)-(\d+)/i)?.[1] ?? '';
+		const linkedMeta = isScan
+			? `Scan ${b.category || 'finding'}`
+			: isGh
+				? `GH #${issueNum}`
+				: isForgejo
+					? `Forgejo #${issueNum}`
+					: b.linkedIssues?.[0]
+						? `Detail bug ${b.id.slice(4, 8)} · introduced in PR #${b.introducedIn?.prNumber || '—'} by ${b.introducedIn?.author || '—'}`
+						: `Detail bug ${b.id.slice(4, 8)}`;
 		const hasPR = !!hit;
 		const isPromoted =
 			isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
@@ -392,7 +407,7 @@ export function renderQueue() {
 		}
 		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}">
       <input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(b.id)}">
-      <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : ''}${autofixHtml}</div>
+      <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : isGh ? `<span class="src-tag">GH</span>` : isForgejo ? `<span class="src-tag">FORGEJO</span>` : ''}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0, 8)} · worktree</div></div>
       <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath || '')}: ${esc(linkedMeta)}${isScan ? ` · fingerprint ${esc(String(b.fingerprint || '').slice(7, 13))}` : ''}</div></div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)} · oldest</div></div>

@@ -48,6 +48,7 @@ export const S = {
 	_staleVisible: false,
 	filterState: {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
+		sources: new Set(['detail', 'github', 'forgejo', 'scan']),
 		secOnly: false,
 		excludeSec: false,
 		repos: new Set(),
