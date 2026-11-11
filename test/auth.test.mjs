@@ -26,15 +26,15 @@ describe('auth middleware', () => {
   }
 
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-auth-test-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-auth-test-'));
     const cfgDir = path.join(tmpDir, 'config');
-    fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
-    fs.writeFileSync(path.join(cfgDir, 'devflow/config.json'), JSON.stringify({
+    fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, 'grom/config.json'), JSON.stringify({
       scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0, token: TOKEN }, auth: { mode: 'token' }, notify: 'auto', repos: {}, defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 }
     }, null, 2));
     process.env.XDG_CONFIG_HOME = cfgDir;
     process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
-    process.env.DEVFLOW_TOKEN = TOKEN;
+    process.env.GROM_TOKEN = TOKEN;
     // force fresh config load
     const { createServer } = await import('../lib/server.mjs');
     server = createServer();
@@ -45,7 +45,7 @@ describe('auth middleware', () => {
   after(() => new Promise(resolve => {
     server.close(resolve);
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
-    delete process.env.DEVFLOW_TOKEN;
+    delete process.env.GROM_TOKEN;
   }));
 
   it('health is open without auth', async () => {
@@ -90,7 +90,7 @@ describe('auth middleware', () => {
     const sc = r.headers['set-cookie'];
     assert.ok(sc, 'missing set-cookie');
     const cookieStr = Array.isArray(sc) ? sc.join(';') : sc;
-    assert.match(cookieStr, /devflow_token=/);
+    assert.match(cookieStr, /grom_token=/);
     assert.match(cookieStr, /HttpOnly/);
     assert.match(cookieStr, /SameSite=Lax/);
   });

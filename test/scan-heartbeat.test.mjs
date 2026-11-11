@@ -12,7 +12,7 @@ describe('scan heartbeat and adapter', () => {
   let prevConfig, prevCache;
 
   before(() => {
-    tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-hb-test-'));
+    tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-hb-test-'));
     prevConfig = process.env.XDG_CONFIG_HOME;
     prevCache = process.env.XDG_CACHE_HOME;
     process.env.XDG_CONFIG_HOME = path.join(tmpBase, 'config');
@@ -26,7 +26,7 @@ describe('scan heartbeat and adapter', () => {
   });
 
   function daemonPath(repo) {
-    return path.join(tmpBase, 'cache', 'devflow/scan', repo.replaceAll('/', '__'), 'daemon.json');
+    return path.join(tmpBase, 'cache', 'grom/scan', repo.replaceAll('/', '__'), 'daemon.json');
   }
   function readDaemon(repo) {
     return JSON.parse(fs.readFileSync(daemonPath(repo), 'utf8'));

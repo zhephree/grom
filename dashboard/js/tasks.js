@@ -318,7 +318,7 @@ export async function taskPrune() {
 }
 try {
 	S.taskBarExpanded =
-		localStorage.getItem('devflow:taskBarExpanded') === 'true';
+		localStorage.getItem('grom:taskBarExpanded') === 'true';
 } catch {}
 // single delegated listener covers the floating bar, the /tasks S.view and the log modal
 document.addEventListener('click', (e) => {
@@ -330,7 +330,7 @@ document.addEventListener('click', (e) => {
 		S.taskBarExpanded = !S.taskBarExpanded;
 		try {
 			localStorage.setItem(
-				'devflow:taskBarExpanded',
+				'grom:taskBarExpanded',
 				S.taskBarExpanded ? 'true' : 'false',
 			);
 		} catch {}

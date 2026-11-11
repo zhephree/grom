@@ -17,7 +17,7 @@ describe('scan pr visibility + orphans', () => {
 
   before(() => {
     savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-prvis-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-prvis-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
   });
 

@@ -64,7 +64,7 @@ describe('pruneClosedBugFromCache drops the bug from cached queue instantly', ()
   let origCache;
   before(() => {
     origCache = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-close-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-close-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
   });
   after(() => {

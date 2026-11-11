@@ -129,12 +129,12 @@ describe('forgejo providers mocked fetch', () => {
 
 describe('forgejo close routing (regression: forgejo ids must not fall through to detail)', () => {
   // closeBugAndIssues runs discovery + caches an (empty) overview — point the
-  // cache at a temp dir so tests never touch the real ~/.cache/devflow.
+  // cache at a temp dir so tests never touch the real ~/.cache/grom.
   let tmpCache;
   let origCache;
   before(() => {
     origCache = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
   });
   after(() => {

@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		location.reload();
 	});
 	// show logout if cookie present (best-effort)
-	if (document.cookie.includes('devflow_token')) {
+	if (document.cookie.includes('grom_token')) {
 		if (logoutBtn) logoutBtn.classList.remove('is-hidden');
 	}
 });

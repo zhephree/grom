@@ -97,7 +97,7 @@ Fixed:
 - `lib/scan/daemon.mjs` intra-tick guard mutation after each `pr-open` + cap bump.
 - Regressions in `test/scan-dedup.test.mjs`: same-tick file+category twins open one PR; closed-without-merge dismisses, blocks the same summary, allows a new symbol. Full suite: 376 pass.
 
-## 2026-11-08 — `devflow serve restart` spawned a doomed server onto a busy port
+## 2026-11-08 — `grom serve restart` spawned a doomed server onto a busy port
 
 Restarting the dashboard (`serve restart` on :4747) printed `still busy after kill` and then spawned a replacement anyway — which died instantly with `EADDRINUSE` ("port 4747 already in use" in `serve.log`), leaving the stale pre-fonts server (pid 81157, started before `dashboard/styles/fonts.css` existed) holding the port. So `/styles/fonts.css` 404'd no matter how many times the user restarted: the HTML was new, the server was old.
 
@@ -117,7 +117,7 @@ Fixed:
 
 ## 2026-11-07 — stale 66-repo overview survived detail-mode switch via stabilization loop
 
-Live discovery was correct at 14 repos (`detail repos list` = 14, `devflow repos` = matched 14 / ignored 56) but the dashboard kept showing 66 from `~/.cache/devflow/overview.json` (built 06:29 via the hybrid github path). Two guards conspired: `stabilizeMatched()` in `lib/server.mjs` saw the 66 -> 14 drop as transient (drop >= 3, ratio < 0.6) and re-injected 52 cached repos, and `saveOverview()` in `lib/state.mjs` re-merged the same missing set on every write — so the cache never converged. The path-exists fallback kept hybrid auto-discovered repos (micropython, wesbos, etc.) that are outside the detail registry.
+Live discovery was correct at 14 repos (`detail repos list` = 14, `grom repos` = matched 14 / ignored 56) but the dashboard kept showing 66 from `~/.cache/grom/overview.json` (built 06:29 via the hybrid github path). Two guards conspired: `stabilizeMatched()` in `lib/server.mjs` saw the 66 -> 14 drop as transient (drop >= 3, ratio < 0.6) and re-injected 52 cached repos, and `saveOverview()` in `lib/state.mjs` re-merged the same missing set on every write — so the cache never converged. The path-exists fallback kept hybrid auto-discovered repos (micropython, wesbos, etc.) that are outside the detail registry.
 
 Fixed:
 - `overview.json` now carries `baseline: { detailMode }`, stamped by `buildOverview()` from `{ baseline, detailRepos }` opts.
@@ -162,7 +162,7 @@ build temp repos with cyrillic + space-prefixed names. Full suite: 176 pass.
 
 ## 2026-11-04 — scan daemon overlapping duplicate scans (detail bug_f764b70b)
 
-`devflow serve` fired `tick()` every 30s with no reentrancy guard while a
+`grom serve` fired `tick()` every 30s with no reentrancy guard while a
 scan cycle takes minutes, and `daemon.json` `lastTickAt` was only written
 after the full scan — so every interval firing started another concurrent
 duplicate agent run of the same chunk (token burn + `history.json` races).
@@ -181,7 +181,7 @@ Fixed with two layers:
 Regression tests in `test/scan.test.mjs`: overlapping `tick()` calls run
 exactly one scan; locked writers round-trip. Full suite: 146 pass.
 
-## 2026-11-04 — `devflow worktree` ignored provider dispatch
+## 2026-11-04 — `grom worktree` ignored provider dispatch
 
 `lib/cmd/worktree.mjs` shelled to the `detail` CLI for every repo, so
 github/forgejo-tracked bugs could never resolve (and github-only setups
@@ -193,7 +193,7 @@ fallback) and the detail-registry fallback is guarded. Regression tests in
 ## 2026-11-04 — scan history --repo never wired (detail bug_a24df565)
 
 `parseArgs` returns `--repo` as top-level `repoFilter`, not `flags.repoFilter`,
-but `cmdScan` read `flags.repoFilter` and the `scan` dispatch in `bin/devflow`
+but `cmdScan` read `flags.repoFilter` and the `scan` dispatch in `bin/grom`
 dropped `repoFilter` (only `cmdBugs` got it). So `scan history --repo ...`
 always threw its usage error. Fixed by threading `repoFilter` into `cmdScan`
 as a third arg (`flags.repoFilter ?? repoFilter`) and forwarding it at the
@@ -255,7 +255,7 @@ Decisions worth remembering:
 - `attemptPrAction` success now also returns `repo` + `pr` (additive) so
   bulk-close results correlate without a second lookup.
 
-Manual matrix (dry-run, no live forges available here): `devflow pr
+Manual matrix (dry-run, no live forges available here): `grom pr
 close o/r 1,2`, `reopen o/r 3,4`, gitlab/bitbucket close, and forgejo
 review all print the right provider commands; `config.example.json`
 passes strict `validateConfig`. Live-forge exercise (GH timeline +

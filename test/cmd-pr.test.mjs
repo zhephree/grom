@@ -15,12 +15,12 @@ describe('cmd pr dry-run', () => {
   const realErr = console.error;
 
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-cmd-pr-test-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-cmd-pr-test-'));
     origConfig = process.env.XDG_CONFIG_HOME;
     origCache = process.env.XDG_CACHE_HOME;
     const cfgDir = path.join(tmpDir, 'config');
-    fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
-    fs.writeFileSync(path.join(cfgDir, 'devflow/config.json'), JSON.stringify({
+    fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, 'grom/config.json'), JSON.stringify({
       scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0 }, auth: { mode: 'off' }, notify: 'auto',
       repos: { 'o/r': { scm: 'github' } },
       defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
@@ -79,12 +79,12 @@ describe('cmd pr dry-run', () => {
 
   it('parseArgs accepts pr flags', async () => {
     const { parseArgs } = await import('../lib/cmd/shared.mjs');
-    const { flags, positionals, closeState } = parseArgs(['node', 'devflow', 'pr', 'review', 'o/r', '5', '--request-changes', '-m', 'fix this', '--dry-run']);
+    const { flags, positionals, closeState } = parseArgs(['node', 'grom', 'pr', 'review', 'o/r', '5', '--request-changes', '-m', 'fix this', '--dry-run']);
     assert.deepEqual(positionals.slice(0, 4), ['pr', 'review', 'o/r', '5']);
     assert.equal(flags.reviewEvent, 'REQUEST_CHANGES');
     assert.equal(flags.body, 'fix this');
     assert.equal(flags.dryRun, true);
-    const c = parseArgs(['node', 'devflow', 'pr', 'close', 'o/r', '7', '--close-issue', '--close-state', 'resolved']);
+    const c = parseArgs(['node', 'grom', 'pr', 'close', 'o/r', '7', '--close-issue', '--close-state', 'resolved']);
     assert.equal(c.flags.closeIssue, true);
     assert.equal(c.closeState, 'resolved');
   });

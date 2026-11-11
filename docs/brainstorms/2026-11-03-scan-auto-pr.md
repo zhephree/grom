@@ -4,7 +4,7 @@ Brainstormed 2026-11-03. Status: design agreed, ready for the Plan agent.
 
 ## the actual problem
 
-`devflow` scan today is staged-first: `runner` → `findings.json` (staged) → dashboard as `source: scan` → human clicks `promote` (GitHub/Forgejo issue) or `autofix` (creates `fix/scan-*` PR via `lib/autofix.mjs:startAutofix`). For `doc-drift` and `dead-code` that extra issue step is busywork — the fix is the diff. The user wants the default to be direct PR, with an opt-back to the current staged inbox, throttled per-repo, and without duplicate PRs (including manual PRs from another dev that already touch the same file).
+`grom` scan today is staged-first: `runner` → `findings.json` (staged) → dashboard as `source: scan` → human clicks `promote` (GitHub/Forgejo issue) or `autofix` (creates `fix/scan-*` PR via `lib/autofix.mjs:startAutofix`). For `doc-drift` and `dead-code` that extra issue step is busywork — the fix is the diff. The user wants the default to be direct PR, with an opt-back to the current staged inbox, throttled per-repo, and without duplicate PRs (including manual PRs from another dev that already touch the same file).
 
 The building blocks exist: `autofix.mjs:resolveBugRepo` already resolves `scan-*` ids without a remote issue, `store.mjs` dedups by `fingerprint`, `overview.mjs` auto-closes scan findings when `fix/scan-*` merges. We're wiring them automatically.
 
@@ -20,7 +20,7 @@ B gives the default-PR you want, the escape hatch to `issue`, and the cap you as
 
 ## 2. config shape
 
-Extends `~/.config/devflow/config.json`. All fields editable in dashboard (global + per-repo).
+Extends `~/.config/grom/config.json`. All fields editable in dashboard (global + per-repo).
 
 ```js
 scan: {
@@ -58,7 +58,7 @@ Per-repo override `repos["owner/repo"].scan` may contain any subset: `enabled`, 
 
 ## 3. storage — out of state.json
 
-All under `~/.cache/devflow/scan/<owner__repo>/` where `owner__repo = fullName.replaceAll("/", "__")`.
+All under `~/.cache/grom/scan/<owner__repo>/` where `owner__repo = fullName.replaceAll("/", "__")`.
 
 **`findings.json`** — extend status enum:
 
@@ -83,7 +83,7 @@ Date is local `YYYY-MM-DD` (not UTC) at write time, per-repo (so one noisy repo 
 Three-layer dedup before calling `startAutofix`:
 
 1. **Fingerprint exact:** `history.fingerprints[fp].status in pr-open|fixed|dismissed` → skip. If `existingByFp` in findings already has `pr-open` with same `fp` → skip.
-2. **Devflow inflight:** any `findings.json` entry `status===pr-open` with same `fingerprint` → skip (covers daemon restart window).
+2. **Grom inflight:** any `findings.json` entry `status===pr-open` with same `fingerprint` → skip (covers daemon restart window).
 3. **Manual PR file overlap (new, cheap):** After staging, before picking candidates, call `getScmProvider(scm).listPRs(repo)` (same as `overview.mjs`). Ignore PRs where `headRefName` starts with `fix/scan-` (our own). For each remaining open PR, fetch changed files:
    * GitHub: `gh pr view <n> --repo <repo> --json files` or `GET /repos/<repo>/pulls/<n>/files` via `execFile` pattern from `promote.mjs`. Cap 20 files/PR, 5 PRs max per tick.
    * Forgejo: `GET /api/v1/repos/<repo>/pulls/<n>/files` (fail-open if API errors — don't block).
@@ -149,14 +149,14 @@ const {open, skipped} = await maybeAutoPR(repo, sorted.slice(0, remainingTick), 
 - `maybeAutoPR` filters: `medium` doc-drift passes, `medium` dead-code blocked (needs high), `low` blocked, cap enforcement, fingerprint blocked skipped, manual file overlap skipped (stub listPRs + prFiles).
 
 *Integration (stub agent, no LLM):*
-- `devflow scan --dry-run --repo X --category doc-drift` staged, second run same fingerprint no dupe.
+- `grom scan --dry-run --repo X --category doc-drift` staged, second run same fingerprint no dupe.
 - Daemon tick with `action:pr`, stub spawn returning `{"findings":[...high...]}` and stub `startAutofix` → `findings.json` transitions to `pr-open`, `pr-state.json` increments, second tick same fp no second PR.
 - Manual PR overlap: stub `listPRs` returns PR touching same file → remains `staged` with `skippedDueToManualPR`.
 - `maxPRsPerDay=1`: stage 2, only 1 auto-PRs, next day (mock date) second opens.
 - `action:issue` repo: staging does not call `startAutofix`, remains `staged`.
 
 *Manual POC:*
-- Create repo with stale README, run `devflow scan daemon --foreground` 2 ticks → `fix/scan-doc-drift-*` PR opened → merge → next overview marks `fixed` and history suppresses.
+- Create repo with stale README, run `grom scan daemon --foreground` 2 ticks → `fix/scan-doc-drift-*` PR opened → merge → next overview marks `fixed` and history suppresses.
 - Open manual PR touching same dead file, scan with dead-code on same file → auto-PR skipped.
 
 ## 6. edge cases

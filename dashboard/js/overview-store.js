@@ -44,7 +44,7 @@ export function persistSettledPrs() {
 		}
 		const trimmed = {};
 		for (const k of Object.keys(obj).slice(-50)) trimmed[k] = obj[k];
-		localStorage.setItem('devflow:settledPrs', JSON.stringify(trimmed));
+		localStorage.setItem('grom:settledPrs', JSON.stringify(trimmed));
 	} catch {}
 }
 export function markPrSettled(repo, prNum) {
@@ -140,7 +140,7 @@ export function persistPrMergeFailures() {
 		const trimmed = {};
 		for (const k of keys) trimmed[k] = obj[k];
 		localStorage.setItem(
-			'devflow:prMergeFailures',
+			'grom:prMergeFailures',
 			JSON.stringify(trimmed),
 		);
 	} catch {}
@@ -286,7 +286,7 @@ export async function load(opts = {}) {
 	refreshTasks();
 }
 try {
-	const raw = localStorage.getItem('devflow:settledPrs');
+	const raw = localStorage.getItem('grom:settledPrs');
 	if (raw) {
 		const obj = JSON.parse(raw);
 		for (const [k, ts] of Object.entries(obj)) {
@@ -296,7 +296,7 @@ try {
 	}
 } catch {}
 try {
-	const raw = localStorage.getItem('devflow:prMergeFailures');
+	const raw = localStorage.getItem('grom:prMergeFailures');
 	if (raw) {
 		const obj = JSON.parse(raw);
 		for (const [k, v] of Object.entries(obj)) {

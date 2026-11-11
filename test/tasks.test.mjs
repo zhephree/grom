@@ -10,7 +10,7 @@ describe('tasks store', () => {
   let prevConfig, prevCache;
 
   before(() => {
-    tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-tasks-test-'));
+    tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-tasks-test-'));
     prevConfig = process.env.XDG_CONFIG_HOME;
     prevCache = process.env.XDG_CACHE_HOME;
     process.env.XDG_CONFIG_HOME = path.join(tmpBase, 'config');
@@ -112,10 +112,10 @@ describe('tasks store', () => {
     const { createTask, writeTask, listTasks } = await import('../lib/tasks/store.mjs');
     const cache = process.env.XDG_CACHE_HOME;
     // autofix + watch fixtures (dead pids → dead status)
-    const afDir = path.join(cache, 'devflow/autofix', 'bug_test_1');
+    const afDir = path.join(cache, 'grom/autofix', 'bug_test_1');
     fs.mkdirSync(afDir, { recursive: true });
     fs.writeFileSync(path.join(afDir, 'job.json'), JSON.stringify({ bugId: 'bug_test_1', repo: 'o/r', pid: 999999, status: 'running', startedAt: '2020-01-01T00:00:00Z', logPath: path.join(afDir, 'log.txt') }));
-    const wDir = path.join(cache, 'devflow/watch', 'o__r__5');
+    const wDir = path.join(cache, 'grom/watch', 'o__r__5');
     fs.mkdirSync(wDir, { recursive: true });
     fs.writeFileSync(path.join(wDir, 'job.json'), JSON.stringify({ type: 'watch', repo: 'o/r', pr: '5', pid: 999999, status: 'running', startedAt: '2021-01-01T00:00:00Z', logPath: path.join(wDir, 'log.txt') }));
     const { id } = createTask('bulk-merge', { merges: [{ repo: 'o/r', pr: '1' }] });

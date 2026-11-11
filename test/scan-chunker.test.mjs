@@ -56,7 +56,7 @@ describe('isIgnored', () => {
 
 describe('listTrackedFiles', () => {
   async function initRepoWithOddNames() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-chunker-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-chunker-'));
     await execFileAsync('git', ['init', dir]);
     await execFileAsync('git', ['-C', dir, 'config', 'user.email', 'test@test.com']);
     await execFileAsync('git', ['-C', dir, 'config', 'user.name', 'test']);

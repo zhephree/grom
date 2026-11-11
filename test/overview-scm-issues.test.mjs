@@ -33,7 +33,7 @@ describe('overview supplementary SCM issues', () => {
 
 	before(async () => {
 		origCache = process.env.XDG_CACHE_HOME;
-		tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scm-issues-test-'));
+		tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scm-issues-test-'));
 		process.env.XDG_CACHE_HOME = tmpCache;
 		({ detailProvider } = await import('../lib/bugs/detail.mjs'));
 		({ githubProvider } = await import('../lib/bugs/github.mjs'));

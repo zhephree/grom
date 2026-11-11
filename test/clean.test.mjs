@@ -78,7 +78,7 @@ describe('executeClean fail-closed', () => {
   });
 
   it('keeps a dirty worktree marked remove — no force, no rm', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-clean-dirty-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-clean-dirty-'));
     const parent = await initParentRepo(tmp, 'parent');
     const wpath = path.join(tmp, 'wt');
     await execFileAsync('git', ['-C', parent, 'worktree', 'add', wpath, '-b', 'fix/testdirty123']);
@@ -93,7 +93,7 @@ describe('executeClean fail-closed', () => {
   });
 
   it('removes a clean worktree marked remove', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-clean-ok-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-clean-ok-'));
     const parent = await initParentRepo(tmp, 'parent');
     const wpath = path.join(tmp, 'wt');
     await execFileAsync('git', ['-C', parent, 'worktree', 'add', wpath, '-b', 'fix/testclean123']);

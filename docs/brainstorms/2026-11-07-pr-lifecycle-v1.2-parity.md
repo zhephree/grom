@@ -2,7 +2,7 @@
 
 **Source:** `docs/brainstorms/2026-11-07-pr-close-review.md` (v1) + `2026-11-07-pr-lifecycle-v1.1-polish.md` (v1.1)
 **Date:** 2026-11-07
-**Owner:** devflow — PR detail parity (remaining items)
+**Owner:** grom — PR detail parity (remaining items)
 **Applies to:** All 4 forges. Read-only timeline per stakeholder. Two PRs recommended: (A) timeline, (B) gating + batch + wording + hardening.
 
 ## Goal
@@ -51,7 +51,7 @@ Close the remaining parity gaps: make close reasons visible (timeline), optional
 
 **Bulk close/decline:** `POST /api/prs/bulk-close` with body `{items: [{repo, pr}], comment?, deleteBranch?, closeLinkedIssue?, closeState?}` → loop `attemptPrAction({action:'close'})` max 50, returns `{ok, results, summary}` like `bulk merge`. Dashboard `bulk-bar` shows `Close`/`Decline` (label switches on `scm`) when selection contains OPEN PRs.
 
-**CLI:** Keep parity with `merge` bulk form: `devflow pr close <repo> <pr[,pr2...]>` already supports comma-separated `extraPrs`; no `--all-open` flag.
+**CLI:** Keep parity with `merge` bulk form: `grom pr close <repo> <pr[,pr2...]>` already supports comma-separated `extraPrs`; no `--all-open` flag.
 
 ### B3 — Linked-Issue Wording (item 3)
 

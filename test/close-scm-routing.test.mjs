@@ -24,7 +24,7 @@ describe('close/reopen routes by id prefix, not repo primary', () => {
 
 	before(async () => {
 		origCache = process.env.XDG_CACHE_HOME;
-		tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scm-route-test-'));
+		tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scm-route-test-'));
 		process.env.XDG_CACHE_HOME = tmpCache;
 		({ githubProvider } = await import('../lib/bugs/github.mjs'));
 		({ detailProvider } = await import('../lib/bugs/detail.mjs'));

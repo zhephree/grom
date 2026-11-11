@@ -1,43 +1,43 @@
-# Security — devflow self-host
+# Security — grom self-host
 
 ## Threat model
 
-devflow is a single-user dashboard for your own repos. By default it binds to `127.0.0.1:4747` (loopback only). This is intentional:
+grom is a single-user dashboard for your own repos. By default it binds to `127.0.0.1:4747` (loopback only). This is intentional:
 
 - With no token set, anyone who can reach the HTTP port can read overview, trigger merges, deploys, closes, and write config.
 - Treat it like `gh` on your laptop: trusted local user, untrusted network.
-- When `DEVFLOW_TOKEN` / `serve.token` is set, all routes except `GET /api/health` require authentication.
+- When `GROM_TOKEN` / `serve.token` is set, all routes except `GET /api/health` require authentication.
 
 ## Loopback-only default
 
 `config.serve.host` defaults to `127.0.0.1`. `validateConfig` allows `0.0.0.0` only when you explicitly set it via:
 
 - `config.json` → `"serve": {"host":"0.0.0.0","port":4747}`
-- or `DEVFLOW_HOST=0.0.0.0 DEVFLOW_PORT=4747 devflow serve`
-- or `devflow serve --host 0.0.0.0 --port 4747`
+- or `GROM_HOST=0.0.0.0 GROM_PORT=4747 grom serve`
+- or `grom serve --host 0.0.0.0 --port 4747`
 
-On a shared host / VPS, keep `127.0.0.1` behind a reverse proxy, or bind `0.0.0.0` with `DEVFLOW_TOKEN`.
+On a shared host / VPS, keep `127.0.0.1` behind a reverse proxy, or bind `0.0.0.0` with `GROM_TOKEN`.
 
 ## Token auth (C)
 
 Single shared token. Suitable for a personal VPS / homelab behind one TLS proxy.
 
-- Source: `DEVFLOW_TOKEN` env var wins over `config.json` `serve.token`. If both are set, file token is ignored and a warning is logged — prefer env.
+- Source: `GROM_TOKEN` env var wins over `config.json` `serve.token`. If both are set, file token is ignored and a warning is logged — prefer env.
 - Generate: `openssl rand -hex 32` (64 hex chars — must be ≥16).
-- File storage: `serve.token` in `~/.config/devflow/config.json` is `0600` but still on disk. Prefer env and rotate by restarting `devflow serve`.
-- Validation: `validateConfig` rejects `serve.token` shorter than 16 chars. `devflow doctor` warns when token comes from file.
-- Rotation: set new `DEVFLOW_TOKEN` and `devflow serve restart`. Cookies expire in 30 days (`devflow_token`).
+- File storage: `serve.token` in `~/.config/grom/config.json` is `0600` but still on disk. Prefer env and rotate by restarting `grom serve`.
+- Validation: `validateConfig` rejects `serve.token` shorter than 16 chars. `grom doctor` warns when token comes from file.
+- Rotation: set new `GROM_TOKEN` and `grom serve restart`. Cookies expire in 30 days (`grom_token`).
 
 ### How auth works
 
-- Middleware checks `Authorization: Bearer <token>` or `devflow_token` cookie (HttpOnly, SameSite=Lax, Path=/, Secure when `X-Forwarded-Proto: https`).
+- Middleware checks `Authorization: Bearer <token>` or `grom_token` cookie (HttpOnly, SameSite=Lax, Path=/, Secure when `X-Forwarded-Proto: https`).
 - `POST /api/auth/login` with `Authorization: Bearer <token>` sets the cookie (`Max-Age=30d`). `POST /api/auth/logout` clears it.
 - Dashboard: when `GET /api/health` reports `{auth:true}`, a 🔒 banner appears. Login does `fetch('/api/auth/login', {headers:{Authorization:'Bearer '+token}})` then relies on `credentials: 'same-origin'` (cookie automatically sent). No token in `localStorage`.
 - CLI / `curl`: `curl -H "Authorization: Bearer $TOKEN" http://host/api/overview` or login to get cookie: `curl -c jar -H "Authorization: Bearer $TOKEN" http://host/api/auth/login` then `curl -b jar http://host/api/overview`.
 
 ### Loopback bypass (direct only)
 
-When a token is set, requests from loopback (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`) **without** any `X-Forwarded-For` or `X-Forwarded-Proto` header bypass auth. This lets local `devflow` CLI and `devflow doctor` work without a token.
+When a token is set, requests from loopback (`127.0.0.1`, `::1`, `::ffff:127.0.0.1`) **without** any `X-Forwarded-For` or `X-Forwarded-Proto` header bypass auth. This lets local `grom` CLI and `grom doctor` work without a token.
 
 Any proxy header present disables the bypass — so `nginx → 127.0.0.1:4747` on the same box still requires a token. Forging `X-Forwarded-For` from localhost only makes the check stricter, never looser.
 
@@ -49,25 +49,25 @@ Any proxy header present disables the bypass — so `nginx → 127.0.0.1:4747` o
 ### Proxy notes
 
 - `X-Forwarded-For` is logged but never trusted for bypass (except to *disable* bypass). `X-Forwarded-Proto` controls `Secure` on the cookie.
-- Do not forward client `Authorization` unless the client provided the correct `DEVFLOW_TOKEN`.
+- Do not forward client `Authorization` unless the client provided the correct `GROM_TOKEN`.
 
 ## Reverse proxy pattern
 
 Use your proxy to terminate TLS and forward to `127.0.0.1:4747` with `X-Forwarded-*`.
 
-Caddy with devflow token (proxy forwards transparently, devflow checks token itself):
+Caddy with grom token (proxy forwards transparently, grom checks token itself):
 
 ```caddy
-devflow.example.com {
+grom.example.com {
     reverse_proxy 127.0.0.1:4747
 }
-# client: curl -H "Authorization: Bearer $DEVFLOW_TOKEN" https://devflow.example.com/api/overview
+# client: curl -H "Authorization: Bearer $GROM_TOKEN" https://grom.example.com/api/overview
 ```
 
 Optional extra basic-auth at the proxy (defense in depth):
 
 ```caddy
-devflow.example.com {
+grom.example.com {
     basicauth {
         you $2a$14$...
     }
@@ -80,7 +80,7 @@ Nginx:
 ```nginx
 server {
     listen 443 ssl;
-    server_name devflow.example.com;
+    server_name grom.example.com;
     location / {
         proxy_pass http://127.0.0.1:4747;
         proxy_set_header Host $host;
@@ -90,12 +90,12 @@ server {
 }
 ```
 
-Docker: set `DEVFLOW_TOKEN` in `docker-compose.yml` (see `docker-compose.example.yml`).
+Docker: set `GROM_TOKEN` in `docker-compose.yml` (see `docker-compose.example.yml`).
 
 ## Config and secrets
 
 - `notify.webhook.headers.Authorization` is allowed but discouraged. Prefer a wrapper script that reads a secret from env (`notify` `command`/`exec` can expand env via shell) rather than storing tokens in plain `config.json`.
-- `deploy.ssh` uses your local `ssh` agent/config — no secrets in devflow config.
+- `deploy.ssh` uses your local `ssh` agent/config — no secrets in grom config.
 - `notify.command` is shell (`bash -c`). Recommend `exec` over `command` to avoid injection.
 - `FORGEJO_TOKEN` / `GITEA_TOKEN` (alias) for Forgejo/Gitea API. Same `0600` file warning applies if you store it in config — prefer env.
 

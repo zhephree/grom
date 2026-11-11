@@ -1,4 +1,4 @@
-# devflow: PR watchers, green-gated merge, ship, autofix CLI
+# grom: PR watchers, green-gated merge, ship, autofix CLI
 
 Brainstormed 2026-10-27. Status: design agreed, ready for the Plan agent.
 
@@ -14,23 +14,23 @@ working on these projects all day, I'm the only dev, and a 60s timer running
 forever is the wrong shape for how I actually work — bursts of activity, then
 away. The only time anything needs watching is between opening a PR and CI
 finishing. Before that there's nothing to watch; after that, a nudge from
-`devflow status` covers it.
+`grom status` covers it.
 
 So: watchers with a lifetime, spawned when a PR appears, dead when it's done.
 
 ## 1. Detached PR watchers
 
-`devflow watch <repo> <pr>` spawns a detached process (same pattern as the
+`grom watch <repo> <pr>` spawns a detached process (same pattern as the
 existing autofix jobs) that polls that one PR every 30s and fires a macOS
 notification on CI transition.
 
 Job files:
 
 ```
-~/.cache/devflow/watch/<owner>__<repo>__<pr>/job.json   # type, repo, pr, pid, status,
+~/.cache/grom/watch/<owner>__<repo>__<pr>/job.json   # type, repo, pr, pid, status,
                                                 # startedAt, timeoutAt, lastCi,
                                                 # notified[], logPath
-~/.cache/devflow/watch/<owner>__<repo>__<pr>/log.txt
+~/.cache/grom/watch/<owner>__<repo>__<pr>/log.txt
 ```
 
 Lifecycle rules:
@@ -48,13 +48,13 @@ Lifecycle rules:
 
 CLI surface:
 
-- `devflow watch <repo> <pr>` — detached by default
-- `devflow jobs` — table covering autofix *and* watch jobs: type, target,
+- `grom watch <repo> <pr>` — detached by default
+- `grom jobs` — table covering autofix *and* watch jobs: type, target,
   status, age. Reads both job dirs (`lib/jobs.mjs`, `listJobs()`).
-- `devflow logs <id> [--tail]` — works for both job types.
+- `grom logs <id> [--tail]` — works for both job types.
 
-Skill change (`~/.config/opencode/skills/devflow/SKILL.md`): step 5 adds one
-line — after `gh pr create`, run `devflow watch <repo> <pr>` and include it in
+Skill change (`~/.config/opencode/skills/grom/SKILL.md`): step 5 adds one
+line — after `gh pr create`, run `grom watch <repo> <pr>` and include it in
 the handoff output. Step 7's "stop before merge" is unchanged.
 
 Accepted gap: PRs opened by hand get no watcher. Covered by the status nudge
@@ -63,14 +63,14 @@ added later — the transition-detection code is shared either way.
 
 ## 2. Green-gated merge
 
-`devflow merge` (CLI) and `POST /api/merge` (server) pre-flight the PR:
+`grom merge` (CLI) and `POST /api/merge` (server) pre-flight the PR:
 
 - Fetch PR state + checks. If `ci !== 'pass'`, refuse and list the failing
   check names instead of dumping raw gh output.
 - `--force` on the CLI, `force: true` in the request body, to override.
 - Merged/closed PRs get the friendly handling the server already does.
 
-## 3. `devflow ship <repo> <pr>`
+## 3. `grom ship <repo> <pr>`
 
 One command for the back half of the loop:
 
@@ -93,15 +93,15 @@ The autofix job-spawning logic (~60 lines) moves out of `server.mjs` into
 `lib/autofix.mjs` (`startAutofix(bugId)`, `getJob(bugId)`, `listJobs()`); the
 server imports it. Then:
 
-- `devflow autofix <bug_id>` — start, or report `alreadyRunning`
-- `devflow jobs`, `devflow logs` — shared with watchers per above
+- `grom autofix <bug_id>` — start, or report `alreadyRunning`
+- `grom jobs`, `grom logs` — shared with watchers per above
 
 When a job's PID dies the existing status logic flips it to `done`; hook a
 notification there too ("autofix for bug_x finished").
 
 ## 5. Status nudge
 
-`devflow status` gains one line: `2 PRs green, unmerged: repo#12, repo#3`.
+`grom status` gains one line: `2 PRs green, unmerged: repo#12, repo#3`.
 This is the safety net for everything without a watcher. `--json` includes the
 same data as `greenPRs`.
 
@@ -128,7 +128,7 @@ same data as `greenPRs`.
 
 ## Out of scope
 
-- Worktree cleanup (shipped separately — see `2026-10-27-worktree-lifecycle.md`: `cleanupWorktreeAfterShip` + `devflow clean` in `lib/clean.mjs`; was: `removeWorktree` is still dead code)
+- Worktree cleanup (shipped separately — see `2026-10-27-worktree-lifecycle.md`: `cleanupWorktreeAfterShip` + `grom clean` in `lib/clean.mjs`; was: `removeWorktree` is still dead code)
 - Adaptive background polling for hand-opened PRs (revisit only if the status
   nudge isn't enough)
 - Dashboard UI for watchers (job files exist; the dashboard can read them

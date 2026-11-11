@@ -2,7 +2,7 @@
 import { S } from './state.js';
 import { renderConfigSection } from './config.js';
 
-export const THEME_KEY = 'devflow:theme';
+export const THEME_KEY = 'grom:theme';
 export const THEME_ENUM = ['light', 'dark', 'system'];
 export function getSystemTheme() {
 	try {
@@ -51,13 +51,13 @@ export function themeCaption() {
 export function applyTheme(t) {
 	document.documentElement.dataset.theme = t;
 	document.documentElement.style.colorScheme = t;
-	document.dispatchEvent(new CustomEvent('devflow:theme', { detail: t }));
+	document.dispatchEvent(new CustomEvent('grom:theme', { detail: t }));
 }
 applyTheme(resolveTheme());
 window.addEventListener('storage', (e) => {
 	if (e.key === THEME_KEY) applyTheme(resolveTheme());
 });
-document.addEventListener('devflow:theme', () => {
+document.addEventListener('grom:theme', () => {
 	if (S.view !== 'config' || S.configSection !== 'appearance') return;
 	if (
 		S.configDirty ||

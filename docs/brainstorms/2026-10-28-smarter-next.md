@@ -1,4 +1,4 @@
-# devflow: smarter `next` — skip work already in flight
+# grom: smarter `next` — skip work already in flight
 
 Brainstormed 2026-10-28. Status: design agreed, ready for the Plan agent.
 
@@ -14,10 +14,10 @@ while `next` tells you to start it.
 
 1. **Open PR** referencing the bug — `openPRs[].detailBugId` from `ghPrList`
    (body scan), PR state OPEN.
-2. **Worktree on disk** — `~/.cache/devflow/worktrees/<repo>/<bug_id>/`,
+2. **Worktree on disk** — `~/.cache/grom/worktrees/<repo>/<bug_id>/`,
    presence of `.git` (a stale dir without `.git` doesn't count; disk is the
    source of truth, `state.worktrees` is not consulted).
-3. **Running autofix** — `~/.cache/devflow/autofix/<bug_id>/job.json` with
+3. **Running autofix** — `~/.cache/grom/autofix/<bug_id>/job.json` with
    live PID (reuse `lib/jobs.mjs`).
 4. **Merged PR** referencing the bug, bug still pending — not "in flight",
    it's *done awaiting close*. Must also be skipped from the fix queue,
@@ -35,7 +35,7 @@ Partition the sorted queue into **actionable** vs **skipped**:
 - Skipped bugs print one line each with reason:
   `skipped: bug_x — PR #12 open`, `skipped: bug_y — worktree exists`,
   `skipped: bug_z — autofix running`, `skipped: bug_w — PR #15 merged
-  (run: devflow ship zhephree/repo 15)`.
+  (run: grom ship zhephree/repo 15)`.
 - No actionable bugs but some in flight → `Nothing actionable — N bugs in
   flight.` (instead of "No pending bugs").
 - `--json`: existing fields (`repo`, `path`, `bug`, `issueId`, `issueUrl`,
@@ -43,7 +43,7 @@ Partition the sorted queue into **actionable** vs **skipped**:
   reason, pr?}]`.
   If everything is skipped, `bug: null` + `skipped` populated.
 
-`devflow bugs` gets the same signals as a suffix on each line —
+`grom bugs` gets the same signals as a suffix on each line —
 `[in flight: PR #12]`, `[worktree]`, `[autofix]`, `[merged PR #15]` — so the
 full list stays useful without a second command.
 
@@ -59,7 +59,7 @@ worktree/autofix signals are local and can't fail that way.
     params for testability.
   - `partitionQueue(bugs, signals)` — pure: returns `{actionable, skipped}`
     with reasons. Never mutates input order (already sorted).
-- `bin/devflow` — `cmdNext` and `cmdBugs` call the above; `cmdNext` switches
+- `bin/grom` — `cmdNext` and `cmdBugs` call the above; `cmdNext` switches
   from its hand-rolled per-repo loop to `buildOverview` (drops ~15 lines,
   gains parallel fetch).
 
@@ -69,7 +69,7 @@ worktree/autofix signals are local and can't fail that way.
   passthrough (queue unchanged), all-skipped → actionable empty.
 - Unit tests for `collectSignals` against temp dirs: stale worktree dir
   ignored, dead-PID autofix ignored, live PID counted.
-- Manual: `devflow next` with one of your four merged-PR bugs still pending →
+- Manual: `grom next` with one of your four merged-PR bugs still pending →
   expect the merged-PR skip line pointing at `ship`.
 
 ## Out of scope

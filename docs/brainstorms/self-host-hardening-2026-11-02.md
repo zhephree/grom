@@ -1,10 +1,10 @@
 # Self-host hardening — B
 
 **Date:** 2026-11-02
-**Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `devflow doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work.
+**Status:** shipped — all in-scope deliverables landed (`GET /api/health`, `grom doctor`, pluggable notifier, `hosts` map, Dockerfile/compose, `SECURITY.md`). Kept as design history, not Plan work.
 
 ## Context
-devflow at `0.1.0` works for the author on macOS with `detail` + `gh` but has
+grom at `0.1.0` works for the author on macOS with `detail` + `gh` but has
 macOS-isms, Detail coupling, and no self-host story. Goal: a Linux homelab /
 VPS clone works with `bugs=github` + `gh` alone, behind an optional reverse
 proxy, without code changes.
@@ -14,7 +14,7 @@ proxy, without code changes.
 - Linux self-host fixes (lsof, osascript, scanRoots, dashboard personalisms)
 - N-part GitLab subgroups + custom hosts map
 - Pluggable notifier (command / exec / webhook / script)
-- `127.0.0.1` default, `--host` seam, `/api/health`, `devflow doctor`, Dockerfile/compose
+- `127.0.0.1` default, `--host` seam, `/api/health`, `grom doctor`, Dockerfile/compose
 
 **Out for B (defer to C):**
 - No built-in auth / multi-user. `127.0.0.1` only, proxy does auth.
@@ -22,7 +22,7 @@ proxy, without code changes.
 - No Windows support beyond `XDG_*` fallbacks.
 
 ## Decisions
-1. Auth = document proxy pattern, add `--host` seam now, defer `DEVFLOW_TOKEN`.
+1. Auth = document proxy pattern, add `--host` seam now, defer `GROM_TOKEN`.
 2. Git = N-part `fullName` for gitlab hosts, `hosts` map for custom domains.
 3. Notify = pluggable `lib/notify.mjs`, `auto` probes `osascript`→`notify-send`→noop.
 
@@ -43,7 +43,7 @@ proxy, without code changes.
 }
 ```
 - `hosts` top-level `Record<string, "github"|"gitlab"|"bitbucket">`.
-- `serve.host` string, `serve.port` number (env `DEVFLOW_HOST`/`DEVFLOW_PORT` / flags `--host`/`--port` override config).
+- `serve.host` string, `serve.port` number (env `GROM_HOST`/`GROM_PORT` / flags `--host`/`--port` override config).
 - `notify` = `"auto"|"off"|null|{"type":"command","cmd":"notify-send '{title}' '{message}'"}|{"type":"exec","command":"/bin/sh","args":["{title}"]}|{"type":"webhook","url":"https://...","method":"POST","headers":{},"body":"..."}|{"type":"script","path":"~/bin/hook.sh"}`.
 - Migration: `ensureDefaultConfig()` adds missing keys, preserves existing file.
 - Validation: `hosts` values in `VALID_SCM`, `serve.host` string, `serve.port` 1-65535, `notify` shape.
@@ -61,14 +61,14 @@ proxy, without code changes.
 
 ### lib/server.mjs + lib/cmd/serve.mjs
 - `createServer({host,port})`, `server.listen(port, host)`.
-- `cmdServe` parses `--host` / `DEVFLOW_HOST`, reads `config.serve` as fallback, writes `~/.cache/devflow/serve.pid`.
+- `cmdServe` parses `--host` / `GROM_HOST`, reads `config.serve` as fallback, writes `~/.cache/grom/serve.pid`.
 - Replace `lsof` with pidfile + `net` probe: `pidOnPort` → `readPidFile` + `process.kill(pid,0)` + `ss`/`net.createServer` probe fallback. `stop/restart/status` use pidfile first.
 - New `GET /api/health` → `{ok:true, version}`.
 - Dashboard `fonts.googleapis.com` removed or made optional.
 
 ### lib/notify.mjs (new)
 - `resolveNotifier(config, repo)` → precedence per-repo `notify` > `defaults.notify` > `"auto"`.
-- `notify({title,message,subtitle,repo,pr,bugId,ci})` — fire-and-forget, timeout 5s for webhook, `execFile` for `exec`, `spawn('bash',['-c',expanded])` for `command`. On failure append to `~/.cache/devflow/notify.log`.
+- `notify({title,message,subtitle,repo,pr,bugId,ci})` — fire-and-forget, timeout 5s for webhook, `execFile` for `exec`, `spawn('bash',['-c',expanded])` for `command`. On failure append to `~/.cache/grom/notify.log`.
 - Placeholder expansion `{title}`,`{message}`,`{subtitle}`,`{repo}`,`{pr}`,`{bugId}`,`{ci}` via `expand()`.
 
 ### lib/watch.mjs + lib/autofix.mjs
@@ -85,7 +85,7 @@ proxy, without code changes.
 
 ### config.example.json + docs
 - `scanRoots` → `["~/projects","~/code"]`, add `hosts` + `serve` + `notify` examples, comment proxy auth pattern.
-- New `SECURITY.md` (loopback-only threat model), `Dockerfile`, `docker-compose.example.yml`, `devflow.service` example (optional for Plan slice).
+- New `SECURITY.md` (loopback-only threat model), `Dockerfile`, `docker-compose.example.yml`, `grom.service` example (optional for Plan slice).
 
 ## Key interfaces & edge cases
 - Unknown host not in `hosts` → warn, default to `github` (or `defaults.scm`), `validateConfig` surfaces it.
@@ -97,9 +97,9 @@ proxy, without code changes.
 - Deploy `ssh` string interpolation keeps current escaping but `host`/`dir` validated as non-empty strings; `script.cmd` validated non-empty.
 
 ## Verification
-- `devflow doctor` — checks `gh`/`glab`/`bb` on PATH, `git`, `ssh`, `notify` probe, `config` validate, `scanRoots` existence, port availability.
+- `grom doctor` — checks `gh`/`glab`/`bb` on PATH, `git`, `ssh`, `notify` probe, `config` validate, `scanRoots` existence, port availability.
 - `node --test test/*.test.mjs` — add `discover.test.mjs` cases: `git@gitlab.myco.com:group/subgroup/proj.git`, `hosts` map mapping, `worktreePathFor` with 3-part name. Add `notify.test.mjs` for placeholder expansion.
-- Manual: fresh Linux container `devflow init` → `devflow doctor` green, `devflow repos --json` shows discovered, `devflow close gh-1 --dry-run` prints `gh issue close`, dashboard loads without `detail`.
+- Manual: fresh Linux container `grom init` → `grom doctor` green, `grom repos --json` shows discovered, `grom close gh-1 --dry-run` prints `gh issue close`, dashboard loads without `detail`.
 - Docker: `docker compose up --build` → `curl localhost:4747/api/health` 200.
 - Existing tests keep passing (mock `os.homedir` via `XDG_*`).
 
@@ -110,4 +110,4 @@ proxy, without code changes.
 4. docs + Dockerfile/compose + doctor (can land last)
 
 ## Open for C (deferred)
-- `DEVFLOW_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.
+- `GROM_TOKEN` bearer + cookie, localhost bypass, `Authorization` on deploy/merge/config.

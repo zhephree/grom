@@ -153,7 +153,7 @@ export async function renderPR() {
 				badgeHtml +
 				`<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ↗</a>`
 			);
-		})()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${_linkedBug || pr.headRefName} · worktree: ~/.cache/devflow/worktrees/${repo.split('/')[1]}/${_linkedBug || pr.number}</div></div></div>`;
+		})()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${_linkedBug || pr.headRefName} · worktree: ~/.cache/grom/worktrees/${repo.split('/')[1]}/${_linkedBug || pr.number}</div></div></div>`;
 		h += `</div></div>`;
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';

@@ -2,7 +2,7 @@
 
 **Source:** gap audit of `dashboard/index.html:renderBug()` vs `renderPR()` + `lib/close.mjs` + `lib/bugs/*`
 **Date:** 2026-11-08
-**Owner:** devflow — bug detail parity
+**Owner:** grom — bug detail parity
 **Status:** spec — not yet implemented
 **Applies to:** all 4 bug sources (detail, github, forgejo, scan) and all 4 SCM hosts for branch delete.
 
@@ -20,7 +20,7 @@ Bring bug detail to PR-detail parity for lifecycle actions. One always-enabled s
 
 ## Decisions
 
-- **Split button is GitHub-style:** primary is last-used `closeState` (`resolved` vs `dismissed`, persisted `localStorage devflow:bugCloseState`), arrow opens dropdown. Never does a close without a modal — reason/comment chance required.
+- **Split button is GitHub-style:** primary is last-used `closeState` (`resolved` vs `dismissed`, persisted `localStorage grom:bugCloseState`), arrow opens dropdown. Never does a close without a modal — reason/comment chance required.
 - **Reuse PR patterns wholesale:** same `modalBox` + `stream modal-output` + `ansiToHtml` + `trackBackgroundTask()` + `_optimisticTasks` 30s grace + `pruneBugFromOverview()` + `taskBar` `202 {taskId}` background. No new UI language.
 - **Single close stays `POST /api/close`** (existing). Bulk adds `POST /api/bugs/bulk-close` / `bulk-reopen` mirroring `POST /api/prs/bulk-close` / `bulk-merge` (max 50, `summary` shape, `202` background).
 - **Reopen is a new `reopenBugAndIssues()`** in `lib/close.mjs` alongside `closeBugAndIssues()`. Detail fallback probes `detail bugs reopen` then `detail bugs update --state open` for older CLIs.
@@ -140,11 +140,11 @@ Both mirror `POST /api/prs/bulk-close` contract so bulk modals can share renderi
 
 - `overview.json` `baseline.detailMode` still guards stabilization (like `lib/state.mjs` `saveOverview`). Bulk prunes call `pruneClosedBugFromCache` per succeeded item inside task runner (same as single close) — bulk `done` writes overview once at end to avoid 50× `saveOverview` thrash.
 - Background tasks: reuse `lib/tasks/store.mjs` `createTask` / `spawnTaskRunner` / `GET /api/tasks` polling (5s). Types: `bulk-bug-close`, `bulk-bug-reopen`, `bug-close`, `bug-reopen`. `taskBar` already distinguishes `taskTypeLabel` — add entries for those 4.
-- No new persisted schema beyond `localStorage devflow:bugCloseState`.
+- No new persisted schema beyond `localStorage grom:bugCloseState`.
 
 ## UI constraints
 
-- Vanilla HTML, no build, `node ./bin/devflow`. CSS via classes only — zero `style=""` / `el.style.*`. Tokens in `tokens.css` (raw hex → semantic alias), `views/bug.css` last, BEM `--modifier` / `is-*`.
+- Vanilla HTML, no build, `node ./bin/grom`. CSS via classes only — zero `style=""` / `el.style.*`. Tokens in `tokens.css` (raw hex → semantic alias), `views/bug.css` last, BEM `--modifier` / `is-*`.
 - Reuse `modalBox` wide? Keep standard `modal-box` unless timeline needs `modal-box--wide` (close modal stays standard).
 - Accessibility: split button `aria-haspopup`, `aria-expanded`, `role="menu"` / `menuitem`, `Esc` + click-outside, focus trap in modal (reuse `openPrActionModal` handlers).
 

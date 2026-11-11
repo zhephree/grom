@@ -1,6 +1,6 @@
-# devflow: worktree lifecycle — ship cleanup, `devflow clean`
+# grom: worktree lifecycle — ship cleanup, `grom clean`
 
-Brainstormed 2026-10-27. Status: shipped — ship step-5 cleanup (`cleanupWorktreeAfterShip` in `lib/clean.mjs`, wired in `lib/cmd/ship.mjs`) and `devflow clean` (`classifyWorktree` / `planClean` / `executeClean` in `lib/clean.mjs`, `lib/cmd/clean.mjs`) both landed; dead `removeWorktree` export dropped in #21 instead of gaining a non-force mode. Kept as design history.
+Brainstormed 2026-10-27. Status: shipped — ship step-5 cleanup (`cleanupWorktreeAfterShip` in `lib/clean.mjs`, wired in `lib/cmd/ship.mjs`) and `grom clean` (`classifyWorktree` / `planClean` / `executeClean` in `lib/clean.mjs`, `lib/cmd/clean.mjs`) both landed; dead `removeWorktree` export dropped in #21 instead of gaining a non-force mode. Kept as design history.
 
 > Update 2026-11-04: references below to `removeWorktree` being dead code describe the pre-#21 state.
 
@@ -8,10 +8,10 @@ Brainstormed 2026-10-27. Status: shipped — ship step-5 cleanup (`cleanupWorktr
 
 Worktrees never get cleaned up. `removeWorktree` in `lib/worktree.mjs` was dead
 code — nothing called it (removed in #21; cleanup now inlines
-`git worktree remove` in `lib/clean.mjs`). Every fix leaves `~/.cache/devflow/worktrees/<repo>/<bug_id>`
+`git worktree remove` in `lib/clean.mjs`). Every fix leaves `~/.cache/grom/worktrees/<repo>/<bug_id>`
 and a local `fix/<bug_id>` branch behind forever, even though `ship` already
 deletes the *remote* branch. Right now all four worktrees on disk have merged
-PRs and zero uncommitted changes: pure cruft that `devflow clean` would reclaim
+PRs and zero uncommitted changes: pure cruft that `grom clean` would reclaim
 today.
 
 ## 1. `ship` step 5 — cleanup after merge
@@ -35,9 +35,9 @@ precondition for reaching this step.
 
 `--dry-run` prints the cleanup commands alongside the rest of the chain.
 
-## 2. `devflow clean` — prune orphans
+## 2. `grom clean` — prune orphans
 
-Scans **the disk** (`~/.cache/devflow/worktrees/*/*`), not `state.worktrees`.
+Scans **the disk** (`~/.cache/grom/worktrees/*/*`), not `state.worktrees`.
 Disk is the source of truth; state is metadata that can be missing.
 
 Per worktree:
@@ -62,9 +62,9 @@ each parent afterward.
 Also runs `git branch -D` only when the PR is merged/closed (same squash-merge
 reason as ship).
 
-## 3. Job dir pruning (in `devflow clean`)
+## 3. Job dir pruning (in `grom clean`)
 
-`~/.cache/devflow/autofix/<bug_id>/` and `~/.cache/devflow/watch/<owner>__<repo>__<pr>/`
+`~/.cache/grom/autofix/<bug_id>/` and `~/.cache/grom/watch/<owner>__<repo>__<pr>/`
 accumulate logs from finished jobs forever. Same command, same plan-plus-`--yes`
 pattern:
 
@@ -75,7 +75,7 @@ pattern:
   default (logs are the debugging record), reported as `error (kept)`.
 - Running jobs always kept.
 
-Removes the whole job dir. `devflow jobs`/`devflow logs` then report nothing
+Removes the whole job dir. `grom jobs`/`grom logs` then report nothing
 for pruned jobs — expected, they're done.
 
 Report grouped: `worktrees: N removed, M kept` / `jobs: X removed, Y kept`.
@@ -88,7 +88,7 @@ Report grouped: `worktrees: N removed, M kept` / `jobs: X removed, Y kept`.
 - `removeWorktree` in `worktree.mjs` was dropped in #21 instead of gaining a
   non-force mode — `executeClean`/`cleanupWorktreeAfterShip` in `lib/clean.mjs`
   inline `git worktree remove` directly.
-- `bin/devflow` — `clean` command wired into the dispatcher, `--yes`/`--dry-run`
+- `bin/grom` — `clean` command wired into the dispatcher, `--yes`/`--dry-run`
   flags, help text.
 
 ## Verification
@@ -96,10 +96,10 @@ Report grouped: `worktrees: N removed, M kept` / `jobs: X removed, Y kept`.
 - Unit tests: `classifyWorktree` all five rows, `classifyJob` (running / done /
   error / dead-pid).
 - `ship --dry-run` against a real merged PR shows the cleanup commands.
-- `devflow clean` for real against the four merged worktrees → confirm
+- `grom clean` for real against the four merged worktrees → confirm
   `git worktree list` clean in both parents, `state.worktrees` empty, branches
   gone.
-- `devflow clean` (dry-run) shows finished autofix/watch jobs prunable and
+- `grom clean` (dry-run) shows finished autofix/watch jobs prunable and
   error jobs kept.
 
 ## Out of scope

@@ -63,7 +63,7 @@ describe('notifySync webhook', () => {
     const port = server.address().port;
     try {
       const cfg = { notify: { type: 'webhook', url: `http://127.0.0.1:${port}/hook` }, repos: {} };
-      await notifySync({ title: 'devflow', message: 'watch for #42 timed out', repo: 'a/b', pr: '42' }, cfg);
+      await notifySync({ title: 'grom', message: 'watch for #42 timed out', repo: 'a/b', pr: '42' }, cfg);
       assert.equal(hits, 1);
     } finally {
       await new Promise((r) => server.close(r));

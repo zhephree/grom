@@ -44,7 +44,7 @@ describe('partitionQueue', () => {
     const signals = { prOpen: new Map(), prMerged: new Map([['bug_d', { number: 15, repo: 'zhephree/repo', state: 'MERGED' }]]), worktrees: new Set(), autofix: new Set() };
     const { skipped } = partitionQueue(bugs, signals);
     assert.ok(skipped[0].reason.includes('PR #15 merged'));
-    assert.ok(skipped[0].reason.includes('devflow ship zhephree/repo 15'));
+    assert.ok(skipped[0].reason.includes('grom ship zhephree/repo 15'));
   });
 
   it('all skipped -> actionable empty', () => {

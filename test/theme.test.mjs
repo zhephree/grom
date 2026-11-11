@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { validateConfig, loadConfig, saveConfig, ensureDefaultConfig } from '../lib/config.mjs';
 
 function withTmpConfig() {
-  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-theme-'));
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-theme-'));
   const prevConfig = process.env.XDG_CONFIG_HOME;
   const prevCache = process.env.XDG_CACHE_HOME;
   process.env.XDG_CONFIG_HOME = path.join(tmpBase, 'config');
@@ -57,7 +57,7 @@ describe('ui.theme', () => {
       saveConfig(cfg);
       const migrated = ensureDefaultConfig();
       assert.equal(migrated.ui.theme, 'system');
-      assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME, 'devflow/config.json'), 'utf8')).ui.theme, 'system');
+      assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME, 'grom/config.json'), 'utf8')).ui.theme, 'system');
     } finally { t.restore(); }
   });
 

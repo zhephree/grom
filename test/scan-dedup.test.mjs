@@ -14,7 +14,7 @@ describe('scan canonical dedup', () => {
 
   before(() => {
     savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-dedup-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-dedup-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
   });
 

@@ -28,7 +28,7 @@ describe('daemon tick advances cursor', () => {
 
   before(() => {
     savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
   });
 
@@ -39,7 +39,7 @@ describe('daemon tick advances cursor', () => {
   });
 
   it('writes advanced cursor to history.json after a full tick', async () => {
-    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-repo-'));
+    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-repo-'));
     try {
       const config = {
         scanRoots: [],
@@ -57,7 +57,7 @@ describe('daemon tick advances cursor', () => {
       });
       assert.equal(results.length, 1);
       assert.equal(results[0].chunkIndex, 0);
-      const historyPath = path.join(tmpCache, 'devflow/scan/owner__repo/history.json');
+      const historyPath = path.join(tmpCache, 'grom/scan/owner__repo/history.json');
       const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
       assert.equal(history.cursor.chunkIndex, 0);
       assert.equal(history.cursor.totalChunks, 1);
@@ -75,7 +75,7 @@ describe('daemon tick reentrancy guard', () => {
 
   before(() => {
     savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-guard-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-guard-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
   });
 
@@ -86,7 +86,7 @@ describe('daemon tick reentrancy guard', () => {
   });
 
   it('skips an overlapping tick instead of running a duplicate scan', async () => {
-    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-repo-'));
+    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-repo-'));
     try {
       const config = {
         scanRoots: [],
@@ -146,7 +146,7 @@ describe('daemon tick empty chunk', () => {
 
   before(() => {
     savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
   });
 
@@ -157,7 +157,7 @@ describe('daemon tick empty chunk', () => {
   });
 
   it('advances cursor on empty file list too', async () => {
-    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-repo-'));
+    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-repo-'));
     try {
       const config = {
         scanRoots: [],
@@ -174,7 +174,7 @@ describe('daemon tick empty chunk', () => {
         runScanFn: async () => { throw new Error('should not scan on empty chunk'); },
       });
       assert.equal(results[0].skipped, 'empty');
-      const historyPath = path.join(tmpCache, 'devflow/scan/owner__repo2/history.json');
+      const historyPath = path.join(tmpCache, 'grom/scan/owner__repo2/history.json');
       const history = JSON.parse(fs.readFileSync(historyPath, 'utf8'));
       assert.equal(history.cursor.totalChunks, 0);
       assert.ok(!Number.isNaN(Date.parse(history.cursor.updatedAt)), 'cursor.updatedAt should be a parseable ISO timestamp');
@@ -184,7 +184,7 @@ describe('daemon tick empty chunk', () => {
   });
 
   it('forwards discovered checkout path to runScan for pathless repos', async () => {
-    const discovered = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-discovered-'));
+    const discovered = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-discovered-'));
     try {
       const config = {
         scanRoots: [],

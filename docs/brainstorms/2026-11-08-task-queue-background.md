@@ -20,7 +20,7 @@ Goal: optional background for all long tasks + one global queue visible everywhe
 - Bulk modals get `☐ Run in background` (unchecked = current blocking, checked = 202 + task) + `Move to background` button after 2s when running in blocking mode
 - Global floating bar — fixed bottom-right, not full-width, not sticky; same language as bug-detail autofix pill but global (~360px card, shadow). Collapsed shows running counts; expand shows drawer. Toasts on start/done.
 - Survives reload (file jobs), cancellable mid-run (stop remaining, keep successes)
-- History: bar shows last 10 done as dimmed "recent", full history on `view=tasks` (`/tasks`), prune after 7 days via `devflow clean` / `POST /api/tasks/prune`
+- History: bar shows last 10 done as dimmed "recent", full history on `view=tasks` (`/tasks`), prune after 7 days via `grom clean` / `POST /api/tasks/prune`
 
 **Out v1 (explicit):**
 - No priority queue, concurrency limiter, retry/backoff, dedup, or rollback
@@ -31,10 +31,10 @@ Goal: optional background for all long tasks + one global queue visible everywhe
 
 ### File layout (XDG-aware)
 ```
-~/.cache/devflow/tasks/<uuid>/job.json
-~/.cache/devflow/tasks/<uuid>/log.txt
-~/.cache/devflow/autofix/<bugId>/job.json   // existing, read via store
-~/.cache/devflow/watch/<owner>__<repo>__<pr>/job.json // existing
+~/.cache/grom/tasks/<uuid>/job.json
+~/.cache/grom/tasks/<uuid>/log.txt
+~/.cache/grom/autofix/<bugId>/job.json   // existing, read via store
+~/.cache/grom/watch/<owner>__<repo>__<pr>/job.json // existing
 ```
 One writer per `job.json` (the detached child pid). Readers poll via `store`. `atomicWriteJson` (tmp+rename) covers torn writes. No shared lock needed per-task.
 
@@ -47,7 +47,7 @@ lib/tasks/store.mjs
   listTasks() -> Task[]       // merges tasks/* + autofix/* + watch/*, sorts by startedAt desc
   killTask(id) -> { ok, killed, pid }
 ```
-`lib/jobs.mjs` extends to include `tasks/` so `devflow jobs --json` already shows them.
+`lib/jobs.mjs` extends to include `tasks/` so `grom jobs --json` already shows them.
 
 ### Unified Task
 ```ts
@@ -83,7 +83,7 @@ type Task = {
 - `GET /api/tasks/:id` → `Task` + optional `?includeLog=1`
 - `GET /api/tasks/:id/log?bytes=200000` → `{log, truncated}`
 - `POST /api/tasks/:id/kill` → `{ok, killed, job}`
-- `POST /api/tasks/prune` → `{removed, kept}` (7-day, uses `devflow clean` logic)
+- `POST /api/tasks/prune` → `{removed, kept}` (7-day, uses `grom clean` logic)
 - `GET /api/autofix` kept for compat, but dashboard switches to `GET /api/tasks` as source. Auth via `isAuthenticated`/`shouldBypassAuth` like today.
 
 ### Runner workers (`lib/tasks/run-*.mjs`)
@@ -110,9 +110,9 @@ Each is a detached `node` child that:
 - **Multiple concurrent bulks:** allowed, each own pid/dir, stacked in bar. No ordering v1.
 - **GH 504 unicorn:** per-item re-check `gh pr view` before marking failed (reuse current logic).
 - **Deploy streaming:** background deploy writes chunks to `log.txt` + final `result` JSON; bar tails via log endpoint (SSE not needed v1).
-- **Scan:** adapter reads `~/.cache/devflow/scan/*` into Task shape; no change to `scan/daemon.mjs`.
+- **Scan:** adapter reads `~/.cache/grom/scan/*` into Task shape; no change to `scan/daemon.mjs`.
 - **File churn:** 20 merges = ~20 writes spaced seconds apart, not high frequency. One writer per file, so no contention.
-- **Auth:** all new `/api/tasks/*` under existing `Authorization: Bearer` / `devflow_token` cookie gate, loopback bypass preserved.
+- **Auth:** all new `/api/tasks/*` under existing `Authorization: Bearer` / `grom_token` cookie gate, loopback bypass preserved.
 - **CSS:** strict — `tokens.css` raw→semantic, component files use semantic only, BEM-ish `--modifier` static vs `is-*` JS state, no inline styles.
 
 ## Verification & Handoff
@@ -120,7 +120,7 @@ Each is a detached `node` child that:
 **Manual:**
 - Start 20 bulk merge with checkbox → modal closes instantly, bar `0/20` → nav to queue/prs/config, bar persists → cancel at 10/20 → 10 merged (nav PR count drops optimistically), 10 `cancelled` → reload → bar still running with same progress → `Move to background` from blocking run works same.
 
-**Logs:** `GET /api/tasks/:id/log` truncates at 200KB (`…[truncated]`), `devflow jobs --json` includes `type:bulk-merge`.
+**Logs:** `GET /api/tasks/:id/log` truncates at 200KB (`…[truncated]`), `grom jobs --json` includes `type:bulk-merge`.
 
 **Automated:**
 - `test/tasks.test.mjs` — store create/list/kill, pid-dead normalization, progress writes, cancel marks skipped.

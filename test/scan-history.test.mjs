@@ -13,7 +13,7 @@ describe('scan history --repo wiring', () => {
 
   before(() => {
     savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-scan-history-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-history-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
     savedLog = console.log;
     console.log = () => {};
@@ -27,7 +27,7 @@ describe('scan history --repo wiring', () => {
   });
 
   it('parseArgs captures --repo as top-level repoFilter', () => {
-    const { flags, positionals, repoFilter } = parseArgs(['node', 'devflow', 'scan', 'history', '--repo', 'owner/repo']);
+    const { flags, positionals, repoFilter } = parseArgs(['node', 'grom', 'scan', 'history', '--repo', 'owner/repo']);
     assert.equal(repoFilter, 'owner/repo');
     assert.equal(flags.repoFilter, undefined);
     assert.deepEqual(positionals, ['scan', 'history']);
@@ -48,7 +48,7 @@ describe('scan history --repo wiring', () => {
   it('history throws usage when no repo given', async () => {
     await assert.rejects(
       () => cmdScan({ json: true }, ['scan', 'history'], null),
-      /Usage: devflow scan history --repo/
+      /Usage: grom scan history --repo/
     );
   });
 });
