@@ -6,11 +6,24 @@ import { render } from './app.js';
 import { replaceUrl } from './router.js';
 import { setGlobalRepo } from './repo-focus.js';
 
+export function inferBugSource(b) {
+	if (b?.source) return String(b.source).toLowerCase();
+	const id = String(b?.id || '');
+	if (id.startsWith('scan-')) return 'scan';
+	if (id.startsWith('gh-')) return 'github';
+	if (id.startsWith('forgejo-')) return 'forgejo';
+	if (id.startsWith('bug_')) return 'detail';
+	return 'detail';
+}
+
 export function getFilteredQueue() {
 	if (!S.overview) return [];
 	let q = [...S.overview.queue];
 	// priority
 	q = q.filter((b) => S.filterState.prios.has(b.priority || 'none'));
+	// source (GH #117: secondary SCM issues carry source github/forgejo)
+	if (S.filterState.sources?.size)
+		q = q.filter((b) => S.filterState.sources.has(inferBugSource(b)));
 	// security
 	if (S.filterState.secOnly) q = q.filter((b) => b.isSecurityVulnerability);
 	if (S.filterState.excludeSec)
@@ -408,6 +421,16 @@ document.getElementById('filterBtn')?.addEventListener('click', () => {
 	panel.classList.toggle('is-visible', isHidden);
 	if (isHidden) syncFilterPanel();
 });
+document.querySelectorAll('[data-filter-source]').forEach((cb) => {
+	cb.addEventListener('change', () => {
+		const s = cb.dataset.filterSource;
+		if (!S.filterState.sources) S.filterState.sources = new Set();
+		if (cb.checked) S.filterState.sources.add(s);
+		else S.filterState.sources.delete(s);
+		render();
+		syncFilterPanel();
+	});
+});
 document.querySelectorAll('[data-filter-prio]').forEach((cb) => {
 	cb.addEventListener('change', () => {
 		const p = cb.dataset.filterPrio;
@@ -448,6 +471,7 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	if (S.globalRepo) setGlobalRepo(null);
 	S.filterState = {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
+		sources: new Set(['detail', 'github', 'forgejo', 'scan']),
 		secOnly: false,
 		excludeSec: false,
 		repos: new Set(),
@@ -456,6 +480,9 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	};
 	document
 		.querySelectorAll('[data-filter-prio]')
+		.forEach((cb) => (cb.checked = true));
+	document
+		.querySelectorAll('[data-filter-source]')
 		.forEach((cb) => (cb.checked = true));
 	document.getElementById('filterSecOnly').checked = false;
 	document.getElementById('filterExcludeSec').checked = false;
