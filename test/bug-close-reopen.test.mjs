@@ -31,7 +31,7 @@ describe('close/reopen core', () => {
 
   before(async () => {
     origCache = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-bug-core-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-bug-core-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
     ({ githubProvider } = await import('../lib/bugs/github.mjs'));
     ({ detailProvider } = await import('../lib/bugs/detail.mjs'));

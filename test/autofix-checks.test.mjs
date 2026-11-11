@@ -19,12 +19,12 @@ describe('checks autofix isolation', () => {
   before(() => {
     prevCache = process.env.XDG_CACHE_HOME;
     prevConfig = process.env.XDG_CONFIG_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-checks-cache-'));
-    tmpConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-checks-cfg-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-checks-cache-'));
+    tmpConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-checks-cfg-'));
     process.env.XDG_CACHE_HOME = tmpCache;
     process.env.XDG_CONFIG_HOME = tmpConfig;
 
-    repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-checks-repo-'));
+    repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-checks-repo-'));
     git(repoPath, ['init', '-q', '-b', 'main']);
     git(repoPath, ['config', 'user.email', 't@t.t']);
     git(repoPath, ['config', 'user.name', 't']);
@@ -49,8 +49,8 @@ describe('checks autofix isolation', () => {
       defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
       scan: { enabled: false },
     };
-    fs.mkdirSync(path.join(tmpConfig, 'devflow'), { recursive: true });
-    fs.writeFileSync(path.join(tmpConfig, 'devflow/config.json'), JSON.stringify(cfg));
+    fs.mkdirSync(path.join(tmpConfig, 'grom'), { recursive: true });
+    fs.writeFileSync(path.join(tmpConfig, 'grom/config.json'), JSON.stringify(cfg));
   });
 
   after(() => {

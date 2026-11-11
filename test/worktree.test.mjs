@@ -18,7 +18,7 @@ async function git(cwd, ...args) {
 // seed a bare remote with a single branch, then make a `git init + remote add + fetch`
 // checkout (which typically has no origin/HEAD symbolic ref)
 async function makeInitFetchLocal(defaultBranch) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-wt-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-wt-'));
   const remote = path.join(tmp, 'remote.git');
   const seed = path.join(tmp, 'seed');
   const local = path.join(tmp, 'local');
@@ -136,7 +136,7 @@ describe('getPrimaryBranch without origin/HEAD', () => {
   });
 
   it('no-evidence fallback is not cached', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-wt-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-wt-'));
     const local = path.join(tmp, 'local');
     try {
       await execFileAsync('git', ['init', '-b', 'main', local]);
@@ -172,7 +172,7 @@ describe('getPrimaryBranch without origin/HEAD', () => {
 describe('createWorktree names the real cause when ref is missing', () => {
   it('throws origin/<primary> not found instead of bare invalid reference', async () => {
     clearPrimaryBranchCache();
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-wt-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-wt-'));
     const repo = path.join(tmp, 'repo');
     try {
       await execFileAsync('git', ['init', '-b', 'main', repo]);

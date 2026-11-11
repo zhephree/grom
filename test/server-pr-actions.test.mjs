@@ -47,10 +47,10 @@ describe('server pr lifecycle routes', () => {
   }
 
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-pr-actions-test-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-pr-actions-test-'));
     const cfgDir = path.join(tmpDir, 'config');
-    fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
-    fs.writeFileSync(path.join(cfgDir, 'devflow/config.json'), JSON.stringify({
+    fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, 'grom/config.json'), JSON.stringify({
       scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0 }, auth: { mode: 'off' }, notify: 'auto',
       repos: {
         'o/r': { scm: 'github' },
@@ -60,7 +60,7 @@ describe('server pr lifecycle routes', () => {
     }, null, 2));
     process.env.XDG_CONFIG_HOME = cfgDir;
     process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
-    delete process.env.DEVFLOW_TOKEN;
+    delete process.env.GROM_TOKEN;
 
     ({ githubProvider } = await import('../lib/scm/github.mjs'));
     origGetPR = githubProvider.getPR;

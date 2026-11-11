@@ -3,7 +3,7 @@
 **Status:** design — approved B
 **Date:** 2026-11-09
 **Issue:** GH #126 — "PR: agent-generated PR title and body"
-**Author:** devflow brainstorm session
+**Author:** grom brainstorm session
 **Decision:** Approach B — enriched diff-only, reuses existing agent config, manual ✨ Generate in Create PR modal
 
 ---
@@ -35,7 +35,7 @@ Reuses `getAgentConfig(repo, config)` → `withScanModel(autofixModel)` → `wit
 - No streaming, no background task, no CLI, no `draft` generation.
 
 **Out of v1:**
-- `defaults.pr` / `repos[].pr` keys, prompt template file, SSE streaming, `POST /api/prs/generate?background=1`, `devflow pr generate` CLI, fork-to-upstream, labels/assignees.
+- `defaults.pr` / `repos[].pr` keys, prompt template file, SSE streaming, `POST /api/prs/generate?background=1`, `grom pr generate` CLI, fork-to-upstream, labels/assignees.
 
 ### Components
 
@@ -188,7 +188,7 @@ One CSS class `pr-gen` using semantic vars, same `btn primary` style.
 
 Run `node --test test/pr-generate.test.mjs` single, then `npm test` full.
 
-### Manual Checklist (devflow serve --port 4747)
+### Manual Checklist (grom serve --port 4747)
 
 1. Checkout repo: push `feat/pr-gen-manual-1` (1 commit) → + New PR → head=feat/... base=main → ✨ Generate → 6–16s → title/body → edit → Create → 201 navigate
 2. Large diff (600 lines) → truncated:true hint

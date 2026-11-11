@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
 
 describe('getChangedFiles', () => {
   it('returns real paths for non-ascii untracked names (no quotepath octal escapes)', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-diff-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-diff-'));
     try {
       await execFileAsync('git', ['init', dir]);
       await execFileAsync('git', ['-C', dir, 'config', 'user.email', 'test@test.com']);

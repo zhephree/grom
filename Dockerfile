@@ -15,8 +15,8 @@ RUN npm install --production 2>/dev/null || npm install --omit=dev 2>/dev/null |
 COPY . .
 
 # default to loopback inside container is useless — bind 0.0.0.0 via env
-ENV DEVFLOW_HOST=0.0.0.0
-ENV DEVFLOW_PORT=4747
+ENV GROM_HOST=0.0.0.0
+ENV GROM_PORT=4747
 ENV XDG_CONFIG_HOME=/root/.config
 ENV XDG_CACHE_HOME=/root/.cache
 
@@ -25,4 +25,4 @@ EXPOSE 4747
 # healthcheck uses same endpoint added in B
 HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD node -e "fetch('http://127.0.0.1:4747/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))" || curl -f http://127.0.0.1:4747/api/health || exit 1
 
-CMD ["node", "bin/devflow", "serve", "--host", "0.0.0.0", "--port", "4747"]
+CMD ["node", "bin/grom", "serve", "--host", "0.0.0.0", "--port", "4747"]

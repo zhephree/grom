@@ -19,13 +19,13 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
   before(() => {
     prevCache = process.env.XDG_CACHE_HOME;
     prevConfig = process.env.XDG_CONFIG_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-conflict-cache-'));
-    tmpConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-conflict-cfg-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-conflict-cache-'));
+    tmpConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-conflict-cfg-'));
     process.env.XDG_CACHE_HOME = tmpCache;
     process.env.XDG_CONFIG_HOME = tmpConfig;
 
     // temp repo with a feature branch + fake origin ref
-    repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-conflict-repo-'));
+    repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-conflict-repo-'));
     git(repoPath, ['init', '-q', '-b', 'main']);
     git(repoPath, ['config', 'user.email', 't@t.t']);
     git(repoPath, ['config', 'user.name', 't']);
@@ -52,8 +52,8 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
       defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
       scan: { enabled: false },
     };
-    fs.mkdirSync(path.join(tmpConfig, 'devflow'), { recursive: true });
-    fs.writeFileSync(path.join(tmpConfig, 'devflow/config.json'), JSON.stringify(cfg));
+    fs.mkdirSync(path.join(tmpConfig, 'grom'), { recursive: true });
+    fs.writeFileSync(path.join(tmpConfig, 'grom/config.json'), JSON.stringify(cfg));
   });
 
   after(() => {

@@ -30,7 +30,7 @@ describe('spawnMonitor duplicate guard', () => {
   let bugId, dir;
   before(() => {
     bugId = 'bug_test_guard_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
-    dir = path.join(os.homedir(), '.cache/devflow/autofix', bugId);
+    dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   });
   after(() => {
@@ -71,7 +71,7 @@ describe('spawnMonitor duplicate guard', () => {
 describe('monitor state transitions', () => {
   async function withTempBug(fn) {
     const bugId = 'bug_test_state_' + Date.now() + '_' + Math.random().toString(36).slice(2,6);
-    const dir = path.join(os.homedir(), '.cache/devflow/autofix', bugId);
+    const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir,'log.txt'), 'start\n');
     try {
@@ -160,7 +160,7 @@ describe('monitor state transitions', () => {
 describe('jobs monitor surface', () => {
   it('listJobs shows waiting for live monitor', async () => {
     const bugId = 'bug_jobs_wait_' + Date.now();
-    const dir = path.join(os.homedir(), '.cache/devflow/autofix', bugId);
+    const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir,'job.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), logPath: path.join(dir,'log.txt') }));
     fs.writeFileSync(path.join(dir,'monitor.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: process.pid, status:'running', startedAt: new Date().toISOString(), prFound:null, handedOff:false }));
@@ -178,7 +178,7 @@ describe('jobs monitor surface', () => {
   });
   it('listJobs shows dead for crashed monitor', async () => {
     const bugId = 'bug_jobs_dead_' + Date.now();
-    const dir = path.join(os.homedir(), '.cache/devflow/autofix', bugId);
+    const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir,'job.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), logPath: path.join(dir,'log.txt') }));
     fs.writeFileSync(path.join(dir,'monitor.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), prFound:null, handedOff:false }));
@@ -194,7 +194,7 @@ describe('jobs monitor surface', () => {
   });
   it('listJobs shows handed-off', async () => {
     const bugId = 'bug_jobs_hand_' + Date.now();
-    const dir = path.join(os.homedir(), '.cache/devflow/autofix', bugId);
+    const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir,'job.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), logPath: path.join(dir,'log.txt') }));
     fs.writeFileSync(path.join(dir,'monitor.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'handed-off', startedAt: new Date().toISOString(), prFound:'12', handedOff:true }));

@@ -1,20 +1,20 @@
-# devflow — docker compose example (self-host hardening B)
+# grom — docker compose example (self-host hardening B)
 # Usage:
 #   cp docker-compose.example.yml docker-compose.yml
 #   # edit scanRoots to mount your code, and set GH_TOKEN if needed
 #   docker compose up --build
 #   curl localhost:4747/api/health  # → {"ok":true,"version":"0.1.0"}
 services:
-  devflow:
+  grom:
     build: .
     ports:
       - "127.0.0.1:4747:4747"
     environment:
       # bind inside container; compose maps 127.0.0.1 on host
-      DEVFLOW_HOST: "0.0.0.0"
-      DEVFLOW_PORT: "4747"
+      GROM_HOST: "0.0.0.0"
+      GROM_PORT: "4747"
       # opt-in auth for VPS exposure — generate with: openssl rand -hex 32
-      # DEVFLOW_TOKEN: "${DEVFLOW_TOKEN}"
+      # GROM_TOKEN: "${GROM_TOKEN}"
       # forgejo/codeberg — uncomment if you use forgejo hosts
       # FORGEJO_TOKEN: "${FORGEJO_TOKEN}"
       # optional: pass gh token for private repos
@@ -24,8 +24,8 @@ services:
       # (see config.example.json); the host is resolved from the git remote URL.
     volumes:
       # persist config + cache (overview, worktrees, serve.pid)
-      - devflow-config:/root/.config/devflow
-      - devflow-cache:/root/.cache/devflow
+      - grom-config:/root/.config/grom
+      - grom-cache:/root/.cache/grom
       # mount your local code read-only for auto-discovery (optional)
       # - ~/projects:/projects:ro
       # - ~/code:/code:ro
@@ -34,5 +34,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  devflow-config:
-  devflow-cache:
+  grom-config:
+  grom-cache:

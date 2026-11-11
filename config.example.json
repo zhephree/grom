@@ -71,7 +71,7 @@
       "path": "~/code/api",
       "notify": {
         "type": "webhook",
-        "url": "https://hooks.example.com/devflow",
+        "url": "https://hooks.example.com/grom",
         "method": "POST"
       }
     },

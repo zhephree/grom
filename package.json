@@ -1,11 +1,11 @@
 {
-  "name": "devflow",
+  "name": "grom",
   "version": "0.1.0",
   "type": "module",
   "description": "One place that answers what needs attention across Detail-tracked repos",
   "license": "MIT",
   "bin": {
-    "devflow": "./bin/devflow"
+    "grom": "./bin/grom"
   },
   "engines": {
     "node": ">=20"

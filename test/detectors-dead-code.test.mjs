@@ -10,7 +10,7 @@ import { findUnusedExports } from '../lib/scan/detectors/dead-code.mjs';
 const execFileAsync = promisify(execFile);
 
 async function initRepo(files) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-dead-code-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-dead-code-'));
   await execFileAsync('git', ['init', dir]);
   await execFileAsync('git', ['-C', dir, 'config', 'user.email', 'test@test.com']);
   await execFileAsync('git', ['-C', dir, 'config', 'user.name', 'test']);

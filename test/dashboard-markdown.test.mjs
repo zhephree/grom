@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Regression: PR zhephree/devflow#120 italicized the entire right rail.
+// Regression: PR zhephree/grom#120 italicized the entire right rail.
 // Its body ends with `_Doc Drift PRs can be [configured here](https://app.detail.dev/org_72f0ad82-…)._`
 // and mdToHtml's italic regex paired the prose `_` with an underscore inside
 // the URL, emitting `</em>` inside the broken href — an unclosed <em> that

@@ -6,7 +6,7 @@ Project status: **pre-release — not live** (`AGENTS.md:3`). Breaking config ch
 
 ## Context
 
-`devflow scan` today (post `2026-11-03` auto-PR) is: `daemon tick` → `runScan` (LLM finds drift/dead-code across 50-file chunk) → `stageFindings` → `maybeAutoPR` (confidence gate + limits + manual-PR file dedup) → `startAutofix`. Scan tick is ~37k tokens per chunk; fix per finding is separate. The LLM is doing work that `rg`+AST can do for 0 tokens, and the verifier yes/no is ideal for a System One model (Jev) vs a text LLM.
+`grom scan` today (post `2026-11-03` auto-PR) is: `daemon tick` → `runScan` (LLM finds drift/dead-code across 50-file chunk) → `stageFindings` → `maybeAutoPR` (confidence gate + limits + manual-PR file dedup) → `startAutofix`. Scan tick is ~37k tokens per chunk; fix per finding is separate. The LLM is doing work that `rg`+AST can do for 0 tokens, and the verifier yes/no is ideal for a System One model (Jev) vs a text LLM.
 
 Goal: cut scan tokens ~80-99% with **code first, LLM verifies**, keep `maybeAutoPR`/caps/dedup unchanged, and support **BYOJ** so any user can use Jev whether their `opencode` agent already provides it (case 1) or they pay Jev direct via TypeSafe API key (case 2).
 
@@ -23,7 +23,7 @@ Jev is TypeSafe's System One model: send `state` + typed `questions` (Choice/Sco
 
 ## Config shape
 
-Extends `~/.config/devflow/config.json` (XDG respected). Dashboard global + per-repo.
+Extends `~/.config/grom/config.json` (XDG respected). Dashboard global + per-repo.
 
 ```js
 scan: {
@@ -55,14 +55,14 @@ Per-repo `repos["owner/repo"].scan` may override `verifier`, `verifierModel`, `v
 
 ### BYOJ wiring
 
-- **Case 1 (opencode already has Jev):** User sets `scan.verifierModel: "jev-latest"` (or per-category). `opencode`'s own `opencode.json` provider routes it. No `TYPESAFE_API_KEY` needed in devflow. Works like `scan.model`. `scan.verifier` stays `null` (inherits `scan.agent`).
-- **Case 2a (pay Jev direct, TypeSafe API):** User exports `TYPESAFE_API_KEY=ts_xxx` (env, never in config.json - same as `FORGEJO_TOKEN`/`DEVFLOW_TOKEN` per `AGENTS.md`/`SECURITY.md`) and sets `scan.verifierModel: "jev-latest"`. Daemon detects `verifierModel.startsWith("jev") && process.env.TYPESAFE_API_KEY` and calls `https://api.typesafe.ai/v1/systemone` directly via `fetch` (no need to install `@typesafe-ai/sdk` as required dep - use direct `fetch` like docs `curl` tab). `opencode` not involved.
-- **Case 2b (pay Jev direct, custom CLI):** User has `jev` binary that takes `{prompt}` e.g. `jev --prompt "{prompt}" --format json` and pays Jev via that binary's own auth. Set `scan.verifier: {command:"jev", args:["--prompt","{prompt}","--format","json"]}` and `scan.verifierModel: null` (or still `jev-latest` if binary uses model flag). Devflow calls that command via `buildAgentInvocation(withScanModel(verifierAgent, verifierModel))` - same path as scan, but separate agent. This also covers `curl` wrappers: `scan.verifier: {command:"curl", args:["-s","-H","Authorization: Bearer $JEV_API_KEY", ...]}`.
+- **Case 1 (opencode already has Jev):** User sets `scan.verifierModel: "jev-latest"` (or per-category). `opencode`'s own `opencode.json` provider routes it. No `TYPESAFE_API_KEY` needed in grom. Works like `scan.model`. `scan.verifier` stays `null` (inherits `scan.agent`).
+- **Case 2a (pay Jev direct, TypeSafe API):** User exports `TYPESAFE_API_KEY=ts_xxx` (env, never in config.json - same as `FORGEJO_TOKEN`/`GROM_TOKEN` per `AGENTS.md`/`SECURITY.md`) and sets `scan.verifierModel: "jev-latest"`. Daemon detects `verifierModel.startsWith("jev") && process.env.TYPESAFE_API_KEY` and calls `https://api.typesafe.ai/v1/systemone` directly via `fetch` (no need to install `@typesafe-ai/sdk` as required dep - use direct `fetch` like docs `curl` tab). `opencode` not involved.
+- **Case 2b (pay Jev direct, custom CLI):** User has `jev` binary that takes `{prompt}` e.g. `jev --prompt "{prompt}" --format json` and pays Jev via that binary's own auth. Set `scan.verifier: {command:"jev", args:["--prompt","{prompt}","--format","json"]}` and `scan.verifierModel: null` (or still `jev-latest` if binary uses model flag). Grom calls that command via `buildAgentInvocation(withScanModel(verifierAgent, verifierModel))` - same path as scan, but separate agent. This also covers `curl` wrappers: `scan.verifier: {command:"curl", args:["-s","-H","Authorization: Bearer $JEV_API_KEY", ...]}`.
 - If `verifierModel: "jev-latest"` but no key and opencode doesn't know `jev` (stderr `unknown model`), daemon logs `scan.log: verifier jev not available via opencode and no TYPESAFE_API_KEY, falling back to scan.model` and retries once with `scan.model`.
 
 ## Storage
 
-No new files. Reuses `~/.cache/devflow/scan/<owner__repo>/findings.json` (`staged|pr-open|fixed|dismissed`) and `history.json` fingerprints + `scan.log`. Verifier `no` → `history.fingerprints[fp].status = dismissed` with `dismissReason: verifier-no` so we don't re-propose same false candidate. `confidence low` fallback preserves evidence.
+No new files. Reuses `~/.cache/grom/scan/<owner__repo>/findings.json` (`staged|pr-open|fixed|dismissed`) and `history.json` fingerprints + `scan.log`. Verifier `no` → `history.fingerprints[fp].status = dismissed` with `dismissReason: verifier-no` so we don't re-propose same false candidate. `confidence low` fallback preserves evidence.
 
 ## Modules & flow
 

@@ -1,4 +1,4 @@
-# devflow: resume worktrees against current main
+# grom: resume worktrees against current main
 
 Brainstormed 2026-10-27. Status: design agreed, ready for the Plan agent.
 
@@ -18,7 +18,7 @@ When the branch has local commits and main moved, **merge
 `origin/<primary>` into the fix branch**. No force-push ever, no history
 rewriting, conflicts stay a normal push-away resolve instead of a
 resolve-plus-force-push. The in-branch merge commit is invisible in the final
-PR because devflow squashes by default.
+PR because grom squashes by default.
 
 ## Behavior on resume
 
@@ -55,7 +55,7 @@ Rules:
     for ahead/behind → `git status --porcelain` for dirty → act per plan.
   - merge runs with `--no-edit`; on conflict, `merge --abort` and return the
     failure as part of the result (printed by caller, not thrown).
-- `bin/devflow` / `server.mjs` — no API change, they already render
+- `bin/grom` / `server.mjs` — no API change, they already render
   `resumed: true`; the new sync outcome rides along in the result object
   (`sync: 'ff' | 'merge' | 'noop' | 'skipped:dirty' | 'skipped:fetch'`).
 
@@ -70,6 +70,6 @@ Rules:
 
 - Rebasing for linear history (explicitly rejected — force-push cost with no
   gain under squash merge)
-- Auto-sync of *existing* stale worktrees without a resume (`devflow clean`
-  covers their lifecycle; a `devflow sync` command only if the need shows up)
+- Auto-sync of *existing* stale worktrees without a resume (`grom clean`
+  covers their lifecycle; a `grom sync` command only if the need shows up)
 - Detecting a deleted remote branch

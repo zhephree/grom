@@ -12,11 +12,11 @@ Refs (user-provided):
 - Download signed copy (dark) vs Go to platform (light) — heavier outer shadow + gloss, same radius
 - Bootstrap 6 `btn-styled` — canonical modern 2010s: `--bs-btn-gradient-start: rgb(255 255 255 / 12.5%)`, `--bs-btn-gradient-end: rgb(0 0 0 / 7.5%)`, `--bs-btn-shadow: 0 1px 2px rgb(0 0 0 / 15%), inset 0 1px 0 rgb(255 255 255 / 10%)`, `--bs-btn-active-shadow: inset 0 2px 4px rgb(0 0 0 / .15)`, border via `color-mix` 10% → 12.5% → 20%.
 
-Goal for devflow: bring that tactile depth to primary CTAs on the white-page dashboard without rebuilding the whole button system.
+Goal for grom: bring that tactile depth to primary CTAs on the white-page dashboard without rebuilding the whole button system.
 
 ## Decision — Approach B (idiomatic, recommended)
 
-Do it the devflow way: add semantic tokens in `tokens.css` (raw → semantic), then upgrade only the CTA family in `components.css`. Mirrors Bootstrap's `btn-styled` tokens but scoped to primary. Leave secondary/ghost flat + pill so the contrast validates the direction before v2.
+Do it the grom way: add semantic tokens in `tokens.css` (raw → semantic), then upgrade only the CTA family in `components.css`. Mirrors Bootstrap's `btn-styled` tokens but scoped to primary. Leave secondary/ghost flat + pill so the contrast validates the direction before v2.
 
 Alternatives considered:
 - A Minimal (hardcode rgba in components only) — fast but drifts, no token discipline.
@@ -25,7 +25,7 @@ Alternatives considered:
 ## Scope & non-goals
 
 In (v1):
-- Dark CTA family: `.btn.primary` (`devflow next`, `Add repo`, `Login`, `Merge selected →`, `Add repo` modal), `.btn--promote` (`Promote`), `.af-btn` (`Auto-fix`), `.btn--autofix-next` (`Auto-fix next bug →` repo rail), `.merge-btn.is-ready` / `.btn--ready` / `.btn--conflict` (`Merge`, `Mark ready`, `Autofix conflict`). If needed, `.btn--deploy` white-on-black stays flat (exception, black card context).
+- Dark CTA family: `.btn.primary` (`grom next`, `Add repo`, `Login`, `Merge selected →`, `Add repo` modal), `.btn--promote` (`Promote`), `.af-btn` (`Auto-fix`), `.btn--autofix-next` (`Auto-fix next bug →` repo rail), `.merge-btn.is-ready` / `.btn--ready` / `.btn--conflict` (`Merge`, `Mark ready`, `Autofix conflict`). If needed, `.btn--deploy` white-on-black stays flat (exception, black card context).
 - Radius: CTA only → `12px` (`--radius-box`). Chips/filters stay `999px`.
 - Intensity: B — `0 4px 12px` lift + `inset 0 1px 0 14%` highlight (hover `0 6px 16px`, active `inset 0 2px 4px`).
 
@@ -126,7 +126,7 @@ Base `.btn` stays `border-radius: var(--radius-pill)` + flat.
 ## Verification
 
 **Manual visual (light page truth):**
-- Queue, PR detail, Repo detail screenshots before/after for each CTA (devflow next, Promote, Auto-fix, Merge).
+- Queue, PR detail, Repo detail screenshots before/after for each CTA (grom next, Promote, Auto-fix, Merge).
 - Default: top highlight + 0 4px 12px visible on white.
 - Hover: grows to 0 6px 16px.
 - Active (mousedown hold): depress 1px, outer shadow gone, inset 0 2px 4px.

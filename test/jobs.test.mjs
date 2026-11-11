@@ -13,7 +13,7 @@ describe('jobs liveness', () => {
     // Save original homedir handling by mocking os.homedir via env override
     // We will create temp cache dirs and test listJobs logic directly via fs operations
     // Simpler: test isAlive via process.kill
-    tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-jobs-test-'));
+    tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-jobs-test-'));
   });
 
   after(() => {
@@ -30,7 +30,7 @@ describe('jobs liveness', () => {
   it('listJobs marks stale job as done (pid-dead)', async () => {
     const { listJobs } = await import('../lib/jobs.mjs');
     // Create a fake watch job with dead pid in real cache (will be listed)
-    const watchDir = path.join(os.homedir(), '.cache/devflow/watch', '__test__jobs__999');
+    const watchDir = path.join(os.homedir(), '.cache/grom/watch', '__test__jobs__999');
     fs.mkdirSync(watchDir, { recursive: true });
     const jobPath = path.join(watchDir, 'job.json');
     const logPath = path.join(watchDir, 'log.txt');
@@ -59,8 +59,8 @@ describe('jobs liveness', () => {
   it('listJobs merges both autofix and watch dirs', async () => {
     const { listJobs } = await import('../lib/jobs.mjs');
     // create a fake autofix and a fake watch job so the test doesn't depend on real cache state
-    const autofixDir = path.join(os.homedir(), '.cache/devflow/autofix', '__test__autofix__777');
-    const watchDir = path.join(os.homedir(), '.cache/devflow/watch', '__test__autofixwatch__777');
+    const autofixDir = path.join(os.homedir(), '.cache/grom/autofix', '__test__autofix__777');
+    const watchDir = path.join(os.homedir(), '.cache/grom/watch', '__test__autofixwatch__777');
     fs.mkdirSync(autofixDir, { recursive: true });
     fs.mkdirSync(watchDir, { recursive: true });
     const afJobPath = path.join(autofixDir, 'job.json');
@@ -88,7 +88,7 @@ describe('jobs liveness', () => {
   it('getJob handles repo#pr and bugId ids', async () => {
     const { getJob } = await import('../lib/jobs.mjs');
     // create watch job for getJob test
-    const watchDir = path.join(os.homedir(), '.cache/devflow/watch', '__test__getjob__888');
+    const watchDir = path.join(os.homedir(), '.cache/grom/watch', '__test__getjob__888');
     fs.mkdirSync(watchDir, { recursive: true });
     const jobPath = path.join(watchDir, 'job.json');
     const logPath = path.join(watchDir, 'log.txt');

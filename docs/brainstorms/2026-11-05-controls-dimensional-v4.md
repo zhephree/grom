@@ -15,7 +15,7 @@ Goal: same 2010s paper language as secondary buttons, but tuned per control. Use
 
 Best-practice pick per delegation:
 - **All selects → 10px rect (`var(--radius-control)`), not 12px, not pill/8px.** Why: buttons stay 12px (`--radius-box`) as most prominent CTA; selects/inputs at 10px read as same family but 2px tighter → fits dense filter-panel/config forms without chunky 12px on `2px 6px` tiny selects, yet not as tight as old 8px. Keeps one rounded-rect language, avoids pill tubular highlight, maintains rhythm without competing with CTA. A11y: larger than 8px improves focus-ring clearance; still generous click target. If eyeball says topbar `repo-select` wants 12px to match primary, bump that one to `--radius-box` locally — but default to 10px everywhere.
-- **`repo-select.focused` (black) → secondary soft lift, not primary heavy.** Per delegation, even black active stays paper-weight `0 2px 8px` + secondary highlight logic (white14% on black) so it doesn't out-punch primary CTAs in same topbar (`devflow next` primary sits next to it). Color does hierarchy (black vs white), not shadow weight.
+- **`repo-select.focused` (black) → secondary soft lift, not primary heavy.** Per delegation, even black active stays paper-weight `0 2px 8px` + secondary highlight logic (white14% on black) so it doesn't out-punch primary CTAs in same topbar (`grom next` primary sits next to it). Color does hierarchy (black vs white), not shadow weight.
 - **Switch:** thumb is raised, track is recessed groove (ok per user). Thumb gets primary-like lift but smaller; track gets `inset` shadows.
 
 Alternatives:
@@ -163,7 +163,7 @@ For `views` — strip any duplicate `background:var(--gray-100)` / `background:v
 
 ## Key interfaces & edge cases
 
-**Radius choice rationale (my pick):** All selects 10px (`--radius-control`) not 12px — buttons stay 12px CTA hierarchy, selects slightly tighter for dense filter/config forms (filter-panel has 3 selects + input + pills in 120px height). A11y: 10px still clears 2px focus-offset ring; 8px→10px improves distinguishability without chunky 12px on `2px 6px` tiny label. If topbar `repo-select` feels small next to `12px` primary `devflow next`, allow local override to `--radius-box` — note as tweak, not default.
+**Radius choice rationale (my pick):** All selects 10px (`--radius-control`) not 12px — buttons stay 12px CTA hierarchy, selects slightly tighter for dense filter/config forms (filter-panel has 3 selects + input + pills in 120px height). A11y: 10px still clears 2px focus-offset ring; 8px→10px improves distinguishability without chunky 12px on `2px 6px` tiny label. If topbar `repo-select` feels small next to `12px` primary `grom next`, allow local override to `--radius-box` — note as tweak, not default.
 
 **A11y:**
 - Focus: same blue `2px offset` as buttons — on white page, contrast ≥3:1 UI. Select `focus-visible` adds `--dark-fade-08` 3px spread + shadow so keyboard users see both ring and depth.
@@ -187,7 +187,7 @@ For `views` — strip any duplicate `background:var(--gray-100)` / `background:v
 - Topbar: `All repos` select (default gray-100 muted) vs `Filter` button — both rect, select 10px, button 12px, family but hierarchy clear. Hover both lifts (select 3px 10px, button 3px 10px similar) — okay because color differs (gray-100 vs white). Active select 0.5px nudge.
 - Filter panel: `Sort: P1 → P3` + repo `All` + search + `Sort select` — all 10px, not pill, dense but not chunky. Tiny `All` button next to selects — button 12px vs select 10px subtle diff acceptable.
 - Config: `select.config-input` in repo/detail forms — 10px, gradient paper, white text readable, chevron crisp.
-- `repo-select.focused` black — depth visible as subtle white14% highlight + 2px 8px, not heavy primary 4px 12px — verify next to `devflow next` primary that primary is clearly heaviest.
+- `repo-select.focused` black — depth visible as subtle white14% highlight + 2px 8px, not heavy primary 4px 12px — verify next to `grom next` primary that primary is clearly heaviest.
 - Switch: off track recessed groove visible, thumb glossy radial + 3px 8px float. On/off toggle — thumb slides 16px, shadow persists on black track slightly stronger. Focus ring blue outside pill. Disabled 50% opacity. HCM → no shadows, thumb border CanvasText.
 - Keyboard Tab through selects + Tab to switch (space to toggle) → blue rings.
 

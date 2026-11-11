@@ -23,7 +23,7 @@ export const S = {
 	autofixPrKeys: new Set(),
 	_optimisticAutofix: new Map(),
 	autoFixCollapsed:
-		localStorage.getItem('devflow:autoFixCollapsed') === 'true',
+		localStorage.getItem('grom:autoFixCollapsed') === 'true',
 	globalRepo: null,
 	pendingGlobalRepo: null,
 	bulkSelected: new Set(),

@@ -34,7 +34,7 @@ lib/scm/bitbucket.mjs     # bbPrDecline→closePR, bbPrReopen, bbPrReview
 lib/scm/forgejo.mjs       # forgejoPrClose/Reopen/Review via forgejoFetch
 lib/server.mjs            # 3 POST routes, provider-aware
 lib/cmd/pr.mjs            # NEW — close/reopen/review (keep <300 lines)
-bin/devflow               # dispatch `pr`
+bin/grom               # dispatch `pr`
 dashboard/index.html      # Lifecycle card + shared textarea modal
 lib/close.mjs             # reused, not changed
 ```
@@ -50,7 +50,7 @@ Close/Decline or Request changes → modal {comment, deleteBranch?, closeLinkedI
  → 200 {ok, closed, alreadyClosed?, deletedBranch?, closeResult?} → toast + load() + renderPR()
 ```
 
-CLI mirrors: `devflow pr close owner/repo 123 --delete-branch --close-issue -m "reason" --yes`
+CLI mirrors: `grom pr close owner/repo 123 --delete-branch --close-issue -m "reason" --yes`
 
 Reopen symmetric. Review via `provider.reviewPR({event:'REQUEST_CHANGES'|'APPROVE'|'COMMENT', body})`.
 
@@ -107,12 +107,12 @@ Errors use `code='ALREADY_CLOSED'|'ALREADY_MERGED'|'ALREADY_OPEN'` → 409; else
 ### CLI
 
 ```
-devflow pr close <repo> <pr> [--delete-branch] [--close-issue] [--close-state dismissed|resolved] [-m|--body ""] [--dry-run] [--yes]
-devflow pr reopen <repo> <pr> [-m|--body ""] [--dry-run] [--yes]
-devflow pr review <repo> <pr> --request-changes|--approve|--comment -m "reason" [--yes]
+grom pr close <repo> <pr> [--delete-branch] [--close-issue] [--close-state dismissed|resolved] [-m|--body ""] [--dry-run] [--yes]
+grom pr reopen <repo> <pr> [-m|--body ""] [--dry-run] [--yes]
+grom pr review <repo> <pr> --request-changes|--approve|--comment -m "reason" [--yes]
 ```
 
-Supports `owner/repo:123` shorthand. `--dry-run` prints underlying `gh`/`glab`/`bb`/`curl` command. Without `--yes` prints plan like `devflow merge`.
+Supports `owner/repo:123` shorthand. `--dry-run` prints underlying `gh`/`glab`/`bb`/`curl` command. Without `--yes` prints plan like `grom merge`.
 
 ### Dashboard
 
@@ -174,7 +174,7 @@ One atomic pass, tasks 1–10 in order. `npm test`: 249 pass, 0 fail (38 new: `t
 - Server (`lib/server.mjs`): `resolveScmForRepo` (per-repo scm → local origin → defaults) + `attemptPrAction` + `POST /api/prs/:owner/:repo/:n/{close,reopen,review}` with 409/400/500 mapping, `closeBugAndIssues` reuse behind `closeLinkedIssue` (warns when no bug), `ready` guarded GH-only. `overview.mjs` now emits `scm` per repo for the dashboard label switch.
 - Dashboard: Lifecycle card between merge and deploy (Open → `Close`/`Decline` + Request changes; Closed/Declined → Reopen; Merged → disabled), shared `openPrActionModal` (required textarea for REQUEST_CHANGES, delete-branch + linked-issue rows close-only), toast + `load/renderPR/updateChrome` on success.
 - Styles (`views/pr.css` only): `lifecycle-card`, `pr-action-modal`, `pr-action-stack/text/state`, `btn--destructive` (semantic vars, no raw hex); destructive reuses existing danger tokens.
-- CLI (`lib/cmd/pr.mjs` + `bin/devflow`): close/reopen/review with `--dry-run`/`--yes` plan-then-run, `owner/repo:123` shorthand, new `parseArgs` flags (`--request-changes|--approve|--comment`, `-m/--body`, `--close-issue`, `--close-state`); `--close-issue` without a bug warns but succeeds.
+- CLI (`lib/cmd/pr.mjs` + `bin/grom`): close/reopen/review with `--dry-run`/`--yes` plan-then-run, `owner/repo:123` shorthand, new `parseArgs` flags (`--request-changes|--approve|--comment`, `-m/--body`, `--close-issue`, `--close-state`); `--close-issue` without a bug warns but succeeds.
 - AGENTS.md: `pr` command lines, key-flows bullet, test count 202→249.
 
 Deliberate deviations: provider `closePR` owns branch deletion internally (server just passes `deleteBranch` through) instead of a server-side delete step; dashboard shows no `reviewDecision` badge beyond the toast/JSON (display-only per v1 non-goals). Manual 4-forge matrix still open — automated suites mock `execFile`/`fetch` boundaries only via dry-run + HTTP stubs.

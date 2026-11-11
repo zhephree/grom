@@ -64,7 +64,7 @@ describe('server pr conflicts resolution', () => {
 
 	before(async () => {
 		tmpDir = fs.mkdtempSync(
-			path.join(os.tmpdir(), 'devflow-pr-conflicts-'),
+			path.join(os.tmpdir(), 'grom-pr-conflicts-'),
 		);
 		const scanRoot = path.join(tmpDir, 'repos');
 		await makeConflictRepo(path.join(scanRoot, 'r'));
@@ -88,9 +88,9 @@ describe('server pr conflicts resolution', () => {
 		process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
 
 		const cfgDir = path.join(tmpDir, 'config');
-		fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
+		fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
 		fs.writeFileSync(
-			path.join(cfgDir, 'devflow/config.json'),
+			path.join(cfgDir, 'grom/config.json'),
 			JSON.stringify({
 				scanRoots: [scanRoot],
 				hosts: {},
@@ -109,7 +109,7 @@ describe('server pr conflicts resolution', () => {
 		);
 		process.env.XDG_CONFIG_HOME = cfgDir;
 		process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
-		delete process.env.DEVFLOW_TOKEN;
+		delete process.env.GROM_TOKEN;
 
 		const { createServer } = await import('../lib/server.mjs');
 		server = createServer();

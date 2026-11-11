@@ -90,7 +90,7 @@ export function openBulkBugModal(action) {
 	const isClose = action === 'close';
 	let lastState = 'resolved';
 	try {
-		lastState = localStorage.getItem('devflow:bugCloseState') || 'resolved';
+		lastState = localStorage.getItem('grom:bugCloseState') || 'resolved';
 	} catch {}
 	if (lastState !== 'resolved' && lastState !== 'dismissed')
 		lastState = 'resolved';
@@ -121,7 +121,7 @@ export function openBulkBugModal(action) {
 			: undefined;
 		if (isClose) {
 			try {
-				localStorage.setItem('devflow:bugCloseState', closeState);
+				localStorage.setItem('grom:bugCloseState', closeState);
 			} catch {}
 		}
 		const comment =

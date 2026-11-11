@@ -38,7 +38,7 @@ describe('server branches + create', () => {
   }
 
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-branches-test-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-branches-test-'));
     repoPath = path.join(tmpDir, 'repo');
     fs.mkdirSync(repoPath, { recursive: true });
     execFileSync('git', ['init', '-b', 'main', repoPath]);
@@ -58,15 +58,15 @@ describe('server branches + create', () => {
     execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat b']);
 
     const cfgDir = path.join(tmpDir, 'config');
-    fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
-    fs.writeFileSync(path.join(cfgDir, 'devflow/config.json'), JSON.stringify({
+    fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, 'grom/config.json'), JSON.stringify({
       scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0 }, auth: { mode: 'off' }, notify: 'auto',
       repos: { 'o/r': { scm: 'github', path: repoPath } },
       defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
     }, null, 2));
     process.env.XDG_CONFIG_HOME = cfgDir;
     process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
-    delete process.env.DEVFLOW_TOKEN;
+    delete process.env.GROM_TOKEN;
 
     ({ githubProvider } = await import('../lib/scm/github.mjs'));
     origListPRs = githubProvider.listPRs;
@@ -283,20 +283,20 @@ describe('server branches + create', () => {
 
 describe('server branches auth gate', () => {
   it('proxied branches + create require token when set', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-br-auth-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-br-auth-'));
     const cfgDir = path.join(tmp, 'config');
-    fs.mkdirSync(path.join(cfgDir, 'devflow'), { recursive: true });
+    fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
     const token = 'test-token-1234567890-abcdef';
-    fs.writeFileSync(path.join(cfgDir, 'devflow/config.json'), JSON.stringify({
+    fs.writeFileSync(path.join(cfgDir, 'grom/config.json'), JSON.stringify({
       scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0, token }, auth: { mode: 'token' }, notify: 'auto',
       repos: {}, defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
     }, null, 2));
     const prevCfg = process.env.XDG_CONFIG_HOME;
     const prevCache = process.env.XDG_CACHE_HOME;
-    const prevTok = process.env.DEVFLOW_TOKEN;
+    const prevTok = process.env.GROM_TOKEN;
     process.env.XDG_CONFIG_HOME = cfgDir;
     process.env.XDG_CACHE_HOME = path.join(tmp, 'cache');
-    process.env.DEVFLOW_TOKEN = token;
+    process.env.GROM_TOKEN = token;
     const { createServer } = await import('../lib/server.mjs');
     const srv = createServer();
     await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -319,7 +319,7 @@ describe('server branches auth gate', () => {
       await new Promise((r) => srv.close(r));
       if (prevCfg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevCfg;
       if (prevCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prevCache;
-      if (prevTok === undefined) delete process.env.DEVFLOW_TOKEN; else process.env.DEVFLOW_TOKEN = prevTok;
+      if (prevTok === undefined) delete process.env.GROM_TOKEN; else process.env.GROM_TOKEN = prevTok;
       try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
     }
   });

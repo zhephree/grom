@@ -10,7 +10,7 @@ import { findDriftCandidates } from '../lib/scan/detectors/doc-drift.mjs';
 const execFileAsync = promisify(execFile);
 
 async function initRepo(files) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-doc-drift-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-doc-drift-'));
   await execFileAsync('git', ['init', dir]);
   await execFileAsync('git', ['-C', dir, 'config', 'user.email', 'test@test.com']);
   await execFileAsync('git', ['-C', dir, 'config', 'user.name', 'test']);

@@ -2,7 +2,7 @@
 
 **Source:** `docs/brainstorms/2026-11-07-pr-close-review.md` + shipped v1 (`lib/scm/base.mjs` contract, 249 tests)
 **Date:** 2026-11-07
-**Owner:** devflow — PR detail parity polish
+**Owner:** grom — PR detail parity polish
 **Applies to:** All 4 forges (GitHub primary, Bitbucket daily, GitLab incoming, Forgejo). No new config keys, no new persisted schema, one atomic PR.
 
 ## Goal
@@ -18,7 +18,7 @@ Make the shipped `close/reopen/review` feel done: surface the already-synthesize
 
 ## Decisions
 
-- **Review badge is display-only** in v1.1 — does not block `Merge` (whether GH protection is on or off, devflow stays permissive until the opt-in flag lands in v1.2).
+- **Review badge is display-only** in v1.1 — does not block `Merge` (whether GH protection is on or off, grom stays permissive until the opt-in flag lands in v1.2).
 - **409 handling reuses existing disabled styling** (`is-disabled`, `is-muted`, `is-faint`) — no new layout.
 - **Per-SCM link derives from `overview.mjs:repo.scm` + `repo.host`** — Forgejo host via `overview.repos[].host`; if missing, show `View on Forgejo` to `codeberg.org` or hide link (don't guess and don't send tokens).
 

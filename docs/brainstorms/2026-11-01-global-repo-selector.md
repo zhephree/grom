@@ -1,10 +1,10 @@
-# devflow: global repo selector
+# grom: global repo selector
 
 Brainstormed 2026-11-01. Status: design agreed, ready for the Plan agent.
 
 ## The actual problem
 
-devflow watches 13 repos. the queue, pr list, stats, and next-up all show everything. useful as an overview, but noisy when i'm heads-down on one site (e.g. 504comedy). existing per-view repo checkboxes (queue filter panel, prs filter panel) are independent and don't carry across tabs — pick 504comedy in the queue, click PRs, and you're back to unfiltered. want one control that says "i'm working on this repo right now" and makes the whole app behave as if it's the only repo.
+grom watches 13 repos. the queue, pr list, stats, and next-up all show everything. useful as an overview, but noisy when i'm heads-down on one site (e.g. 504comedy). existing per-view repo checkboxes (queue filter panel, prs filter panel) are independent and don't carry across tabs — pick 504comedy in the queue, click PRs, and you're back to unfiltered. want one control that says "i'm working on this repo right now" and makes the whole app behave as if it's the only repo.
 
 ## Decision: approach 2 — url-synced global focus
 

@@ -17,7 +17,7 @@ export function renderDiagnosticsBanner() {
 		banner.classList.remove('is-visible');
 		return;
 	}
-	const dismissed = sessionStorage.getItem('devflow:diagDismissed') === '1';
+	const dismissed = sessionStorage.getItem('grom:diagDismissed') === '1';
 	if (dismissed) {
 		banner.classList.remove('is-visible');
 		return;
@@ -68,7 +68,7 @@ export function renderDiagnosticsBanner() {
 		` <button class="btn btn--diag" id="diagDismiss">Dismiss</button>`;
 	banner.classList.add('is-visible');
 	document.getElementById('diagDismiss')?.addEventListener('click', () => {
-		sessionStorage.setItem('devflow:diagDismissed', '1');
+		sessionStorage.setItem('grom:diagDismissed', '1');
 		banner.classList.remove('is-visible');
 	});
 	document.getElementById('diagEditScan')?.addEventListener('click', (e) => {
@@ -98,7 +98,7 @@ export function openAddRepoModal(prefillFullName) {
 	const suggestedPath = prefillFullName ? '' : '';
 	// we need config to know defaults.bugs/scm — fetch it
 	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Add repo</h3><div class="mono modal-sub">Pin a local checkout so it appears in the queue. Works for Detail gaps or any git checkout.</div><div class="modal-stack">
-    <label class="field-col"><span class="field-label">Local path *</span><input id="addRepoPath" class="config-input" placeholder="~/tools/devflow" value="${esc(suggestedPath)}" autofocus><div id="addRepoPathHint" class="mono x-misc-03"></div></label>
+    <label class="field-col"><span class="field-label">Local path *</span><input id="addRepoPath" class="config-input" placeholder="~/tools/grom" value="${esc(suggestedPath)}" autofocus><div id="addRepoPathHint" class="mono x-misc-03"></div></label>
     <div id="addRepoDetected" class="detect-box is-hidden"></div>
     <label class="field-col"><span class="field-label">Repo name *</span><input id="addRepoFullName" class="config-input" placeholder="owner/repo" value="${esc(prefillFullName || '')}"><div class="mono field-hint">owner/repo for github, or group/subgroup/repo for gitlab/forgejo</div></label>
     <div class="field-grid">
@@ -108,7 +108,7 @@ export function openAddRepoModal(prefillFullName) {
     <div class="mode-box">
       <label class="modal-check"><input type="radio" name="addRepoMode" value="pin" checked> <span class="strong">Pin explicit path</span> <span class="muted">— repos["owner/repo"].path</span></label>
       <label class="modal-check"><input type="radio" name="addRepoMode" value="scanRoot"> <span class="strong">Add scan root</span> <span class="muted">— scanRoots += parent dir</span></label>
-      <div id="addRepoModeHint" class="mono field-hint">Pin is best for one-offs outside scanRoots (like ~/tools/devflow).</div>
+      <div id="addRepoModeHint" class="mono field-hint">Pin is best for one-offs outside scanRoots (like ~/tools/grom).</div>
     </div>
     <div id="addRepoError" class="form-error is-hidden"></div>
   </div><div class="modal-row modal-row--spaced-lg"><button class="btn" id="addRepoCancel">Cancel</button><button class="btn primary" id="addRepoDo" disabled>Add repo</button></div></div>`;
@@ -134,9 +134,9 @@ export function openAddRepoModal(prefillFullName) {
 			if (prefillFullName && d?.scanRoots) {
 				hintEl.textContent += ` · this Detail repo has no local checkout — enter its path`;
 			}
-			// if prefill path from gap? try to suggest ~/tools/devflow style for devflow gap
+			// if prefill path from gap? try to suggest ~/tools/grom style for grom gap
 			if (
-				prefillFullName === 'zhephree/devflow' &&
+				prefillFullName === 'zhephree/grom' &&
 				!document.getElementById('addRepoPath').value
 			) {
 				// leave empty, hint will show
@@ -164,7 +164,7 @@ export function openAddRepoModal(prefillFullName) {
 				'Will add parent dir to scanRoots — other repos there will be auto-discovered too.';
 		} else {
 			modeHint.textContent =
-				'Pin is best for one-offs outside scanRoots (like ~/tools/devflow).';
+				'Pin is best for one-offs outside scanRoots (like ~/tools/grom).';
 		}
 	}
 	document
@@ -352,7 +352,7 @@ export function openAddRepoModal(prefillFullName) {
 			if (!r.ok) throw new Error((jr.errors || [jr.error]).join(', '));
 			modal.classList.remove('open');
 			showToast(`Added ${fullName} — syncing…`);
-			sessionStorage.removeItem('devflow:diagDismissed');
+			sessionStorage.removeItem('grom:diagDismissed');
 			// optimistic: update UI instantly so it doesn't look broken while load() fetches Detail+GitHub
 			const optimisticPath =
 				storePathForOptimistic || lastValidated?.path || p;

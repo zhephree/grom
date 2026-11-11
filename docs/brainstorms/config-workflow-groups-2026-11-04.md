@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-04  
 **Status:** brainstorm locked — ready for Plan  
-**Paper:** [devflow — dashboard mockup](https://app.paper.design/file/01M5T3A6WBP5J6FM4PNA94DEFZ/p-1-0) — artboards "Config — Reorg B (Clean)" + "Config — Notes"  
+**Paper:** [grom — dashboard mockup](https://app.paper.design/file/01M5T3A6WBP5J6FM4PNA94DEFZ/p-1-0) — artboards "Config — Reorg B (Clean)" + "Config — Notes"  
 **Related:** `config-left-nav-2026-11-01.md`, `2026-11-04-scan-byoj-verifier.md`, `lib/config.mjs`
 
 ## Problem

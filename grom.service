@@ -1,21 +1,21 @@
 [Unit]
-Description=devflow dashboard (loopback)
+Description=grom dashboard (loopback)
 After=network.target
 
 [Service]
 # run as your user — change User= and paths
 User=%i
-WorkingDirectory=%h/tools/devflow
+WorkingDirectory=%h/tools/grom
 # XDG dirs — keep config/cache under your home
 Environment=XDG_CONFIG_HOME=%h/.config
 Environment=XDG_CACHE_HOME=%h/.cache
 # serve on loopback; put Caddy/Nginx in front for TLS/auth
-Environment=DEVFLOW_HOST=127.0.0.1
-Environment=DEVFLOW_PORT=4747
+Environment=GROM_HOST=127.0.0.1
+Environment=GROM_PORT=4747
 # gh token if needed (or rely on `gh auth login`)
 # Environment=GH_TOKEN=...
 
-ExecStart=/usr/bin/node %h/tools/devflow/bin/devflow serve --host 127.0.0.1 --port 4747
+ExecStart=/usr/bin/node %h/tools/grom/bin/grom serve --host 127.0.0.1 --port 4747
 Restart=on-failure
 RestartSec=2
 

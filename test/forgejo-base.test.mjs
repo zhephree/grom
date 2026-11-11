@@ -45,7 +45,7 @@ describe('resolveForgejoBase is per-repo, never host-blind', () => {
   });
 
   it('discovers the host from the checkout origin remote', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-forgejo-base-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-forgejo-base-'));
     try {
       execFileSync('git', ['init', '-q', dir]);
       execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://git.myco.com/o/r.git']);
@@ -102,7 +102,7 @@ describe('scan promote sends the forgejo token to the repo host only (bug_81dcfe
 
   before(() => {
     savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-promote-test-'));
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-promote-test-'));
     process.env.XDG_CACHE_HOME = tmpCache;
     origFetch = global.fetch;
   });

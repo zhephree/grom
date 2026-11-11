@@ -8,17 +8,17 @@ import { spawn } from 'node:child_process';
 const stateModulePath = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'lib', 'state.mjs');
 
 function tmpHome() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-state-test-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'grom-state-test-'));
 }
 
 function statePathFor(home) {
-  return path.join(home, '.cache/devflow/state.json');
+  return path.join(home, '.cache/grom/state.json');
 }
 function overviewPathFor(home) {
-  return path.join(home, '.cache/devflow/overview.json');
+  return path.join(home, '.cache/grom/overview.json');
 }
 function lockPathFor(home) {
-  return path.join(home, '.cache/devflow/state.json.lock');
+  return path.join(home, '.cache/grom/state.json.lock');
 }
 
 function runChild(home, code) {

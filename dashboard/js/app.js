@@ -180,7 +180,7 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 	}
 });
 document
-	.getElementById('devflowNextBtn')
+	.getElementById('gromNextBtn')
 	.addEventListener('click', async () => {
 		const b = topBug();
 		if (b) {

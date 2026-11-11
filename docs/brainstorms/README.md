@@ -5,7 +5,7 @@ design notes and specs. each file opens with a date and a status line — that h
 | file | what it's about |
 |---|---|
 | [2026-10-27-watch-ship-autofix.md](2026-10-27-watch-ship-autofix.md) | PR watchers, green-gated merge, ship, autofix CLI |
-| [2026-10-27-worktree-lifecycle.md](2026-10-27-worktree-lifecycle.md) | worktree lifecycle — ship cleanup, `devflow clean` |
+| [2026-10-27-worktree-lifecycle.md](2026-10-27-worktree-lifecycle.md) | worktree lifecycle — ship cleanup, `grom clean` |
 | [2026-10-27-worktree-resume-sync.md](2026-10-27-worktree-resume-sync.md) | resume worktrees against current main |
 | [2026-10-28-autofix-monitor.md](2026-10-28-autofix-monitor.md) | autofix monitor — PR opened → auto-watch → green → ship |
 | [2026-10-28-code-health.md](2026-10-28-code-health.md) | code health — git, file split, state races, dead weight |

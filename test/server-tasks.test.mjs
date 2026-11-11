@@ -39,16 +39,16 @@ describe('server task queue routes', () => {
   const post = (p, b) => req('POST', p, b);
 
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'devflow-server-tasks-test-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-server-tasks-test-'));
     process.env.XDG_CONFIG_HOME = path.join(tmpDir, 'config');
     process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
-    fs.mkdirSync(path.join(tmpDir, 'config', 'devflow'), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, 'config', 'devflow/config.json'), JSON.stringify({
+    fs.mkdirSync(path.join(tmpDir, 'config', 'grom'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, 'config', 'grom/config.json'), JSON.stringify({
       scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0 }, auth: { mode: 'token' }, notify: 'auto',
       repos: { 'o/r': { scm: 'github' } },
       defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
     }, null, 2));
-    delete process.env.DEVFLOW_TOKEN;
+    delete process.env.GROM_TOKEN;
 
     ({ githubProvider } = await import('../lib/scm/github.mjs'));
     origGetPR = githubProvider.getPR;
@@ -77,7 +77,7 @@ describe('server task queue routes', () => {
     assert.ok(r.json.taskId);
     assert.equal(r.json.task.type, 'bulk-merge');
     // task file landed on disk
-    const jobPath = path.join(tmpDir, 'cache', 'devflow/tasks', r.json.taskId, 'job.json');
+    const jobPath = path.join(tmpDir, 'cache', 'grom/tasks', r.json.taskId, 'job.json');
     assert.ok(fs.existsSync(jobPath));
   });
 
@@ -166,7 +166,7 @@ describe('server task queue routes', () => {
 
   it('active scans appear in /api/tasks but refuse kill', async () => {
     const { writeScanHeartbeat } = await import('../lib/scan/store.mjs');
-    const scanDir = path.join(tmpDir, 'cache', 'devflow/scan', 'o__r');
+    const scanDir = path.join(tmpDir, 'cache', 'grom/scan', 'o__r');
     fs.mkdirSync(scanDir, { recursive: true });
     // heartbeat on our own (alive) pid — kill refusal must not signal it
     writeScanHeartbeat('o/r', { pid: process.pid, startedAt: new Date().toISOString(), category: 'dead-code', chunkIndex: 1, totalChunks: 4 });

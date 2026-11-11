@@ -96,7 +96,7 @@ describe('dashboard task queue surface', () => {
     assert.match(JS, /markPrSettled\(item\.repo, item\.pr\)/);
     assert.match(JS, /if \(tasksSettled\)/);
     // suppression survives reload (refresh right after merge must not resurrect)
-    assert.match(JS, /devflow:settledPrs/);
+    assert.match(JS, /grom:settledPrs/);
     assert.match(JS, /function persistSettledPrs\(\)/);
   });
 
