@@ -317,8 +317,7 @@ export async function taskPrune() {
 	refreshTasks();
 }
 try {
-	S.taskBarExpanded =
-		localStorage.getItem('grom:taskBarExpanded') === 'true';
+	S.taskBarExpanded = localStorage.getItem('grom:taskBarExpanded') === 'true';
 } catch {}
 // single delegated listener covers the floating bar, the /tasks S.view and the log modal
 document.addEventListener('click', (e) => {

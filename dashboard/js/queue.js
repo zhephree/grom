@@ -9,6 +9,90 @@ import { load, pruneBugFromOverview } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks, renderTaskBar } from './tasks.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
 
+import { createIssue } from './api.js';
+
+export function openCreateIssueModal(repo, trackerLabel) {
+	const box = document.getElementById('modalBox');
+	const tracker = trackerLabel || 'tracker';
+	box.innerHTML =
+		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">New issue in ${esc(repo)}</h3><div class="meta">POST <span class="mono">/api/issues/create</span> · local-first, file-per-issue</div>` +
+		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
+		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual"></textarea>` +
+		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><input id="createIssueLabels" class="filter-input" placeholder="bug, P1"></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
+		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="createIssueAssignee" class="filter-input" placeholder="name"></label><label class="field-col"><span class="field-label">Milestone</span><input id="createIssueMilestone" class="filter-input" placeholder="v1.1"></label></div>` +
+		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="createIssuePrompt" class="config-input pr-action-text" placeholder="Extra instructions for auto-fix"></textarea></details>` +
+		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="createIssueFiles" class="filter-input" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
+		(tracker !== 'detail'
+			? `<label class="modal-check"><input type="checkbox" id="createIssueAlso"> Also create on ${esc(tracker)}</label>`
+			: '') +
+		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createIssueCancel">Cancel</button><button class="btn primary" id="createIssueDo" disabled>Create issue</button></div><div id="createIssueOut" class="stream modal-output"></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	const titleEl = document.getElementById('createIssueTitle');
+	const doBtn = document.getElementById('createIssueDo');
+	const count = document.getElementById('issueTitleCount');
+	titleEl.addEventListener('input', () => {
+		doBtn.disabled = !titleEl.value.trim();
+		if (count) count.textContent = `${titleEl.value.length} / 240`;
+	});
+	titleEl.focus();
+	document.getElementById('createIssueCancel').onclick = () =>
+		document.getElementById('modal').classList.remove('open');
+	doBtn.onclick = async () => {
+		const title = titleEl.value.trim();
+		if (!title) return;
+		const labels = (
+			document.getElementById('createIssueLabels')?.value || ''
+		)
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const files = (document.getElementById('createIssueFiles')?.value || '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const data = {
+			title,
+			body: document.getElementById('createIssueBody')?.value || '',
+			labels,
+			priority:
+				document.getElementById('createIssuePriority')?.value ||
+				undefined,
+			assignee:
+				document.getElementById('createIssueAssignee')?.value.trim() ||
+				undefined,
+			milestone:
+				document.getElementById('createIssueMilestone')?.value.trim() ||
+				undefined,
+			prompt:
+				document.getElementById('createIssuePrompt')?.value ||
+				undefined,
+			contextBundle: files.length ? { files } : undefined,
+			alsoCreateOnTracker:
+				!!document.getElementById('createIssueAlso')?.checked,
+		};
+		const out = document.getElementById('createIssueOut');
+		doBtn.disabled = true;
+		doBtn.innerHTML = '<span class="spinner"></span> Creating…';
+		out.classList.add('is-visible');
+		out.innerHTML =
+			'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating issue…</span></div>';
+		try {
+			const j = await createIssue(repo, data);
+			document.getElementById('modal').classList.remove('open');
+			showToast(
+				`${j.issue?.id || 'issue'} created ✓${j.warning ? ' · ' + j.warning : ''}`,
+			);
+			await load({ isAuto: true });
+			render();
+			updateChrome();
+		} catch (e) {
+			out.innerHTML = `<span class="form-error">${esc(e.message)}</span>`;
+			doBtn.disabled = false;
+			doBtn.textContent = 'Create issue';
+		}
+	};
+}
+
 export function renderBugBulkBar() {
 	const wrap = document.getElementById('bugBulkBarWrap');
 	if (!wrap) return;
@@ -26,6 +110,8 @@ export function renderBugBulkBar() {
 	const someFilteredSelected =
 		!allFilteredSelected && all.some((b) => S.bulkSelectedBugs.has(b.id));
 	let h = '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
+	if (S.globalRepo)
+		h += `<button class="btn primary btn--new-issue" id="newIssueBtn">+ New issue</button>`;
 	h += `<label class="bulk-select"><input type="checkbox" id="bugBulkSelectAll" ${allFilteredSelected ? 'checked' : ''}> <span class="strong">Select all</span> <span class="bulk-meta">· ${all.length} filtered · ${filteredSelectedCount} / ${selectedCount} selected</span></label>`;
 	if (all.length)
 		h += `<span class="bulk-some">${someFilteredSelected ? 'some selected' : ''}</span>`;
@@ -43,6 +129,20 @@ export function renderBugBulkBar() {
 	}
 	h += '</div>';
 	wrap.innerHTML = h;
+	const newBtn = document.getElementById('newIssueBtn');
+	if (newBtn)
+		newBtn.addEventListener('click', async () => {
+			let tracker = 'tracker';
+			try {
+				const r = await fetch('/api/config');
+				const j = await r.json();
+				tracker =
+					j.config?.repos?.[S.globalRepo]?.bugs ||
+					j.config?.defaults?.bugs ||
+					'github';
+			} catch {}
+			openCreateIssueModal(S.globalRepo, tracker);
+		});
 	const allCb = document.getElementById('bugBulkSelectAll');
 	if (allCb) {
 		allCb.indeterminate = someFilteredSelected;
@@ -368,6 +468,7 @@ export function renderQueue() {
 			? `<div class="autofix-mini"><span class="spinner spinner--sm"></span><span class="autofix-mini-label">autofix</span></div>`
 			: '';
 		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
+		const isGrom = b.source === 'grom' || String(b.id).startsWith('grom-');
 		const src = String(b.source || '').toLowerCase();
 		const isGh =
 			!isScan && (src === 'github' || String(b.id).startsWith('gh-'));
@@ -379,13 +480,15 @@ export function renderQueue() {
 			b.number ?? String(b.id).match(/^(?:gh|forgejo)-(\d+)/i)?.[1] ?? '';
 		const linkedMeta = isScan
 			? `Scan ${b.category || 'finding'}`
-			: isGh
-				? `GH #${issueNum}`
-				: isForgejo
-					? `Forgejo #${issueNum}`
-					: b.linkedIssues?.[0]
-						? `Detail bug ${b.id.slice(4, 8)} · introduced in PR #${b.introducedIn?.prNumber || '—'} by ${b.introducedIn?.author || '—'}`
-						: `Detail bug ${b.id.slice(4, 8)}`;
+			: isGrom
+				? `Grom ${b.id}`
+				: isGh
+					? `GH #${issueNum}`
+					: isForgejo
+						? `Forgejo #${issueNum}`
+						: b.linkedIssues?.[0]
+							? `Detail bug ${b.id.slice(4, 8)} · introduced in PR #${b.introducedIn?.prNumber || '—'} by ${b.introducedIn?.author || '—'}`
+							: `Detail bug ${b.id.slice(4, 8)}`;
 		const hasPR = !!hit;
 		const isPromoted =
 			isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
@@ -407,7 +510,7 @@ export function renderQueue() {
 		}
 		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}">
       <input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(b.id)}">
-      <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : isGh ? `<span class="src-tag">GH</span>` : isForgejo ? `<span class="src-tag">FORGEJO</span>` : ''}${autofixHtml}</div>
+      <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : isGrom ? `<span class="src-tag">GROM</span>` : isGh ? `<span class="src-tag">GH</span>` : isForgejo ? `<span class="src-tag">FORGEJO</span>` : ''}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0, 8)} · worktree</div></div>
       <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath || '')}: ${esc(linkedMeta)}${isScan ? ` · fingerprint ${esc(String(b.fingerprint || '').slice(7, 13))}` : ''}</div></div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)} · oldest</div></div>

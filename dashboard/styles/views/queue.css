@@ -319,3 +319,21 @@
 	opacity: 0.45;
 	cursor: not-allowed;
 }
+
+/* grom issues — new issue modal */
+.create-issue-modal__form .issue-title-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+}
+.create-issue-modal__form .issue-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+.btn--new-issue {
+	flex-shrink: 0;
+}
+.form-error {
+	color: var(--danger, #c00);
+}

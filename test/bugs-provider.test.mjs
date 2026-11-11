@@ -9,7 +9,7 @@ const CONTRACT = ['listBugs', 'getBug', 'closeBug', 'reopenBug', 'commentBug', '
 
 describe('bugs plugin architecture', () => {
 	it('lists three sources', () => {
-		assert.deepEqual(listBugSources().sort(), ['detail', 'forgejo', 'github']);
+		assert.deepEqual(listBugSources().sort(), ['detail', 'forgejo', 'github', 'grom']);
 	});
 
 	it('every source implements the contract', () => {

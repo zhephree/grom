@@ -26,7 +26,9 @@
     "autofixModel": "anthropic/claude-haiku-4.5",
     "autofixTimeout": "15m",
     "merge": {"blockOnChangesRequested": false},
-    "includeScmIssues": false
+    "includeScmIssues": false,
+    "includeGromIssues": true,
+    "issueSync": {"mode": "local", "repo": null, "intervalMinutes": 15}
   },
   "_comment_includeScmIssues": "defaults.includeScmIssues (default false) also pulls orphan SCM-host issues (github/forgejo) when bugs != scm — e.g. bugs=detail + scm=github surfaces user-filed GitHub issues; mirrors already linked from detail are suppressed",
   "_comment_merge": "defaults.merge.blockOnChangesRequested (default false) optionally blocks merges on CHANGES_REQUESTED reviews; force/--force still overrides. repos[].merge accepts a strategy string (squash|merge|rebase) or {strategy, blockOnChangesRequested}",

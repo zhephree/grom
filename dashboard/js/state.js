@@ -22,8 +22,7 @@ export const S = {
 	autofixJobs: [],
 	autofixPrKeys: new Set(),
 	_optimisticAutofix: new Map(),
-	autoFixCollapsed:
-		localStorage.getItem('grom:autoFixCollapsed') === 'true',
+	autoFixCollapsed: localStorage.getItem('grom:autoFixCollapsed') === 'true',
 	globalRepo: null,
 	pendingGlobalRepo: null,
 	bulkSelected: new Set(),
@@ -48,7 +47,7 @@ export const S = {
 	_staleVisible: false,
 	filterState: {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
-		sources: new Set(['detail', 'github', 'forgejo', 'scan']),
+		sources: new Set(['detail', 'github', 'forgejo', 'scan', 'grom']),
 		secOnly: false,
 		excludeSec: false,
 		repos: new Set(),

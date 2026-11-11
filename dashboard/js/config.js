@@ -32,6 +32,10 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-defaults-autofixTimeout': 'defaults.autofixTimeout',
 	'cfg-defaults-mergeBlock': 'defaults.merge.blockOnChangesRequested',
 	'cfg-defaults-includeScmIssues': 'defaults.includeScmIssues',
+	'cfg-defaults-includeGromIssues': 'defaults.includeGromIssues',
+	'cfg-defaults-issueSyncMode': 'defaults.issueSync.mode',
+	'cfg-defaults-issueSyncRepo': 'defaults.issueSync.repo',
+	'cfg-defaults-issueSyncInterval': 'defaults.issueSync.intervalMinutes',
 	'cfg-scan-preset': 'scan.agent',
 	'cfg-scan-command': 'scan.agent.command',
 	'cfg-scan-args': 'scan.agent.args',
@@ -451,6 +455,11 @@ export function cfgDiscoveryHtml() {
 		d.merge,
 	).blockOnChangesRequested;
 	const dIncludeScm = d.includeScmIssues === true;
+	const dIncludeGrom = d.includeGromIssues !== false;
+	const dSync = d.issueSync || {};
+	const dSyncMode = dSync.mode || 'local';
+	const dSyncRepo = dSync.repo || '';
+	const dSyncInterval = dSync.intervalMinutes ?? 15;
 	const hosts = S.configData.hosts || {};
 	const hostsLines = Object.entries(hosts)
 		.map(([h, scm]) => `${h}=${scm}`)
@@ -458,7 +467,7 @@ export function cfgDiscoveryHtml() {
 	const scan = S.configData.scan || {};
 	return `<div class="config-section-head"><h2>Discovery</h2><div class="meta">Scan roots · hosts · defaults</div></div><div class="config-card"><h4>Scan roots</h4><div class="meta">one per line · depth 4</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input x-config-14">${esc((S.configData.scanRoots || []).join('\n'))}</textarea></div>
   <div class="config-card x-config-15"><h4>Hosts</h4><div class="meta">host = scm</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input x-config-14">${esc(hostsLines)}</textarea></div>
-  <div class="config-card config-card--divided x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">block merge on changes-requested</span></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" ${dIncludeScm ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">include SCM issues</span></div><div class="meta x-config-34">opt-in — also pulls orphan github/forgejo issues when bugs != scm (mirrors suppressed)</div><div class="x-repo-13"><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></div>
+  <div class="config-card config-card--divided x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">block merge on changes-requested</span></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" ${dIncludeScm ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">include SCM issues</span></div><div class="meta x-config-34">opt-in — also pulls orphan github/forgejo issues when bugs != scm (mirrors suppressed)</div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues" ${dIncludeGrom ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">include grom issues</span></div><div class="meta x-config-34">on — unions local grom issues into every queue unless primary is grom</div><div class="x-config-23"><div>${cfgLabel('issueSync mode')}<select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local" ${dSyncMode === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${dSyncMode === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${dSyncMode === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('sync repo')}<input id="cfg-defaults-issueSyncRepo" value="${esc(dSyncRepo)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('interval (min)')}<input id="cfg-defaults-issueSyncInterval" type="number" min="5" value="${esc(String(dSyncInterval))}" class="config-input"></div></div><div class="x-repo-13"><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></div>
   <div class="config-card x-config-15"><h4>Ignore</h4>${cfgLabel('scan.ignorePatterns')}<textarea id="cfg-scan-ignore" class="config-input x-config-24">${esc((scan.ignorePatterns || []).join('\n'))}</textarea></div>`;
 }
 
@@ -1399,6 +1408,27 @@ export async function saveConfigGlobal(opts = {}) {
 			'cfg-defaults-includeScmIssues',
 		);
 		if (dIncludeEl) defaults.includeScmIssues = !!dIncludeEl.checked;
+		const dGromEl = document.getElementById(
+			'cfg-defaults-includeGromIssues',
+		);
+		if (dGromEl) defaults.includeGromIssues = !!dGromEl.checked;
+		const dSyncModeEl = document.getElementById(
+			'cfg-defaults-issueSyncMode',
+		);
+		const dSyncRepoEl = document.getElementById(
+			'cfg-defaults-issueSyncRepo',
+		);
+		const dSyncIntEl = document.getElementById(
+			'cfg-defaults-issueSyncInterval',
+		);
+		if (dSyncModeEl || dSyncRepoEl || dSyncIntEl) {
+			const next = { ...(defaults.issueSync || {}) };
+			if (dSyncModeEl) next.mode = dSyncModeEl.value;
+			if (dSyncRepoEl) next.repo = dSyncRepoEl.value.trim() || null;
+			if (dSyncIntEl && dSyncIntEl.value !== '')
+				next.intervalMinutes = Number(dSyncIntEl.value);
+			defaults.issueSync = next;
+		}
 		const aCmdEl = document.getElementById('cfg-agent-command');
 		if (aCmdEl) {
 			const aCmd = aCmdEl.value.trim();
