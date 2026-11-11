@@ -179,22 +179,20 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 		btn.disabled = false;
 	}
 });
-document
-	.getElementById('gromNextBtn')
-	.addEventListener('click', async () => {
-		const b = topBug();
-		if (b) {
-			S.selectedBugId = b.id;
-			S.view = 'bug';
-			pushUrl();
-			render();
-		} else
-			alert(
-				S.globalRepo
-					? 'No pending bugs in ' + S.globalRepo
-					: 'No pending bugs',
-			);
-	});
+document.getElementById('gromNextBtn').addEventListener('click', async () => {
+	const b = topBug();
+	if (b) {
+		S.selectedBugId = b.id;
+		S.view = 'bug';
+		pushUrl();
+		render();
+	} else
+		alert(
+			S.globalRepo
+				? 'No pending bugs in ' + S.globalRepo
+				: 'No pending bugs',
+		);
+});
 document.getElementById('navQueue').addEventListener('click', () => {
 	S.view = 'queue';
 	pushUrl();

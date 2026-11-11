@@ -319,3 +319,63 @@
 	opacity: 0.45;
 	cursor: not-allowed;
 }
+
+/* grom issues — new issue modal */
+.create-issue-modal__form .issue-title-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+}
+.create-issue-modal__form .issue-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+.btn--new-issue {
+	flex-shrink: 0;
+}
+.form-error {
+	color: var(--danger, #c00);
+}
+
+/* grom issues — roomier body field */
+#createIssueBody {
+	min-height: 180px;
+}
+
+/* grom issues — labels combobox suggest */
+.combo-wrap {
+	position: relative;
+	display: block;
+}
+.combo-list {
+	position: absolute;
+	top: 100%;
+	left: 0;
+	right: 0;
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 4px;
+	margin-top: 2px;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: 8px;
+}
+.combo-list.is-hidden {
+	display: none;
+}
+.combo-item {
+	text-align: left;
+	padding: 4px 8px;
+	border-radius: 6px;
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+	color: inherit;
+	font: inherit;
+}
+.combo-item:hover {
+	background: var(--surface-hover-background);
+}

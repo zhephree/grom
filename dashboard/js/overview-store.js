@@ -139,10 +139,7 @@ export function persistPrMergeFailures() {
 		const keys = Object.keys(obj).slice(-50);
 		const trimmed = {};
 		for (const k of keys) trimmed[k] = obj[k];
-		localStorage.setItem(
-			'grom:prMergeFailures',
-			JSON.stringify(trimmed),
-		);
+		localStorage.setItem('grom:prMergeFailures', JSON.stringify(trimmed));
 	} catch {}
 }
 export function recordPrMergeFailure(

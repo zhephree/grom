@@ -49,6 +49,45 @@ export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 	return out;
 }
 
+export async function createIssue(repo, data) {
+	const r = await fetch('/api/issues/create', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, ...data }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok)
+		throw Object.assign(new Error(j.error || 'create failed'), {
+			code: j.code,
+			status: r.status,
+		});
+	return j;
+}
+export async function updateIssue(id, repo, patch) {
+	const r = await fetch(`/api/issues/${encodeURIComponent(id)}`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, ...patch }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || 'update failed');
+	return j.issue;
+}
+export async function promoteIssue(id, repo, opts = {}) {
+	const r = await fetch(`/api/issues/${encodeURIComponent(id)}/promote`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, ...opts }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok)
+		throw Object.assign(new Error(j.error || 'promote failed'), {
+			code: j.code,
+			existing: j.existing,
+		});
+	return j;
+}
+
 // credentials wrapper — ensure cookies sent
 (function () {
 	const orig = window.fetch;
