@@ -29,6 +29,8 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-agent-args': 'defaults.agent.args',
 	'cfg-agent-cwd': 'defaults.agent.cwd',
 	'cfg-defaults-autofixModel': 'defaults.autofixModel',
+	'cfg-defaults-prGenerateModel': 'defaults.prGenerateModel',
+	'cfg-defaults-issueGenerateModel': 'defaults.issueGenerateModel',
 	'cfg-defaults-autofixTimeout': 'defaults.autofixTimeout',
 	'cfg-defaults-mergeBlock': 'defaults.merge.blockOnChangesRequested',
 	'cfg-defaults-includeScmIssues': 'defaults.includeScmIssues',
@@ -560,9 +562,12 @@ export function cfgAutomationHtml() {
 		)
 		.join('');
 	const dAutofixModel = dflts.autofixModel || '';
+	const dPrGenerateModel = dflts.prGenerateModel || '';
+	const dIssueGenerateModel = dflts.issueGenerateModel || '';
 	const dAutofixTimeout = dflts.autofixTimeout || '15m';
 	return `<div class="config-section-head"><h2>◈ Automation</h2><div class="meta">Agents, models, verifiers in one hub.</div></div>
-  <div class="x-config-86"><div class="config-card config-card--divided"><h4>Autofix agent</h4><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input x-config-49">${esc((curAgent.args || ['{prompt}']).join('\n'))}</textarea></div><div class="x-repo-13">${cfgLabel('cwd (blank = inherit grom’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd || '')}" placeholder="{worktree}" class="config-input"></div><div class="mono x-config-41">Placeholders:<br>${ph}</div><div class="x-config-21"><div>${cfgLabel('autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div></div>
+  <div class="x-config-86"><div class="config-card config-card--divided"><h4>Autofix agent</h4><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input x-config-49">${esc((curAgent.args || ['{prompt}']).join('\n'))}</textarea></div><div class="x-repo-13">${cfgLabel('cwd (blank = inherit grom’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd || '')}" placeholder="{worktree}" class="config-input"></div><div class="mono x-config-41">Placeholders:<br>${ph}</div><div class="x-config-21"><div>${cfgLabel('autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div><div class="x-config-21"><div>${cfgLabel('pr generate model (blank = autofix)')}<input id="cfg-defaults-prGenerateModel" value="${esc(dPrGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div><div>${cfgLabel('issue generate model (blank = autofix)')}<input id="cfg-defaults-issueGenerateModel" value="${esc(dIssueGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div></div></div>
+  <div class="config-card config-card--divided"><h4>Generation templates</h4><div class="meta x-config-41">Markdown — shapes what the model writes when you hit Generate. Blank = built-in sections. Saved as files, not config.</div><div>${cfgLabel('pr template')}<textarea id="cfg-tpl-pr" rows="8" class="config-input" placeholder="Leave blank for default — Summary / Changes / Testing"></textarea></div><div>${cfgLabel('issue template')}<textarea id="cfg-tpl-issues" rows="8" class="config-input" placeholder="Leave blank — Description / Expected / Repro"></textarea></div><div class="meta x-config-41">PR context: repo, head/base, log, stat, diff, autoCloses · Issue context: repo, title</div><div><button class="btn btn--slim" id="cfg-tpl-save">Save templates</button> <span class="meta" id="cfg-tpl-note"></span></div></div>
   <div class="config-card config-card--divided"><h4>Scan agent</h4><div>${cfgLabel('preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-scan-args" class="config-input x-config-22">${esc(scanAgentArgs)}</textarea></div><div class="mono x-config-41">Placeholders:<br>${scanPh}</div><div class="x-repo-13">${cfgLabel('scan model (dashed = inherit agent default)')}<input id="cfg-scan-model" value="${esc(scan.model || '')}" placeholder="agent default" class="config-input input--inherit"></div></div>
   <div class="config-card config-card--divided"><h4>Verifier</h4><div class="x-config-21"><div>${cfgLabel('model')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel || '')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch !== false ? 'selected' : ''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch === false ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div><div class="x-config-21"><div>${cfgLabel('endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint || '')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv || '')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta x-config-25">leave blank to disable. Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div></div>
 `;
@@ -887,6 +892,14 @@ export function cfgRepoDetailHtml(repo) {
 	const scmIssuesVal =
 		v.includeScmIssues == null ? '' : String(v.includeScmIssues);
 	const dIncludeScmRepo = dflts.includeScmIssues === true;
+	const gromIssuesVal =
+		v.includeGromIssues == null ? '' : String(v.includeGromIssues);
+	const dIncludeGromRepo = dflts.includeGromIssues !== false;
+	const syncV = v.issueSync || {};
+	const syncModeVal = syncV.mode || '';
+	const syncRepoVal = syncV.repo || '';
+	const syncIntVal = syncV.intervalMinutes ?? '';
+	const dSyncMode = (dflts.issueSync || {}).mode || 'local';
 	const prioStr = v.priorityLabels ? JSON.stringify(v.priorityLabels) : '';
 	const enabled = v.enabled !== false;
 	const scanV = v.scan || null;
@@ -903,7 +916,7 @@ export function cfgRepoDetailHtml(repo) {
 	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
 		? S.configTab
 		: 'overview';
-	const autoN = (v.autofixModel ? 1 : 0) + (v.autofixTimeout ? 1 : 0);
+	const autoN = (v.autofixModel ? 1 : 0) + (v.autofixTimeout ? 1 : 0) + (v.prGenerateModel ? 1 : 0) + (v.issueGenerateModel ? 1 : 0);
 	const scanN = scanV
 		? (scanV.enabled != null ? 1 : 0) +
 			(scanV.keepPromoted != null ? 1 : 0) +
@@ -921,7 +934,7 @@ export function cfgRepoDetailHtml(repo) {
 				? ''
 				: _mCfg.strategy;
 	const _mBlock = _mCfg.blockOnChangesRequested;
-	return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><button class="btn btn--review x-config-64" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t === 'overview' ? ' active' : ''}" data-config-tab="overview" role="tab" aria-selected="${t === 'overview'}" tabindex="0">Overview</div><div class="config-tab${t === 'deploy' ? ' active' : ''}" data-config-tab="deploy" role="tab" aria-selected="${t === 'deploy'}" tabindex="0">Deploy</div><div class="config-tab${t === 'automation' ? ' active' : ''}" data-config-tab="automation" role="tab" aria-selected="${t === 'automation'}" tabindex="0">Automation</div><div class="config-tab${t === 'scan' ? ' active' : ''}" data-config-tab="scan" role="tab" aria-selected="${t === 'scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t === 'overview' ? '' : ' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path || '')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!_mStrat ? 'selected' : ''}>squash (default)</option><option value="squash" ${_mStrat === 'squash' ? 'selected' : ''}>squash</option><option value="merge" ${_mStrat === 'merge' ? 'selected' : ''}>merge</option><option value="rebase" ${_mStrat === 'rebase' ? 'selected' : ''}>rebase</option></select></div><div>${cfgLabel('merge gate')}<label class="modal-check"><input type="checkbox" data-f="mergeBlock" ${_mBlock ? 'checked' : ''}> block on changes-requested</label></div></div></div><div class="config-card"><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input${bugsVal ? '' : ' input--inherit'}"><option value="" ${!bugsVal ? 'selected' : ''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal === 'github' ? 'selected' : ''}>github</option><option value="detail" ${bugsVal === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${bugsVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input${scmVal ? '' : ' input--inherit'}"><option value="" ${!scmVal ? 'selected' : ''}>default (${esc(dScm)})</option><option value="github" ${scmVal === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${scmVal === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${scmVal === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${scmVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div>${cfgLabel('include SCM issues')}<select data-f="includeScmIssues" class="config-input"><option value="" ${scmIssuesVal === '' ? 'selected' : ''}>inherit (global ${dIncludeScmRepo ? 'on' : 'off'})</option><option value="true" ${scmIssuesVal === 'true' ? 'selected' : ''}>on — pulls orphan github/forgejo issues</option><option value="false" ${scmIssuesVal === 'false' ? 'selected' : ''}>off</option></select></div></div><div class="config-card"><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify === 'string' ? v.notify : JSON.stringify(v.notify, null, 2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
+	return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><button class="btn btn--review x-config-64" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t === 'overview' ? ' active' : ''}" data-config-tab="overview" role="tab" aria-selected="${t === 'overview'}" tabindex="0">Overview</div><div class="config-tab${t === 'deploy' ? ' active' : ''}" data-config-tab="deploy" role="tab" aria-selected="${t === 'deploy'}" tabindex="0">Deploy</div><div class="config-tab${t === 'automation' ? ' active' : ''}" data-config-tab="automation" role="tab" aria-selected="${t === 'automation'}" tabindex="0">Automation</div><div class="config-tab${t === 'scan' ? ' active' : ''}" data-config-tab="scan" role="tab" aria-selected="${t === 'scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t === 'overview' ? '' : ' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path || '')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!_mStrat ? 'selected' : ''}>squash (default)</option><option value="squash" ${_mStrat === 'squash' ? 'selected' : ''}>squash</option><option value="merge" ${_mStrat === 'merge' ? 'selected' : ''}>merge</option><option value="rebase" ${_mStrat === 'rebase' ? 'selected' : ''}>rebase</option></select></div><div>${cfgLabel('merge gate')}<label class="modal-check"><input type="checkbox" data-f="mergeBlock" ${_mBlock ? 'checked' : ''}> block on changes-requested</label></div></div></div><div class="config-card"><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input${bugsVal ? '' : ' input--inherit'}"><option value="" ${!bugsVal ? 'selected' : ''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal === 'github' ? 'selected' : ''}>github</option><option value="detail" ${bugsVal === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${bugsVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input${scmVal ? '' : ' input--inherit'}"><option value="" ${!scmVal ? 'selected' : ''}>default (${esc(dScm)})</option><option value="github" ${scmVal === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${scmVal === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${scmVal === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${scmVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div>${cfgLabel('include SCM issues')}<select data-f="includeScmIssues" class="config-input"><option value="" ${scmIssuesVal === '' ? 'selected' : ''}>inherit (global ${dIncludeScmRepo ? 'on' : 'off'})</option><option value="true" ${scmIssuesVal === 'true' ? 'selected' : ''}>on — pulls orphan github/forgejo issues</option><option value="false" ${scmIssuesVal === 'false' ? 'selected' : ''}>off</option></select></div><div>${cfgLabel('include grom issues')}<select data-f="includeGromIssues" class="config-input"><option value="" ${gromIssuesVal === '' ? 'selected' : ''}>inherit (global ${dIncludeGromRepo ? 'on' : 'off'})</option><option value="true" ${gromIssuesVal === 'true' ? 'selected' : ''}>on — unions local grom issues</option><option value="false" ${gromIssuesVal === 'false' ? 'selected' : ''}>off</option></select></div><div class="x-config-23"><div>${cfgLabel('issueSync mode')}<select data-f="issueSyncMode" class="config-input"><option value="" ${!syncModeVal ? 'selected' : ''}>inherit (global ${esc(dSyncMode)})</option><option value="local" ${syncModeVal === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${syncModeVal === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${syncModeVal === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('sync repo')}<input data-f="issueSyncRepo" value="${esc(syncRepoVal)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('interval (min)')}<input data-f="issueSyncInterval" value="${esc(String(syncIntVal))}" type="number" min="5" class="config-input"></div></div></div><div class="config-card"><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify === 'string' ? v.notify : JSON.stringify(v.notify, null, 2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
 </div></div><div class="config-overview-col"><div class="config-card config-card--link" data-goto-tab="automation" role="link" tabindex="0"><h4>Automation</h4>${cfgLabel('autofix model')}<div class="config-input${v.autofixModel ? '' : ' input--inherit'}">${v.autofixModel ? esc(v.autofixModel) : 'inherit (global ' + esc(dflts.autofixModel || 'agent default') + ')'}</div>${cfgLabel('autofix timeout')}<div class="config-input${v.autofixTimeout ? '' : ' input--inherit'}">${v.autofixTimeout ? esc(v.autofixTimeout) : 'inherit (global ' + esc(dflts.autofixTimeout || '15m') + ')'}</div><div class="meta">${autoN === 1 && v.autofixModel ? 'only this field is overridden' : autoN ? 'overridden fields show values — rest inherits the hub' : 'inherits Automation hub'}</div></div><div class="config-card config-card--link input--inherit" data-goto-tab="scan" role="link" tabindex="0"><h4>Scan</h4><div class="meta">${scanN ? scanN + ' override' + (scanN === 1 ? '' : 's') + ' — see Scan tab' : 'inherit'}</div></div></div></div></div><div data-config-tabpane="deploy"${t === 'deploy' ? '' : ' class="is-hidden"'}><div class="config-card config-card--divided"><div class="x-config-23"><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type === 'none' ? 'selected' : ''}>none</option><option value="ssh-pull" ${type === 'ssh-pull' ? 'selected' : ''}>ssh-pull</option><option value="docker" ${type === 'docker' ? 'selected' : ''}>docker</option><option value="script" ${type === 'script' ? 'selected' : ''}>script</option></select></div></div><div class="x-config-67" data-deploy-fields><div class="x-config-21"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host || '')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir || '')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post || '')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd || '')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe || '')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="x-config-68">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div></div></div><div data-config-tabpane="automation"${t === 'automation' ? '' : ' class="is-hidden"'}><div class="config-card"><div class="x-repo-13">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel || '')}" placeholder="inherit (global ${esc(dflts.autofixModel || 'agent default')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout || '')}" placeholder="inherit (global ${esc(dflts.autofixTimeout || '15m')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div></div></div><div data-config-tabpane="scan"${t === 'scan' ? '' : ' class="is-hidden"'}><div class="x-config-71"><h4 class="x-config-72">Scan override for this repo</h4>
 <div class="x-config-21"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel == '' ? 'selected' : ''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel === 'true' ? 'selected' : ''}>enabled</option><option value="false" ${scanEnabledSel === 'false' ? 'selected' : ''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel == '' ? 'selected' : ''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel === 'true' ? 'selected' : ''}>keep in queue</option><option value="false" ${scanKeepSel === 'false' ? 'selected' : ''}>hide after promote</option></select></div></div>
 <div class="x-config-23"><div>${cfgLabel('verifier model')}<input data-f="scan.verifierModel" placeholder="inherit (global ${esc(S.configData.scan?.verifierModel || 'off')})" value="${esc(scanV?.verifierModel || '')}" class="config-input"></div><div>${cfgLabel('verifier batch')}<select data-f="scan.verifierBatch" class="config-input"><option value="" ${scanV?.verifierBatch == null ? 'selected' : ''}>inherit (global ${S.configData.scan?.verifierBatch !== false ? 'batch 5' : 'per-candidate'})</option><option value="true" ${String(scanV?.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(scanV?.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div>
@@ -1161,18 +1174,53 @@ export function wireConfigSection() {
 		});
 	document
 		.getElementById('cfg-scan-preset')
-		?.addEventListener('change', (e) => {
-			const p = (S.agentPresetsCache.presets || {})[e.target.value];
+		?.addEventListener('change', (e) => {			const p = (S.agentPresetsCache.presets || {})[e.target.value];
 			if (!p) return;
 			document.getElementById('cfg-scan-command').value = p.command;
 			document.getElementById('cfg-scan-args').value = (
 				p.args || []
 			).join('\n');
 		});
+	const tplPr = document.getElementById('cfg-tpl-pr');
+	const tplIssues = document.getElementById('cfg-tpl-issues');
+	if (tplPr || tplIssues) {
+		(async () => {
+			try {
+				const [prR, isR] = await Promise.all([
+					fetch('/api/templates/pr').then((r) => r.json().catch(() => ({}))),
+					fetch('/api/templates/issues').then((r) => r.json().catch(() => ({}))),
+				]);
+				if (tplPr && typeof prR.content === 'string') tplPr.value = prR.content;
+				if (tplIssues && typeof isR.content === 'string') tplIssues.value = isR.content;
+			} catch {}
+		})();
+		[tplPr, tplIssues].forEach((el) => {
+			if (!el) return;
+			el.addEventListener('input', (e) => e.stopPropagation(), true);
+		});
+		document.getElementById('cfg-tpl-save')?.addEventListener('click', async () => {
+			const note = document.getElementById('cfg-tpl-note');
+			const btn = document.getElementById('cfg-tpl-save');
+			if (btn) btn.disabled = true;
+			if (note) note.textContent = 'Saving…';
+			try {
+				const puts = [
+					fetch('/api/templates/pr', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: tplPr ? tplPr.value : '' }) }),
+					fetch('/api/templates/issues', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: tplIssues ? tplIssues.value : '' }) }),
+				];
+				const rs = await Promise.all(puts);
+				const bad = rs.find((r) => !r.ok);
+				if (note) note.textContent = bad ? `Save failed (${bad.status})` : 'Saved ✓';
+			} catch (e) {
+				if (note) note.textContent = `Save failed: ${(e.message || String(e)).slice(0, 120)}`;
+			} finally {
+				if (btn) btn.disabled = false;
+			}
+		});
+	}
 	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
 		btn.addEventListener('click', async () => {
-			const card = btn.closest('[data-repo]');
-			const out =
+			const card = btn.closest('[data-repo]');			const out =
 				card?.querySelector('[data-save-out]') ||
 				pane.querySelector('[data-save-out]');
 			const prio = pane.querySelector('[data-f="priorityLabels"]');
@@ -1376,6 +1424,10 @@ export async function saveConfigGlobal(opts = {}) {
 		}
 		const dAutofixEl = document.getElementById('cfg-defaults-autofixModel');
 		if (dAutofixEl) defaults.autofixModel = dAutofixEl.value.trim() || null;
+		const dPrGenEl = document.getElementById('cfg-defaults-prGenerateModel');
+		if (dPrGenEl) defaults.prGenerateModel = dPrGenEl.value.trim() || null;
+		const dIssueGenEl = document.getElementById('cfg-defaults-issueGenerateModel');
+		if (dIssueGenEl) defaults.issueGenerateModel = dIssueGenEl.value.trim() || null;
 		const dAutofixTimeoutEl = document.getElementById(
 			'cfg-defaults-autofixTimeout',
 		);
@@ -1511,11 +1563,36 @@ export async function saveConfigGlobal(opts = {}) {
 			)?.value;
 			if (scmIssues === 'true') e.includeScmIssues = true;
 			else if (scmIssues === 'false') e.includeScmIssues = false;
+			const gromIssues = card.querySelector(
+				'[data-f="includeGromIssues"]',
+			)?.value;
+			if (gromIssues === 'true') e.includeGromIssues = true;
+			else if (gromIssues === 'false') e.includeGromIssues = false;
+			const syncMode = card
+				.querySelector('[data-f="issueSyncMode"]')
+				?.value.trim();
+			const syncRepo = card
+				.querySelector('[data-f="issueSyncRepo"]')
+				?.value.trim();
+			const syncInt = card
+				.querySelector('[data-f="issueSyncInterval"]')
+				?.value.trim();
+			if (syncMode || syncRepo || syncInt) {
+				const next = {};
+				if (syncMode) next.mode = syncMode;
+				if (syncRepo) next.repo = syncRepo;
+				if (syncInt) next.intervalMinutes = Number(syncInt);
+				e.issueSync = next;
+			}
 			if (enabled === false) e.enabled = false;
 			const autofixModelVal = card
 				.querySelector('[data-f="autofixModel"]')
 				?.value.trim();
 			if (autofixModelVal) e.autofixModel = autofixModelVal;
+			const prGenVal = card.querySelector('[data-f="prGenerateModel"]')?.value.trim();
+			if (prGenVal) e.prGenerateModel = prGenVal;
+			const issueGenVal = card.querySelector('[data-f="issueGenerateModel"]')?.value.trim();
+			if (issueGenVal) e.issueGenerateModel = issueGenVal;
 			const autofixTimeoutVal = card
 				.querySelector('[data-f="autofixTimeout"]')
 				?.value.trim();

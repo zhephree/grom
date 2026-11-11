@@ -11,15 +11,43 @@ import { topBug, setGlobalRepo } from './repo-focus.js';
 
 import { createIssue } from './api.js';
 
+function loadComboHist(key) {
+	try {
+		const raw = JSON.parse(localStorage.getItem(key) || '[]');
+		return Array.isArray(raw)
+			? raw.filter((s) => typeof s === 'string' && s.trim()).slice(0, 30)
+			: [];
+	} catch {
+		return [];
+	}
+}
+
+function saveComboHist(key, values) {
+	try {
+		const seen = new Set();
+		const out = [];
+		for (const v of values) {
+			const t = String(v || '').trim();
+			if (!t || seen.has(t.toLowerCase())) continue;
+			seen.add(t.toLowerCase());
+			out.push(t);
+			if (out.length >= 30) break;
+		}
+		localStorage.setItem(key, JSON.stringify(out));
+	} catch {}
+}
+
 export function openCreateIssueModal(repo, trackerLabel) {
 	const box = document.getElementById('modalBox');
 	const tracker = trackerLabel || 'tracker';
+	const labelHist = loadComboHist('grom:issueLabels');
+	const assigneeHist = loadComboHist('grom:issueAssignees');
 	box.innerHTML =
 		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">New issue in ${esc(repo)}</h3><div class="meta">POST <span class="mono">/api/issues/create</span> · local-first, file-per-issue</div>` +
-		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
+		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">✨ Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual"></textarea>` +
-		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><input id="createIssueLabels" class="filter-input" placeholder="bug, P1"></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
-		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="createIssueAssignee" class="filter-input" placeholder="name"></label><label class="field-col"><span class="field-label">Milestone</span><input id="createIssueMilestone" class="filter-input" placeholder="v1.1"></label></div>` +
+		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
+		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="createIssueAssignee" class="filter-input" placeholder="name" list="createIssueAssigneeList" autocomplete="off"><datalist id="createIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="createIssueMilestone" class="filter-input" placeholder="v1.1"></label></div>` +
 		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="createIssuePrompt" class="config-input pr-action-text" placeholder="Extra instructions for auto-fix"></textarea></details>` +
 		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="createIssueFiles" class="filter-input" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
 		(tracker !== 'detail'
@@ -37,6 +65,113 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	titleEl.focus();
 	document.getElementById('createIssueCancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');
+	// labels combobox: token-aware suggest from history (current comma-token)
+	const labelsEl = document.getElementById('createIssueLabels');
+	const suggestEl = document.getElementById('createIssueLabelsSuggest');
+	if (labelsEl && suggestEl) {
+		const curToken = () => {
+			const parts = labelsEl.value.split(',');
+			return (parts[parts.length - 1] || '').trim().toLowerCase();
+		};
+		const usedSet = new Set(
+			labelsEl.value
+				.split(',')
+				.map((s) => s.trim().toLowerCase())
+				.filter(Boolean),
+		);
+		const refresh = () => {
+			const tok = curToken();
+			const matches = labelHist
+				.filter(
+					(l) =>
+						!usedSet.has(l.toLowerCase()) &&
+						(!tok || l.toLowerCase().startsWith(tok)),
+				)
+				.slice(0, 6);
+			if (!matches.length) {
+				suggestEl.classList.add('is-hidden');
+				suggestEl.innerHTML = '';
+				labelsEl.setAttribute('aria-expanded', 'false');
+				return;
+			}
+			suggestEl.innerHTML = matches
+				.map(
+					(m) =>
+						`<button type="button" class="combo-item" data-label-pick="${esc(m)}" role="option">${esc(m)}</button>`,
+				)
+				.join('');
+			suggestEl.classList.remove('is-hidden');
+			labelsEl.setAttribute('aria-expanded', 'true');
+		};
+		labelsEl.addEventListener('input', () => {
+			usedSet.clear();
+			for (const s of labelsEl.value
+				.split(',')
+				.map((x) => x.trim().toLowerCase())
+				.filter(Boolean))
+				usedSet.add(s);
+			refresh();
+		});
+		labelsEl.addEventListener('focus', refresh);
+		labelsEl.addEventListener('blur', () => {
+			// let mousedown on an item land first
+			setTimeout(() => {
+				suggestEl.classList.add('is-hidden');
+				labelsEl.setAttribute('aria-expanded', 'false');
+			}, 150);
+		});
+		suggestEl.addEventListener('mousedown', (e) => {
+			const btn = e.target.closest('[data-label-pick]');
+			if (!btn) return;
+			e.preventDefault();
+			const parts = labelsEl.value.split(',');
+			parts[parts.length - 1] = ` ${btn.dataset.labelPick}, `;
+			labelsEl.value = parts
+				.join(',')
+				.replace(/^,\s*/, '')
+				.replace(/,\s*,/g, ',');
+			usedSet.add(btn.dataset.labelPick.toLowerCase());
+			labelsEl.focus();
+			refresh();
+		});
+	}
+	const genBtn = document.getElementById('issueGenBtn');
+	if (genBtn)
+		genBtn.onclick = async () => {
+			const t = titleEl.value.trim();
+			if (!t) {
+				showToast('Enter a title first', 2500);
+				return;
+			}
+			const bodyEl = document.getElementById('createIssueBody');
+			const out = document.getElementById('createIssueOut');
+			genBtn.disabled = true;
+			if (bodyEl) bodyEl.classList.add('is-generating');
+			out.classList.add('is-visible');
+			out.innerHTML =
+				'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating body…</span></div>';
+			try {
+				const r = await fetch('/api/issues/generate', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ repo, title: t }),
+				});
+				const j = await r.json().catch(() => ({}));
+				if (!r.ok)
+					throw new Error(
+						j.error || 'generate failed (' + r.status + ')',
+					);
+				if (bodyEl && j.body) bodyEl.value = j.body;
+				showToast('Generated ✓ — edit before Create', 2500);
+				out.classList.remove('is-visible');
+				out.innerHTML = '';
+			} catch (e) {
+				out.innerHTML = `<span class="form-error">Generate failed: ${esc(e.message)}</span>`;
+			} finally {
+				if (bodyEl) bodyEl.classList.remove('is-generating');
+				genBtn.disabled = false;
+			}
+		};
 	doBtn.onclick = async () => {
 		const title = titleEl.value.trim();
 		if (!title) return;
@@ -78,6 +213,12 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating issue…</span></div>';
 		try {
 			const j = await createIssue(repo, data);
+			saveComboHist('grom:issueLabels', [...labelHist, ...labels]);
+			if (data.assignee)
+				saveComboHist('grom:issueAssignees', [
+					...loadComboHist('grom:issueAssignees'),
+					data.assignee,
+				]);
 			document.getElementById('modal').classList.remove('open');
 			showToast(
 				`${j.issue?.id || 'issue'} created ✓${j.warning ? ' · ' + j.warning : ''}`,

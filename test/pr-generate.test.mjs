@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectAutoCloses, buildPrGenPrompt, parsePrGenOutput, getPrGenModel, runPrGen } from '../lib/pr-generate.mjs';
+import { detectAutoCloses, buildPrGenPrompt, parsePrGenOutput, getPrGenModel, getPrGenerateModel, getIssueGenerateModel, runPrGen, runIssueGen, buildIssueGenPrompt } from '../lib/pr-generate.mjs';
 
 describe('detectAutoCloses', () => {
   it('head bug_ id wins', () => {
@@ -82,6 +82,47 @@ describe('getPrGenModel', () => {
     assert.equal(getPrGenModel('o/r', cfg), 'per');
     assert.equal(getPrGenModel('o/other', cfg), 'def');
     assert.equal(getPrGenModel('o/x', { defaults: {} }), null);
+  });
+  it('alias matches getPrGenerateModel', () => {
+    const cfg = { defaults: { prGenerateModel: 'p', autofixModel: 'a' }, repos: {} };
+    assert.equal(getPrGenModel('o/r', cfg), getPrGenerateModel('o/r', cfg));
+  });
+});
+
+describe('getPrGenerateModel / getIssueGenerateModel', () => {
+  it('prefers own key, falls back to autofix', () => {
+    const cfg = { defaults: { prGenerateModel: 'p', issueGenerateModel: 'i', autofixModel: 'a' }, repos: { 'o/r': { prGenerateModel: 'rp' } } };
+    assert.equal(getPrGenerateModel('o/r', cfg), 'rp');
+    assert.equal(getPrGenerateModel('o/other', cfg), 'p');
+    assert.equal(getIssueGenerateModel('o/other', cfg), 'i');
+    assert.equal(getIssueGenerateModel('o/r', cfg), 'i');
+  });
+  it('own per-repo key wins over defaults, autofix is last resort', () => {
+    const cfg = { defaults: { autofixModel: 'a' }, repos: { 'o/r': { issueGenerateModel: 'ri' } } };
+    assert.equal(getIssueGenerateModel('o/r', cfg), 'ri');
+    assert.equal(getPrGenerateModel('o/r', cfg), 'a');
+    assert.equal(getPrGenerateModel('o/x', { defaults: {} }), null);
+  });
+  it('skips empty and whitespace', () => {
+    const cfg = { defaults: { prGenerateModel: '  ', autofixModel: '' }, repos: {} };
+    assert.equal(getPrGenerateModel('o/r', cfg), null);
+  });
+  it('no cross-fallback between pr and issue keys', () => {
+    const cfg = { defaults: { prGenerateModel: 'p' }, repos: {} };
+    assert.equal(getIssueGenerateModel('o/r', cfg), null);
+  });
+});
+
+describe('template-aware prompts', () => {
+  it('buildPrGenPrompt embeds template instead of default sections', () => {
+    const p = buildPrGenPrompt({ repo: 'o/r', head: 'h', base: 'b', log: '', stat: '', diff: '', snippet: '', autoCloses: null, truncated: false, template: '## My Template\n{{stuff}}' });
+    assert.match(p, /My Template/);
+    assert.doesNotMatch(p, /Body sections: Summary/);
+  });
+  it('buildIssueGenPrompt embeds template instead of default sections', () => {
+    const p = buildIssueGenPrompt({ repo: 'o/r', title: 't', snippet: '', template: '## Bug Report' });
+    assert.match(p, /Bug Report/);
+    assert.doesNotMatch(p, /Body sections: Description/);
   });
 });
 

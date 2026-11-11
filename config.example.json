@@ -24,6 +24,8 @@
     "autoDiscover": true,
     "maxAutoDiscovered": 50,
     "autofixModel": "anthropic/claude-haiku-4.5",
+    "prGenerateModel": null,
+    "issueGenerateModel": null,
     "autofixTimeout": "15m",
     "merge": {"blockOnChangesRequested": false},
     "includeScmIssues": false,
@@ -95,6 +97,8 @@
         "cwd": "{worktree}"
       },
       "autofixModel": "anthropic/claude-haiku-4.5",
+      "prGenerateModel": null,
+      "issueGenerateModel": null,
       "autofixTimeout": "15m"
     },
     "myco/script-deploy-repo": {
