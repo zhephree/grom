@@ -20,9 +20,6 @@ import { setGlobalRepo } from './repo-focus.js';
 export function bulkKey(pr) {
 	return `${pr.repo}:${pr.number}`;
 }
-export function isBulkSelected(pr) {
-	return S.bulkSelected.has(bulkKey(pr));
-}
 export function openBulkMergeModal() {
 	let selected = getFilteredPRs().filter((pr) =>
 		S.bulkSelected.has(bulkKey(pr)),
