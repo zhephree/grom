@@ -329,7 +329,7 @@ export async function renderPR() {
 			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err">0</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body"></div><div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn">Autofix conflict</button></div></div></div>`;
 		}
 		if (!isMerged && isDraft) {
-			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn">◐</span><div class="draft-main"><div class="draft-title">Draft — not mergeable</div><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>. PR #${pr.number} is still a draft.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span> · then you can merge</div></div></div>`;
+			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn">◐</span><div class="draft-main"><div class="draft-title">Draft — not mergeable</div><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span> · then you can merge</div></div></div>`;
 		}
 		if (isMerged) {
 			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd">gh pr merge ${pr.number} --squash</div></div></div>`;
@@ -2027,7 +2027,7 @@ export function openCloseModal(bugId, repo) {
 		return;
 	}
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues (idempotent).</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`;
+	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues.</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`;
 	document.getElementById('modal').classList.add('open');
 	document.getElementById('cCancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');
@@ -2102,7 +2102,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 		action === 'close'
 			? `<label class="modal-check"><input type="checkbox" id="prActionDeleteBranch"> Delete branch after ${closeLabel.toLowerCase()}</label>`
 			: '';
-	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action] || action)}</h3><div class="meta">POST <span class="mono">${esc(endpoints[action])}</span> · provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
+	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action] || action)}</h3><div class="meta">provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
 	document.getElementById('modal').classList.add('open');
 	document.getElementById('prActionCancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');
