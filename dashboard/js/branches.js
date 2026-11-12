@@ -227,22 +227,38 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		const b = document.getElementById('createPrBase')?.value || '';
 		if (genBtn) genBtn.disabled = !h || !b || h === b;
 	};
-	document
-		.getElementById('createPrHead')
-		?.addEventListener('change', () => {
-			refreshGenBtn();
-			const h = document.getElementById('createPrHead')?.value || '';
-			const b = document.getElementById('createPrBase')?.value || '';
-			if (h && b && h !== b) fetch('/api/prs/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, head: h, base: b, prefetch: true }) }).catch(() => {});
-		});
-	document
-		.getElementById('createPrBase')
-		?.addEventListener('change', () => {
-			refreshGenBtn();
-			const h = document.getElementById('createPrHead')?.value || '';
-			const b = document.getElementById('createPrBase')?.value || '';
-			if (h && b && h !== b) fetch('/api/prs/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, head: h, base: b, prefetch: true }) }).catch(() => {});
-		});
+	document.getElementById('createPrHead')?.addEventListener('change', () => {
+		refreshGenBtn();
+		const h = document.getElementById('createPrHead')?.value || '';
+		const b = document.getElementById('createPrBase')?.value || '';
+		if (h && b && h !== b)
+			fetch('/api/prs/generate', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					repo,
+					head: h,
+					base: b,
+					prefetch: true,
+				}),
+			}).catch(() => {});
+	});
+	document.getElementById('createPrBase')?.addEventListener('change', () => {
+		refreshGenBtn();
+		const h = document.getElementById('createPrHead')?.value || '';
+		const b = document.getElementById('createPrBase')?.value || '';
+		if (h && b && h !== b)
+			fetch('/api/prs/generate', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					repo,
+					head: h,
+					base: b,
+					prefetch: true,
+				}),
+			}).catch(() => {});
+	});
 	refreshGenBtn();
 	const _h0 = document.getElementById('createPrHead')?.value || '';
 	const _b0 = document.getElementById('createPrBase')?.value || '';
@@ -250,7 +266,12 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		fetch('/api/prs/generate', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ repo, head: _h0, base: _b0, prefetch: true }),
+			body: JSON.stringify({
+				repo,
+				head: _h0,
+				base: _b0,
+				prefetch: true,
+			}),
 		}).catch(() => {});
 	}
 	if (genBtn)

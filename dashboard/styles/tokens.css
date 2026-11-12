@@ -660,6 +660,16 @@
 	background: var(--warn-dark-background);
 	border-color: var(--amber-800);
 }
+:root[data-theme='dark'] .mergefail-wrap {
+	background: var(--warn-dark-background);
+	border-color: var(--amber-800);
+}
+:root[data-theme='dark'] .mergefail-title {
+	color: var(--amber-200);
+}
+:root[data-theme='dark'] .mergefail-err {
+	color: var(--text-secondary);
+}
 :root[data-theme='dark'] .draft-title {
 	color: var(--amber-200);
 }

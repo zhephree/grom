@@ -916,7 +916,11 @@ export function cfgRepoDetailHtml(repo) {
 	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
 		? S.configTab
 		: 'overview';
-	const autoN = (v.autofixModel ? 1 : 0) + (v.autofixTimeout ? 1 : 0) + (v.prGenerateModel ? 1 : 0) + (v.issueGenerateModel ? 1 : 0);
+	const autoN =
+		(v.autofixModel ? 1 : 0) +
+		(v.autofixTimeout ? 1 : 0) +
+		(v.prGenerateModel ? 1 : 0) +
+		(v.issueGenerateModel ? 1 : 0);
 	const scanN = scanV
 		? (scanV.enabled != null ? 1 : 0) +
 			(scanV.keepPromoted != null ? 1 : 0) +
@@ -1174,7 +1178,8 @@ export function wireConfigSection() {
 		});
 	document
 		.getElementById('cfg-scan-preset')
-		?.addEventListener('change', (e) => {			const p = (S.agentPresetsCache.presets || {})[e.target.value];
+		?.addEventListener('change', (e) => {
+			const p = (S.agentPresetsCache.presets || {})[e.target.value];
 			if (!p) return;
 			document.getElementById('cfg-scan-command').value = p.command;
 			document.getElementById('cfg-scan-args').value = (
@@ -1187,40 +1192,65 @@ export function wireConfigSection() {
 		(async () => {
 			try {
 				const [prR, isR] = await Promise.all([
-					fetch('/api/templates/pr').then((r) => r.json().catch(() => ({}))),
-					fetch('/api/templates/issues').then((r) => r.json().catch(() => ({}))),
+					fetch('/api/templates/pr').then((r) =>
+						r.json().catch(() => ({})),
+					),
+					fetch('/api/templates/issues').then((r) =>
+						r.json().catch(() => ({})),
+					),
 				]);
-				if (tplPr && typeof prR.content === 'string') tplPr.value = prR.content;
-				if (tplIssues && typeof isR.content === 'string') tplIssues.value = isR.content;
+				if (tplPr && typeof prR.content === 'string')
+					tplPr.value = prR.content;
+				if (tplIssues && typeof isR.content === 'string')
+					tplIssues.value = isR.content;
 			} catch {}
 		})();
 		[tplPr, tplIssues].forEach((el) => {
 			if (!el) return;
 			el.addEventListener('input', (e) => e.stopPropagation(), true);
 		});
-		document.getElementById('cfg-tpl-save')?.addEventListener('click', async () => {
-			const note = document.getElementById('cfg-tpl-note');
-			const btn = document.getElementById('cfg-tpl-save');
-			if (btn) btn.disabled = true;
-			if (note) note.textContent = 'Saving…';
-			try {
-				const puts = [
-					fetch('/api/templates/pr', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: tplPr ? tplPr.value : '' }) }),
-					fetch('/api/templates/issues', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: tplIssues ? tplIssues.value : '' }) }),
-				];
-				const rs = await Promise.all(puts);
-				const bad = rs.find((r) => !r.ok);
-				if (note) note.textContent = bad ? `Save failed (${bad.status})` : 'Saved ✓';
-			} catch (e) {
-				if (note) note.textContent = `Save failed: ${(e.message || String(e)).slice(0, 120)}`;
-			} finally {
-				if (btn) btn.disabled = false;
-			}
-		});
+		document
+			.getElementById('cfg-tpl-save')
+			?.addEventListener('click', async () => {
+				const note = document.getElementById('cfg-tpl-note');
+				const btn = document.getElementById('cfg-tpl-save');
+				if (btn) btn.disabled = true;
+				if (note) note.textContent = 'Saving…';
+				try {
+					const puts = [
+						fetch('/api/templates/pr', {
+							method: 'PUT',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({
+								content: tplPr ? tplPr.value : '',
+							}),
+						}),
+						fetch('/api/templates/issues', {
+							method: 'PUT',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({
+								content: tplIssues ? tplIssues.value : '',
+							}),
+						}),
+					];
+					const rs = await Promise.all(puts);
+					const bad = rs.find((r) => !r.ok);
+					if (note)
+						note.textContent = bad
+							? `Save failed (${bad.status})`
+							: 'Saved ✓';
+				} catch (e) {
+					if (note)
+						note.textContent = `Save failed: ${(e.message || String(e)).slice(0, 120)}`;
+				} finally {
+					if (btn) btn.disabled = false;
+				}
+			});
 	}
 	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
 		btn.addEventListener('click', async () => {
-			const card = btn.closest('[data-repo]');			const out =
+			const card = btn.closest('[data-repo]');
+			const out =
 				card?.querySelector('[data-save-out]') ||
 				pane.querySelector('[data-save-out]');
 			const prio = pane.querySelector('[data-f="priorityLabels"]');
@@ -1424,10 +1454,15 @@ export async function saveConfigGlobal(opts = {}) {
 		}
 		const dAutofixEl = document.getElementById('cfg-defaults-autofixModel');
 		if (dAutofixEl) defaults.autofixModel = dAutofixEl.value.trim() || null;
-		const dPrGenEl = document.getElementById('cfg-defaults-prGenerateModel');
+		const dPrGenEl = document.getElementById(
+			'cfg-defaults-prGenerateModel',
+		);
 		if (dPrGenEl) defaults.prGenerateModel = dPrGenEl.value.trim() || null;
-		const dIssueGenEl = document.getElementById('cfg-defaults-issueGenerateModel');
-		if (dIssueGenEl) defaults.issueGenerateModel = dIssueGenEl.value.trim() || null;
+		const dIssueGenEl = document.getElementById(
+			'cfg-defaults-issueGenerateModel',
+		);
+		if (dIssueGenEl)
+			defaults.issueGenerateModel = dIssueGenEl.value.trim() || null;
 		const dAutofixTimeoutEl = document.getElementById(
 			'cfg-defaults-autofixTimeout',
 		);
@@ -1589,9 +1624,13 @@ export async function saveConfigGlobal(opts = {}) {
 				.querySelector('[data-f="autofixModel"]')
 				?.value.trim();
 			if (autofixModelVal) e.autofixModel = autofixModelVal;
-			const prGenVal = card.querySelector('[data-f="prGenerateModel"]')?.value.trim();
+			const prGenVal = card
+				.querySelector('[data-f="prGenerateModel"]')
+				?.value.trim();
 			if (prGenVal) e.prGenerateModel = prGenVal;
-			const issueGenVal = card.querySelector('[data-f="issueGenerateModel"]')?.value.trim();
+			const issueGenVal = card
+				.querySelector('[data-f="issueGenerateModel"]')
+				?.value.trim();
 			if (issueGenVal) e.issueGenerateModel = issueGenVal;
 			const autofixTimeoutVal = card
 				.querySelector('[data-f="autofixTimeout"]')

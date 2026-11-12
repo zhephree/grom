@@ -64,6 +64,13 @@ describe('deriveCi export parity', () => {
     assert.equal(deriveCi([]), 'unknown');
     assert.equal(deriveCi(null), 'unknown');
   });
+
+  it('reads running checks from status when conclusion is blank (GH #164)', () => {
+    // gh statusCheckRollup: in-progress checks have conclusion:'' + status:'IN_PROGRESS'
+    assert.equal(deriveCi([{ conclusion: '', status: 'IN_PROGRESS', name: 'ci' }]), 'pending');
+    assert.equal(deriveCi([{ conclusion: '', status: 'QUEUED', name: 'ci' }]), 'pending');
+    assert.equal(deriveCi([{ conclusion: '', status: 'COMPLETED', name: 'ci' }]), 'pending');
+  });
 });
 
 describe('watch exit paths notify', () => {

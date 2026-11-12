@@ -112,8 +112,18 @@ export async function refreshAutofixRunning() {
 			for (const id of prevRunning) {
 				if (!next.has(id)) {
 					const sj = jobs.find((j) => j.bugId === id);
-					if (sj && (sj.status === 'killed' || sj.status === 'failed' || sj.reason === 'timeout')) {
-						try { showToast(`Autofix ${sj.reason || sj.status} for ${String(id).slice(0, 12)} — see PR rail`, 4500); } catch {}
+					if (
+						sj &&
+						(sj.status === 'killed' ||
+							sj.status === 'failed' ||
+							sj.reason === 'timeout')
+					) {
+						try {
+							showToast(
+								`Autofix ${sj.reason || sj.status} for ${String(id).slice(0, 12)} — see PR rail`,
+								4500,
+							);
+						} catch {}
 					}
 				}
 			}
