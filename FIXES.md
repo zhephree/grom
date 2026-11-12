@@ -2,6 +2,26 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-12 — Jev answered every batch "uncertain", so every batch paid for a second model (GROM-11)
+
+`scan.log` had 942 `jev custom uncertain noul in batch` lines against 4 successes. Every one retried through `scan.model`, so each scan was billed twice.
+
+The cause was circular input, not the API and not the thresholds. `buildJevQuestionsAndState` sent the claim as *both* the state and the question: state was `[{id, file, evidence}]`, where evidence is the detector's own verdict (`no imports/refs found`), and `instructions` restated that same sentence. Jev was asked "is this true?" with nothing to evaluate, so it returned ~0.46–0.56 — dead centre of the 0.3–0.7 band `mapJevAnswersToResults` calls uncertain. I probed the live endpoint before touching code: the shipped payload scored 0/5, so there was no guessing about which lever mattered.
+
+Fixed:
+- **State carries the source.** `readSourceContext` slices ±12 lines around the finding out of `repoPath`, behind a `path.relative` guard so a candidate file can't read outside the checkout (falls back to `evidence` when `repoPath` is missing or the file is gone). Real dead code went 0/5 → 5/5 at noul ≥ 0.7.
+- **Questions carry `criteria`.** The noul docs say to spell out what counts as true and false when the boundary is subtle, and "is this export really dead?" is exactly that. `NOUL_CRITERIA` is per-category (`dead-code` / `doc-drift`); an unknown category gets no criteria rather than a guessed one.
+- **State is budgeted per record, not sliced.** The old shape did `JSON.stringify(records).slice(0, 2000)`; at the larger size that risks cutting mid-record, and invalid JSON gets rejected — sending the batch right back through the fallback this fix exists to stop. `sourceCap` is derived from batch size so the payload is always parseable.
+- **`noul` values are logged.** Both the success and the uncertain path now write `nouls=[c0=0.730 ...]`, so the next calibration question is answerable from `scan.log` instead of a new probe.
+
+Second bug found while measuring: `JS_EXT_RE` has no match for extensionless files, so `bin/grom` was never part of the reference scan and every symbol it imported looked dead — all 22 `lib/cmd/*` exports were false positives flagged `high`, which is above `dead-code.minConfidence` and therefore auto-PR-able. `isScannedSource` now admits files whose first line is `#!` + `node`. Those candidates drop to `medium` and stop opening PRs.
+
+Left alone (separate bug, not this issue): `hasReference` decides `isDynamic` with `content.includes('import(')` at *file* level, so `bin/grom` having an unrelated dynamic import at line 64 mislabels the statically-imported `cmdBugs` as "dynamic import only". It needs a symbol-level check.
+
+Verified against the live API, not just unit tests: high-confidence batch `0.73 0.70 0.75 0.70 0.70` → 5/5 yes, borderline batch `0.23 0.26 0.30 0.30 0.13` → 5/5 no, `uncertain=0` on both, so `callOpencodeBatch` never runs.
+
+Tests: new `test/scan-verifier.test.mjs` (9 cases — source in state, criteria per category, no-criteria fallback, c0..cN keys, budget/JSON validity under a full batch, traversal guard, evidence fallbacks) plus 2 in `test/detectors-dead-code.test.mjs` (shebang entry counts as a source, `Makefile` does not). Full suite 612 pass / 0 fail, `format:check` clean.
+
 ## 2026-11-10 — +/- markers lived in the text, not the gutter (GH #116 round 5)
 
 Every gutter showed `— —` while the raw `+`/`-` prefix stayed in the line text, so changed lines read `-- Admin…` / `+- Admin…` with the marker floating off-column. The CSS already described the intended design (`.diff-gutter--blank` faded empty side, colored markers on `--add`/`--del` rows) — the template just never implemented it.

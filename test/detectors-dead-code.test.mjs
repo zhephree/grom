@@ -141,3 +141,36 @@ describe('dead-code js regression', () => {
     }
   });
 });
+
+describe('dead-code extensionless entry scripts', () => {
+  it('scans shebang entry files so their imports are not flagged dead', async () => {
+    // bin/grom has no extension, so it used to fall out of the JS file set
+    // entirely and every symbol it imported looked unreferenced.
+    const dir = await initRepo({
+      'bin/grom': '#!/usr/bin/env node\nimport { cmdUsed } from "../lib/cmd.mjs";\ncmdUsed();\n',
+      'lib/cmd.mjs': 'export async function cmdUsed() {}\nexport async function cmdDead() {}\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      const summaries = byFile(out, 'lib/cmd.mjs');
+      assert.ok(!summaries.some(s => s.includes('cmdUsed')), `cmdUsed false positive: ${JSON.stringify(summaries)}`);
+      assert.ok(summaries.some(s => s.includes('cmdDead')), JSON.stringify(summaries));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not treat extensionless non-scripts as sources', async () => {
+    const dir = await initRepo({
+      'Makefile': 'build:\n\techo hi\n',
+      'a.js': 'export function goneFn() { return 1; }\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      assert.ok(out.some(c => c.summary.includes('goneFn')), JSON.stringify(out));
+      assert.ok(!out.some(c => c.file === 'Makefile'), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
