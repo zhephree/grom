@@ -85,7 +85,7 @@ describe('state atomic + overview split', () => {
     const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
     assert.equal(parsed.prCi['repoA#1'], 'pass', 'prCi from A persisted');
     assert.ok(parsed.lastRun['my/repo'], 'lastRun from B persisted');
-    // if old saveState(load→spread→overwrite) were used, one would clobber the other
+    // if load→spread→overwrite were used, one would clobber the other
     fs.rmSync(home, { recursive: true, force: true });
   });
 
@@ -118,26 +118,6 @@ describe('state atomic + overview split', () => {
     const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
     assert.equal(state.prCi['watch#99'], 'pending');
     assert.ok(!('overview' in state), 'overview not in state.json');
-    fs.rmSync(home, { recursive: true, force: true });
-  });
-
-  it('saveState with overview patch migrates to overview.json', async () => {
-    const home = tmpHome();
-    const ovPath = overviewPathFor(home);
-    const statePath = statePathFor(home);
-    try { fs.rmSync(path.join(home, '.cache'), { recursive: true, force: true }); } catch {}
-    const code = `
-      import { saveState } from '${stateModulePath}';
-      saveState({ overview: { repos: [], queue: [], generatedAt: '2026-01-01T00:00:00.000Z' } });
-    `;
-    await runChild(home, code);
-    assert.ok(fs.existsSync(ovPath), 'overview.json created from saveState patch');
-    const ov = JSON.parse(fs.readFileSync(ovPath, 'utf8'));
-    assert.equal(ov.generatedAt, '2026-01-01T00:00:00.000Z');
-    if (fs.existsSync(statePath)) {
-      const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-      assert.ok(!('overview' in state), 'overview not stored in state.json');
-    }
     fs.rmSync(home, { recursive: true, force: true });
   });
 
