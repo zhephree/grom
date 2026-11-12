@@ -667,6 +667,51 @@ export async function renderPR() {
 					window._prPrPoll = null;
 					prPoll = null;
 				}
+			} else if (
+				job &&
+				(job.status === 'killed' ||
+					job.status === 'failed' ||
+					job.status === 'timeout' ||
+					job.status === 'dead' ||
+					job.reason === 'timeout')
+			) {
+				btn.disabled = false;
+				btn.innerHTML = `Retry autofix`;
+				try {
+					const reason = job.reason || job.status || 'failed';
+					const el = document.getElementById('conflictBody');
+					if (el && !el.querySelector('[data-autofix-fail]')) {
+						el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn">!</span><div class="conflict-main"><div class="mergefail-title">Autofix ${esc(String(reason)).slice(0, 80)}</div><div class="mergefail-err">The conflict autofix did not complete — check the log, then retry.</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="autofixFailRetry">Retry</button><button class="btn" id="autofixFailLog">View log</button></div></div></div>`;
+						document.getElementById('autofixFailRetry')?.addEventListener('click', () => document.getElementById('autofixConflictBtn')?.click());
+						document.getElementById('autofixFailLog')?.addEventListener('click', async () => {
+							try {
+								const r = await fetch(`/api/autofix/${encodeURIComponent(job.bugId)}`);
+								const j = await r.json();
+								showToast((j.log || 'empty log').slice(-400), 5000);
+							} catch {}
+						});
+					}
+					showToast(`Autofix ${reason} — see PR rail`, 4000);
+				} catch {}
+				try {
+					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+					const jj = await rr.json();
+					if (jj.mergeable && jj.mergeable !== 'CONFLICTING') {
+						await load();
+						await renderPR();
+						updateChrome();
+					}
+				} catch {}
+				if (autofixPoll) {
+					clearInterval(autofixPoll);
+					window._prAutofixPoll = null;
+					autofixPoll = null;
+				}
+				if (prPoll) {
+					clearInterval(prPoll);
+					window._prPrPoll = null;
+					prPoll = null;
+				}
 			} else {
 				btn.disabled = false;
 				btn.innerHTML = `Autofix conflict`;

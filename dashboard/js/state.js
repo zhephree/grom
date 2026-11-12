@@ -18,6 +18,7 @@ export const S = {
 	agentPresetsCache: { presets: {}, placeholders: [] },
 	lastGeneratedAt: null,
 	autofixRunning: new Set(),
+	_autofixPrevRunning: new Set(),
 	bugPollGen: 0,
 	autofixJobs: [],
 	autofixPrKeys: new Set(),
