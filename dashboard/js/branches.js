@@ -205,6 +205,15 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			: `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label>`) +
 		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div><div id="createPrOut" class="stream modal-output"></div></div>`;
 	document.getElementById('modal').classList.add('open');
+	const headSel = document.getElementById('createPrHead');
+	const baseSel = document.getElementById('createPrBase');
+	// default head to the newest branch that isn't the base — otherwise the
+	// modal opens with head == base and both Generate + prefetch stay dead.
+	if (headSel && baseSel && !preselectHead) {
+		const baseVal = baseSel.value || def;
+		const better = fresh.map((b) => b.name).find((n) => n && n !== baseVal);
+		if (better && headSel.value === baseVal) headSel.value = better;
+	}
 	const titleEl = document.getElementById('createPrTitle');
 	const doBtn = document.getElementById('createPrDo');
 	titleEl.addEventListener('input', () => {
@@ -220,11 +229,30 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	};
 	document
 		.getElementById('createPrHead')
-		?.addEventListener('change', refreshGenBtn);
+		?.addEventListener('change', () => {
+			refreshGenBtn();
+			const h = document.getElementById('createPrHead')?.value || '';
+			const b = document.getElementById('createPrBase')?.value || '';
+			if (h && b && h !== b) fetch('/api/prs/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, head: h, base: b, prefetch: true }) }).catch(() => {});
+		});
 	document
 		.getElementById('createPrBase')
-		?.addEventListener('change', refreshGenBtn);
+		?.addEventListener('change', () => {
+			refreshGenBtn();
+			const h = document.getElementById('createPrHead')?.value || '';
+			const b = document.getElementById('createPrBase')?.value || '';
+			if (h && b && h !== b) fetch('/api/prs/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, head: h, base: b, prefetch: true }) }).catch(() => {});
+		});
 	refreshGenBtn();
+	const _h0 = document.getElementById('createPrHead')?.value || '';
+	const _b0 = document.getElementById('createPrBase')?.value || '';
+	if (_h0 && _b0 && _h0 !== _b0) {
+		fetch('/api/prs/generate', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ repo, head: _h0, base: _b0, prefetch: true }),
+		}).catch(() => {});
+	}
 	if (genBtn)
 		genBtn.onclick = async () => {
 			const h = document.getElementById('createPrHead')?.value || '';
