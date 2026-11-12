@@ -20,14 +20,16 @@ describe('dashboard PR pending-CI live poll', () => {
     assert.match(JS, /if \(window\._prCiPoll\) \{\s*clearInterval\(window\._prCiPoll\);\s*window\._prCiPoll = null;\s*\}/);
   });
 
-  it('polls only while checks are pending on an open PR', () => {
+  it('polls while the PR is open — fast when pending, slow otherwise', () => {
     assert.match(JS, /function refreshCiState\(\)/);
-    assert.ok(JS.includes("pr.ci === 'pending' &&"));
+    assert.ok(JS.includes("pr.ci === 'pending'"));
     assert.ok(JS.includes("String(pr.state || 'OPEN').toUpperCase() === 'OPEN'"));
+    // slow poll catches a push that restarts checks after green
+    assert.ok(JS.includes('10000 : 30000') || JS.includes('? 10000 : 30000'));
   });
 
-  it('hits the single-PR endpoint on a 10s interval', () => {
-    assert.ok(JS.includes('ciPoll = setInterval(refreshCiState, 10000)'));
+  it('hits the single-PR endpoint on an interval', () => {
+    assert.ok(JS.includes('setInterval(refreshCiState, ciPollFast'));
     assert.ok(JS.includes('/api/prs/${repo}/${prNum}'));
     assert.ok(JS.includes('refreshCiState'));
   });

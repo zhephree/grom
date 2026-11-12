@@ -105,6 +105,30 @@ export async function refreshAutofixRunning() {
 			[...nextPrKeys].every((k) => S.autofixPrKeys.has(k)) &&
 			nextJobs.length === S.autofixJobs.length;
 		const prevSize = S.autofixRunning.size;
+		// toast on terminal failure: a previously-running job that is now
+		// killed/failed/timeout (server list no longer reports running)
+		try {
+			const prevRunning = S._autofixPrevRunning || new Set();
+			for (const id of prevRunning) {
+				if (!next.has(id)) {
+					const sj = jobs.find((j) => j.bugId === id);
+					if (
+						sj &&
+						(sj.status === 'killed' ||
+							sj.status === 'failed' ||
+							sj.reason === 'timeout')
+					) {
+						try {
+							showToast(
+								`Autofix ${sj.reason || sj.status} for ${String(id).slice(0, 12)} — see PR rail`,
+								4500,
+							);
+						} catch {}
+					}
+				}
+			}
+			S._autofixPrevRunning = new Set(next);
+		} catch {}
 		S.autofixRunning = next;
 		S.autofixJobs = nextJobs;
 		S.autofixPrKeys = nextPrKeys;

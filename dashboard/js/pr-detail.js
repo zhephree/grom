@@ -667,6 +667,64 @@ export async function renderPR() {
 					window._prPrPoll = null;
 					prPoll = null;
 				}
+			} else if (
+				job &&
+				(job.status === 'killed' ||
+					job.status === 'failed' ||
+					job.status === 'timeout' ||
+					job.status === 'dead' ||
+					job.reason === 'timeout')
+			) {
+				btn.disabled = false;
+				btn.innerHTML = `Retry autofix`;
+				try {
+					const reason = job.reason || job.status || 'failed';
+					const el = document.getElementById('conflictBody');
+					if (el && !el.querySelector('[data-autofix-fail]')) {
+						el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn">!</span><div class="conflict-main"><div class="mergefail-title">Autofix ${esc(String(reason)).slice(0, 80)}</div><div class="mergefail-err">The conflict autofix did not complete — check the log, then retry.</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="autofixFailRetry">Retry</button><button class="btn" id="autofixFailLog">View log</button></div></div></div>`;
+						document
+							.getElementById('autofixFailRetry')
+							?.addEventListener('click', () =>
+								document
+									.getElementById('autofixConflictBtn')
+									?.click(),
+							);
+						document
+							.getElementById('autofixFailLog')
+							?.addEventListener('click', async () => {
+								try {
+									const r = await fetch(
+										`/api/autofix/${encodeURIComponent(job.bugId)}`,
+									);
+									const j = await r.json();
+									showToast(
+										(j.log || 'empty log').slice(-400),
+										5000,
+									);
+								} catch {}
+							});
+					}
+					showToast(`Autofix ${reason} — see PR rail`, 4000);
+				} catch {}
+				try {
+					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+					const jj = await rr.json();
+					if (jj.mergeable && jj.mergeable !== 'CONFLICTING') {
+						await load();
+						await renderPR();
+						updateChrome();
+					}
+				} catch {}
+				if (autofixPoll) {
+					clearInterval(autofixPoll);
+					window._prAutofixPoll = null;
+					autofixPoll = null;
+				}
+				if (prPoll) {
+					clearInterval(prPoll);
+					window._prPrPoll = null;
+					prPoll = null;
+				}
 			} else {
 				btn.disabled = false;
 				btn.innerHTML = `Autofix conflict`;
@@ -1170,12 +1228,13 @@ export async function renderPR() {
 		// endpoint every 10s and re-render on any checks/state change. Cleared on
 		// navigation via window._prCiPoll above (same pattern as the autofix polls).
 		let ciPoll = null;
+		let ciPollFast = false;
 		let ciFetching = false;
 		function ciRollupSig(rollup) {
 			return (rollup || [])
 				.map(
 					(c) =>
-						`${c.name || c.workflowName || 'check'}:${String(c.conclusion || c.state || '').toUpperCase()}`,
+						`${c.name || c.workflowName || 'check'}:${String(c.conclusion || c.status || c.state || '').toUpperCase()}`,
 				)
 				.sort()
 				.join('|');
@@ -1224,8 +1283,10 @@ export async function renderPR() {
 					await load();
 					await renderPR();
 					updateChrome();
-				} else if (jj.ci !== 'pending') {
-					// converged without a diff we track (e.g. S.overview already fresh) — stop polling
+				} else if (ciPollFast && jj.ci !== 'pending') {
+					// fast poll converged without a diff we track — stop it.
+					// the slow poll (ciPollFast false) keeps running so a later
+					// push that restarts checks is picked up.
 					if (ciPoll) {
 						clearInterval(ciPoll);
 						window._prCiPoll = null;
@@ -1237,11 +1298,12 @@ export async function renderPR() {
 				ciFetching = false;
 			}
 		}
-		if (
-			pr.ci === 'pending' &&
-			String(pr.state || 'OPEN').toUpperCase() === 'OPEN'
-		) {
-			ciPoll = setInterval(refreshCiState, 10000);
+		// poll while the PR is open: fast when checks are running, slow
+		// otherwise so a push that restarts checks after green is picked up
+		// (the view would otherwise stay stale-green until the 60s tick).
+		if (String(pr.state || 'OPEN').toUpperCase() === 'OPEN') {
+			ciPollFast = pr.ci === 'pending';
+			ciPoll = setInterval(refreshCiState, ciPollFast ? 10000 : 30000);
 			window._prCiPoll = ciPoll;
 			// don't poll forever on a background tab — 30min cap, global 60s refresh takes over after
 			setTimeout(() => {

@@ -74,8 +74,7 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
     );
   });
 
-  it('creates an isolated worktree, never the main checkout', async () => {
-    const { startConflictAutofix } = await import('../lib/autofix.mjs');
+  it('creates an isolated worktree, never the main checkout', async () => {    const { startConflictAutofix } = await import('../lib/autofix.mjs');
     const res = await startConflictAutofix(
       { repo: 'testorg/testrepo', pr: '42', baseRef: 'main', headRef: 'my-feature', conflictedFiles: [] },
       { dryRun: true },
@@ -87,5 +86,22 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
     // isolated worktree is a real git worktree on the feature branch
     const wtBranch = git(res.worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
     assert.equal(wtBranch, 'my-feature');
+  });
+
+  it('prose-only conflicts skip the test suite', async () => {
+    const { buildConflictPrompt } = await import('../lib/autofix.mjs');
+    const base = { pr: '1', repoFullName: 'o/r', baseRef: 'main', headRef: 'feat', resolvedBugId: 'bug_x', worktreePath: '/tmp/wt', filesList: 'AGENTS.md', hunkSection: '' };
+    const prose = buildConflictPrompt({ ...base, proseOnly: true });
+    assert.match(prose, /do NOT run the test suite/);
+    assert.doesNotMatch(prose, /npm test/);
+    const code = buildConflictPrompt({ ...base, filesList: 'lib/a.mjs', proseOnly: false });
+    assert.match(code, /npm test/);
+    assert.doesNotMatch(code, /do NOT run the test suite/);
+  });
+
+  it('mixed md + code conflicts still run the suite', async () => {
+    const { buildConflictPrompt } = await import('../lib/autofix.mjs');
+    const prompt = buildConflictPrompt({ pr: '1', repoFullName: 'o/r', baseRef: 'main', headRef: 'feat', resolvedBugId: 'bug_x', worktreePath: '/tmp/wt', filesList: 'AGENTS.md, lib/a.mjs', hunkSection: '', proseOnly: false });
+    assert.match(prompt, /npm test/);
   });
 });

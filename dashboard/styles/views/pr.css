@@ -643,6 +643,14 @@
 	padding: 12px 14px;
 	display: flex;
 	gap: 10px;
+	align-items: flex-start;
+	min-width: 0;
+	box-sizing: border-box;
+	max-width: 100%;
+}
+.mergefail-wrap .conflict-main {
+	min-width: 0;
+	flex: 1;
 }
 .mergefail-title {
 	font-family: Space Grotesk;
@@ -653,8 +661,9 @@
 	color: var(--amber-800);
 }
 .mergefail-err {
-	font-family: 'JetBrains Mono';
+	font-family: Space Grotesk;
 	font-size: 11px;
+	font-weight: 500;
 	color: var(--text-secondary);
 	margin-top: 6px;
 	word-break: break-word;
@@ -666,6 +675,10 @@
 	display: flex;
 	gap: 8px;
 	margin-top: 10px;
+}
+.mergefail-actions .btn {
+	width: auto;
+	min-width: 0;
 }
 .rail-step-main {
 	flex: 1;
