@@ -43,7 +43,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	const labelHist = loadComboHist('grom:issueLabels');
 	const assigneeHist = loadComboHist('grom:issueAssignees');
 	box.innerHTML =
-		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">New issue in ${esc(repo)}</h3><div class="meta">POST <span class="mono">/api/issues/create</span> · local-first, file-per-issue</div>` +
+		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">New issue in ${esc(repo)}</h3>` +
 		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">✨ Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual"></textarea>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
@@ -335,7 +335,7 @@ export function openBulkBugModal(action) {
 	} catch {}
 	if (lastState !== 'resolved' && lastState !== 'dismissed')
 		lastState = 'resolved';
-	let h = `<div class="modal-pad"><h3 class="modal-title">${isClose ? `Close ${selected.length} bugs?` : `Reopen ${selected.length} bugs?`}</h3><div class="mono modal-sub">${selected.length} selected · ${isClose ? 'already-closed stays green per item' : 'already-open stays green per item'}</div>`;
+	let h = `<div class="modal-pad"><h3 class="modal-title">${isClose ? `Close ${selected.length} bugs?` : `Reopen ${selected.length} bugs?`}</h3><div class="mono modal-sub">${selected.length} selected</div>`;
 	h += `<div class="modal-stack">`;
 	for (const b of selected.slice(0, 12)) {
 		h += `<div class="pr-inline-head"><span class="mono bulk-num">${esc(b.id.slice(0, 8))}</span><span class="bulk-title">${esc((b.title || '').slice(0, 60))}</span><span class="mono bulk-repo">${esc(b.repo || '')}</span></div>`;
