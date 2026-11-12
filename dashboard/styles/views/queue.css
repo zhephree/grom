@@ -93,6 +93,13 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+/* labels under the title/meta line — wraps instead of ellipsis so no pill is cut */
+.row-labels {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+}
 .row-age {
 	width: 84px;
 	text-align: right;
