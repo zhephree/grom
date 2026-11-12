@@ -29,6 +29,7 @@ export async function ensureBranches(repo, opts = {}) {
 				defaultBranchSource: j.defaultBranchSource || 'fallback',
 				branches: j.branches || [],
 				openPrBranches: j.openPrBranches || [],
+				openPrMap: j.openPrMap || {},
 				prsIncomplete: !!(j.prsIncomplete || j.timings?.prsRaced),
 				source: j.source || 'api',
 				warning: j.warning || null,
@@ -83,9 +84,18 @@ export function markBranchHasOpenPr(repo, branchName) {
 	const openPrBranches = Array.from(
 		new Set([...(data.openPrBranches || []), branchName]),
 	);
+	const openPrMap = { ...(data.openPrMap || {}) };
+	if (!openPrMap[branchName])
+		openPrMap[branchName] = { number: null, url: null };
 	window._branchesCache.set(repo, {
 		at: Date.now(),
-		data: { ...data, branches, openPrBranches, prsIncomplete: false },
+		data: {
+			...data,
+			branches,
+			openPrBranches,
+			openPrMap,
+			prsIncomplete: false,
+		},
 	});
 }
 export function branchHasMergedPr(repo, branchName) {
@@ -174,7 +184,12 @@ export function mountCreatePrSlot(repo, slotId) {
 	});
 }
 export function openCreatePrModal(repo, data, preselectHead) {
-	data = data || { branches: [], defaultBranch: 'main', openPrBranches: [] };
+	data = data || {
+		branches: [],
+		defaultBranch: 'main',
+		openPrBranches: [],
+		openPrMap: {},
+	};
 	const branches = (data.branches || [])
 		.slice()
 		.sort((a, b) => (b.lastCommitAt || 0) - (a.lastCommitAt || 0));
@@ -197,6 +212,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		`<div class="modal-pad create-pr-modal__form"><h3 class="modal-title">New PR in ${esc(repo)}</h3><div class="meta">provider:<span class="mono">${esc(scm)}</span>${data.warning ? ` · <span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span>` : ''}</div>` +
 		`<div class="modal-stack"><label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>` +
 		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select">${baseOpts}</select>` +
+		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
 		`<div class="pr-gen-row"><label class="filter-label">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn">✨ Generate</button></div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">` +
 		`<label class="filter-label">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text" placeholder="Description (markdown)"></textarea>` +
 		`<div class="pr-gen-note meta" id="prGenNote"></div>` +
@@ -217,18 +233,78 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	const titleEl = document.getElementById('createPrTitle');
 	const doBtn = document.getElementById('createPrDo');
 	titleEl.addEventListener('input', () => {
-		doBtn.disabled = !titleEl.value.trim();
+		const warnEl = document.getElementById('createPrWarn');
+		const blocked = !!warnEl && warnEl.classList.contains('is-error');
+		doBtn.disabled = blocked || !titleEl.value.trim();
 	});
 	// ✨ Generate — one-shot agent draft, fields stay editable before Create
 	const genBtn = document.getElementById('prGenBtn');
 	const genNote = document.getElementById('prGenNote');
+	// inline base/head warning — same-branch, open PR, merged PR, or no diff.
+	// Error blocks Create; warning/info is advisory (server 400/409 is source of truth).
+	const updateCreatePrWarning = () => {
+		const warnEl = document.getElementById('createPrWarn');
+		if (!warnEl) return 'ok';
+		const h = document.getElementById('createPrHead')?.value || '';
+		const b = document.getElementById('createPrBase')?.value || '';
+		const set = (kind, text) => {
+			warnEl.className = `create-pr-warn${kind === 'ok' ? ' is-hidden' : ` is-${kind}`}`;
+			warnEl.textContent = kind === 'ok' ? '' : text;
+			return kind;
+		};
+		if (!h || !b) return set('ok');
+		if (h === b)
+			return set(
+				'error',
+				'Head and base are the same branch — pick a different branch.',
+			);
+		const openInfo = (data.openPrMap || {})[h];
+		if (openInfo || (data.openPrBranches || []).includes(h)) {
+			const ref = openInfo?.number ? `PR #${openInfo.number}` : 'a PR';
+			return set(
+				'error',
+				`A PR already exists for ${h} (${ref}) — creating again will be a duplicate.`,
+			);
+		}
+		if (branchHasMergedPr(repo, h))
+			return set(
+				'warn',
+				`${h} already has a merged PR — creating again will likely come up empty.`,
+			);
+		const meta = (data.branches || []).find((x) => x.name === h);
+		if (meta && meta.aheadOfBase === false)
+			return set(
+				'error',
+				`${h} has no commits ahead of ${b} — nothing to compare (already merged or no changes).`,
+			);
+		if (data.prsIncomplete)
+			return set(
+				'info',
+				'PR state unknown (list timed out) — cannot verify whether a PR already exists.',
+			);
+		return set('ok');
+	};
 	const refreshGenBtn = () => {
 		const h = document.getElementById('createPrHead')?.value || '';
 		const b = document.getElementById('createPrBase')?.value || '';
 		if (genBtn) genBtn.disabled = !h || !b || h === b;
 	};
-	document.getElementById('createPrHead')?.addEventListener('change', () => {
+	const refreshWarningAndGen = () => {
 		refreshGenBtn();
+		const state = updateCreatePrWarning();
+		if (doBtn) {
+			if (state === 'error') doBtn.disabled = true;
+			else if (titleEl) doBtn.disabled = !titleEl.value.trim();
+		}
+		if (genBtn) {
+			const h = document.getElementById('createPrHead')?.value || '';
+			const b = document.getElementById('createPrBase')?.value || '';
+			if (h && b && updateCreatePrWarning() === 'error')
+				genBtn.disabled = true;
+		}
+	};
+	document.getElementById('createPrHead')?.addEventListener('change', () => {
+		refreshWarningAndGen();
 		const h = document.getElementById('createPrHead')?.value || '';
 		const b = document.getElementById('createPrBase')?.value || '';
 		if (h && b && h !== b)
@@ -244,7 +320,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			}).catch(() => {});
 	});
 	document.getElementById('createPrBase')?.addEventListener('change', () => {
-		refreshGenBtn();
+		refreshWarningAndGen();
 		const h = document.getElementById('createPrHead')?.value || '';
 		const b = document.getElementById('createPrBase')?.value || '';
 		if (h && b && h !== b)
@@ -259,7 +335,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				}),
 			}).catch(() => {});
 	});
-	refreshGenBtn();
+	refreshWarningAndGen();
 	const _h0 = document.getElementById('createPrHead')?.value || '';
 	const _b0 = document.getElementById('createPrBase')?.value || '';
 	if (_h0 && _b0 && _h0 !== _b0) {
@@ -332,14 +408,14 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				clearInterval(statusTimer);
 				titleEl.classList.remove('is-generating');
 				if (bodyEl) bodyEl.classList.remove('is-generating');
-				refreshGenBtn();
+				refreshWarningAndGen();
 			}
 		};
 	// preselect head if the banner gave us one
 	if (preselectHead) {
 		const headEl = document.getElementById('createPrHead');
 		if (headEl) headEl.value = preselectHead;
-		refreshGenBtn();
+		refreshWarningAndGen();
 	}
 	document.getElementById('createPrCancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');

@@ -99,6 +99,7 @@ describe('server branches + create', () => {
     assert.ok(Array.isArray(r.json.branches));
     assert.ok(r.json.branches.length >= 2);
     assert.deepEqual(r.json.openPrBranches, ['feat-a']);
+    assert.deepEqual(r.json.openPrMap, { 'feat-a': { number: 1, url: null } });
     // feat-a has an open PR so it sorts after feat-b despite dates
     const names = r.json.branches.map((b) => b.name);
     assert.ok(names.indexOf('feat-b') < names.indexOf('feat-a'), `expected feat-b before feat-a, got ${names}`);
@@ -278,6 +279,7 @@ describe('server branches + create', () => {
     const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
     assert.equal(data.prsIncomplete, false);
     assert.deepEqual(data.openPrBranches, ['feat-a']);
+    assert.deepEqual(data.openPrMap, { 'feat-a': { number: 1, url: null } });
   });
 });
 

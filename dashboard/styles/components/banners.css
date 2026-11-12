@@ -87,6 +87,33 @@
 	display: flex;
 	flex-direction: column;
 }
+/* roomier body field — matches #createIssueBody so more text is visible */
+#createPrBody {
+	min-height: 180px;
+}
+/* inline base/head warning — shown above the title row when the pair
+   is the same branch, already has an open PR, was merged, or has no diff */
+.create-pr-warn {
+	font-size: 12px;
+	padding: 8px 10px;
+	border-radius: var(--card-border-radius);
+	border: 1px solid var(--border-default);
+	background: var(--surface-muted-background);
+	color: var(--text-muted);
+}
+.create-pr-warn.is-hidden {
+	display: none;
+}
+.create-pr-warn.is-error {
+	background: var(--banner-error-background);
+	border-color: var(--banner-error-border-color);
+	color: var(--banner-error-text-color);
+}
+.create-pr-warn.is-warn {
+	background: var(--banner-warn-background);
+	border-color: var(--banner-warn-border-color);
+	color: var(--banner-warn-text-color);
+}
 .pr-gen-row {
 	display: flex;
 	align-items: center;
