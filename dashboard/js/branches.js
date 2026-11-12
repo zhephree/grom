@@ -194,7 +194,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	const baseOpts = `<optgroup label="Branches">${branches.map((b) => opt(b, b.name === def)).join('')}</optgroup>`;
 	const box = document.getElementById('modalBox');
 	box.innerHTML =
-		`<div class="modal-pad create-pr-modal__form"><h3 class="modal-title">New PR in ${esc(repo)}</h3><div class="meta">POST <span class="mono">/api/prs/create</span> · provider: <span class="mono">${esc(scm)}</span>${data.warning ? ` · <span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span>` : ''}</div>` +
+		`<div class="modal-pad create-pr-modal__form"><h3 class="modal-title">New PR in ${esc(repo)}</h3><div class="meta">provider:<span class="mono">${esc(scm)}</span>${data.warning ? ` · <span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span>` : ''}</div>` +
 		`<div class="modal-stack"><label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>` +
 		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select">${baseOpts}</select>` +
 		`<div class="pr-gen-row"><label class="filter-label">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn">✨ Generate</button></div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">` +

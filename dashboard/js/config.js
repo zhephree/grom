@@ -1359,7 +1359,7 @@ export function wireApplyAll() {
 	const dB = document.getElementById('cfg-defaults-bugs')?.value || 'github';
 	const dS = document.getElementById('cfg-defaults-scm')?.value || 'github';
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="x-pr-01"><h3 class="x-config-02">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div class="x-config-85">Warning: <span class="mono">priorityLabels</span> etc. are kept; <span class="mono">bugs</span>/<span class="mono">scm</span> overwritten.</div><div class="x-repo-11"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
+	box.innerHTML = `<div class="x-pr-01"><h3 class="x-config-02">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div class="x-config-85"><span class="mono">priorityLabels</span> and other keys are kept.</div><div class="x-repo-11"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
 	document.getElementById('modal').classList.add('open');
 	document.getElementById('aa-cancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');

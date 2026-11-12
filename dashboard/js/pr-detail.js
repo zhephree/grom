@@ -2027,7 +2027,7 @@ export function openCloseModal(bugId, repo) {
 		return;
 	}
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues (idempotent).</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`;
+	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues.</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`;
 	document.getElementById('modal').classList.add('open');
 	document.getElementById('cCancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');
@@ -2102,7 +2102,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 		action === 'close'
 			? `<label class="modal-check"><input type="checkbox" id="prActionDeleteBranch"> Delete branch after ${closeLabel.toLowerCase()}</label>`
 			: '';
-	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action] || action)}</h3><div class="meta">POST <span class="mono">${esc(endpoints[action])}</span> · provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
+	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action] || action)}</h3><div class="meta">provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
 	document.getElementById('modal').classList.add('open');
 	document.getElementById('prActionCancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');
