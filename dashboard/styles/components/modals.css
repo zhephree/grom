@@ -23,12 +23,14 @@
 }
 
 /* top-anchored variant — modal stays put when the output area expands.
-   scoped via :has so only the issue modal is affected */
-.modal:has(.create-issue-modal__form) {
+   scoped via :has so only the issue + PR modals are affected */
+.modal:has(.create-issue-modal__form),
+.modal:has(.create-pr-modal__form) {
 	align-items: flex-start;
 }
 
-.modal:has(.create-issue-modal__form) .modal-box {
+.modal:has(.create-issue-modal__form) .modal-box,
+.modal:has(.create-pr-modal__form) .modal-box {
 	margin-top: 6vh;
 	max-height: calc(100vh - 12vh);
 	overflow-y: auto;
