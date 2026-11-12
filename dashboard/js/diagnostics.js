@@ -59,6 +59,36 @@ export function renderDiagnosticsBanner() {
 			`<span class="diag-warn">${esc(String(d.truncated.totalDiscovered))} repos discovered, showing ${esc(String(d.truncated.shown))} (maxAutoDiscovered=${esc(String(d.truncated.maxAutoDiscovered))})</span> <span class="diag-muted">— narrow <span class="mono">scanRoots</span> or raise <span class="mono">maxAutoDiscovered</span> in Config</span>`,
 		);
 	}
+	const vh = d.verifierHealth;
+	if (vh?.summary?.anyQuotaHit) {
+		hasIssue = true;
+		const worst = vh.perRepo.find((r) => r.quotaHit) || vh.perRepo[0];
+		const model = worst?.lastError?.model || 'verifier';
+		const noun =
+			worst?.quotaCode === 'rate_limit' ? 'hit rate limit' : 'hit free limit';
+		const fbModel = worst?.fallbackModel || 'scan.model';
+		const costNote = worst?.fallbackToPaid
+			? worst?.fallbackIsGo
+				? ' (costing Go)'
+				: ' (costing paid usage)'
+			: '';
+		const count = worst?.fallbackAttempts ?? vh.summary.totalFallbacks;
+		parts.push(
+			`<span class="diag-line"><span class="dot dot--fail"></span><span class="diag-strong-err">Verifier ${esc(noun)} — ${esc(model)}</span> <span class="diag-muted">· ${esc(String(count))} fallback(s) to <span class="mono code-chip code-chip--warn">${esc(fbModel)}</span> in 24h${esc(costNote)}</span> <a href="#" id="diagEditVerifier" class="diag-link">Edit in Config →</a></span>`,
+		);
+	} else if (
+		vh?.perRepo?.some(
+			(r) => r.consecutiveFailures >= 3 || r.fallbackRate > 0.5,
+		)
+	) {
+		hasIssue = true;
+		const bad = vh.perRepo.filter(
+			(r) => r.consecutiveFailures >= 3 || r.fallbackRate > 0.5,
+		);
+		parts.push(
+			`<span class="diag-warn">Verifier falling back often:</span> <span class="mono code-chip code-chip--warn">${esc(bad.map((b) => `${b.repo} ${Math.round(b.fallbackRate * 100)}%`).join(', '))}</span> <span class="diag-muted">· check scan.log</span> <a href="#" id="diagEditVerifier" class="diag-link">Config →</a>`,
+		);
+	}
 	if (!hasIssue) {
 		banner.classList.remove('is-visible');
 		return;
@@ -78,6 +108,15 @@ export function renderDiagnosticsBanner() {
 		pushUrl();
 		render();
 	});
+	document
+		.getElementById('diagEditVerifier')
+		?.addEventListener('click', (e) => {
+			e.preventDefault();
+			S.view = 'config';
+			S.configSection = 'automation';
+			pushUrl();
+			render();
+		});
 	document.getElementById('diagViewGaps')?.addEventListener('click', (e) => {
 		e.preventDefault();
 		S.view = 'repos';
