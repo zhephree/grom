@@ -117,6 +117,33 @@
 	flex-shrink: 0;
 }
 
+/* issue labels (bug detail Properties + queue rows) — neutral outline pills;
+   provider colors are intentionally not rendered (no inline style="") */
+.label-pill {
+	display: inline-block;
+	max-width: 160px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: middle;
+	background: var(--surface-muted-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	color: var(--text-muted);
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.03em;
+	padding: 2px 7px;
+	line-height: 14px;
+}
+
+.label-pill--more {
+	background: transparent;
+	color: var(--text-faint);
+	font-weight: 500;
+}
+
 .dot--live {
 	background: var(--green-600);
 }

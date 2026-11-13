@@ -1,6 +1,6 @@
 // queue.js — queue view + bug bulk bar/modal (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, badge, fmtAge, fmtDate, ciDot } from './utils.js';
+import { esc, badge, fmtAge, fmtDate, ciDot, labelsHtml } from './utils.js';
 import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
@@ -637,6 +637,7 @@ export function renderQueue() {
 			isScan &&
 			(b.status === 'staged' || b.raw?.status === 'staged' || !b.status);
 		const isSel = S.bulkSelectedBugs.has(b.id);
+		const labelPills = labelsHtml(b.labels, 3);
 		let scanActions = '';
 		if (isScan && !hasPR) {
 			if (isPromoted) {
@@ -653,7 +654,7 @@ export function renderQueue() {
       <input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(b.id)}">
       <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : isGrom ? `<span class="src-tag">GROM</span>` : isGh ? `<span class="src-tag">GH</span>` : isForgejo ? `<span class="src-tag">FORGEJO</span>` : ''}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0, 8)} · worktree</div></div>
-      <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath || '')}: ${esc(linkedMeta)}${isScan ? ` · fingerprint ${esc(String(b.fingerprint || '').slice(7, 13))}` : ''}</div></div>
+      <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath || '')}: ${esc(linkedMeta)}${isScan ? ` · fingerprint ${esc(String(b.fingerprint || '').slice(7, 13))}` : ''}</div>${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)} · oldest</div></div>
       <div class="row-action row-action--queue">${hasPR ? `<button class="btn btn--pr" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}">PR #${hit.pr.number} →</button>` : scanActions}<button class="btn-review${isAutofix ? ' is-busy' : ''}" data-bug-open="${esc(b.id)}" ${isAutofix ? 'disabled title="autofix running — check jobs/logs"' : ''}>${hit ? `View bug →` : `Open →`}</button></div>
     </div>`;

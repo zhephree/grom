@@ -27,6 +27,32 @@ export function badge(b) {
 	if (p === 'P3') return `<div class="badge p3">P3</div>`;
 	return `<div class="badge none">none${sec ? ' · SEC' : ''}</div>`;
 }
+// Labels → pill HTML. Providers hand back plain strings (grom, detail) or
+// gh-style {name,color} objects (github, forgejo); normalize both, drop
+// blanks, dedupe case-insensitively, escape. `limit` truncates with a
+// "+N more" pill — 0/omitted shows everything.
+export function labelsHtml(labels, limit = 0) {
+	if (!Array.isArray(labels) || !labels.length) return '';
+	const names = [];
+	const seen = new Set();
+	for (const l of labels) {
+		const name = String(typeof l === 'string' ? l : l?.name || '').trim();
+		if (!name) continue;
+		const key = name.toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		names.push(name);
+	}
+	if (!names.length) return '';
+	const shown = limit > 0 ? names.slice(0, limit) : names;
+	const rest = names.length - shown.length;
+	return (
+		shown.map((n) => `<span class="label-pill">${esc(n)}</span>`).join('') +
+		(rest > 0
+			? `<span class="label-pill label-pill--more">+${rest} more</span>`
+			: '')
+	);
+}
 export function ciDot(ci) {
 	if (ci === 'pass') return '#059669';
 	if (ci === 'fail') return '#DC2626';

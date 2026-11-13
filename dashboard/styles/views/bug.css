@@ -436,6 +436,13 @@
 	font-family: Space Grotesk;
 	font-size: 11px;
 }
+/* Labels row in Properties — pills wrap within the 240px rail */
+.prop-labels {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+}
 .x-bug-60 {
 	color: var(--text-primary);
 	font-family: Space Grotesk;
