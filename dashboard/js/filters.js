@@ -1,6 +1,6 @@
 // filters.js — queue + PR filter state, filtering, panel sync (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
-import { prLinkedIssueIdsOf } from './utils.js';
+import { prLinkedIssueIdsOf, labelKeys, esc } from './utils.js';
 import { isPrSettled } from './overview-store.js';
 import { render } from './app.js';
 import { replaceUrl } from './router.js';
@@ -24,6 +24,11 @@ export function getFilteredQueue() {
 	// source (GH #117: secondary SCM issues carry source github/forgejo)
 	if (S.filterState.sources?.size)
 		q = q.filter((b) => S.filterState.sources.has(inferBugSource(b)));
+	// labels (GROM-26: empty set = no filter; a bug passes on any selected label)
+	if (S.filterState.labels?.size)
+		q = q.filter((b) =>
+			labelKeys(b.labels).some((k) => S.filterState.labels.has(k)),
+		);
 	// security
 	if (S.filterState.secOnly) q = q.filter((b) => b.isSecurityVulnerability);
 	if (S.filterState.excludeSec)
@@ -174,6 +179,75 @@ export function syncFilterPanel() {
 			if (S.globalRepo != null)
 				hint.textContent = `Focused on ${S.globalRepo.split('/')[1]} — clear header to multi-select`;
 		}
+	}
+	// labels (GROM-26): union of queue labels, rebuilt when the union changes;
+	// empty set = no filter, all-checked collapses back to empty (like reviews)
+	const llist = document.getElementById('filterLabelList');
+	if (llist && S.overview) {
+		const seen = new Map();
+		for (const b of S.overview.queue)
+			for (const k of labelKeys(b.labels))
+				if (!seen.has(k)) {
+					const raw = (b.labels || []).find(
+						(l) =>
+							String(typeof l === 'string' ? l : l?.name || '')
+								.trim()
+								.toLowerCase() === k,
+					);
+					seen.set(
+						k,
+						String(
+							typeof raw === 'string' ? raw : raw?.name || k,
+						).trim() || k,
+					);
+				}
+		const lkey = [...seen.keys()].sort().join('|');
+		if (!llist.dataset.bound) {
+			llist.dataset.bound = '1';
+			// delegated: survives innerHTML rebuilds when the union changes
+			llist.addEventListener('change', (e) => {
+				const t = e.target?.closest?.('[data-filter-label]');
+				if (!t) return;
+				const checked = [
+					...llist.querySelectorAll('[data-filter-label]:checked'),
+				].map((c) => c.dataset.filterLabel);
+				S.filterState.labels.clear();
+				const total = llist.querySelectorAll(
+					'[data-filter-label]',
+				).length;
+				if (checked.length && checked.length < total)
+					checked.forEach((k) => S.filterState.labels.add(k));
+				render();
+				syncFilterPanel();
+			});
+			document
+				.getElementById('filterLabelAll')
+				?.addEventListener('click', () => {
+					S.filterState.labels.clear();
+					llist
+						.querySelectorAll('[data-filter-label]')
+						.forEach((cb) => (cb.checked = true));
+					render();
+					syncFilterPanel();
+				});
+		}
+		if (llist.dataset.labelsKey !== lkey) {
+			llist.innerHTML = '';
+			for (const [k, name] of [...seen.entries()].sort((a, b) =>
+				a[1].localeCompare(b[1]),
+			)) {
+				const label = document.createElement('label');
+				label.className = 'filter-check';
+				label.innerHTML = `<input type="checkbox" data-filter-label="${esc(k)}" checked> <span class="x-pr-90">${esc(name)}</span>`;
+				llist.appendChild(label);
+			}
+			llist.dataset.labelsKey = lkey;
+		}
+		llist.querySelectorAll('[data-filter-label]').forEach((cb) => {
+			cb.checked =
+				S.filterState.labels.size === 0 ||
+				S.filterState.labels.has(cb.dataset.filterLabel);
+		});
 	}
 }
 // --- PR filters & sorting ---
@@ -472,6 +546,7 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	S.filterState = {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
 		sources: new Set(['detail', 'github', 'forgejo', 'scan']),
+		labels: new Set(),
 		secOnly: false,
 		excludeSec: false,
 		repos: new Set(),
@@ -490,6 +565,9 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	document.getElementById('filterSort').value = 'priority';
 	document
 		.querySelectorAll('[data-filter-repo]')
+		.forEach((cb) => (cb.checked = true));
+	document
+		.querySelectorAll('[data-filter-label]')
 		.forEach((cb) => (cb.checked = true));
 	render();
 	syncFilterPanel();

@@ -28,6 +28,19 @@ describe('detectAutoCloses', () => {
     assert.equal(detectAutoCloses('feat/x', 'refs bug_cafe1234'), 'Closes bug_cafe1234');
   });
 
+  it('head grom-N maps to Closes grom-N', () => {
+    assert.equal(detectAutoCloses('fix/grom-21-thing', ''), 'Closes grom-21');
+    assert.equal(detectAutoCloses('fix/GROM_22-thing', ''), 'Closes grom-22');
+  });
+
+  it('log Closes grom-N wins when head has nothing', () => {
+    assert.equal(detectAutoCloses('feat/thing', 'fix: thing (Closes grom-21)'), 'Closes grom-21');
+  });
+
+  it('log bare grom-N fallback like bare gh-N', () => {
+    assert.equal(detectAutoCloses('feat/x', 'refs grom-21'), 'Closes grom-21');
+  });
+
   it('returns null when nothing found', () => {
     assert.equal(detectAutoCloses('feat/x', 'some commit'), null);
     assert.equal(detectAutoCloses('', ''), null);
@@ -48,6 +61,12 @@ describe('buildPrGenPrompt', () => {
     const p = buildPrGenPrompt({ repo: 'o/r', head: 'h', base: 'b', log: '', stat: '', diff: '', snippet: '', autoCloses: null, truncated: true });
     assert.match(p, /truncated/i);
     assert.match(p, /do not invent one/);
+  });
+
+  it('default sections tell the agent to determine Closes from branch/commits', () => {
+    const p = buildPrGenPrompt({ repo: 'o/r', head: 'fix/grom-21-x', base: 'b', log: '', stat: '', diff: '', snippet: '', autoCloses: null, truncated: false });
+    assert.match(p, /determine whether this PR closes any bugs/);
+    assert.match(p, /never invent bug ids/);
   });
 });
 

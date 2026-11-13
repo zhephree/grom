@@ -49,6 +49,7 @@ export const S = {
 	filterState: {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
 		sources: new Set(['detail', 'github', 'forgejo', 'scan', 'grom']),
+		labels: new Set(),
 		secOnly: false,
 		excludeSec: false,
 		repos: new Set(),
