@@ -98,20 +98,46 @@ describe('git branches helper', () => {
 
   it('isAheadOfBase true when rev-list count > 0', async () => {
     const execFn = async (args) => {
+      if (args.includes('rev-parse')) return { stdout: 'abc\n' };
       if (args.includes('merge-base')) return { stdout: '' };
       if (args.includes('rev-list')) return { stdout: '3\n' };
-      throw new Error('unexpected');
+      throw new Error('unexpected ' + args.join(' '));
     };
     assert.equal(await isAheadOfBase('/tmp/x', 'feat', 'main', { execFn }), true);
   });
 
   it('isAheadOfBase false when same or not ancestor', async () => {
     const execFn = async (args) => {
+      if (args.includes('rev-parse')) return { stdout: 'abc\n' };
       if (args.includes('merge-base')) throw Object.assign(new Error('not ancestor'), { code: 1 });
-      throw new Error('unexpected');
+      throw new Error('unexpected ' + args.join(' '));
     };
     assert.equal(await isAheadOfBase('/tmp/x', 'feat', 'main', { execFn }), false);
     assert.equal(await isAheadOfBase('/tmp/x', 'main', 'main', {}), false);
+  });
+
+  it('isAheadOfBase false for a spent branch whose tip is behind origin/main', async () => {
+    const calls = [];
+    const execFn = async (args) => {
+      calls.push(args.join(' '));
+      if (args.includes('rev-parse') && args.includes('origin/main')) return { stdout: 'abc\n' };
+      if (args.includes('merge-base') && args.includes('origin/main')) throw Object.assign(new Error('not ancestor'), { code: 1 });
+      throw new Error('unexpected ' + args.join(' '));
+    };
+    assert.equal(await isAheadOfBase('/tmp/x', 'feat', 'main', { execFn }), false);
+    assert.ok(!calls.some((c) => c.includes(' rev-list')), 'must not fall back to rev-list on a stale local main');
+    assert.ok(!calls.some((c) => c.includes(' main') && !c.includes('origin/main') && c.includes('merge-base')), 'must not check the stale local main when the remote exists');
+  });
+
+  it('isAheadOfBase falls back to local main only when origin is absent', async () => {
+    const execFn = async (args) => {
+      if (args.includes('rev-parse') && args.includes('origin/main')) throw new Error('no origin');
+      if (args.includes('rev-parse') && !args.includes('origin/')) return { stdout: 'abc\n' };
+      if (args.includes('merge-base')) return { stdout: '' };
+      if (args.includes('rev-list')) return { stdout: '1\n' };
+      throw new Error('unexpected ' + args.join(' '));
+    };
+    assert.equal(await isAheadOfBase('/tmp/x', 'feat', 'main', { execFn }), true);
   });
 
   it('getBranchCommits returns oneline log, falls back to local base', async () => {
