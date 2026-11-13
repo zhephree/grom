@@ -31,6 +31,20 @@ export function badge(b) {
 // gh-style {name,color} objects (github, forgejo); normalize both, drop
 // blanks, dedupe case-insensitively, escape. `limit` truncates with a
 // "+N more" pill — 0/omitted shows everything.
+export function labelKeys(labels) {
+	if (!Array.isArray(labels)) return [];
+	const seen = new Set();
+	const out = [];
+	for (const l of labels) {
+		const name = String(typeof l === 'string' ? l : l?.name || '').trim();
+		if (!name) continue;
+		const key = name.toLowerCase();
+		if (seen.has(key)) continue;
+		seen.add(key);
+		out.push(key);
+	}
+	return out;
+}
 export function labelsHtml(labels, limit = 0) {
 	if (!Array.isArray(labels) || !labels.length) return '';
 	const names = [];
