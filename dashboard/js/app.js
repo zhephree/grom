@@ -27,6 +27,11 @@ import {
 	staleRefresh,
 	staleDismiss,
 } from './stale-banner.js';
+import {
+	setupDockObservers,
+	teardownDockForViewSwitch,
+} from './bottom-dock.js';
+import { clearTaskBarExit } from './tasks.js';
 
 export function render() {
 	renderInner();
@@ -64,6 +69,10 @@ function renderInner() {
 		if (window._prsAutofixPoll) {
 			clearInterval(window._prsAutofixPoll);
 			window._prsAutofixPoll = null;
+		}
+		if (navChanged) {
+			clearTaskBarExit();
+			teardownDockForViewSwitch();
 		}
 		if (
 			navChanged &&
@@ -270,6 +279,7 @@ parseUrl();
 if (S.pendingGlobalRepo) setGlobalRepo(S.pendingGlobalRepo); // seed focus + filter sets from ?repo= before first render
 replaceUrl();
 render();
+setupDockObservers();
 load();
 refreshAutofixRunning();
 refreshTasks();

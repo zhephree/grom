@@ -123,8 +123,14 @@ export function branchHasMergedPr(repo, branchName, branch) {
 		// If branch has a newer commit than the PR's merge time, it has new
 		// work since the merge — don't suppress the nudge.
 		if (branch && branch.lastCommitAt) {
-			const prTime = Date.parse(pr.updatedAt || pr.mergedAt || pr.closedAt || '');
-			if (prTime && Number.isFinite(prTime) && branch.lastCommitAt * 1000 > prTime + 60000) {
+			const prTime = Date.parse(
+				pr.updatedAt || pr.mergedAt || pr.closedAt || '',
+			);
+			if (
+				prTime &&
+				Number.isFinite(prTime) &&
+				branch.lastCommitAt * 1000 > prTime + 60000
+			) {
 				return false;
 			}
 		}
@@ -368,8 +374,12 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				const fresh = await ensureBranches(repo, { force: true });
 				// converge the modal's closure copy with the server's fresh
 				// truth (pushed true + recomputed aheadOfBase)
-				const freshBranch = (fresh.branches || []).find((x) => x.name === h);
-				const localBranch = (data.branches || []).find((x) => x.name === h);
+				const freshBranch = (fresh.branches || []).find(
+					(x) => x.name === h,
+				);
+				const localBranch = (data.branches || []).find(
+					(x) => x.name === h,
+				);
 				if (freshBranch && localBranch) {
 					localBranch.pushed = freshBranch.pushed;
 					localBranch.aheadOfBase = freshBranch.aheadOfBase;

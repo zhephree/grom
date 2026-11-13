@@ -821,7 +821,20 @@
 	justify-content: center;
 }
 .split--padded {
-	padding-bottom: 32px;
+	padding-bottom: var(--bottom-pad, 32px);
+	transition: padding-bottom 180ms ease;
+}
+
+.pr-detail-layout {
+	padding-bottom: var(--bottom-pad, 32px);
+	transition: padding-bottom 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.split--padded,
+	.pr-detail-layout {
+		transition: none;
+	}
 }
 .diff-head {
 	display: flex;

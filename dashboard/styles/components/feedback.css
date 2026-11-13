@@ -52,7 +52,7 @@
 
 .toast {
 	position: fixed;
-	bottom: 20px;
+	bottom: calc(20px + var(--toast-lift, 0px));
 	right: 20px;
 	background: var(--black);
 	color: var(--white);
@@ -64,6 +64,13 @@
 	display: none;
 	z-index: 60;
 	max-width: 360px;
+	transition: bottom 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toast {
+		transition: none;
+	}
 }
 
 .toast.is-visible {

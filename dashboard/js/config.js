@@ -12,6 +12,7 @@ import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import { load } from './overview-store.js';
 import { checkAuth } from './auth.js';
+import { scheduleDockUpdate } from './bottom-dock.js';
 
 export function cfgLabel(t) {
 	return `<label class="config-label">${t}</label>`;
@@ -211,6 +212,15 @@ export function renderConfigRail() {
 	h += railItem('network', 'Network');
 	h += `<div class="config-rail-group">Display</div>`;
 	h += railItem('appearance', 'Appearance');
+	h += `<div class="config-rail-group">System</div>`;
+	{
+		const activeTasks = (S.tasksCache || []).filter(
+			(t) => t.status === 'running' || t.status === 'queued',
+		).length;
+		const badge = `<span class="rail-count${activeTasks ? '' : ' is-dim'}">${activeTasks}</span>`;
+		const isTasks = S.view === 'tasks';
+		h += `<div class="config-rail-item ${isTasks ? 'active' : ''}" data-config-tasks role="tab" aria-selected="${isTasks}" tabindex="0">Tasks ${badge}</div>`;
+	}
 	h += `<div class="config-rail-group">Repos</div>`;
 	const counts = {};
 	if (S.overview)
@@ -248,6 +258,20 @@ export function renderConfigRail() {
 				el.dataset.configSection,
 				el.dataset.configRepo || null,
 			);
+		el.addEventListener('click', go);
+		el.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				go();
+			}
+		});
+	});
+	rail.querySelectorAll('[data-config-tasks]').forEach((el) => {
+		const go = () => {
+			S.view = 'tasks';
+			pushUrl();
+			render();
+		};
 		el.addEventListener('click', go);
 		el.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' || e.key === ' ') {
@@ -998,7 +1022,10 @@ export function updateConfigSaveBar() {
 	if (!pane) return;
 	let bar = document.getElementById('config-global-save');
 	if (!S.configDirty) {
-		if (bar) bar.remove();
+		if (bar) {
+			bar.remove();
+			scheduleDockUpdate();
+		}
 		return;
 	}
 	if (bar) return;
@@ -1007,6 +1034,7 @@ export function updateConfigSaveBar() {
 	bar.className = 'config-global-save';
 	pane.appendChild(bar);
 	bar.innerHTML = `<span class="x-config-81">Unsaved changes</span><button class="btn x-config-82" id="config-discard">Discard</button><button class="btn primary x-config-83" id="config-save-global">Save config</button><span class="x-config-84">Ctrl+S</span>`;
+	scheduleDockUpdate();
 	bar.querySelector('#config-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
 		S.configDirty = false;
@@ -1383,6 +1411,7 @@ export function wireConfigSection() {
 			block: 'center',
 		});
 	}
+	scheduleDockUpdate();
 }
 
 export function wireApplyAll() {
