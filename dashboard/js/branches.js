@@ -340,16 +340,42 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			const j = await r.json().catch(() => ({}));
 			if (!r.ok)
 				throw new Error(j.error || 'push failed (' + r.status + ')');
-			// it landed — patch what the modal and the 60s cache already hold
-			// instead of refetching, which would re-run listPRs for nothing.
+			// it landed — optimistically mark pushed so the warning clears
+			// immediately, then force a fresh branch list to converge
+			// aheadOfBase/pushed (the old aheadOfBase was stale and diverged
+			// branches were incorrectly flagged as "no commits ahead").
 			const mark = (d) => {
 				const b = (d?.branches || []).find((x) => x.name === h);
-				if (b) b.pushed = true;
+				if (b) {
+					b.pushed = true;
+					// don't trust the stale aheadOfBase — force a refetch to
+					// recompute it against fresh origin/<base>
+					b.aheadOfBase = undefined;
+				}
 			};
 			mark(data);
 			mark(window._branchesCache?.get(repo)?.data);
 			showToast(`${h} pushed to origin`, 2500);
 			refreshWarningAndGen();
+			try {
+				const fresh = await ensureBranches(repo, { force: true });
+				// converge the modal's closure copy with the server's fresh
+				// truth (pushed true + recomputed aheadOfBase)
+				const freshBranch = (fresh.branches || []).find((x) => x.name === h);
+				const localBranch = (data.branches || []).find((x) => x.name === h);
+				if (freshBranch && localBranch) {
+					localBranch.pushed = freshBranch.pushed;
+					localBranch.aheadOfBase = freshBranch.aheadOfBase;
+					localBranch.hasOpenPr = freshBranch.hasOpenPr;
+				}
+				// keep the closure's top-level fields in sync too
+				data.fetchOk = fresh.fetchOk;
+				data.prsIncomplete = fresh.prsIncomplete;
+				data.openPrBranches = fresh.openPrBranches;
+				data.openPrMap = fresh.openPrMap;
+				refreshWarningAndGen();
+			} catch {}
+			return;
 		} catch (e) {
 			showToast(
 				`Push failed: ${String(e.message || e).slice(0, 160)}`,
