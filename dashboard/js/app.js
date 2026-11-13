@@ -85,6 +85,9 @@ function renderInner() {
 	S._lastRenderPR = S.selectedPR;
 	S._lastRenderBug = S.selectedBugId;
 	S._lastRenderRepo = S.selectedRepo;
+	// GROM-19: filter disclosure is queue-only and must not survive navigation
+	if (navChanged)
+		document.getElementById('filterPanel')?.classList.remove('is-visible');
 	// GH #113: a new page starts fresh — drop any staleness from the old one
 	if (navChanged) hideStaleBanner();
 	// Clear stale PR-detail autofix intervals when navigating away from pr detail —

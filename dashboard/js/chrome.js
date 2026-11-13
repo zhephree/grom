@@ -138,6 +138,8 @@ export function updateChrome() {
 	document
 		.getElementById('queueFooter')
 		.classList.toggle('is-hidden', !isQueue);
+	if (!isQueue)
+		document.getElementById('filterPanel')?.classList.remove('is-visible');
 	renderHeaderSelector();
 	renderDiagnosticsBanner();
 }
