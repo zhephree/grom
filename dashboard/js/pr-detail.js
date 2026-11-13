@@ -477,6 +477,9 @@ export async function renderPR() {
 							: 'Marked ready for review ✓',
 					);
 					await load();
+					// the request may have finished after the user navigated
+					// away — don't paint this PR over their current view.
+					if (!shouldRenderPr(repo, prNum)) return;
 					await renderPR();
 					updateChrome();
 					btn.innerHTML = 'Ready ✓';
@@ -1303,14 +1306,16 @@ export async function renderPR() {
 					await renderPR();
 					updateChrome();
 				} else if (ciPollFast && jj.ci !== 'pending') {
-					// fast poll converged without a diff we track — stop it.
-					// the slow poll (ciPollFast false) keeps running so a later
-					// push that restarts checks is picked up.
+					// fast poll converged without a diff we track — drop to the
+					// slow cadence instead of going blind, so a later push that
+					// restarts checks is still picked up while staring at the page.
 					if (ciPoll) {
 						clearInterval(ciPoll);
-						window._prCiPoll = null;
 						ciPoll = null;
 					}
+					ciPollFast = false;
+					ciPoll = setInterval(refreshCiState, 30000);
+					window._prCiPoll = ciPoll;
 				}
 			} catch {
 			} finally {
@@ -1896,6 +1901,9 @@ export function openMergeModal(repo, pr, bugId) {
 				setTimeout(async () => {
 					document.getElementById('modal').classList.remove('open');
 					await load();
+					// the merge may have finished after the user navigated away —
+					// don't yank them back: load() already refreshed their view.
+					if (!shouldRenderPr(repo, pr)) return;
 					S.view = 'pr';
 					await renderPR();
 					updateChrome();
@@ -2261,6 +2269,9 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 			if (window._prCommentsCache)
 				delete window._prCommentsCache[`${repo}:${prNum}`];
 			await load();
+			// already in the target state, or the user navigated away mid-flight —
+			// don't yank them back to this PR: load() refreshed their view.
+			if (!shouldRenderPr(repo, prNum)) return;
 			S.view = 'pr';
 			await renderPR();
 			updateChrome();
@@ -2387,6 +2398,9 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 					!!document.getElementById('prTimeline')?.open;
 				document.getElementById('modal').classList.remove('open');
 				await load();
+				// the action may have finished after the user navigated away —
+				// don't yank them back: load() already refreshed their view.
+				if (!shouldRenderPr(repo, prNum)) return;
 				S.view = 'pr';
 				await renderPR();
 				updateChrome();
