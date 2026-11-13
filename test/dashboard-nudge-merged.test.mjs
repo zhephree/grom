@@ -25,7 +25,7 @@ const pickerFn = new Function(...pickerSrc.params, 'branchHasMergedPr', 'S', pic
 const pick = (data, overview) =>
   pickerFn(
     data,
-    (repo, branchName) => hasMergedPr(repo, branchName, { overview }),
+    (repo, branchName, branch) => hasMergedPr(repo, branchName, branch, { overview }),
     { overview },
   );
 
