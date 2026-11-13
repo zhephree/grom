@@ -244,6 +244,10 @@ describe('server branches + create', () => {
       const cmd = args.join(' ');
       if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
       if (cmd.includes('for-each-ref')) return { stdout: lines.join('\n') };
+      if (cmd.includes('rev-parse') && cmd.includes('origin/')) {
+        aheadCalls++;
+        return { stdout: 'abc\n' };
+      }
       if (cmd.includes('merge-base') || cmd.includes('rev-list')) {
         aheadCalls++;
         if (cmd.includes('rev-list')) return { stdout: '1\n' };
@@ -253,8 +257,8 @@ describe('server branches + create', () => {
     };
     const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
     assert.equal(data.branches.length, 15);
-    // 10 shortlisted × (merge-base + rev-list) — not 15 × 2
-    assert.ok(aheadCalls <= 20, `expected <= 20 git calls, got ${aheadCalls}`);
+    // 10 shortlisted × (rev-parse + merge-base + rev-list) — not 15 × 3
+    assert.ok(aheadCalls <= 30, `expected <= 30 git calls, got ${aheadCalls}`);
     const byName = new Map(data.branches.map((b) => [b.name, b]));
     assert.equal(byName.get('b0').aheadOfBase, true);
     assert.equal(byName.get('b14').aheadOfBase, undefined);
