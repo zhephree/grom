@@ -56,6 +56,19 @@ describe('server branches + create', () => {
     fs.writeFileSync(path.join(repoPath, 'c.txt'), 'b\n');
     execFileSync('git', ['-C', repoPath, 'add', '.']);
     execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat b']);
+    // A real origin so `pushed` means something: main/feat-a/feat-b land on the
+    // remote, feat-local stays local-only (the shape that used to sail past
+    // validation and come back from GitHub as a raw GraphQL error).
+    const originPath = path.join(tmpDir, 'origin.git');
+    execFileSync('git', ['init', '--quiet', '--bare', '-b', 'main', originPath]);
+    execFileSync('git', ['-C', repoPath, 'remote', 'add', 'origin', originPath]);
+    execFileSync('git', ['-C', repoPath, 'push', '--quiet', 'origin', 'main', 'feat-a', 'feat-b']);
+    execFileSync('git', ['-C', repoPath, 'checkout', 'main']);
+    execFileSync('git', ['-C', repoPath, 'checkout', '-b', 'feat-local']);
+    fs.writeFileSync(path.join(repoPath, 'd.txt'), 'd\n');
+    execFileSync('git', ['-C', repoPath, 'add', '.']);
+    execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat local']);
+    execFileSync('git', ['-C', repoPath, 'checkout', 'main']);
 
     const cfgDir = path.join(tmpDir, 'config');
     fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
@@ -124,6 +137,79 @@ describe('server branches + create', () => {
     assert.equal(r.status, 400);
     assert.equal(r.json.code, 'BRANCH_NOT_FOUND');
     assert.match(r.json.error, /git push origin/);
+  });
+
+  it('POST validation: local-only head is 400 with the push hint, provider never called', async () => {
+    let called = 0;
+    const prev = githubProvider.createPR;
+    githubProvider.createPR = async () => { called++; throw new Error('must not be called'); };
+    try {
+      const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-local', base: 'main', title: 'x' });
+      assert.equal(r.status, 400);
+      assert.equal(r.json.code, 'BRANCH_NOT_FOUND');
+      assert.match(r.json.error, /git push origin feat-local/);
+      assert.equal(called, 0, 'gh must not be handed an unpushed head');
+    } finally {
+      githubProvider.createPR = prev;
+    }
+  });
+
+  it('POST validation: pushed local branch still creates (no false positive)', async () => {
+    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'main', title: 'pushed one' });
+    assert.equal(r.status, 201, JSON.stringify(r.json));
+    assert.equal(r.json.pr.headRefName, 'feat-b');
+  });
+
+  it('assertBranchUsable only blocks an unpushed head on a fresh fetch', async () => {
+    const { assertBranchUsable } = await import('../lib/server.mjs');
+    const data = {
+      repo: 'o/r',
+      defaultBranch: 'main',
+      branches: [{ name: 'main', pushed: true }, { name: 'local-only', pushed: false }, { name: 'api-branch' }],
+    };
+    assert.throws(
+      () => assertBranchUsable({ ...data, fetchOk: true }, 'local-only', 'main'),
+      (e) => e.code === 'BRANCH_NOT_FOUND' && /git push origin local-only/.test(e.message) && e.defaultBranch === 'main',
+      'fresh fetch + local-only head → push hint',
+    );
+    // a failed fetch leaves remote-tracking refs stale enough to lie — don't block
+    assert.doesNotThrow(() => assertBranchUsable({ ...data, fetchOk: false }, 'local-only', 'main'));
+    // API branch lists carry no `pushed` field → unknown, don't block
+    assert.doesNotThrow(() => assertBranchUsable({ ...data, fetchOk: undefined }, 'api-branch', 'main'));
+    assert.doesNotThrow(() => assertBranchUsable({ ...data, fetchOk: true }, 'main', 'api-branch'));
+    assert.throws(() => assertBranchUsable({ ...data, fetchOk: true }, 'nope', 'main'), (e) => e.code === 'BRANCH_NOT_FOUND');
+    assert.throws(() => assertBranchUsable({ ...data, fetchOk: true }, 'main', 'nope'), (e) => e.code === 'BRANCH_NOT_FOUND');
+    // base may be the default with no branch entry of its own
+    assert.doesNotThrow(() => assertBranchUsable({ ...data, branches: [{ name: 'main', pushed: true }], defaultBranch: 'develop', fetchOk: true }, 'main', 'develop'));
+  });
+
+  it('POST push sends a local-only branch to origin and clears the flag', async () => {
+    const before = await req('GET', '/api/repos/o/r/branches');
+    assert.equal((before.json.branches || []).find((b) => b.name === 'feat-local').pushed, false, 'fixture starts unpushed');
+    const r = await req('POST', '/api/repos/o/r/push', { branch: 'feat-local' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.ok, true);
+    assert.equal(r.json.branch, 'feat-local');
+    const after = await req('GET', '/api/repos/o/r/branches');
+    assert.equal((after.json.branches || []).find((b) => b.name === 'feat-local').pushed, true, 'push must flip the flag the banner reads');
+  });
+
+  it('POST push rejects an unknown branch', async () => {
+    const r = await req('POST', '/api/repos/o/r/push', { branch: 'nope-zzz' });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, 'BRANCH_NOT_FOUND');
+  });
+
+  it('POST push rejects a name shaped like a git option before fetching', async () => {
+    const r = await req('POST', '/api/repos/o/r/push', { branch: '--force' });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, 'BAD_BRANCH');
+  });
+
+  it('POST push requires a branch', async () => {
+    const r = await req('POST', '/api/repos/o/r/push', {});
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, 'BAD_ARGS');
   });
 
   it('POST maps ALREADY_EXISTS to 409', async () => {
@@ -317,6 +403,7 @@ describe('server branches auth gate', () => {
     try {
       assert.equal((await proxied('GET', '/api/repos/o/r/branches')).status, 401);
       assert.equal((await proxied('POST', '/api/prs/create', { repo: 'o/r', head: 'a', base: 'main', title: 't' })).status, 401);
+      assert.equal((await proxied('POST', '/api/repos/o/r/push', { branch: 'a' })).status, 401);
     } finally {
       await new Promise((r) => srv.close(r));
       if (prevCfg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevCfg;

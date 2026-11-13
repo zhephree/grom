@@ -32,6 +32,9 @@ export async function ensureBranches(repo, opts = {}) {
 				openPrMap: j.openPrMap || {},
 				prsIncomplete: !!(j.prsIncomplete || j.timings?.prsRaced),
 				source: j.source || 'api',
+				// only the local path reports it; false means the pushed flags
+				// are computed from stale remote refs and can't be trusted
+				fetchOk: j.fetchOk === true,
 				warning: j.warning || null,
 				timings: j.timings || null,
 				scm: j.scm || getRepoScmHost(repo).scm,
@@ -53,6 +56,7 @@ export async function ensureBranches(repo, opts = {}) {
 				openPrBranches: [],
 				prsIncomplete: true,
 				source: 'api',
+				fetchOk: false,
 				warning: String(e.message || e).slice(0, 300),
 				timings: null,
 				scm: getRepoScmHost(repo).scm,
@@ -130,6 +134,10 @@ export function pickBannerCandidate(data) {
 			b.name !== data.defaultBranch &&
 			!b.hasOpenPr &&
 			!branchHasMergedPr(data.repo, b.name) &&
+			// an unpushed branch can't be PR'd at all — nudging for one just
+			// leads to the modal's push warning. Only trust the flag when the
+			// fetch behind it succeeded.
+			!(data.fetchOk && b.pushed === false) &&
 			(b.lastCommitAt || 0) > dayAgo &&
 			b.aheadOfBase !== false,
 	);
@@ -252,11 +260,23 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			warnEl.textContent = kind === 'ok' ? '' : text;
 			return kind;
 		};
+		// same, for messages built from esc()'d HTML — only the push button
+		const setHtml = (kind, html) => {
+			warnEl.className = `create-pr-warn${kind === 'ok' ? ' is-hidden' : ` is-${kind}`}`;
+			warnEl.innerHTML = kind === 'ok' ? '' : html;
+			return kind;
+		};
 		if (!h || !b) return set('ok');
 		if (h === b)
 			return set(
 				'error',
 				'Head and base are the same branch — pick a different branch.',
+			);
+		const meta = (data.branches || []).find((x) => x.name === h);
+		if (data.fetchOk && meta && meta.pushed === false)
+			return setHtml(
+				'error',
+				`${esc(h)} exists locally but isn't on the remote — push it to open a PR. <button type="button" class="btn btn--slim" data-push-branch="${esc(h)}">Push ${esc(h)}</button>`,
 			);
 		const openInfo = (data.openPrMap || {})[h];
 		if (openInfo || (data.openPrBranches || []).includes(h)) {
@@ -271,7 +291,6 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				'warn',
 				`${h} already has a merged PR — creating again will likely come up empty.`,
 			);
-		const meta = (data.branches || []).find((x) => x.name === h);
 		if (meta && meta.aheadOfBase === false)
 			return set(
 				'error',
@@ -303,6 +322,55 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				genBtn.disabled = true;
 		}
 	};
+	const pushBranchFromModal = async (h) => {
+		if (!h) return;
+		const btn = document
+			.getElementById('createPrWarn')
+			?.querySelector('[data-push-branch]');
+		if (btn) {
+			btn.disabled = true;
+			btn.textContent = 'Pushing…';
+		}
+		try {
+			const r = await fetch(`/api/repos/${repo}/push`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ branch: h }),
+			});
+			const j = await r.json().catch(() => ({}));
+			if (!r.ok)
+				throw new Error(j.error || 'push failed (' + r.status + ')');
+			// it landed — patch what the modal and the 60s cache already hold
+			// instead of refetching, which would re-run listPRs for nothing.
+			const mark = (d) => {
+				const b = (d?.branches || []).find((x) => x.name === h);
+				if (b) b.pushed = true;
+			};
+			mark(data);
+			mark(window._branchesCache?.get(repo)?.data);
+			showToast(`${h} pushed to origin`, 2500);
+			refreshWarningAndGen();
+		} catch (e) {
+			showToast(
+				`Push failed: ${String(e.message || e).slice(0, 160)}`,
+				4000,
+			);
+			if (btn) {
+				btn.disabled = false;
+				btn.textContent = `Push ${h}`;
+			}
+		}
+	};
+	// delegate once per rendered modal — the banner's innerHTML is rewritten
+	// on every warning refresh, so binding per render would stack listeners
+	const warnBox = document.getElementById('createPrWarn');
+	if (warnBox && !warnBox.dataset.pushBound) {
+		warnBox.dataset.pushBound = '1';
+		warnBox.addEventListener('click', (e) => {
+			const btn = e.target.closest?.('[data-push-branch]');
+			if (btn) pushBranchFromModal(btn.getAttribute('data-push-branch'));
+		});
+	}
 	document.getElementById('createPrHead')?.addEventListener('change', () => {
 		refreshWarningAndGen();
 		const h = document.getElementById('createPrHead')?.value || '';
