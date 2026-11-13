@@ -139,7 +139,7 @@ export function pickBannerCandidate(data) {
 			// fetch behind it succeeded.
 			!(data.fetchOk && b.pushed === false) &&
 			(b.lastCommitAt || 0) > dayAgo &&
-			b.aheadOfBase !== false,
+			b.aheadOfBase === true,
 	);
 	if (!cands.length) return null;
 	cands.sort((a, b) => {

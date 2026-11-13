@@ -234,11 +234,16 @@ describe('server branches + create', () => {
     assert.equal(r.status, 400);
   });
 
-  it('runs ahead-of-base only on the 10 newest candidates', async () => {
+  it('runs ahead-of-base for recent candidates (24h filter)', async () => {
     const { fetchBranchesForRepo } = await import('../lib/server.mjs');
-    // 15 branches, newest first — none with open PRs, none is the default
+    // 15 branches, newest first — first 10 are recent (<24h), last 5 are old (>24h).
+    // Only recent non-default, no-PR branches should be checked.
     const now = Math.floor(Date.now() / 1000);
-    const lines = Array.from({ length: 15 }, (_, i) => `b${i}|${now - i * 60}|sha${i}|refs/heads/b${i}`);
+    const dayAgo = now - 24 * 3600;
+    const lines = [
+      ...Array.from({ length: 10 }, (_, i) => `b${i}|${now - i * 60}|sha${i}|refs/heads/b${i}`),
+      ...Array.from({ length: 5 }, (_, i) => `old${i}|${dayAgo - 3600 - i * 60}|sha${i}|refs/heads/old${i}`),
+    ];
     let aheadCalls = 0;
     const execFn = async (args) => {
       const cmd = args.join(' ');
@@ -248,20 +253,21 @@ describe('server branches + create', () => {
         aheadCalls++;
         return { stdout: 'abc\n' };
       }
-      if (cmd.includes('merge-base') || cmd.includes('rev-list')) {
+      if (cmd.includes('rev-list')) {
         aheadCalls++;
-        if (cmd.includes('rev-list')) return { stdout: '1\n' };
-        return { stdout: '' };
+        return { stdout: '1\n' };
       }
       return { stdout: '' };
     };
     const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
     assert.equal(data.branches.length, 15);
-    // 10 shortlisted × (rev-parse + merge-base + rev-list) — not 15 × 3
-    assert.ok(aheadCalls <= 30, `expected <= 30 git calls, got ${aheadCalls}`);
+    // 10 recent × (rev-parse + rev-list) = 20 calls; old ones skipped
+    assert.ok(aheadCalls <= 22, `expected <= 22 git calls, got ${aheadCalls}`);
     const byName = new Map(data.branches.map((b) => [b.name, b]));
     assert.equal(byName.get('b0').aheadOfBase, true);
-    assert.equal(byName.get('b14').aheadOfBase, undefined);
+    assert.equal(byName.get('b9').aheadOfBase, true);
+    assert.equal(byName.get('old0').aheadOfBase, undefined);
+    assert.equal(byName.get('old4').aheadOfBase, undefined);
   });
 
   it('awaitFetch waits for the fetch (create-path strictness)', async () => {
