@@ -11,7 +11,7 @@ Default bug/scm is `github` so a fresh clone works with just `gh`. Per-repo over
 ## Commands
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 289 tests
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json (npm's shell expands it; quoted dies on node 20), 641 tests
 npm link                          # makes `grom` available locally
 grom init                      # writes ~/.config/grom/config.json from config.example.json
 grom status --json
@@ -106,7 +106,7 @@ bin/grom
 ## Testing
 
 ```sh
-npm test                          # node --test test/*.test.mjs — unquoted glob in package.json, 202 tests (npm's shell expands it; quoted dies on node 20, bare `node --test test/` breaks on node 25)
+npm test                          # node --test test/*.test.mjs — unquoted glob in package.json, 641 tests (npm's shell expands it; quoted dies on node 20, bare `node --test test/` breaks on node 25)
 node --test test/state.test.mjs   # single suite
 ```
 
