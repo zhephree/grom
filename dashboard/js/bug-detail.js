@@ -231,7 +231,17 @@ export async function renderBug() {
 	}
 	if (!bug) {
 		try {
-			const r = await fetch(`/api/bugs/${encodeURIComponent(bugId)}`);
+			// GROM-21: pass ?repo= when known — closed grom issues are in no
+			// overview, and the server probes that repo's grom store first.
+			const hint =
+				S.globalRepo || S.selectedRepo || S.pendingGlobalRepo || '';
+			const qs =
+				hint && hint.includes('/')
+					? `?repo=${encodeURIComponent(hint)}`
+					: '';
+			const r = await fetch(
+				`/api/bugs/${encodeURIComponent(bugId)}${qs}`,
+			);
 			if (r.ok) bug = await r.json();
 		} catch {}
 	}

@@ -131,6 +131,42 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 		assert.equal(count(bare, /<a[\s>]/g), 1, bare);
 	});
 
+	it('bare grom-N links to the internal bug view, once (GROM-21)', () => {
+		const { linkifyIssues } = loadLinkify();
+		const out = linkifyIssues(
+			'<p>see GROM-21 and grom-22</p>',
+			'o/r',
+			'github',
+		);
+		assert.equal(count(out, /<a[\s>]/g), 2, out);
+		assert.equal(count(out, /↗/g), 2, out);
+		// caps display text, lowercase id in href + data-nav-bug for SPA nav
+		assert.ok(
+			out.includes(
+				'<a href="/bugs/grom-21" data-nav-bug="grom-21">GROM-21 ↗</a>',
+			),
+			out,
+		);
+		assert.ok(
+			out.includes(
+				'<a href="/bugs/grom-22" data-nav-bug="grom-22">GROM-22 ↗</a>',
+			),
+			out,
+		);
+		const closes = linkifyIssues('<p>Closes grom-21</p>', 'o/r', 'github');
+		assert.equal(count(closes, /<a[\s>]/g), 1, closes);
+	});
+
+	it('grom refs in code blocks stay plain text (GROM-21)', () => {
+		const { linkifyIssues } = loadLinkify();
+		const code = linkifyIssues(
+			'<p><code>Closes grom-21</code></p>',
+			'o/r',
+			'github',
+		);
+		assert.ok(!/<a[\s>]/g.test(code), code);
+	});
+
 	it('keyword without space (Fixes#5) still links via the keyword pass', () => {
 		const { linkifyIssues } = loadLinkify();
 		const out = linkifyIssues('<p>Fixes#5</p>', 'o/r', 'github');
@@ -168,6 +204,27 @@ describe('dashboard prLinkedIssueIdsOf ignores code spans', () => {
 		assert.deepEqual(
 			prLinkedIssueIdsOf({ body: 'real Closes #7 plus `Closes #8`' }),
 			['7'],
+		);
+	});
+
+	it('Closes grom-N is close-linked, bare grom-N is not (GROM-21)', () => {
+		const { prLinkedIssueIdsOf } = loadLinkedIds();
+		assert.deepEqual(prLinkedIssueIdsOf({ body: 'Closes grom-21' }), [
+			'grom-21',
+		]);
+		assert.deepEqual(
+			prLinkedIssueIdsOf({ body: 'fixes GROM-21 and Resolves: grom-22' }),
+			['grom-21', 'grom-22'],
+		);
+		assert.deepEqual(
+			prLinkedIssueIdsOf({ body: 'bare grom-21 is not a close' }),
+			[],
+		);
+		assert.deepEqual(
+			prLinkedIssueIdsOf({
+				body: 'real Closes grom-21 plus `Closes grom-22`',
+			}),
+			['grom-21'],
 		);
 	});
 });
