@@ -5,7 +5,7 @@ import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
-import { load, pruneBugFromOverview } from './overview-store.js';
+import { load, pruneBugFromOverview, seedCreatedIssue } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks, renderTaskBar } from './tasks.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
 
@@ -223,9 +223,17 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			showToast(
 				`${j.issue?.id || 'issue'} created ✓${j.warning ? ' · ' + j.warning : ''}`,
 			);
-			await load({ isAuto: true });
-			render();
-			updateChrome();
+			let seeded = false;
+			try { seeded = !!seedCreatedIssue(repo, j.issue); } catch {}
+			if (seeded) {
+				render();
+				updateChrome();
+				load({ isAuto: true }).then(() => { render(); updateChrome(); }).catch(() => {});
+			} else {
+				await load({ isAuto: true });
+				render();
+				updateChrome();
+			}
 		} catch (e) {
 			out.innerHTML = `<span class="form-error">${esc(e.message)}</span>`;
 			doBtn.disabled = false;
