@@ -98,7 +98,8 @@ export function scmIssueUrl(repo, n, scm, host) {
 	return `https://github.com/${repo}/issues/${n}`;
 }
 // Effective linked bug for a PR: explicit detailBugId first, else the first
-// "Closes #n" mapped to a bug id (forgejo -> forgejo-N, else gh-N). Mirrors
+// "Closes #n" mapped to a bug id (forgejo -> forgejo-N, else gh-N), or the
+// first "Closes grom-N" verbatim (GROM-21: same on every SCM). Mirrors
 // prLinkedBugId() in lib/scm/base.mjs for cached PRs that predate linkedBugId.
 export function prLinkedIssueIdsOf(pr) {
 	if (!pr) return [];
@@ -114,11 +115,17 @@ export function prLinkedIssueIdsOf(pr) {
 		.replace(/```[\s\S]*?(?:```|$)/g, '')
 		.replace(/`[^`\n]+`/g, '');
 	if (!body) return [];
-	return [
+	// GROM-21: `Closes grom-21` is a close-linked grom issue, same as `Closes #N`.
+	const ids = [
 		...body.matchAll(
 			/\b(?:closes?|closed|closing|fix(?:es|ed)?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*#(\d+)/gi,
 		),
 	].map((m) => m[1]);
+	for (const m of body.matchAll(
+		/\b(?:closes?|closed|closing|fix(?:es|ed)?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*grom-(\d+)\b/gi,
+	))
+		ids.push(`grom-${m[1].toLowerCase()}`);
+	return ids;
 }
 export function prLinkedBugIdOf(pr, scm) {
 	if (!pr) return null;
@@ -126,6 +133,8 @@ export function prLinkedBugIdOf(pr, scm) {
 	if (pr.detailBugId) return pr.detailBugId;
 	const ids = prLinkedIssueIdsOf(pr);
 	if (!ids.length) return null;
+	// GROM-21: a grom id is terminal — `Closes grom-21` resolves to grom-21 on every SCM.
+	if (/^grom-\d+$/i.test(ids[0])) return ids[0].toLowerCase();
 	return String(scm || 'github').toLowerCase() === 'forgejo'
 		? `forgejo-${ids[0]}`
 		: `gh-${ids[0]}`;
@@ -159,6 +168,18 @@ export function linkifyIssues(html, repo, scm, host) {
 		(_, kw, n) =>
 			`${kw}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
 	);
+	// GROM-21: bare `grom-21` links to the internal bug view via the app's
+	// data-nav-bug delegation (same-tab SPA nav, like queue rows) — not a
+	// full-page load. Display is normalized to caps (GROM-21); the href
+	// carries the id for contextmenu/copy-link. Runs last: the #n passes
+	// above can't match inside its output (no `#`), and it can't match
+	// inside theirs (no `grom-`), so neither order nests anchors. The match
+	// is strictly word chars — no escaping needed.
+	s = s.replace(/\b(grom-\d+)\b/gi, (_, id) => {
+		const bug = String(id).toLowerCase();
+		const label = String(id).toUpperCase();
+		return `<a href="/bugs/${bug}" data-nav-bug="${bug}">${label} ↗</a>`;
+	});
 	s = s.replace(/\u0000LINKTAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;
 }

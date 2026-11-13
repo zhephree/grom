@@ -31,6 +31,13 @@ describe('scm extractBugId parity', () => {
       assert.equal(fn(body), 'gh-123', name);
     }
   });
+  it('all providers extract grom-<n> issue ids case-insensitively (GROM-21)', () => {
+    for (const [name, fn] of Object.entries(providers)) {
+      assert.equal(fn('Closes grom-21'), 'grom-21', name);
+      assert.equal(fn('Fixes GROM-21 — real work'), 'grom-21', name);
+      assert.equal(fn('only `grom-21` in ticks'), null, name);
+    }
+  });
   it('returns null when no id present', () => {
     for (const [name, fn] of Object.entries(providers)) {
       assert.equal(fn(null), null, name);

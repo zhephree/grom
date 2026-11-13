@@ -55,6 +55,24 @@ describe('PR closes-links are linked bugs', () => {
     assert.equal(closesToBugId([], 'github'), null);
   });
 
+  it('prLinkedBugId resolves grom ids verbatim on every SCM (GROM-21)', async () => {
+    const base = await import('../lib/scm/base.mjs');
+    const gh = { name: 'github', extractBugId: () => null, extractLinkedIssueIds: base.extractLinkedIssueIdsFromBody };
+    const fj = { name: 'forgejo', extractBugId: () => null, extractLinkedIssueIds: base.extractLinkedIssueIdsFromBody };
+    assert.equal(base.prLinkedBugId({ body: 'Closes grom-21' }, gh), 'grom-21');
+    assert.equal(base.prLinkedBugId({ body: 'fixes GROM-21 and Resolves: Grom-22' }, fj), 'grom-21');
+    assert.equal(base.prLinkedBugId({ body: 'bare grom-21 is not a close' }, gh), null);
+    // first-id order preserved: gh still wins when it comes first
+    assert.equal(base.prLinkedBugId({ body: 'Closes #7 and grom-21' }, gh), 'gh-7');
+    assert.deepEqual(base.prLinkedIssueIds({ body: 'Closes grom-21, Fixes #12' }, gh), ['12', 'grom-21']);
+  });
+
+  it('closesToBugId passes grom ids through (GROM-21)', async () => {
+    const closesToBugId = (await import('../lib/scm/base.mjs')).closesToBugId;
+    assert.equal(closesToBugId(['grom-21'], 'github'), 'grom-21');
+    assert.equal(closesToBugId(['GROM-21'], 'forgejo'), 'grom-21');
+  });
+
   it('code spans are not linked bugs on any provider (GH #145 phantom gh-123)', async () => {
     const gh = await import('../lib/scm/github.mjs');
     const gl = await import('../lib/scm/gitlab.mjs');
