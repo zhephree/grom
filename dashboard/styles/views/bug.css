@@ -1,6 +1,14 @@
 .bug-detail-layout {
 	max-width: 100%;
 	box-sizing: border-box;
+	padding-bottom: var(--bottom-pad, 32px);
+	transition: padding-bottom 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bug-detail-layout {
+		transition: none;
+	}
 }
 .bug-detail-layout > div {
 	min-width: 0;

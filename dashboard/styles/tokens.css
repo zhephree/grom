@@ -119,6 +119,9 @@
 	--space-sm: 8px;
 	--space-md: 16px;
 	--space-lg: 24px;
+	--task-lift: 0px;
+	--toast-lift: 0px;
+	--bottom-pad: 32px;
 
 	/* semantic — reference raw only */
 	--page-background: var(--white);

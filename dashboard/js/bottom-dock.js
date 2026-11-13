@@ -1,0 +1,123 @@
+// bottom-dock.js — lift math for task bar / toast vs sticky save & autofix (GROM-2)
+let _raf = null;
+let _io = null;
+let _ro = null;
+let _saveIntersect = false;
+let _bugIntersect = false;
+let _observed = new Set();
+
+function _els() {
+	return {
+		bar: document.getElementById('taskBar'),
+		save: document.getElementById('config-global-save'),
+		bug: document.querySelector('.x-bug-66'),
+	};
+}
+
+function _isIntersecting(el) {
+	if (!el) return false;
+	const r = el.getBoundingClientRect();
+	return r.bottom > window.innerHeight - 2 && r.top < window.innerHeight;
+}
+
+export function updateDock() {
+	const { bar, save, bug } = _els();
+	const barH =
+		bar && bar.classList.contains('is-visible') ? bar.offsetHeight : 0;
+	const saveH = save ? save.offsetHeight : 0;
+	const bugH = bug ? bug.offsetHeight : 0;
+	let taskLift = 0;
+	if (save && saveH) {
+		const inter = _io ? _saveIntersect : _isIntersecting(save);
+		if (inter) taskLift = Math.max(taskLift, saveH + 16);
+	}
+	if (bug && bugH) {
+		const inter = _io ? _bugIntersect : _isIntersecting(bug);
+		if (inter) taskLift = Math.max(taskLift, bugH + 16);
+	}
+	const toastLift = barH ? barH + 12 : 0;
+	const bottomPad = taskLift ? taskLift + 32 : 32;
+	try {
+		document.documentElement.style.setProperty(
+			'--task-lift',
+			taskLift + 'px',
+		);
+		document.documentElement.style.setProperty(
+			'--toast-lift',
+			toastLift + 'px',
+		);
+		document.documentElement.style.setProperty(
+			'--bottom-pad',
+			bottomPad + 'px',
+		);
+	} catch {}
+}
+
+export function scheduleDockUpdate() {
+	if (_raf != null) return;
+	_raf = requestAnimationFrame(() => {
+		_raf = null;
+		updateDock();
+		_reobserve();
+	});
+}
+
+function _reobserve() {
+	if (!_io && !_ro) return;
+	const { save, bug, bar } = _els();
+	for (const el of [save, bug, bar]) {
+		if (!el) continue;
+		if (_observed.has(el)) continue;
+		try {
+			if (_io && (el === save || el === bug)) _io.observe(el);
+		} catch {}
+		try {
+			if (_ro) _ro.observe(el);
+		} catch {}
+		_observed.add(el);
+	}
+}
+
+export function setupDockObservers() {
+	if (typeof IntersectionObserver !== 'undefined') {
+		try {
+			_io = new IntersectionObserver(
+				(entries) => {
+					for (const e of entries) {
+						if (e.target.id === 'config-global-save')
+							_saveIntersect = e.isIntersecting;
+						else _bugIntersect = e.isIntersecting;
+					}
+					scheduleDockUpdate();
+				},
+				{ root: null, threshold: 0 },
+			);
+		} catch {
+			_io = null;
+		}
+	}
+	if (typeof ResizeObserver !== 'undefined') {
+		try {
+			_ro = new ResizeObserver(() => scheduleDockUpdate());
+		} catch {
+			_ro = null;
+		}
+	}
+	try {
+		window.addEventListener('scroll', scheduleDockUpdate, {
+			passive: true,
+		});
+		window.addEventListener('resize', scheduleDockUpdate);
+	} catch {}
+	_reobserve();
+	scheduleDockUpdate();
+}
+
+export function teardownDockForViewSwitch() {
+	if (_raf != null) {
+		try {
+			cancelAnimationFrame(_raf);
+		} catch {}
+		_raf = null;
+	}
+}

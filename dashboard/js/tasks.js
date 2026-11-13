@@ -10,6 +10,7 @@ import {
 	prunePrFromOverview,
 	load,
 } from './overview-store.js';
+import { scheduleDockUpdate } from './bottom-dock.js';
 
 export function taskTypeLabel(t) {
 	const m = {
@@ -212,31 +213,52 @@ export function taskRowHtml(t) {
 	h += '</div></div>';
 	return h;
 }
+let _taskBarExitTimer = null;
 export function renderTaskBar() {
 	const bar = document.getElementById('taskBar');
 	if (!bar) return;
 	const active = S.tasksCache.filter(isTaskActive);
-	const recent = S.tasksCache.filter((t) => !isTaskActive(t)).slice(0, 10);
-	if (!active.length && !recent.length) {
-		bar.classList.remove('is-visible');
-		bar.innerHTML = '';
+	if (!active.length) {
+		if (bar.classList.contains('is-visible')) {
+			bar.classList.remove('is-visible');
+			bar.classList.add('is-exiting');
+			if (_taskBarExitTimer) clearTimeout(_taskBarExitTimer);
+			_taskBarExitTimer = setTimeout(() => {
+				bar.classList.remove('is-exiting');
+				bar.innerHTML = '';
+				_taskBarExitTimer = null;
+				scheduleDockUpdate();
+			}, 160);
+		} else if (!bar.classList.contains('is-exiting')) {
+			bar.innerHTML = '';
+			bar.classList.remove('is-visible');
+		}
+		scheduleDockUpdate();
 		return;
 	}
+	if (_taskBarExitTimer) {
+		clearTimeout(_taskBarExitTimer);
+		_taskBarExitTimer = null;
+	}
+	bar.classList.remove('is-exiting');
 	bar.classList.add('is-visible');
 	bar.classList.toggle('is-expanded', S.taskBarExpanded);
-	let head = '';
-	if (active.length) {
-		const f = active[0];
-		head = `<span class="spinner spinner--sm"></span><span class="task-bar__title">${active.length} running · ${esc(taskTypeLabel(f))} ${esc(taskProgressText(f))}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}</span>`;
-	} else {
-		head = `<span class="task-bar__title">No running tasks · ${recent.length} recent</span>`;
-	}
+	const f = active[0];
+	const head = `<span class="spinner spinner--sm"></span><span class="task-bar__title">${active.length} running · ${esc(taskTypeLabel(f))} ${esc(taskProgressText(f))}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}</span>`;
 	let h = `<div class="task-bar__head">${head}<button class="task-bar__toggle" data-task="toggle">${S.taskBarExpanded ? 'Collapse' : 'Expand'}</button></div>`;
 	h += '<div class="task-bar__drawer">';
 	for (const t of active) h += taskRowHtml(t);
-	for (const t of recent) h += taskRowHtml(t);
 	h += `<div class="task-bar__foot"><button class="task-bar__toggle" data-task="all">View all →</button></div></div>`;
 	bar.innerHTML = h;
+	scheduleDockUpdate();
+}
+export function clearTaskBarExit() {
+	if (_taskBarExitTimer) {
+		clearTimeout(_taskBarExitTimer);
+		_taskBarExitTimer = null;
+	}
+	const bar = document.getElementById('taskBar');
+	if (bar) bar.classList.remove('is-exiting');
 }
 export function renderTasksView() {
 	const active = S.tasksCache.filter(isTaskActive);

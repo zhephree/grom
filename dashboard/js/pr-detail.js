@@ -1,5 +1,6 @@
 // pr-detail.js — PR detail view (diff, conflicts, merge/deploy/actions) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
+import { scheduleDockUpdate } from './bottom-dock.js';
 import {
 	esc,
 	fmtAge,
@@ -80,6 +81,7 @@ export async function renderPR() {
 		}
 		if (!pr) {
 			$app.innerHTML = `<div class="x-pr-13"><div class="meta">PR not found</div><button class="btn" id="backBtn">← PRs</button></div>`;
+			scheduleDockUpdate();
 			document
 				.getElementById('backBtn')
 				?.addEventListener('click', () => {
@@ -375,6 +377,7 @@ export async function renderPR() {
 		h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub">${esc(_linkedBug ? `close ${_linkedBug} --state resolved` : 'no linked bug on this PR')}${_linkedIssues.length ? ` · Closes ${_linkedIssues.map((n) => '#' + n).join(' ')}` : ''}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
 		h += `<div class="x-pr-44"><a class="btn x-pr-45" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div></div></div>`;
 		$app.innerHTML = h;
+		scheduleDockUpdate();
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'prs';
 			pushUrl();
