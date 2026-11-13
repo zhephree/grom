@@ -32,8 +32,8 @@ export async function ensureBranches(repo, opts = {}) {
 				openPrMap: j.openPrMap || {},
 				prsIncomplete: !!(j.prsIncomplete || j.timings?.prsRaced),
 				source: j.source || 'api',
-				// only the local path reports it; false means the pushed flags
-				// are computed from stale remote refs and can't be trusted
+				// false only when the fetch itself failed; a raced fetch still
+				// reflects the last good refs, so `pushed` stays usable
 				fetchOk: j.fetchOk === true,
 				warning: j.warning || null,
 				timings: j.timings || null,
