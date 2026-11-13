@@ -756,6 +756,26 @@
 	background: var(--white);
 	color: var(--black);
 	border-color: var(--white);
+	transition:
+		background 120ms ease,
+		border-color 120ms ease,
+		box-shadow 120ms ease;
+}
+/* GROM-27: the generic .btn:hover paints button-background-hover-color, which
+is near-black in dark mode — illegible under this button's black text. Keep
+the white-button hover (light bg, dark text) in both themes. */
+.btn--rail-light:hover:not(:disabled) {
+	background: var(--button-background-hover-color);
+	border-color: color-mix(
+		in oklch,
+		var(--white) calc(100% - var(--button-secondary-border-hover-mix)),
+		black
+	);
+	box-shadow: var(--button-secondary-shadow-hover);
+}
+.btn--rail-light:active:not(:disabled) {
+	transform: translateY(1px);
+	box-shadow: var(--button-secondary-shadow-active);
 }
 .btn--rail-light-dim {
 	background: var(--surface-background);
