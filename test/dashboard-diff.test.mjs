@@ -140,6 +140,63 @@ describe('dashboard diff renderer', () => {
 		assert.match(block[1], /overflow:\s*hidden/, 'gutters never stretch');
 	});
 
+	it('long lines wrap by default and scroll per-file under .is-nowrap (GROM-14)', () => {
+		const __dirname = path.dirname(fileURLToPath(import.meta.url));
+		const css = fs.readFileSync(
+			path.join(__dirname, '..', 'dashboard/styles/components/diff.css'),
+			'utf8',
+		);
+		// Default mode: text wraps inside the pane so the page never scrolls
+		// horizontally, with the flex column sized so long tokens can shrink.
+		const textBlocks = [...css.matchAll(/\.diff-text\s*{([^}]*)}/g)].map(
+			(m) => m[1],
+		);
+		assert.ok(
+			textBlocks.some(
+				(b) =>
+					/white-space:\s*pre-wrap/.test(b) &&
+					/overflow-wrap:\s*anywhere/.test(b) &&
+					/flex:\s*1/.test(b) &&
+					/min-width:\s*0/.test(b),
+			),
+			'.diff-text must wrap (pre-wrap + anywhere) inside a shrinkable column',
+		);
+		assert.match(
+			css,
+			/\.diff-line--hunk\s*{[^}]*white-space:\s*pre-wrap/s,
+			'hunk headers wrap too',
+		);
+		// .is-nowrap: pre restored, rows size to content so add/del backgrounds
+		// fill the scrolled width, and each file block scrolls instead of the page.
+		assert.match(
+			css,
+			/\.diff-wrap\.is-nowrap \.diff-text[^{]*{[^}]*white-space:\s*pre/s,
+			'nowrap mode restores pre',
+		);
+		assert.match(
+			css,
+			/\.diff-wrap\.is-nowrap \.diff-line\s*{[^}]*width:\s*max-content/s,
+			'nowrap rows size to content',
+		);
+		assert.match(
+			css,
+			/\.diff-wrap\.is-nowrap \.file-pre\s*{[^}]*overflow-x:\s*auto/s,
+			'nowrap scrolls the file block, not the page',
+		);
+		// Toggle wiring: header switch + persisted mode + wrapper class toggle.
+		const detail = fs.readFileSync(
+			path.join(__dirname, '..', 'dashboard/js/pr-detail.js'),
+			'utf8',
+		);
+		assert.match(detail, /grom:diffWrap/, 'mode persists in localStorage');
+		assert.match(detail, /id="diffWrapToggle"/, 'header switch exists');
+		assert.match(
+			detail,
+			/classList\.toggle\('is-nowrap',\s*mode === 'nowrap'\)/,
+			'switch flips the wrapper class',
+		);
+	});
+
 	it('renderDiffLines renders one row per line with the right classes', () => {
 		const html = renderDiffLines('@@ hunk\n+add\n-del\n ctx');
 		const rows = html.match(/<div class="diff-line.*?<\/div>/g);

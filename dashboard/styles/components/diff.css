@@ -9,6 +9,8 @@
 	border-bottom: 1px solid var(--border-default);
 	padding: 3px 14px;
 	color: var(--diff-hunk-text);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 .diff-line--add {
@@ -47,7 +49,11 @@
 }
 
 .diff-text {
+	flex: 1;
+	min-width: 0;
 	font-family: 'JetBrains Mono';
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 .diff-text--add {
@@ -73,4 +79,23 @@
 	padding: 8px 14px;
 	border-top: 1px solid var(--border-default);
 	background: var(--surface-muted-background);
+}
+
+/* GROM-14 long-line handling: wrap above is the default; the Diff header
+   switch persists grom:diffWrap and adds .is-nowrap on the wrapper, which
+   restores pre and scrolls each file block horizontally instead. Rows size
+   to content there so add/del backgrounds fill the scrolled width. */
+.diff-wrap.is-nowrap .diff-text,
+.diff-wrap.is-nowrap .diff-line--hunk {
+	white-space: pre;
+	overflow-wrap: normal;
+}
+
+.diff-wrap.is-nowrap .diff-line {
+	width: max-content;
+	min-width: 100%;
+}
+
+.diff-wrap.is-nowrap .file-pre {
+	overflow-x: auto;
 }
