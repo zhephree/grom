@@ -102,21 +102,33 @@ export function markBranchHasOpenPr(repo, branchName) {
 		},
 	});
 }
-export function branchHasMergedPr(repo, branchName) {
-	// A branch whose PR already merged must never be nudged again. Git can't
-	// tell us (squash merges leave the branch tip intact, so ahead/behind
-	// checks still read it as "ahead") — only PR state knows. Overview's
-	// openPRs is "all open + recent 30", so a just-merged PR is in there.
-	// Absence of evidence suppresses nothing: stale/missing S.overview falls
-	// back to today's behavior rather than killing the nudge entirely.
+export function branchHasMergedPr(repo, branchName, branch) {
+	// A branch whose PR already merged must not be nudged again — unless it
+	// has new commits since the merge. Git can't tell us about squash merges
+	// (tip stays intact, so isAhead still reads true) — only PR state knows.
+	// But a branch that was merged and then had new commits pushed (e.g.
+	// fix/pr-push-state: PR #185 merged at 13:54, new commit at 16:06, now
+	// 2 ahead) should be nudged again. Check branch.lastCommitAt vs PR's
+	// updatedAt/mergedAt; if branch is newer than the merge, don't suppress.
+	// Overview's openPRs is "all open + recent 30", so a just-merged PR is
+	// in there. Absence of evidence suppresses nothing.
 	try {
 		const r = S.overview?.repos?.find((x) => x.repo === repo);
-		return (r?.openPRs || []).some(
-			(pr) =>
-				(pr.headRefName || pr.branch || pr.source_branch) ===
-					branchName &&
-				String(pr.state || 'OPEN').toUpperCase() === 'MERGED',
+		const pr = (r?.openPRs || []).find(
+			(p) =>
+				(p.headRefName || p.branch || p.source_branch) === branchName &&
+				String(p.state || 'OPEN').toUpperCase() === 'MERGED',
 		);
+		if (!pr) return false;
+		// If branch has a newer commit than the PR's merge time, it has new
+		// work since the merge — don't suppress the nudge.
+		if (branch && branch.lastCommitAt) {
+			const prTime = Date.parse(pr.updatedAt || pr.mergedAt || pr.closedAt || '');
+			if (prTime && Number.isFinite(prTime) && branch.lastCommitAt * 1000 > prTime + 60000) {
+				return false;
+			}
+		}
+		return true;
 	} catch {
 		return false;
 	}
@@ -133,7 +145,7 @@ export function pickBannerCandidate(data) {
 		(b) =>
 			b.name !== data.defaultBranch &&
 			!b.hasOpenPr &&
-			!branchHasMergedPr(data.repo, b.name) &&
+			!branchHasMergedPr(data.repo, b.name, b) &&
 			// an unpushed branch can't be PR'd at all — nudging for one just
 			// leads to the modal's push warning. Only trust the flag when the
 			// fetch behind it succeeded.
@@ -142,12 +154,7 @@ export function pickBannerCandidate(data) {
 			b.aheadOfBase === true,
 	);
 	if (!cands.length) return null;
-	cands.sort((a, b) => {
-		const aFix = /^fix\//i.test(a.name) ? 1 : 0;
-		const bFix = /^fix\//i.test(b.name) ? 1 : 0;
-		if (aFix !== bFix) return aFix - bFix;
-		return (b.lastCommitAt || 0) - (a.lastCommitAt || 0);
-	});
+	cands.sort((a, b) => (b.lastCommitAt || 0) - (a.lastCommitAt || 0));
 	return cands[0];
 }
 export function createPrBannerHtml(repo, data) {
@@ -286,7 +293,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				`A PR already exists for ${h} (${ref}) — creating again will be a duplicate.`,
 			);
 		}
-		if (branchHasMergedPr(repo, h))
+		if (branchHasMergedPr(repo, h, meta))
 			return set(
 				'warn',
 				`${h} already has a merged PR — creating again will likely come up empty.`,
