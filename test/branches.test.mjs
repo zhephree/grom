@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDefaultBranch, listLocalBranches, gitFetch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
+import { getDefaultBranch, listLocalBranches, gitFetch, pushBranch, assertPushableBranch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
 
 describe('git branches helper', () => {
   it('getDefaultBranch parses symbolic-ref', async () => {
@@ -40,6 +40,24 @@ describe('git branches helper', () => {
     assert.equal(out[1].name, 'feat-a');
     assert.equal(out[1].source, 'local');
     assert.equal(out[2].name, 'main');
+    // local-only branches are the ones gh pr create --head can't use
+    assert.equal(out[0].pushed, false, 'feat-b has no origin ref');
+    assert.equal(out[1].pushed, true, 'local wins source but the origin ref still counts');
+    assert.equal(out[2].pushed, false, 'main has no origin ref');
+  });
+
+  it('listLocalBranches marks pushed when the remote ref is listed after the local one', async () => {
+    const lines = [
+      'feat|1700000001|aaa1111|refs/heads/feat',
+      'feat|1700000000|bbb2222|refs/remotes/origin/feat',
+      'solo|1699999999|ccc3333|refs/heads/solo',
+    ];
+    const execFn = async () => ({ stdout: lines.join('\n') });
+    const out = await listLocalBranches('/tmp/x', { execFn });
+    const feat = out.find((b) => b.name === 'feat');
+    assert.equal(feat.source, 'local');
+    assert.equal(feat.pushed, true);
+    assert.equal(out.find((b) => b.name === 'solo').pushed, false);
   });
 
   it('listLocalBranches caps at 50', async () => {
@@ -56,6 +74,26 @@ describe('git branches helper', () => {
     const bad = await gitFetch('/tmp/x', { execFn: async () => { throw new Error('offline'); } });
     assert.equal(bad.ok, false);
     assert.match(bad.warning || '', /offline/);
+  });
+
+  it('assertPushableBranch accepts real refs, rejects option-shaped names', () => {
+    assert.equal(assertPushableBranch('bugs/display-issues'), 'bugs/display-issues');
+    assert.equal(assertPushableBranch('  feat-a  '), 'feat-a');
+    for (const bad of ['', '--force', '-b', 'a..b', 'a//b', 'bad branch', 'x.lock', 'trail.', 'trail/', '.hidden']) {
+      assert.throws(() => assertPushableBranch(bad), (e) => e.code === 'BAD_BRANCH', `expected BAD_BRANCH for ${JSON.stringify(bad)}`);
+    }
+  });
+
+  it('pushBranch pushes to origin and surfaces git stderr', async () => {
+    const calls = [];
+    const ok = await pushBranch('/repo', 'feat', { execFn: async (args) => { calls.push(args); return { stdout: 'new branch\n' }; } });
+    assert.deepEqual(ok, { ok: true, stdout: 'new branch' });
+    assert.deepEqual(calls[0], ['-C', '/repo', 'push', 'origin', 'feat']);
+    await assert.rejects(
+      pushBranch('/repo', 'feat', { execFn: async () => { throw Object.assign(new Error('nope'), { stderr: 'Permission denied (publickey)' }); } }),
+      (e) => e.code === 'PUSH_FAILED' && /Permission denied/.test(e.message),
+    );
+    await assert.rejects(pushBranch('', 'feat', {}), (e) => e.code === 'BAD_BRANCH');
   });
 
   it('isAheadOfBase true when rev-list count > 0', async () => {

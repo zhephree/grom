@@ -92,8 +92,12 @@
 	min-height: 180px;
 }
 /* inline base/head warning — shown above the title row when the pair
-   is the same branch, already has an open PR, was merged, or has no diff */
+   is the same branch, already has an open PR, was merged, has no diff,
+   or the head exists only locally (carries a Push button) */
 .create-pr-warn {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 	font-size: 12px;
 	padding: 8px 10px;
 	border-radius: var(--card-border-radius);
@@ -113,6 +117,9 @@
 	background: var(--banner-warn-background);
 	border-color: var(--banner-warn-border-color);
 	color: var(--banner-warn-text-color);
+}
+.create-pr-warn .btn--slim {
+	align-self: flex-start;
 }
 .pr-gen-row {
 	display: flex;
