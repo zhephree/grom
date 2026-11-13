@@ -278,6 +278,25 @@ describe('server branches + create', () => {
     assert.equal(data.branches.length, 1);
   });
 
+  // Must run before the hanging-fetch test below: ensureBackgroundFetch
+  // dedups per checkout, so a still-pending fetch from that test gets reused
+  // here and masks the failure this one exists to catch.
+  it('fetchOk is false only when the fetch itself fails', async () => {
+    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
+    const now = Math.floor(Date.now() / 1000);
+    const execFn = async (args) => {
+      const cmd = args.join(' ');
+      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\nmain|${now - 9999}|sha0|refs/heads/main\n` };
+      if (cmd.includes('fetch')) throw new Error('offline');
+      if (cmd.includes('rev-list')) return { stdout: '1\n' };
+      return { stdout: '' };
+    };
+    const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
+    assert.equal(data.fetchOk, false, 'a failed fetch must not trust the pushed flags');
+    assert.match(data.warning || '', /offline/);
+  });
+
   it('returns without waiting for a slow remote fetch', async () => {
     const { fetchBranchesForRepo } = await import('../lib/server.mjs');
     const now = Math.floor(Date.now() / 1000);
@@ -300,6 +319,9 @@ describe('server branches + create', () => {
     assert.equal(data.branches.length, 2);
     assert.equal(data.warning, null);
     assert.equal(data.timings.fetchRaced, true);
+    // a raced fetch still reflects the last good refs — the nudge banner must
+    // keep trusting `pushed`, or an unpushed branch gets suggested again
+    assert.equal(data.fetchOk, true, 'a raced fetch must not disable the pushed check');
   });
 
   it('returns without waiting for a slow PR list (degrades to unannotated)', async () => {
