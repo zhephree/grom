@@ -191,7 +191,8 @@ export async function renderPR() {
 			: '…';
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
 		const _statDels = _cachedStats ? `−${_cachedStats.dels}` : '…';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30" id="diffFileCount">${_statFiles}</span><span class="x-pr-34" id="diffAddCount">${_statAdds}</span><span class="x-pr-35" id="diffDelCount">${_statDels}</span></div></div><div class="x-pr-36" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
+		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30" id="diffFileCount">${_statFiles}</span><span class="x-pr-34" id="diffAddCount">${_statAdds}</span><span class="x-pr-35" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="x-pr-33">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="x-pr-36 diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
 		const isDraft = !!pr.isDraft;
 		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
@@ -378,6 +379,7 @@ export async function renderPR() {
 		h += `<div class="x-pr-44"><a class="btn x-pr-45" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div></div></div>`;
 		$app.innerHTML = h;
 		scheduleDockUpdate();
+		bindDiffWrapToggle();
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'prs';
 			pushUrl();
@@ -1728,6 +1730,38 @@ function updateDiffStats(diffText) {
 		const d = document.getElementById('diffDelCount');
 		if (d) d.textContent = `−${s.dels}`;
 	} catch {}
+}
+
+// GROM-14: long-line mode — 'wrap' (default) or 'nowrap' (per-file h-scroll).
+// Persisted so the choice survives re-renders and reloads; read before first
+// paint (renderPR seeds both the switch and .is-nowrap from it) to avoid a flash.
+export function getDiffWrapMode() {
+	try {
+		return localStorage.getItem('grom:diffWrap') === 'nowrap'
+			? 'nowrap'
+			: 'wrap';
+	} catch {
+		return 'wrap';
+	}
+}
+
+// Bound right after $app.innerHTML (not in bindDiffToggles, which waits on
+// the diff fetch) so the switch works while the diff is still loading. The
+// dataset guard makes repeat binds a no-op; the handler itself is idempotent
+// (mode derives from checkbox state), so it can never desync the class.
+function bindDiffWrapToggle() {
+	const el = document.getElementById('diffWrapToggle');
+	if (!el || el.dataset.bound) return;
+	el.dataset.bound = '1';
+	el.addEventListener('change', (e) => {
+		const mode = e.target.checked ? 'wrap' : 'nowrap';
+		try {
+			localStorage.setItem('grom:diffWrap', mode);
+		} catch {}
+		document
+			.getElementById('diffWrap')
+			?.classList.toggle('is-nowrap', mode === 'nowrap');
+	});
 }
 
 export function bindDiffToggles() {
