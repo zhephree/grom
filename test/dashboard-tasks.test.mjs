@@ -26,12 +26,14 @@ describe('dashboard task queue surface', () => {
   });
 
   it('bar CSS uses fixed card + state classes, no inline styles', () => {
-    assert.match(COMPONENTS, /\.task-bar\s*\{\s*position:\s*fixed;\s*bottom:\s*16px;\s*right:\s*16px;\s*width:\s*360px/);
+    assert.match(COMPONENTS, /\.task-bar\s*\{\s*position:\s*fixed;\s*bottom:\s*calc\(16px \+ var\(--task-lift/);
     assert.match(COMPONENTS, /\.task-bar\.is-visible/);
+    assert.match(COMPONENTS, /\.task-bar\.is-exiting/);
     assert.match(COMPONENTS, /\.task-bar\.is-expanded \.task-bar__drawer/);
     assert.match(COMPONENTS, /\.task-bar__drawer\s*\{[^}]*max-height:\s*60vh/);
     assert.match(COMPONENTS, /\.task-bar__row\.is-done/);
     assert.match(COMPONENTS, /\.task-bar__fill--p100\s*\{\s*width:\s*100%\s*;?\s*\}/);
+    assert.match(COMPONENTS, /transition:\s*bottom 180ms/);
     // task code drives progress through bucket classes, never el.style
     const taskJs = fs.readFileSync(path.join(JS_DIR, 'tasks.js'), 'utf8');
     assert.ok(!/\.style\./.test(taskJs), 'task JS must not use el.style');
@@ -104,5 +106,46 @@ describe('dashboard task queue surface', () => {
     // Kill is owned-tasks only — a scan heartbeat pid may be the server itself
     assert.match(JS, /const canKill = active && t\.source === 'task';/);
     assert.match(JS, /t\.type === 'scan' && t\.category/);
+  });
+
+  it('bottom dock lifts over stickies and toast stacks', () => {
+    const taskbarCss = fs.readFileSync(path.join(__dirname, '..', 'dashboard/styles/components/taskbar.css'), 'utf8');
+    const feedbackCss = fs.readFileSync(path.join(__dirname, '..', 'dashboard/styles/components/feedback.css'), 'utf8');
+    const tokensCss = fs.readFileSync(path.join(__dirname, '..', 'dashboard/styles/tokens.css'), 'utf8');
+    const configCss = fs.readFileSync(path.join(__dirname, '..', 'dashboard/styles/views/config.css'), 'utf8');
+    const bugCss = fs.readFileSync(path.join(__dirname, '..', 'dashboard/styles/views/bug.css'), 'utf8');
+    const dockJs = fs.readFileSync(path.join(JS_DIR, 'bottom-dock.js'), 'utf8');
+    assert.match(taskbarCss, /calc\(16px \+ var\(--task-lift/);
+    assert.match(feedbackCss, /calc\(20px \+ var\(--toast-lift/);
+    assert.match(tokensCss, /--task-lift:\s*0px/);
+    assert.match(tokensCss, /--toast-lift:\s*0px/);
+    assert.match(tokensCss, /--bottom-pad:\s*32px/);
+    assert.match(configCss, /var\(--bottom-pad/);
+    assert.match(bugCss, /var\(--bottom-pad/);
+    assert.match(dockJs, /export function updateDock/);
+    assert.match(dockJs, /export function setupDockObservers/);
+    assert.match(dockJs, /IntersectionObserver/);
+    assert.match(dockJs, /ResizeObserver/);
+    assert.match(dockJs, /--task-lift/);
+    assert.match(dockJs, /--toast-lift/);
+    assert.match(dockJs, /--bottom-pad/);
+    assert.match(COMPONENTS + feedbackCss + configCss + bugCss, /prefers-reduced-motion/);
+  });
+
+  it('task bar visible only for active tasks with exit animation', () => {
+    const taskJs = fs.readFileSync(path.join(JS_DIR, 'tasks.js'), 'utf8');
+    assert.match(taskJs, /S\.tasksCache\.filter\(isTaskActive\)/);
+    assert.ok(!/const recent = S\.tasksCache\.filter/.test(taskJs) || /active\.length/.test(taskJs), 'bar should gate on active only');
+    assert.match(taskJs, /is-exiting/);
+    assert.match(taskJs, /clearTaskBarExit/);
+    assert.match(taskJs, /scheduleDockUpdate/);
+  });
+
+  it('config rail has permanent Tasks entry with badge + routing', () => {
+    const cfgJs = fs.readFileSync(path.join(JS_DIR, 'config.js'), 'utf8');
+    assert.match(cfgJs, /data-config-tasks/);
+    assert.match(cfgJs, /System/);
+    assert.match(cfgJs, /rail-count/);
+    assert.match(cfgJs, /S\.view = 'tasks'/);
   });
 });

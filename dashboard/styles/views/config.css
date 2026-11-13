@@ -60,15 +60,26 @@
 	font-weight: 600;
 	color: var(--text-secondary);
 }
+
+.rail-count.is-dim {
+	opacity: 0.45;
+}
 .config-pane {
 	flex: 1;
 	min-width: 0;
 	padding: var(--config-pane-padding);
-	padding-bottom: 32px;
+	padding-bottom: var(--bottom-pad, 32px);
 	display: flex;
 	flex-direction: column;
 	gap: var(--config-pane-gap);
 	align-items: stretch;
+	transition: padding-bottom 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.config-pane {
+		transition: none;
+	}
 }
 .config-label {
 	font-family: 'JetBrains Mono';
