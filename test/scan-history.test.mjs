@@ -45,10 +45,21 @@ describe('scan history --repo wiring', () => {
     assert.equal(out.repo, 'owner/other');
   });
 
-  it('history throws usage when no repo given', async () => {
-    await assert.rejects(
-      () => cmdScan({ json: true }, ['scan', 'history'], null),
-      /Usage: grom scan history --repo/
-    );
+  it('history throws usage when no repo given and CWD is not a repo', async () => {
+    const cwd = process.cwd();
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-norepo-'));
+    const savedErr = console.error;
+    console.error = () => {};
+    try {
+      process.chdir(tmp);
+      await assert.rejects(
+        () => cmdScan({ json: true }, ['scan', 'history'], null),
+        /Usage: grom scan history --repo/
+      );
+    } finally {
+      process.chdir(cwd);
+      console.error = savedErr;
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
+    }
   });
 });
