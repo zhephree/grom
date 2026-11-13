@@ -41,12 +41,23 @@ the deploy command itself is only shown in the deploy modal (not in the PR/bug r
 
 ```
 grom status [--json] [--no-deploy-probe]
-grom bugs [--repo <owner/repo>] [--json]
+grom bug list [--repo <owner/repo>] [--where <src>] [--json]                          # bugs is alias
+grom bug show <id> [--repo <owner/repo>] [--where <src>] [--json]
+grom bug create <repo> --title "..." [--body "..."] [--label <l>] [--where <src>] [--also-create-on-tracker] [--json] [--dry-run]
+grom bug update <repo> <id> [--title "..."] [--body "..."] [--label <l>] [--where <src>] [--json]
+grom bug comment <id> --body "msg" [--repo <owner/repo>] [--where <src>] [--json] [--dry-run]
+grom bug comments <id> [--repo <owner/repo>] [--where <src>] [--json]
+grom bug close <id> [--repo <owner/repo>] [--where <src>] [--state resolved|dismissed] [-m "reason"] [--delete-branch [<branch>]] [--json] [--dry-run] [--yes]
+grom bug reopen <id> [--repo <owner/repo>] [--where <src>] [-m "reason"] [--json] [--dry-run] [--yes]
+grom bug bulk-close <id...> --repo <owner/repo> [--where <src>] [--state resolved|dismissed] [-m "reason"] [--delete-branch [<branch>]] [--json] [--dry-run] [--yes]
+grom bug bulk-reopen <id...> --repo <owner/repo> [--where <src>] [-m "reason"] [--json] [--dry-run] [--yes]
+grom bug promote <repo> <id> [--close-local] [--json] [--dry-run]                 # grom local → tracker
+grom issue list|create|show ... [--where grom]                                     # alias for bug --where grom
 grom next [--json]
 grom worktree <bug_id> [--json] [--dry-run]
 grom merge <repo> <pr[,pr2...]> [--yes] [--dry-run] [--strategy squash|merge|rebase] [--force] [--delete-branch]
 grom deploy <repo> [--yes] [--dry-run]
-grom close <bug_id> [--yes] [--dry-run] [--state resolved|dismissed]
+grom close <bug_id> [--yes] [--dry-run] [--state resolved|dismissed]               # alias for bug close
 grom watch <repo> <pr> [--foreground] [--timeout 60m]
 grom jobs [--json]
 grom logs <id> [--tail] [--json]

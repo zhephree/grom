@@ -18,6 +18,9 @@ grom status --json
 grom repos --json
 grom doctor --json              # config + token + local discovery diagnostics
 grom serve --port 4747          # dashboard at http://127.0.0.1:4747
+grom bug list|show|create|comment|comments|close|reopen|bulk-close|bulk-reopen|promote  # --where detail|github|forgejo|grom|scan, --repo, --json, --dry-run, --yes
+grom bugs --json                # alias for bug list
+grom issue --json               # alias for bug --where grom (local store)
 grom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)
 grom jobs kill <id>             # kill a running job (autofix or watch)
 grom pr close <repo> <pr> [--delete-branch] [--close-issue] [--close-state dismissed|resolved] [-m "reason"] [--dry-run] [--yes]

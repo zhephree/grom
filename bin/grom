@@ -2,6 +2,7 @@
 import { VERSION, printHelp, parseArgs } from '../lib/cmd/shared.mjs';
 import { cmdStatus } from '../lib/cmd/status.mjs';
 import { cmdBugs } from '../lib/cmd/bugs.mjs';
+import { cmdBug } from '../lib/cmd/bug.mjs';
 import { cmdNext } from '../lib/cmd/next.mjs';
 import { cmdWorktree } from '../lib/cmd/worktree.mjs';
 import { cmdMerge } from '../lib/cmd/merge.mjs';
@@ -22,7 +23,9 @@ import { cmdScan } from '../lib/cmd/scan.mjs';
 
 const dispatch = {
   status: cmdStatus,
-  bugs: cmdBugs,
+  bug: cmdBug,
+  bugs: cmdBug,
+  issue: cmdBug,
   next: cmdNext,
   worktree: cmdWorktree,
   merge: cmdMerge,
@@ -51,7 +54,15 @@ async function main() {
     if (!dispatch[cmd]) { console.error(`Unknown command: ${cmd}`); printHelp(); process.exit(1); }
     switch (cmd) {
       case 'status': await cmdStatus(flags, probe); break;
-      case 'bugs': await cmdBugs(flags, repoFilter); break;
+      case 'bug':
+      case 'bugs':
+      case 'issue': {
+        if (cmd === 'issue' && !flags.where) flags.where = 'grom';
+        const subArgs = positionals.slice(1);
+        if (cmd === 'bugs' && subArgs.length === 0) { await cmdBugs(flags, repoFilter); break; }
+        await cmdBug(subArgs, flags, repoFilter, closeState);
+        break;
+      }
       case 'next': await cmdNext(flags); break;
       case 'worktree': await cmdWorktree(positionals[1], flags); break;
       case 'merge': await cmdMerge(positionals[1], positionals[2], flags, strategy, positionals.slice(3)); break;
