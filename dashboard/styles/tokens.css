@@ -617,6 +617,18 @@
 :root[data-theme='dark'] .btn--rail-light-dim {
 	background: var(--neutral-700);
 }
+/* GROM-27: dark-mode hover stays a white button — gray-200/300 keeps black
+text legible instead of the generic near-black hover. */
+:root[data-theme='dark'] .btn--rail-light:hover:not(:disabled) {
+	background: var(--gray-200);
+	border-color: var(--gray-200);
+	color: var(--black);
+}
+:root[data-theme='dark'] .btn--rail-light:active:not(:disabled) {
+	background: var(--gray-300);
+	border-color: var(--gray-300);
+	color: var(--black);
+}
 :root[data-theme='dark'] .bulk-bar.is-active {
 	background: var(--neutral-800);
 }
