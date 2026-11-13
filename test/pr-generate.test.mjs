@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { detectAutoCloses, buildPrGenPrompt, parsePrGenOutput, getPrGenModel, getPrGenerateModel, getIssueGenerateModel, runPrGen, runIssueGen, buildIssueGenPrompt } from '../lib/pr-generate.mjs';
+import { detectAutoCloses, buildPrGenPrompt, parsePrGenOutput, getPrGenerateModel, getIssueGenerateModel, runPrGen, runIssueGen, buildIssueGenPrompt } from '../lib/pr-generate.mjs';
 
 describe('detectAutoCloses', () => {
   it('head bug_ id wins', () => {
@@ -73,19 +73,6 @@ describe('parsePrGenOutput', () => {
     assert.throws(() => parsePrGenOutput('no json here'), /non-JSON/);
     assert.throws(() => parsePrGenOutput(JSON.stringify({ title: '', body: '' })), /unusable title/);
     assert.throws(() => parsePrGenOutput(JSON.stringify({ title: 'x'.repeat(121), body: '' })), /unusable title/);
-  });
-});
-
-describe('getPrGenModel', () => {
-  it('prefers per-repo over defaults', () => {
-    const cfg = { defaults: { autofixModel: 'def' }, repos: { 'o/r': { autofixModel: 'per' } } };
-    assert.equal(getPrGenModel('o/r', cfg), 'per');
-    assert.equal(getPrGenModel('o/other', cfg), 'def');
-    assert.equal(getPrGenModel('o/x', { defaults: {} }), null);
-  });
-  it('alias matches getPrGenerateModel', () => {
-    const cfg = { defaults: { prGenerateModel: 'p', autofixModel: 'a' }, repos: {} };
-    assert.equal(getPrGenModel('o/r', cfg), getPrGenerateModel('o/r', cfg));
   });
 });
 
