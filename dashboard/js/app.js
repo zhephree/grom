@@ -14,7 +14,7 @@ import {
 import { updateChrome, showToast } from './chrome.js';
 import { renderQueue } from './queue.js';
 import { renderPRsList } from './pr-list.js';
-import { renderPR } from './pr-detail.js';
+import { renderPR, clearPrDetailPolls } from './pr-detail.js';
 import { renderBug } from './bug-detail.js';
 import { renderReposList, renderRepo } from './repo-views.js';
 import { renderConfig } from './config.js';
@@ -58,14 +58,9 @@ function renderInner() {
 			clearTimeout(window._bugAutoFixPoll);
 			window._bugAutoFixPoll = null;
 		}
-		if (window._prAutofixPoll) {
-			clearInterval(window._prAutofixPoll);
-			window._prAutofixPoll = null;
-		}
-		if (window._prPrPoll) {
-			clearInterval(window._prPrPoll);
-			window._prPrPoll = null;
-		}
+		// GROM-15: all 5 PR-detail intervals (autofix/checks/CI) — a missed key
+		// keeps a stale closure polling and painting PR detail over the new view
+		clearPrDetailPolls();
 		if (window._prsAutofixPoll) {
 			clearInterval(window._prsAutofixPoll);
 			window._prsAutofixPoll = null;
@@ -99,19 +94,11 @@ function renderInner() {
 		document.getElementById('filterPanel')?.classList.remove('is-visible');
 	// GH #113: a new page starts fresh — drop any staleness from the old one
 	if (navChanged) hideStaleBanner();
-	// Clear stale PR-detail autofix intervals when navigating away from pr detail —
+	// Clear stale PR-detail intervals when navigating away from pr detail —
 	// otherwise the old closure keeps polling for the old prNum and overwrites the
 	// new PR's button (bug: PR B shows autofixing because PR A's job is still running).
-	if (S.view !== 'pr') {
-		if (window._prAutofixPoll) {
-			clearInterval(window._prAutofixPoll);
-			window._prAutofixPoll = null;
-		}
-		if (window._prPrPoll) {
-			clearInterval(window._prPrPoll);
-			window._prPrPoll = null;
-		}
-	}
+	// GROM-15: cover all 5 (checks + CI polls included), not just the autofix pair.
+	if (S.view !== 'pr') clearPrDetailPolls();
 	// PR-list autofix poll only runs on S.view='prs' — drop it when navigating away
 	// so it doesn't keep refreshing S.overview for a backgrounded list (#125).
 	if (S.view !== 'prs') {

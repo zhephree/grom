@@ -55,6 +55,33 @@ import {
 	branchHasMergedPr,
 } from './branches.js';
 
+// GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
+// drift from what renderPR arms — a missing key keeps a stale closure ticking
+// and painting PR detail over whatever view the user moved to.
+export function clearPrDetailPolls() {
+	for (const k of [
+		'_prAutofixPoll',
+		'_prPrPoll',
+		'_prChecksPoll',
+		'_prChecksPrPoll',
+		'_prCiPoll',
+	])
+		if (window[k]) {
+			clearInterval(window[k]);
+			window[k] = null;
+		}
+}
+
+// GROM-15: paint gate for poll callbacks. load() is async — navigating during it
+// must not let renderPR() replace the view the user is now on.
+function shouldRenderPr(repo, prNum) {
+	return (
+		S.view === 'pr' &&
+		S.selectedRepo === repo &&
+		String(S.selectedPR) === String(prNum)
+	);
+}
+
 export async function renderPR() {
 	if (window._renderingPR) return;
 	window._renderingPR = true;
@@ -505,26 +532,7 @@ export async function renderPR() {
 		// otherwise keep polling for the old prNum/repo and overwrite the new PR's button
 		// with the old PR's autofixing state — the bug where visiting PR B after starting
 		// autofix on PR A shows B as autofixing).
-		if (window._prAutofixPoll) {
-			clearInterval(window._prAutofixPoll);
-			window._prAutofixPoll = null;
-		}
-		if (window._prPrPoll) {
-			clearInterval(window._prPrPoll);
-			window._prPrPoll = null;
-		}
-		if (window._prChecksPoll) {
-			clearInterval(window._prChecksPoll);
-			window._prChecksPoll = null;
-		}
-		if (window._prChecksPrPoll) {
-			clearInterval(window._prChecksPrPoll);
-			window._prChecksPrPoll = null;
-		}
-		if (window._prCiPoll) {
-			clearInterval(window._prCiPoll);
-			window._prCiPoll = null;
-		}
+		clearPrDetailPolls();
 		let autofixPoll = null;
 		let prPoll = null;
 		async function refreshAutofixConflictState() {
@@ -624,6 +632,7 @@ export async function renderPR() {
 									window._prAutofixPoll = null;
 									autofixPoll = null;
 									await load();
+									if (!shouldRenderPr(repo, prNum)) return;
 									await renderPR();
 									updateChrome();
 								}
@@ -658,6 +667,7 @@ export async function renderPR() {
 					const jj = await rr.json();
 					if (jj.mergeable !== 'CONFLICTING') {
 						await load();
+						if (!shouldRenderPr(repo, prNum)) return;
 						await renderPR();
 						updateChrome();
 					}
@@ -716,6 +726,7 @@ export async function renderPR() {
 					const jj = await rr.json();
 					if (jj.mergeable && jj.mergeable !== 'CONFLICTING') {
 						await load();
+						if (!shouldRenderPr(repo, prNum)) return;
 						await renderPR();
 						updateChrome();
 					}
@@ -991,6 +1002,7 @@ export async function renderPR() {
 									window._prChecksPoll = null;
 									checksPoll = null;
 									await load();
+									if (!shouldRenderPr(repo, prNum)) return;
 									await renderPR();
 									updateChrome();
 								}
@@ -1025,6 +1037,7 @@ export async function renderPR() {
 					const jj = await rr.json();
 					if (jj.ci !== 'fail') {
 						await load();
+						if (!shouldRenderPr(repo, prNum)) return;
 						await renderPR();
 						updateChrome();
 					}
@@ -1286,6 +1299,7 @@ export async function renderPR() {
 					// full reload so S.overview + chrome stay consistent, then re-render
 					// (the fresh render restarts this poll if still pending, or clears it)
 					await load();
+					if (!shouldRenderPr(repo, prNum)) return;
 					await renderPR();
 					updateChrome();
 				} else if (ciPollFast && jj.ci !== 'pending') {

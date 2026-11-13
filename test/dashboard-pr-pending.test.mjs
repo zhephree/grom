@@ -16,8 +16,25 @@ const JS = fs
 	.join('\n');
 
 describe('dashboard PR pending-CI live poll', () => {
-  it('clears the previous CI poll on re-render (no stale overwrite)', () => {
-    assert.match(JS, /if \(window\._prCiPoll\) \{\s*clearInterval\(window\._prCiPoll\);\s*window\._prCiPoll = null;\s*\}/);
+  it('clears every PR-detail poll key on nav, not just the autofix pair (GROM-15)', () => {
+    assert.match(JS, /export function clearPrDetailPolls\(\)/);
+    for (const k of ['_prAutofixPoll', '_prPrPoll', '_prChecksPoll', '_prChecksPrPoll', '_prCiPoll']) {
+      assert.ok(JS.includes(`'${k}'`), `${k} missing from clearPrDetailPolls`);
+    }
+    const app = fs.readFileSync(path.join(JS_DIR, 'app.js'), 'utf8');
+    // both teardown spots: navChanged block + the S.view !== 'pr' guard
+    assert.equal((app.match(/clearPrDetailPolls\(\)/g) || []).length, 2);
+    // re-rendering a PR drops the previous PR's intervals too
+    assert.match(JS, /clearPrDetailPolls\(\);\s*let autofixPoll = null;/);
+  });
+
+  it('does not paint PR detail from a poll whose view moved on (GROM-15)', () => {
+    assert.match(JS, /function shouldRenderPr\(repo, prNum\)/);
+    const edges =
+      JS.match(
+        /await load\(\);\s*if \(!shouldRenderPr\(repo, prNum\)\) return;\s*await renderPR\(\);/g,
+      ) || [];
+    assert.ok(edges.length >= 6, `expected >= 6 guarded load->renderPR edges, got ${edges.length}`);
   });
 
   it('polls while the PR is open — fast when pending, slow otherwise', () => {
