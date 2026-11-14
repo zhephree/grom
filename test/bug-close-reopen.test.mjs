@@ -137,9 +137,11 @@ describe('close/reopen core', () => {
   });
 
   it('scan close flips finding to fixed without network', async () => {
-    const { readFindings, writeFindings } = await import('../lib/scan/store.mjs');
+    const { readFindings, getScanPaths } = await import('../lib/scan/store.mjs');
     const id = `scan-ut-${Date.now()}`;
-    writeFindings('o/scan', [{ id, fingerprint: 'fp', file: 'a.js', category: 'x', confidence: 'high', summary: 's', status: 'staged' }]);
+    const { findingsPath } = getScanPaths('o/scan');
+    fs.mkdirSync(path.dirname(findingsPath), { recursive: true });
+    fs.writeFileSync(findingsPath, JSON.stringify([{ id, fingerprint: 'fp', file: 'a.js', category: 'x', confidence: 'high', summary: 's', status: 'staged' }], null, 2) + '\n');
     assert.ok(readFindings('o/scan').some(f => f.id === id));
     const r = await closeBugAndIssues(id, 'resolved', { repo: 'o/scan' });
     assert.equal(r.ok, true);
@@ -148,9 +150,11 @@ describe('close/reopen core', () => {
   });
 
   it('scan reopen flips finding back to open', async () => {
-    const { updateFindingStatus, readFindings, writeFindings } = await import('../lib/scan/store.mjs');
+    const { updateFindingStatus, readFindings, getScanPaths } = await import('../lib/scan/store.mjs');
     const id = `scan-utr-${Date.now()}`;
-    writeFindings('o/scan', [{ id, fingerprint: 'fp', file: 'a.js', category: 'x', confidence: 'high', summary: 's', status: 'fixed' }]);
+    const { findingsPath: reopenPath } = getScanPaths('o/scan');
+    fs.mkdirSync(path.dirname(reopenPath), { recursive: true });
+    fs.writeFileSync(reopenPath, JSON.stringify([{ id, fingerprint: 'fp', file: 'a.js', category: 'x', confidence: 'high', summary: 's', status: 'fixed' }], null, 2) + '\n');
     updateFindingStatus('o/scan', id, 'fixed', { fingerprint: 'fp', file: 'a.js' });
     const r = await reopenBugAndIssues(id, { repo: 'o/scan' });
     assert.equal(r.ok, true);
