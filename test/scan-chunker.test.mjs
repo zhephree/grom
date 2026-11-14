@@ -13,8 +13,7 @@ const { getChunks, getNextChunkInfo, isIgnored, listTrackedFiles } = chunker;
 
 describe('chunker exports', () => {
   it('exports only the documented helpers', () => {
-    // advanceCursor lives here too: daemon.mjs builds cursors with it (#27)
-    assert.deepEqual(Object.keys(chunker).sort(), ['advanceCursor', 'getChunks', 'getNextChunkInfo', 'isIgnored', 'listTrackedFiles']);
+    assert.deepEqual(Object.keys(chunker).sort(), ['getChunks', 'getNextChunkInfo', 'isIgnored', 'listTrackedFiles']);
   });
 });
 
