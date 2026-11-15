@@ -77,3 +77,83 @@ describe('doc-drift php/python symbols', () => {
     }
   });
 });
+
+describe('doc-drift prose/shell fences', () => {
+  it('does not flag dictionary definition "grom (n.)" as a call', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# grom\n\n```\ngrom (n.)\n1. a young rider learning the break.\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some(c => c.summary.includes("'grom()'")), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not flag shell fences (prose parens and file paths)', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```sh\nnpm link\n# or: npm install -g grom  (once published)\n```\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.deepEqual(out, [], JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('still flags a genuinely missing symbol in a js fence', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```js\nnoSuchFnXyz();\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(out.some(c => c.summary.includes('noSuchFnXyz')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not flag file paths in fences as selectors', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```\ncaches via state.mjs (providers are per-repo classes: Bugs.forRepo)\nconfig lives at ~/.cache/grom/overview.json\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.deepEqual(out, [], JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('still flags a missing selector in a css fence', async () => {
+    const dir = await initRepo({
+      'style.css': '.real-class { color: red; }\n',
+      'README.md': '# style\n\n```css\n.no-such-class-xyz { color: blue; }\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(out.some(c => c.summary.includes('no-such-class-xyz')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not flag English "class <noun>" prose as a declaration', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```\ncaches via state.mjs (providers are per-repo class instances: Bugs.forRepo)\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.deepEqual(out, [], JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
