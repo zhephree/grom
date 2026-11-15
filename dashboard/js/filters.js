@@ -58,7 +58,35 @@ export function getFilteredQueue() {
 				a.repo.localeCompare(b.repo) ||
 				(a.priority || '').localeCompare(b.priority || ''),
 		);
-	else {
+	else if (S.filterState.sort === 'repo_desc')
+		q.sort(
+			(a, b) =>
+				b.repo.localeCompare(a.repo) ||
+				(a.priority || '').localeCompare(b.priority || ''),
+		);
+	else if (S.filterState.sort === 'title_asc')
+		q.sort(
+			(a, b) =>
+				(a.title || '').localeCompare(b.title || '') ||
+				(a.createdAt || 0) - (b.createdAt || 0),
+		);
+	else if (S.filterState.sort === 'title_desc')
+		q.sort(
+			(a, b) =>
+				(b.title || '').localeCompare(a.title || '') ||
+				(a.createdAt || 0) - (b.createdAt || 0),
+		);
+	else if (S.filterState.sort === 'priority_desc') {
+		const order = { P1: 0, P2: 1, P3: 2, none: 3 };
+		q.sort((a, b) => {
+			const ao = order[a.priority] ?? 3,
+				bo = order[b.priority] ?? 3;
+			if (ao !== bo) return bo - ao;
+			if (a.isSecurityVulnerability !== b.isSecurityVulnerability)
+				return a.isSecurityVulnerability ? 1 : -1;
+			return (b.createdAt || 0) - (a.createdAt || 0);
+		});
+	} else {
 		// priority sort (default) - reuse existing logic inline
 		const order = { P1: 0, P2: 1, P3: 2, none: 3 };
 		q.sort((a, b) => {
@@ -72,6 +100,105 @@ export function getFilteredQueue() {
 	}
 	return q;
 }
+export const QUEUE_SORT_VALUES = new Set([
+	'priority',
+	'priority_desc',
+	'age_asc',
+	'age_desc',
+	'repo',
+	'repo_desc',
+	'title_asc',
+	'title_desc',
+]);
+
+export function nextQueueSort(col) {
+	const cur = S.filterState.sort;
+	if (col === 'priority')
+		return cur === 'priority' ? 'priority_desc' : 'priority';
+	if (col === 'age') return cur === 'age_asc' ? 'age_desc' : 'age_asc';
+	if (col === 'repo') return cur === 'repo' ? 'repo_desc' : 'repo';
+	if (col === 'title')
+		return cur === 'title_asc' ? 'title_desc' : 'title_asc';
+	return 'priority';
+}
+
+export function setQueueSort(next) {
+	if (!QUEUE_SORT_VALUES.has(next)) next = 'priority';
+	if (S.filterState.sort === next) return false;
+	S.filterState.sort = next;
+	replaceUrl();
+	render();
+	syncQueueSortHeaders();
+	syncFilterPanel();
+	return true;
+}
+
+export function syncQueueSortHeaders() {
+	const head = document.getElementById('tableHead');
+	if (!head) return;
+	const cur = S.filterState.sort;
+	const map = {
+		priority: 'priority',
+		priority_desc: 'priority',
+		age_asc: 'age',
+		age_desc: 'age',
+		repo: 'repo',
+		repo_desc: 'repo',
+		title_asc: 'title',
+		title_desc: 'title',
+	};
+	const activeCol = map[cur] || 'priority';
+	const dirFor = (v) => {
+		if (v === 'priority') return 'ascending';
+		if (v === 'priority_desc') return 'descending';
+		if (v === 'age_asc' || v === 'title_asc' || v === 'repo')
+			return 'ascending';
+		if (v === 'age_desc' || v === 'title_desc' || v === 'repo_desc')
+			return 'descending';
+		return 'none';
+	};
+	head.querySelectorAll('[data-sort-col]').forEach((btn) => {
+		const col = btn.dataset.sortCol;
+		const isActive = col === activeCol;
+		btn.classList.toggle('is-active', isActive);
+		btn.setAttribute('aria-sort', isActive ? dirFor(cur) : 'none');
+		const arrow = btn.querySelector('.sort-arrow');
+		if (arrow) {
+			if (!isActive) arrow.textContent = '';
+			else if (
+				cur === 'priority' ||
+				cur === 'age_asc' ||
+				cur === 'title_asc' ||
+				cur === 'repo'
+			)
+				arrow.textContent = ' \u25B2';
+			else arrow.textContent = ' \u25BC';
+		}
+	});
+	const pill = document.querySelector('#queueControls .ctrl-pill');
+	if (pill) {
+		const labels = {
+			priority: 'P1 \u2192 P3 \u00B7 oldest',
+			priority_desc: 'P3 \u2192 P1 \u00B7 newest',
+			age_asc: 'Oldest first',
+			age_desc: 'Newest first',
+			repo: 'Repo A\u2192Z',
+			repo_desc: 'Repo Z\u2192A',
+			title_asc: 'Title A\u2192Z',
+			title_desc: 'Title Z\u2192A',
+		};
+		pill.textContent = labels[cur] || labels.priority;
+		pill.setAttribute(
+			'title',
+			'Sort: ' +
+				(labels[cur] || labels.priority) +
+				' \u2014 click a column header to change',
+		);
+	}
+	const sel = document.getElementById('filterSort');
+	if (sel && QUEUE_SORT_VALUES.has(cur)) sel.value = cur;
+}
+
 export function syncFilterPanel() {
 	const panel = document.getElementById('filterPanel');
 	const countEl = document.getElementById('filterCount');
@@ -249,6 +376,9 @@ export function syncFilterPanel() {
 				S.filterState.labels.has(cb.dataset.filterLabel);
 		});
 	}
+	try {
+		syncQueueSortHeaders();
+	} catch {}
 }
 // --- PR filters & sorting ---
 export function normalizeMergeable(v) {
@@ -538,14 +668,29 @@ document.getElementById('filterSearch')?.addEventListener('input', (e) => {
 	syncFilterPanel();
 });
 document.getElementById('filterSort')?.addEventListener('change', (e) => {
-	S.filterState.sort = e.target.value;
-	render();
+	const v = e.target.value;
+	if (QUEUE_SORT_VALUES.has(v)) {
+		S.filterState.sort = v;
+		replaceUrl();
+		render();
+		syncQueueSortHeaders();
+	} else {
+		S.filterState.sort = e.target.value;
+		render();
+	}
+});
+
+document.getElementById('tableHead')?.addEventListener('click', (e) => {
+	const btn = e.target.closest('[data-sort-col]');
+	if (!btn) return;
+	e.preventDefault();
+	setQueueSort(nextQueueSort(btn.dataset.sortCol));
 });
 document.getElementById('filterClear')?.addEventListener('click', () => {
 	if (S.globalRepo) setGlobalRepo(null);
 	S.filterState = {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
-		sources: new Set(['detail', 'github', 'forgejo', 'scan']),
+		sources: new Set(['detail', 'github', 'forgejo', 'scan', 'grom']),
 		labels: new Set(),
 		secOnly: false,
 		excludeSec: false,
@@ -569,6 +714,8 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	document
 		.querySelectorAll('[data-filter-label]')
 		.forEach((cb) => (cb.checked = true));
+	replaceUrl();
 	render();
 	syncFilterPanel();
+	syncQueueSortHeaders();
 });

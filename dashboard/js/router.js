@@ -1,6 +1,37 @@
 // router.js — history / deep-linking (?repo=, view paths, PR filters in URL) (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
 
+const QUEUE_SORTS = new Set([
+	'priority',
+	'priority_desc',
+	'age_asc',
+	'age_desc',
+	'repo',
+	'repo_desc',
+	'title_asc',
+	'title_desc',
+]);
+
+export function queueSortToQuery() {
+	try {
+		const v = S.filterState?.sort;
+		if (!v || v === 'priority' || !QUEUE_SORTS.has(v)) return '';
+		return v;
+	} catch {
+		return '';
+	}
+}
+
+export function applyQueueSortFromQuery(search) {
+	try {
+		if (!S.filterState) return;
+		const p = new URLSearchParams(search || location.search);
+		const raw = p.get('sort') || p.get('queue_sort') || '';
+		if (QUEUE_SORTS.has(raw)) S.filterState.sort = raw;
+		else S.filterState.sort = 'priority';
+	} catch {}
+}
+
 export function prFilterStateToQuery() {
 	try {
 		if (typeof S.prFilterState === 'undefined') return '';
@@ -114,8 +145,11 @@ export function applyPrFilterFromQuery(search) {
 export function buildUrl() {
 	let path = '/';
 	let query = '';
-	if (S.view === 'queue') path = '/';
-	else if (S.view === 'repos') path = '/repos';
+	if (S.view === 'queue') {
+		path = '/';
+		const qs = queueSortToQuery();
+		if (qs) query = new URLSearchParams({ sort: qs }).toString();
+	} else if (S.view === 'repos') path = '/repos';
 	else if (S.view === 'repo' && S.selectedRepo)
 		path = '/repos/' + S.selectedRepo;
 	else if (S.view === 'prs') {
@@ -184,6 +218,7 @@ export function parseUrl() {
 		S.selectedRepo = null;
 		S.selectedPR = null;
 		S.selectedBugId = null;
+		applyQueueSortFromQuery(search);
 		return;
 	}
 	if (p === '/repos') {

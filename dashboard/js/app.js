@@ -5,6 +5,7 @@ import {
 	pushUrl,
 	replaceUrl,
 	applyPrFilterFromQuery,
+	applyQueueSortFromQuery,
 } from './router.js';
 import {
 	setGlobalRepo,
@@ -153,6 +154,7 @@ window.addEventListener('popstate', (e) => {
 		S.selectedPR = e.state.selectedPR || null;
 		S.selectedBugId = e.state.selectedBugId || null;
 		applyPrFilterFromQuery(location.search);
+		applyQueueSortFromQuery(location.search);
 	} else parseUrl();
 	syncGlobalRepoFromLocation();
 	render();

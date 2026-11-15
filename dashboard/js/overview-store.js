@@ -118,14 +118,28 @@ export function seedCreatedIssue(repo, issue) {
 	const r = (S.overview.repos || []).find((x) => x.repo === repo);
 	if (!r) return false;
 	const nid = String(issue.id).toLowerCase();
-	if (Array.isArray(S.overview.queue) && S.overview.queue.some((b) => String(b?.id || '').toLowerCase() === nid)) return false;
-	if (Array.isArray(r.pendingBugs) && r.pendingBugs.some((b) => String(b?.id || '').toLowerCase() === nid)) return false;
+	if (
+		Array.isArray(S.overview.queue) &&
+		S.overview.queue.some((b) => String(b?.id || '').toLowerCase() === nid)
+	)
+		return false;
+	if (
+		Array.isArray(r.pendingBugs) &&
+		r.pendingBugs.some((b) => String(b?.id || '').toLowerCase() === nid)
+	)
+		return false;
 	if (!Array.isArray(r.pendingBugs)) r.pendingBugs = [];
 	if (!Array.isArray(S.overview.queue)) S.overview.queue = [];
 	const labels = Array.isArray(issue.labels) ? issue.labels : [];
 	const prio = issue.priority || 'none';
-	const isSec = labels.some((l) => String(typeof l === 'string' ? l : l?.name || '').toLowerCase() === 'security');
-	const ts = issue.createdAt ? new Date(issue.createdAt).getTime() : Date.now();
+	const isSec = labels.some(
+		(l) =>
+			String(typeof l === 'string' ? l : l?.name || '').toLowerCase() ===
+			'security',
+	);
+	const ts = issue.createdAt
+		? new Date(issue.createdAt).getTime()
+		: Date.now();
 	const bug = {
 		id: issue.id,
 		repo: issue.repo || repo,
@@ -143,14 +157,23 @@ export function seedCreatedIssue(repo, issue) {
 		source: 'grom',
 		raw: issue,
 	};
-	for (const k of ['assignee', 'milestone', 'prompt', 'contextBundle', 'promotedTo']) if (issue[k] !== undefined) bug[k] = issue[k];
+	for (const k of [
+		'assignee',
+		'milestone',
+		'prompt',
+		'contextBundle',
+		'promotedTo',
+	])
+		if (issue[k] !== undefined) bug[k] = issue[k];
 	r.pendingBugs.push(bug);
 	S.overview.queue.push(bug);
 	const order = { P1: 0, P2: 1, P3: 2, none: 3 };
 	S.overview.queue.sort((a, b) => {
-		const ao = order[a.priority] ?? 3, bo = order[b.priority] ?? 3;
+		const ao = order[a.priority] ?? 3,
+			bo = order[b.priority] ?? 3;
 		if (ao !== bo) return ao - bo;
-		if (a.isSecurityVulnerability !== b.isSecurityVulnerability) return a.isSecurityVulnerability ? -1 : 1;
+		if (a.isSecurityVulnerability !== b.isSecurityVulnerability)
+			return a.isSecurityVulnerability ? -1 : 1;
 		return (a.createdAt || 0) - (b.createdAt || 0);
 	});
 	return true;

@@ -109,7 +109,7 @@
 	flex-shrink: 0;
 }
 .prs-fail-badge.is-visible {
-	display: inline-flex;
+	display: flex;
 }
 .stats {
 	padding: 14px 28px 16px;
@@ -249,6 +249,46 @@
 	width: 210px;
 	display: flex;
 	justify-content: end;
+}
+.col-head {
+	background: transparent;
+	border: 0;
+	padding: 0;
+	margin: 0;
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	cursor: pointer;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	text-align: left;
+}
+.col-head:hover {
+	color: var(--text-secondary);
+}
+.col-head.is-active {
+	color: var(--text-primary);
+}
+.col-head:focus-visible {
+	outline: 2px solid var(--border-default);
+	outline-offset: 2px;
+	border-radius: var(--radius-small);
+}
+.col-head.col-age {
+	justify-content: flex-end;
+}
+.sort-arrow {
+	font-size: 9px;
+	line-height: 1;
+	color: var(--text-muted);
+}
+.col-head.is-active .sort-arrow {
+	color: var(--text-primary);
 }
 .split {
 	display: flex;
