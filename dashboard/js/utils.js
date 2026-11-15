@@ -45,6 +45,15 @@ export function labelKeys(labels) {
 	}
 	return out;
 }
+// GROM-28: deterministic per-name hue (0-359) for label pills. Hash the
+// lowercased name so `Bug` and `bug` (deduped case-insensitively) share a
+// color, stable across reloads with no stored map.
+export function labelHue(name) {
+	const s = String(name || '').toLowerCase();
+	let h = 0;
+	for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+	return h % 360;
+}
 export function labelsHtml(labels, limit = 0) {
 	if (!Array.isArray(labels) || !labels.length) return '';
 	const names = [];
@@ -61,7 +70,12 @@ export function labelsHtml(labels, limit = 0) {
 	const shown = limit > 0 ? names.slice(0, limit) : names;
 	const rest = names.length - shown.length;
 	return (
-		shown.map((n) => `<span class="label-pill">${esc(n)}</span>`).join('') +
+		shown
+			.map(
+				(n) =>
+					`<span class="label-pill" style="--label-h:${labelHue(n)}">${esc(n)}</span>`,
+			)
+			.join('') +
 		(rest > 0
 			? `<span class="label-pill label-pill--more">+${rest} more</span>`
 			: '')
