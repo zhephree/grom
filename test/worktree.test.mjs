@@ -1,4 +1,4 @@
-import { describe, it, afterEach, beforeEach } from 'node:test';
+import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { getBugSource } from '../lib/bugs/base.mjs';
 import { resolveWorktreeBug, findBugHomeRepo } from '../lib/cmd/worktree.mjs';
-import { getPrimaryBranch, clearPrimaryBranchCache, createWorktree, planSync } from '../lib/worktree.mjs';
+import { getPrimaryBranch, createWorktree, planSync } from '../lib/worktree.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -104,10 +104,6 @@ describe('findBugHomeRepo never throws without a detail CLI', () => {
 });
 
 describe('getPrimaryBranch without origin/HEAD', () => {
-  beforeEach(() => {
-    clearPrimaryBranchCache();
-  });
-
   it('master-only init+fetch checkout detects master', async () => {
     const { tmp, local } = await makeInitFetchLocal('master');
     try {
@@ -171,7 +167,6 @@ describe('getPrimaryBranch without origin/HEAD', () => {
 
 describe('createWorktree names the real cause when ref is missing', () => {
   it('throws origin/<primary> not found instead of bare invalid reference', async () => {
-    clearPrimaryBranchCache();
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-wt-'));
     const repo = path.join(tmp, 'repo');
     try {
