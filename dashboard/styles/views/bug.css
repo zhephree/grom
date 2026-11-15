@@ -669,6 +669,11 @@
 .af-btn {
 	padding: 6px 14px;
 }
+
+.x-bug-23 .btn--promote {
+	font-size: 13px;
+	padding: 6px 14px;
+}
 .af-btn.is-busy {
 	opacity: 0.6;
 	cursor: not-allowed;

@@ -335,7 +335,17 @@ export async function renderBug() {
 		: isScanBug
 			? `<button class="btn primary btn--promote" id="scanPromoteBtn">Promote to issue</button>${_splitHtml}`
 			: `<button class="btn btn--mini" id="bugWorktreeBtn">Create worktree</button>${_splitHtml}`;
-	h += `<div class="x-bug-23"><button class="btn x-bug-24" id="copyBugId">⧉ Copy ID</button>${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanActions}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span><button class="btn x-bug-26" id="bugRefreshBtn">Refresh</button></div>`;
+	const _gromRaw = bug.raw || {};
+	const _gromPromoted = _gromRaw.promotedTo || bug.promotedTo;
+	const _isGromToolbar =
+		bug.source === 'grom' || String(bug.id).startsWith('grom-');
+	const _gromPromoteHtml =
+		!_isGromToolbar || _gromPromoted
+			? ''
+			: _isAutofixing
+				? `<button class="btn primary btn--promote is-off" id="gromPromoteBtn" disabled>Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`
+				: `<button class="btn primary btn--promote" id="gromPromoteBtn">Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`;
+	h += `<div class="x-bug-23"><button class="btn x-bug-24" id="copyBugId">⧉ Copy ID</button>${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanActions}${_gromPromoteHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span><button class="btn x-bug-26" id="bugRefreshBtn">Refresh</button></div>`;
 	const renderedMd = mdToHtml(bug.summary || '');
 	const isScanDetail =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
@@ -350,11 +360,11 @@ export async function renderBug() {
 			? `<div class="x-bug-33"><span class="x-bug-34">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span class="x-bug-32">${esc(bug.raw.file || bug.filePath || '')}</span><button class="btn primary x-bug-35" id="forcePrBtn">Force PR</button></div>`
 			: '';
 	const timelineHtml = `<details class="bug-timeline" id="bugTimeline"><summary class="bug-timeline-head"><span class="filter-label">Conversation</span><span class="meta" id="bugTimelineCount">expand to load</span><span class="meta">read-only · no compose here</span></summary><div class="bug-timeline-body" id="bugTimelineBody"><span class="spinner"></span> Loading conversation…</div></details>`;
-	const raw = bug.raw || {};
+	const raw = _gromRaw;
 	const prompt = raw.prompt || bug.prompt;
 	const ctxb = raw.contextBundle || bug.contextBundle;
-	const promoted = raw.promotedTo || bug.promotedTo;
-	const isGrom = bug.source === 'grom' || String(bug.id).startsWith('grom-');
+	const promoted = _gromPromoted;
+	const isGrom = _isGromToolbar;
 	let gromHtml = '';
 	if (isGrom && prompt)
 		gromHtml += `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Prompt</span></div><div class="markdown grom-card__body">${mdToHtml(String(prompt))}</div></div>`;
@@ -366,10 +376,8 @@ export async function renderBug() {
 				: [];
 		gromHtml += `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Context bundle</span><span class="meta">${esc(String(files.length))} files</span></div><div class="grom-card__body mono">${files.map((f) => esc(String(f))).join('<br>') || esc(String(ctxb).slice(0, 500))}</div></div>`;
 	}
-	if (isGrom) {
-		gromHtml += promoted
-			? `<div class="grom-card is-promoted"><div class="grom-card__head"><span class="filter-label">Promoted</span><a href="${esc(promoted.url || '#')}" target="_blank">${esc(promoted.id || '')} ↗</a></div></div>`
-			: `<div class="grom-card"><div class="rail-btn-row"><button class="btn btn--promote" id="gromPromoteBtn">Promote${_isClosedBug ? '' : ''}</button></div><div class="meta" id="gromPromoteOut"></div></div>`;
+	if (isGrom && promoted) {
+		gromHtml += `<div class="grom-card is-promoted"><div class="grom-card__head"><span class="filter-label">Promoted</span><a href="${esc(promoted.url || '#')}" target="_blank">${esc(promoted.id || '')} ↗</a></div></div>`;
 	}
 	const gromBeforeTimeline = gromHtml
 		? `<div class="grom-stack">${gromHtml}</div>`
@@ -498,12 +506,12 @@ export async function renderBug() {
 					if (out)
 						out.textContent = `Already promoted — View ${e.existing.id}`;
 					showToast(`Already promoted — ${e.existing.id}`, 3000);
-					btn.textContent = 'Promote';
+					btn.textContent = 'Promote to issue';
 					btn.disabled = false;
 					return;
 				}
 				if (out) out.textContent = `Promote failed: ${e.message}`;
-				btn.textContent = 'Promote';
+				btn.textContent = 'Promote to issue';
 				btn.disabled = false;
 			}
 		});
@@ -658,6 +666,7 @@ export async function renderBug() {
 		const reopenTop = document.getElementById('bugReopenBtnTop');
 		const reopenRail = document.getElementById('bugReopenBtn');
 		const promote = document.getElementById('scanPromoteBtn');
+		const gromPromote = document.getElementById('gromPromoteBtn');
 		const worktree = document.getElementById('bugWorktreeBtn');
 		const hdrSpinner = document.getElementById('autoFix-spinner');
 		const hdrStep = document.getElementById('autoFix-step');
@@ -689,6 +698,7 @@ export async function renderBug() {
 				closePrimary.title =
 					'Autofix is running — wait for it to finish';
 			setEl(promote, true);
+			setEl(gromPromote, true);
 			setEl(worktree, true);
 			if (hdrSpinner) hdrSpinner.classList.add('is-visible');
 			if (hdrStatus) hdrStatus.textContent = 'running';
@@ -705,6 +715,7 @@ export async function renderBug() {
 			}
 			setClose(false);
 			setEl(promote, true); // promote not needed once PR exists
+			setEl(gromPromote, true);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) {
 				hdrSpinner.classList.add('is-visible');
@@ -727,6 +738,7 @@ export async function renderBug() {
 			}
 			setClose(false);
 			setEl(promote, false);
+			setEl(gromPromote, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
 			if (hdrStatus) hdrStatus.textContent = 'done';
@@ -747,6 +759,7 @@ export async function renderBug() {
 			}
 			setClose(false);
 			setEl(promote, false);
+			setEl(gromPromote, false);
 			if (worktree) setEl(worktree, false);
 			const k4 = document.getElementById('autoFixKill');
 			if (k4) k4.classList.remove('is-visible');
@@ -774,6 +787,7 @@ export async function renderBug() {
 			}
 			setClose(false);
 			setEl(promote, false);
+			setEl(gromPromote, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
 			if (hdrStatus) hdrStatus.textContent = 'idle';

@@ -345,8 +345,29 @@ export function openBulkBugModal(action) {
 		lastState = 'resolved';
 	let h = `<div class="modal-pad"><h3 class="modal-title">${isClose ? `Close ${selected.length} bugs?` : `Reopen ${selected.length} bugs?`}</h3><div class="mono modal-sub">${selected.length} selected</div>`;
 	h += `<div class="modal-stack">`;
-	for (const b of selected.slice(0, 12)) {
-		h += `<div class="pr-inline-head"><span class="mono bulk-num">${esc(b.id.slice(0, 8))}</span><span class="bulk-title">${esc((b.title || '').slice(0, 60))}</span><span class="mono bulk-repo">${esc(b.repo || '')}</span></div>`;
+	const inferSrc = id => {
+		const v = String(id || '');
+		if (v.startsWith('gh-')) return 'github';
+		if (v.startsWith('forgejo-')) return 'forgejo';
+		if (v.startsWith('grom-')) return 'grom';
+		if (v.startsWith('scan-')) return 'scan';
+		if (v.startsWith('bug_')) return 'detail';
+		return 'unknown';
+	};
+	const bySrc = {};
+	for (const b of selected) { const src = inferSrc(b.id); (bySrc[src] = bySrc[src] || []).push(b); }
+	const srcKeys = Object.keys(bySrc);
+	if (srcKeys.length > 1) {
+		h += `<div class="notice notice--warn notice--pad"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Mixed sources — ${esc(srcKeys.join(', '))} — filter queue by source first; server will reject mixed bulk requests (MIXED_SOURCES)</span></div>`;
+	}
+	let shown = 0;
+	for (const [src, bugs] of Object.entries(bySrc)) {
+		h += `<div class="mono bulk-group-head">${esc(src)} · ${bugs.length}</div>`;
+		for (const b of bugs) {
+			if (shown >= 12) break;
+			h += `<div class="pr-inline-head"><span class="mono bulk-num">${esc(b.id.slice(0, 8))}</span><span class="bulk-title">${esc((b.title || '').slice(0, 60))}</span><span class="mono bulk-repo">${esc(b.repo || '')}</span></div>`;
+			shown++;
+		}
 	}
 	if (selected.length > 12)
 		h += `<div class="mono modal-sub">…and ${selected.length - 12} more</div>`;

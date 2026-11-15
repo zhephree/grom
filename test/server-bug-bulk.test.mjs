@@ -114,6 +114,22 @@ describe('server bug bulk + reopen routes', () => {
     assert.equal(r.status, 400);
   });
 
+  it('bulk-close rejects mixed sources with MIXED_SOURCES', async () => {
+    const r = await post('/api/bugs/bulk-close', {
+      items: [{ bugId: 'gh-1', repo: 'o/gh' }, { bugId: 'grom-1', repo: 'o/gh' }],
+    });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, 'MIXED_SOURCES');
+    assert.match(r.json.error, /mixed bug sources/);
+  });
+
+  it('bulk-close allows single source grom', async () => {
+    const r = await post('/api/bugs/bulk-close', {
+      items: [{ bugId: 'bug_aaa', repo: 'o/det' }, { bugId: 'bug_bbb', repo: 'o/det' }],
+    });
+    assert.equal(r.status, 200);
+  });
+
   it('bulk-reopen reopens each item', async () => {
     const r = await post('/api/bugs/bulk-reopen', {
       items: [{ bugId: 'gh-1', repo: 'o/gh' }],
@@ -128,6 +144,14 @@ describe('server bug bulk + reopen routes', () => {
     const items = Array.from({ length: 51 }, (_, i) => ({ bugId: `gh-${i}`, repo: 'o/gh' }));
     const r = await post('/api/bugs/bulk-reopen', { items });
     assert.equal(r.status, 400);
+  });
+
+  it('bulk-reopen rejects mixed sources with MIXED_SOURCES', async () => {
+    const r = await post('/api/bugs/bulk-reopen', {
+      items: [{ bugId: 'gh-1', repo: 'o/gh' }, { bugId: 'grom-1', repo: 'o/gh' }],
+    });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, 'MIXED_SOURCES');
   });
 
   it('single reopen reopens the bug', async () => {
