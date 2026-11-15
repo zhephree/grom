@@ -117,25 +117,42 @@
 	flex-shrink: 0;
 }
 
-/* issue labels (bug detail Properties + queue rows) — neutral outline pills;
-   provider colors are intentionally not rendered (no inline style="") */
+/* issue labels (bug detail Properties + queue rows) — GROM-28: per-name hue
+   via inline style="--label-h:<0-359>" (labelHue in dashboard/js/utils.js);
+   the palette tuning stays here so dark mode stays legible. The +N overflow
+   pill stays neutral (no --label-h, falls back to --surface-muted). */
 .label-pill {
+	--label-h: 220;
 	display: inline-block;
 	max-width: 160px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	vertical-align: middle;
-	background: var(--surface-muted-background);
-	border: 1px solid var(--border-default);
+	background: hsl(var(--label-h) 72% 92%);
+	border: 1px solid hsl(var(--label-h) 65% 85%);
 	border-radius: var(--radius-pill);
-	color: var(--text-muted);
+	color: hsl(var(--label-h) 55% 28%);
 	font-family: Space Grotesk;
 	font-size: 10px;
 	font-weight: 600;
 	letter-spacing: 0.03em;
 	padding: 2px 7px;
 	line-height: 14px;
+}
+
+:root[data-theme='dark'] .label-pill {
+	background: hsl(var(--label-h) 38% 18%);
+	border-color: hsl(var(--label-h) 32% 28%);
+	color: hsl(var(--label-h) 70% 78%);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme]) .label-pill {
+		background: hsl(var(--label-h) 38% 18%);
+		border-color: hsl(var(--label-h) 32% 28%);
+		color: hsl(var(--label-h) 70% 78%);
+	}
 }
 
 .label-pill--more {

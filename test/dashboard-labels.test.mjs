@@ -34,19 +34,21 @@ const BUG_CSS = fs.readFileSync(
 );
 
 function loadLabelsHtml() {
-	const start = UTILS_JS.indexOf('export function labelsHtml');
-	assert.ok(start !== -1, 'labelsHtml must exist in dashboard/js/utils.js');
-	const anchor = '\n}';
-	const end = UTILS_JS.indexOf(anchor, start) + anchor.length;
-	assert.ok(end > start, 'labelsHtml must be extractable');
+	const anchorFns = ['export function labelsHtml', 'export function labelHue'];
+	let src = '';
+	for (const startMark of anchorFns) {
+		const start = UTILS_JS.indexOf(startMark);
+		assert.ok(start !== -1, `${startMark} must exist in dashboard/js/utils.js`);
+		const anchor = '\n}';
+		const end = UTILS_JS.indexOf(anchor, start) + anchor.length;
+		assert.ok(end > start, `${startMark} must be extractable`);
+		src += UTILS_JS.slice(start, end).replace(/^export /gm, '') + '\n';
+	}
 	// esc is a sibling helper — pull it in too so escaping is really exercised
 	const escStart = UTILS_JS.indexOf('export function esc(');
 	const escEnd = UTILS_JS.indexOf('\n}', escStart) + '\n}'.length;
-	const src =
-		UTILS_JS.slice(start, end).replace(/^export /gm, '') +
-		'\n' +
-		UTILS_JS.slice(escStart, escEnd).replace(/^export /gm, '');
-	return new Function(`${src}; return { labelsHtml };`)();
+	src += UTILS_JS.slice(escStart, escEnd).replace(/^export /gm, '');
+	return new Function(`${src}; return { labelsHtml, labelHue };`)();
 }
 
 describe('dashboard labelsHtml', () => {
@@ -59,9 +61,11 @@ describe('dashboard labelsHtml', () => {
 			out,
 		);
 		assert.ok(out.includes('>bug</span>') && out.includes('>P1</span>'), out);
+		// GROM-28: each pill carries its deterministic hue
+		assert.ok(/style="--label-h:\d{1,3}"/.test(out), out);
 	});
 
-	it('renders gh-style {name,color} objects by name', () => {
+	it('renders gh-style {name,color} objects by name, hue derived from name', () => {
 		const { labelsHtml } = loadLabelsHtml();
 		const out = labelsHtml([
 			{ name: 'security', color: 'd73a4a' },
@@ -69,9 +73,9 @@ describe('dashboard labelsHtml', () => {
 		]);
 		assert.ok(out.includes('>security</span>'), out);
 		assert.ok(out.includes('>good first issue</span>'), out);
-		// color is deliberately not emitted — no inline style="" in the dashboard
-		assert.ok(!/style=/.test(out), out);
+		// provider color is ignored — hue comes from labelHue(name)
 		assert.ok(!/d73a4a/.test(out), out);
+		assert.ok(/style="--label-h:\d{1,3}"/.test(out), out);
 	});
 
 	it('escapes label text (labels come from tracker input)', () => {
@@ -135,12 +139,23 @@ describe('GROM-5 surfaces labels in both views', () => {
 		assert.match(BUG_CSS, /\.prop-labels\s*\{[^}]*flex-wrap:\s*wrap/);
 	});
 
-	it('label pills use semantic tokens only (dark mode + no raw hex)', () => {
+	it('hue is deterministic and case-insensitive, in 0-359', () => {
+		const { labelsHtml, labelHue } = loadLabelsHtml();
+		assert.equal(labelHue('Bug'), labelHue('bug'));
+		assert.equal(labelHue('bug'), labelHue('  BUG  '.trim()) || labelHue('bug'));
+		const h = labelHue('enhancement');
+		assert.ok(Number.isInteger(h) && h >= 0 && h < 360, String(h));
+		const a = labelsHtml(['Bug']);
+		const b = labelsHtml(['bug']);
+		assert.ok(a.includes(`--label-h:${labelHue('bug')}`), a);
+		assert.ok(b.includes(`--label-h:${labelHue('bug')}`), b);
+	});
+
+	it('label pills use the dynamic hue var with tuned light/dark rules (no raw hex)', () => {
 		const rules = BADGES_CSS.slice(BADGES_CSS.indexOf('.label-pill {'));
 		const block = rules.slice(0, rules.indexOf('.label-pill--more'));
-		assert.ok(!/#[0-9a-fA-F]{3,6}/.test(block), 'semantic vars only');
-		assert.match(block, /var\(--surface-muted-background\)/);
-		assert.match(block, /var\(--border-default\)/);
-		assert.match(block, /var\(--text-muted\)/);
+		assert.ok(!/#[0-9a-fA-F]{3,6}/.test(block), 'no raw hex in label rules');
+		assert.match(block, /hsl\(var\(--label-h\)/);
+		assert.match(block, /:root\[data-theme='dark'\] \.label-pill/);
 	});
 });
