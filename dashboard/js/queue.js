@@ -18,6 +18,11 @@ import {
 	attachIssueAutocomplete,
 	detachIssueAutocomplete,
 } from './issue-autocomplete.js';
+import {
+	openDrawer,
+	closeDrawer,
+	modalHeaderHtml,
+} from './modal-drawer.js';
 
 function loadComboHist(key) {
 	try {
@@ -51,7 +56,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	const labelHist = loadComboHist('grom:issueLabels');
 	const assigneeHist = loadComboHist('grom:issueAssignees');
 	box.innerHTML =
-		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">New issue in ${esc(repo)}</h3>` +
+		`<div class="modal-pad create-issue-modal__form">${modalHeaderHtml(`New issue in ${esc(repo)}`, `provider: grom`)}` +
 		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">✨ Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images"></textarea><div class="attach-zone" id="attachZone"><div class="attach-drop" id="attachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="attachPickBtn">Attach images</button><input type="file" id="attachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="attachPreviews"></div><div class="attach-error meta" id="attachError"></div></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
@@ -61,8 +66,10 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		(tracker !== 'detail'
 			? `<label class="modal-check"><input type="checkbox" id="createIssueAlso"> Also create on ${esc(tracker)}</label>`
 			: '') +
-		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createIssueCancel">Cancel</button><button class="btn primary" id="createIssueDo" disabled>Create issue</button></div><div id="createIssueOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
+		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createIssueCancel">Cancel</button><button class="btn primary" id="createIssueDo" disabled>Create issue</button></div></div>`;
+	const _modalIssue = document.getElementById('modal');
+	_modalIssue.classList.add('is-drawer');
+	_modalIssue.classList.add('open');
 	const titleEl = document.getElementById('createIssueTitle');
 	const doBtn = document.getElementById('createIssueDo');
 	const count = document.getElementById('issueTitleCount');
@@ -73,7 +80,10 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	titleEl.focus();
 	document.getElementById('createIssueCancel').onclick = () => {
 		detachIssueAutocomplete(document.getElementById('createIssueBody'));
-		document.getElementById('modal').classList.remove('open');
+		closeDrawer({ clear: true });
+		const _mI = document.getElementById('modal');
+		_mI.classList.remove('is-drawer');
+		_mI.classList.remove('open');
 		// best-effort cleanup staged orphans
 		if (Array.isArray(window._gromStaged) && window._gromStaged.length) {
 			for (const sid of window._gromStaged.map((s) => s.stagedId)) {
@@ -313,12 +323,11 @@ export function openCreateIssueModal(repo, trackerLabel) {
 				return;
 			}
 			const bodyEl = document.getElementById('createIssueBody');
-			const out = document.getElementById('createIssueOut');
 			genBtn.disabled = true;
 			if (bodyEl) bodyEl.classList.add('is-generating');
-			out.classList.add('is-visible');
-			out.innerHTML =
-				'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating body…</span></div>';
+			openDrawer(
+				'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating body…</span></div>',
+			);
 			try {
 				const r = await fetch('/api/issues/generate', {
 					method: 'POST',
@@ -332,10 +341,12 @@ export function openCreateIssueModal(repo, trackerLabel) {
 					);
 				if (bodyEl && j.body) bodyEl.value = j.body;
 				showToast('Generated ✓ — edit before Create', 2500);
-				out.classList.remove('is-visible');
-				out.innerHTML = '';
+				closeDrawer({ clear: true });
 			} catch (e) {
-				out.innerHTML = `<span class="form-error">Generate failed: ${esc(e.message)}</span>`;
+				openDrawer(
+					`<span class="form-error">Generate failed: ${esc(e.message)}</span>`,
+					{ log: true },
+				);
 			} finally {
 				if (bodyEl) bodyEl.classList.remove('is-generating');
 				genBtn.disabled = false;
@@ -376,12 +387,11 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			alsoCreateOnTracker:
 				!!document.getElementById('createIssueAlso')?.checked,
 		};
-		const out = document.getElementById('createIssueOut');
 		doBtn.disabled = true;
 		doBtn.innerHTML = '<span class="spinner"></span> Creating…';
-		out.classList.add('is-visible');
-		out.innerHTML =
-			'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating issue…</span></div>';
+		openDrawer(
+			'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating issue…</span></div>',
+		);
 		try {
 			const j = await createIssue(repo, data);
 			detachIssueAutocomplete(document.getElementById('createIssueBody'));
@@ -392,7 +402,10 @@ export function openCreateIssueModal(repo, trackerLabel) {
 					...loadComboHist('grom:issueAssignees'),
 					data.assignee,
 				]);
-			document.getElementById('modal').classList.remove('open');
+			closeDrawer({ clear: true });
+			const _mIssueOk = document.getElementById('modal');
+			_mIssueOk.classList.remove('is-drawer');
+			_mIssueOk.classList.remove('open');
 			showToast(
 				`${j.issue?.id || 'issue'} created ✓${j.warning ? ' · ' + j.warning : ''}`,
 			);
@@ -415,7 +428,9 @@ export function openCreateIssueModal(repo, trackerLabel) {
 				updateChrome();
 			}
 		} catch (e) {
-			out.innerHTML = `<span class="form-error">${esc(e.message)}</span>`;
+			openDrawer(`<span class="form-error">${esc(e.message)}</span>`, {
+				log: true,
+			});
 			doBtn.disabled = false;
 			doBtn.textContent = 'Create issue';
 		}
@@ -561,11 +576,17 @@ export function openBulkBugModal(action) {
 	if (isClose)
 		h += `<label class="modal-check"><input type="checkbox" id="bulkBugDeleteBranch"> Delete linked branch after close (only where a linked PR branch exists)</label>`;
 	h += `<label class="modal-check"><input type="checkbox" id="bulkBugBg" ${selected.length > 5 ? 'checked' : ''}> Run in background</label>`;
-	h += `</div><div class="modal-row modal-row--spaced"><button class="btn" id="bulkBugCancel">Cancel</button><button class="btn ${isClose ? 'btn--destructive' : 'primary'}" id="bulkBugDo">${isClose ? `Close ${selected.length} bugs` : `Reopen ${selected.length} bugs`}</button></div><div id="bulkBugOut" class="stream modal-output"></div></div>`;
+	h += `</div><div class="modal-row modal-row--spaced"><button class="btn" id="bulkBugCancel">Cancel</button><button class="btn ${isClose ? 'btn--destructive' : 'primary'}" id="bulkBugDo">${isClose ? `Close ${selected.length} bugs` : `Reopen ${selected.length} bugs`}</button></div></div>`;
 	box.innerHTML = h;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('bulkBugCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	const _modalBulkBug = document.getElementById('modal');
+	_modalBulkBug.classList.add('is-drawer');
+	_modalBulkBug.classList.add('open');
+	document.getElementById('bulkBugCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	let bulkBugMinKey = null;
 	document.getElementById('bulkBugDo').onclick = async () => {
 		const closeState = isClose
@@ -585,14 +606,14 @@ export function openBulkBugModal(action) {
 			: false;
 		const bg = !!document.getElementById('bulkBugBg')?.checked;
 		const btn = document.getElementById('bulkBugDo');
-		const out = document.getElementById('bulkBugOut');
 		S.bulkBugging = true;
 		btn.disabled = true;
 		btn.innerHTML = `<span class="spinner"></span> ${isClose ? 'Closing' : 'Reopening'}…`;
-		out.classList.add('is-visible');
-		out.innerHTML = `<div class="busy-row"><span class="spinner spinner--lg"></span><span>${isClose ? 'Closing' : 'Reopening'} ${selected.length} bugs…</span></div>`;
+		openDrawer(
+			`<div class="busy-row"><span class="spinner spinner--lg"></span><span>${isClose ? 'Closing' : 'Reopening'} ${selected.length} bugs…</span></div>`,
+		);
 		const moveTimer = setTimeout(() => {
-			const o = document.getElementById('bulkBugOut');
+			const o = document.getElementById('modalDrawerInner');
 			if (!o || !o.isConnected || o.querySelector('#bulkBugMinBtn'))
 				return;
 			o.insertAdjacentHTML(
@@ -620,7 +641,10 @@ export function openBulkBugModal(action) {
 							startedAt: new Date().toISOString(),
 						},
 					});
-					document.getElementById('modal').classList.remove('open');
+					closeDrawer({ clear: true });
+					const _mBB = document.getElementById('modal');
+					_mBB.classList.remove('is-drawer');
+					_mBB.classList.remove('open');
 					renderTaskBar();
 					showToast(
 						'Bulk bug ' +
@@ -666,7 +690,10 @@ export function openBulkBugModal(action) {
 			}
 			if (j.background && j.taskId) {
 				S.bulkBugging = false;
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mBgB = document.getElementById('modal');
+				_mBgB.classList.remove('is-drawer');
+				_mBgB.classList.remove('open');
 				trackBackgroundTask(
 					j.taskId,
 					isClose ? 'bulk-bug-close' : 'bulk-bug-reopen',
@@ -691,7 +718,7 @@ export function openBulkBugModal(action) {
 					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
-			out.innerHTML = html;
+			openDrawer(html, { log: true });
 			const doneIds = new Set(
 				results.filter((x) => x.ok).map((x) => x.bugId),
 			);
@@ -712,7 +739,10 @@ export function openBulkBugModal(action) {
 			if (j.summary && j.summary.failed === 0) {
 				btn.innerHTML = 'Done ✓';
 				setTimeout(() => {
-					document.getElementById('modal').classList.remove('open');
+					closeDrawer({ clear: true });
+					const _mDoneB = document.getElementById('modal');
+					_mDoneB.classList.remove('is-drawer');
+					_mDoneB.classList.remove('open');
 					render();
 					updateChrome();
 					showToast(
@@ -753,7 +783,9 @@ export function openBulkBugModal(action) {
 				bulkBugMinKey = null;
 				renderTaskBar();
 			}
-			out.innerHTML = `<span class="x-pr-11">Failed: ${esc(e.message)}</span>`;
+			openDrawer(`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`, {
+				log: true,
+			});
 			btn.disabled = false;
 			btn.textContent = `Retry`;
 			S.bulkBugging = false;

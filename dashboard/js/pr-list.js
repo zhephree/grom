@@ -13,6 +13,7 @@ import {
 } from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { renderTaskBar } from './tasks.js';
+import { openDrawer, closeDrawer } from './modal-drawer.js';
 import { isPrAutofixing } from './autofix.js';
 import { mountCreatePrSlot } from './branches.js';
 import { setGlobalRepo } from './repo-focus.js';
@@ -59,11 +60,17 @@ export function openBulkMergeModal() {
 	}
 	h += `</div>`;
 	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (ignore CI / conflicts)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
-	h += `<div class="modal-row"><button class="btn" id="bulkCancel">Cancel</button><button class="btn primary" id="bulkDo">Merge ${selected.length} PRs</button></div><div id="bulkOut" class="stream modal-output"></div></div>`;
+	h += `<div class="modal-row"><button class="btn" id="bulkCancel">Cancel</button><button class="btn primary" id="bulkDo">Merge ${selected.length} PRs</button></div></div>`;
 	box.innerHTML = h;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('bulkCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	const _modalBulk = document.getElementById('modal');
+	_modalBulk.classList.add('is-drawer');
+	_modalBulk.classList.add('open');
+	document.getElementById('bulkCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	let bulkMinKey = null;
 	document.getElementById('bulkDo').onclick = async () => {
 		const force = document.getElementById('bulkDeleteBranch')
@@ -73,14 +80,14 @@ export function openBulkMergeModal() {
 			document.getElementById('bulkDeleteBranch').checked;
 		const bg = !!document.getElementById('bulkBg')?.checked;
 		const btn = document.getElementById('bulkDo');
-		const out = document.getElementById('bulkOut');
 		S.bulkMerging = true;
 		btn.disabled = true;
 		btn.innerHTML = '<span class="spinner x-pr-05"></span> Merging…';
-		out.classList.add('is-visible');
-		out.innerHTML = `<div class="busy-row"><span class="spinner spinner--lg"></span><span>Merging ${selected.length} PRs…</span></div>`;
+		openDrawer(
+			`<div class="busy-row"><span class="spinner spinner--lg"></span><span>Merging ${selected.length} PRs…</span></div>`,
+		);
 		const moveTimer = setTimeout(() => {
-			const o = document.getElementById('bulkOut');
+			const o = document.getElementById('modalDrawerInner');
 			if (!o || !o.isConnected || o.querySelector('#bulkMinBtn')) return;
 			o.insertAdjacentHTML(
 				'beforeend',
@@ -105,7 +112,10 @@ export function openBulkMergeModal() {
 							startedAt: new Date().toISOString(),
 						},
 					});
-					document.getElementById('modal').classList.remove('open');
+					closeDrawer({ clear: true });
+					const _mMin = document.getElementById('modal');
+					_mMin.classList.remove('is-drawer');
+					_mMin.classList.remove('open');
 					renderTaskBar();
 					showToast('Bulk merge moved to background');
 				});
@@ -134,7 +144,10 @@ export function openBulkMergeModal() {
 			}
 			if (j.background && j.taskId) {
 				S.bulkMerging = false;
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mBg = document.getElementById('modal');
+				_mBg.classList.remove('is-drawer');
+				_mBg.classList.remove('open');
 				trackBackgroundTask(
 					j.taskId,
 					'bulk-merge',
@@ -167,7 +180,7 @@ export function openBulkMergeModal() {
 					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${label}</span><span class="x-pr-08">${esc(rr.error || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
-			out.innerHTML = html;
+			openDrawer(html, { log: true });
 			// optimistic list update — remove merged PRs immediately and patch failed PRs' conflict/CI status so the list reflects reality before the next autorefresh
 			const succeededKeys = new Set(
 				results.filter((r) => r.ok).map((r) => `${r.repo}:${r.pr}`),
@@ -216,7 +229,10 @@ export function openBulkMergeModal() {
 				btn.innerHTML = 'Done ✓';
 				// update list instantly, then revalidate in background — don't wait for the 60s autorefresh
 				setTimeout(() => {
-					document.getElementById('modal').classList.remove('open');
+					closeDrawer({ clear: true });
+					const _mOk = document.getElementById('modal');
+					_mOk.classList.remove('is-drawer');
+					_mOk.classList.remove('open');
 					// render already reflects removal; re-render to sync counts
 					render();
 					updateChrome();
@@ -262,7 +278,9 @@ export function openBulkMergeModal() {
 				bulkMinKey = null;
 				renderTaskBar();
 			}
-			out.innerHTML = `<span class="x-pr-11">Failed: ${esc(e.message)}</span>`;
+			openDrawer(`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`, {
+				log: true,
+			});
 			btn.disabled = false;
 			btn.textContent = `Retry`;
 			S.bulkMerging = false;
@@ -310,11 +328,17 @@ export function openBulkCloseModal() {
 	}
 	h += `</div>`;
 	h += `<label class="field-col modal-check--spaced"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkCloseReason" class="config-input" placeholder="reason"></label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseDeleteBranch"> Delete branches after ${label.toLowerCase()}</label>`;
-	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseBg"> Run in background</label><div class="modal-row"><button class="btn" id="bulkCloseCancel">Cancel</button><button class="btn btn--destructive" id="bulkCloseDo">${label} ${selected.length} PRs</button></div><div id="bulkCloseOut" class="stream modal-output"></div></div>`;
+	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseBg"> Run in background</label><div class="modal-row"><button class="btn" id="bulkCloseCancel">Cancel</button><button class="btn btn--destructive" id="bulkCloseDo">${label} ${selected.length} PRs</button></div></div>`;
 	box.innerHTML = h;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('bulkCloseCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	const _modalBulkClose = document.getElementById('modal');
+	_modalBulkClose.classList.add('is-drawer');
+	_modalBulkClose.classList.add('open');
+	document.getElementById('bulkCloseCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	let bulkCloseMinKey = null;
 	document.getElementById('bulkCloseDo').onclick = async () => {
 		const comment =
@@ -324,14 +348,14 @@ export function openBulkCloseModal() {
 			?.checked;
 		const bg = !!document.getElementById('bulkCloseBg')?.checked;
 		const btn = document.getElementById('bulkCloseDo');
-		const out = document.getElementById('bulkCloseOut');
 		S.bulkClosing = true;
 		btn.disabled = true;
 		btn.innerHTML = '<span class="spinner x-pr-05"></span> Closing…';
-		out.classList.add('is-visible');
-		out.innerHTML = `<div class="busy-row"><span class="spinner spinner--lg"></span><span>${label}ing ${selected.length} PRs…</span></div>`;
+		openDrawer(
+			`<div class="busy-row"><span class="spinner spinner--lg"></span><span>${label}ing ${selected.length} PRs…</span></div>`,
+		);
 		const moveTimer = setTimeout(() => {
-			const o = document.getElementById('bulkCloseOut');
+			const o = document.getElementById('modalDrawerInner');
 			if (!o || !o.isConnected || o.querySelector('#bulkCloseMinBtn'))
 				return;
 			o.insertAdjacentHTML(
@@ -357,7 +381,10 @@ export function openBulkCloseModal() {
 							startedAt: new Date().toISOString(),
 						},
 					});
-					document.getElementById('modal').classList.remove('open');
+					closeDrawer({ clear: true });
+					const _mMinC = document.getElementById('modal');
+					_mMinC.classList.remove('is-drawer');
+					_mMinC.classList.remove('open');
 					renderTaskBar();
 					showToast(
 						'Bulk ' + label.toLowerCase() + ' moved to background',
@@ -388,7 +415,10 @@ export function openBulkCloseModal() {
 			}
 			if (j.background && j.taskId) {
 				S.bulkClosing = false;
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mBgC = document.getElementById('modal');
+				_mBgC.classList.remove('is-drawer');
+				_mBgC.classList.remove('open');
 				trackBackgroundTask(
 					j.taskId,
 					'bulk-close',
@@ -409,7 +439,7 @@ export function openBulkCloseModal() {
 					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
-			out.innerHTML = html;
+			openDrawer(html, { log: true });
 			const closedKeys = new Set(
 				results.filter((x) => x.ok).map((x) => `${x.repo}:${x.pr}`),
 			);
@@ -433,7 +463,10 @@ export function openBulkCloseModal() {
 			if (j.summary && j.summary.failed === 0) {
 				btn.innerHTML = 'Done ✓';
 				setTimeout(() => {
-					document.getElementById('modal').classList.remove('open');
+					closeDrawer({ clear: true });
+					const _mOkC = document.getElementById('modal');
+					_mOkC.classList.remove('is-drawer');
+					_mOkC.classList.remove('open');
 					render();
 					updateChrome();
 					showToast(`${label}d ${j.summary.succeeded} PRs ✓`);
@@ -474,7 +507,9 @@ export function openBulkCloseModal() {
 				bulkCloseMinKey = null;
 				renderTaskBar();
 			}
-			out.innerHTML = `<span class="x-pr-11">Failed: ${esc(e.message)}</span>`;
+			openDrawer(`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`, {
+				log: true,
+			});
 			btn.disabled = false;
 			btn.textContent = `Retry`;
 			S.bulkClosing = false;

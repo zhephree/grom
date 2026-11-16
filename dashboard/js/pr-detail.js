@@ -54,6 +54,11 @@ import {
 	markBranchHasOpenPr,
 	branchHasMergedPr,
 } from './branches.js';
+import {
+	openDrawer,
+	closeDrawer,
+	modalHeaderHtml,
+} from './modal-drawer.js';
 
 // GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
 // drift from what renderPR arms — a missing key keeps a stale closure ticking
@@ -1851,9 +1856,17 @@ export function openMergeModal(repo, pr, bugId) {
 				'CHANGES_REQUESTED';
 	} catch {}
 	if (!branchName && bugId) branchName = 'fix/' + bugId;
+	const _scmForHeader = (() => {
+		try {
+			const _r = S.overview?.repos.find((x) => x.repo === repo);
+			return (_r?.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
+		} catch { return 'github'; }
+	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Merge PR #${pr}?</h3>${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><div class="meta">This runs <span class="mono">gh pr merge ${pr} --repo ${repo} --squash</span> <span class="mono x-pr-84" id="mCmdSuffix"></span></div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="x-pr-86"><input type="checkbox" id="mergeBg"> Run in background</label><div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div><div id="mOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><div class="meta">This runs <span class="mono">gh pr merge ${pr} --repo ${repo} --squash</span> <span class="mono x-pr-84" id="mCmdSuffix"></span></div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="x-pr-86"><input type="checkbox" id="mergeBg"> Run in background</label><div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
+	const _modalEl = document.getElementById('modal');
+	_modalEl.classList.add('is-drawer');
+	_modalEl.classList.add('open');
 	const delCheck = document.getElementById('deleteBranchCheck');
 	const updateCmd = () => {
 		const suffix = delCheck.checked ? ' --delete-branch' : '';
@@ -1864,15 +1877,17 @@ export function openMergeModal(repo, pr, bugId) {
 	};
 	delCheck.addEventListener('change', updateCmd);
 	updateCmd();
-	document.getElementById('mCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	document.getElementById('mCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	document.getElementById('mDo').onclick = async () => {
 		const deleteBranch = delCheck.checked;
 		const bg = !!document.getElementById('mergeBg')?.checked;
-		const out = document.getElementById('mOut');
 		const btn = document.getElementById('mDo');
-		out.classList.add('is-visible');
-		out.innerHTML = ansiToHtml('Merging…');
+		openDrawer(ansiToHtml('Merging…'));
 		btn.disabled = true;
 		btn.innerHTML = ansiToHtml('Merging…');
 		const stepEl = document.getElementById('railStep1');
@@ -1894,7 +1909,10 @@ export function openMergeModal(repo, pr, bugId) {
 			});
 			const j = await r.json();
 			if (j.background && j.taskId) {
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _m2 = document.getElementById('modal');
+				_m2.classList.remove('is-drawer');
+				_m2.classList.remove('open');
 				trackBackgroundTask(
 					j.taskId,
 					'merge',
@@ -1904,18 +1922,24 @@ export function openMergeModal(repo, pr, bugId) {
 			}
 			if (j.ok) {
 				if (j.alreadyMerged)
-					out.innerHTML = ansiToHtml(
-						(j.warning ||
-							'PR already merged — treating as success.') +
-							'\n\n' +
-							JSON.stringify(j, null, 2),
+					openDrawer(
+						ansiToHtml(
+							(j.warning ||
+								'PR already merged — treating as success.') +
+								'\n\n' +
+								JSON.stringify(j, null, 2),
+						),
+						{ log: true },
 					);
 				else
-					out.innerHTML = ansiToHtml(
-						'Merged ✓\n' +
-							(j.result?.stdout || '') +
-							'\n' +
-							JSON.stringify(j, null, 2),
+					openDrawer(
+						ansiToHtml(
+							'Merged ✓\n' +
+								(j.result?.stdout || '') +
+								'\n' +
+								JSON.stringify(j, null, 2),
+						),
+						{ log: true },
 					);
 				const chk = document.getElementById('check-merge');
 				if (chk) {
@@ -1929,7 +1953,10 @@ export function openMergeModal(repo, pr, bugId) {
 					updateChrome();
 				} catch {}
 				setTimeout(async () => {
-					document.getElementById('modal').classList.remove('open');
+					closeDrawer({ clear: true });
+					const _m3 = document.getElementById('modal');
+					_m3.classList.remove('is-drawer');
+					_m3.classList.remove('open');
 					await load();
 					// the merge may have finished after the user navigated away —
 					// don't yank them back: load() already refreshed their view.
@@ -1965,16 +1992,23 @@ export function openMergeModal(repo, pr, bugId) {
 			if (isConflict)
 				msg +=
 					'\n\nFix conflicts or mark ready before retrying — "Retry" would fail again.';
-			out.innerHTML = ansiToHtml(
-				msg +
-					'\n\n' +
-					(j.raw ? j.raw.slice(0, 1200) : JSON.stringify(j, null, 2)),
+			openDrawer(
+				ansiToHtml(
+					msg +
+						'\n\n' +
+						(j.raw ? j.raw.slice(0, 1200) : JSON.stringify(j, null, 2)),
+				),
+				{ log: true },
 			);
 			btn.disabled = false;
 			if (isConflict) {
 				btn.innerHTML = ansiToHtml('Close');
-				btn.onclick = () =>
-					document.getElementById('modal').classList.remove('open');
+				btn.onclick = () => {
+					closeDrawer({ clear: true });
+					const _m4 = document.getElementById('modal');
+					_m4.classList.remove('is-drawer');
+					_m4.classList.remove('open');
+				};
 			} else {
 				btn.innerHTML = ansiToHtml('Retry merge');
 			}
@@ -1988,13 +2022,17 @@ export function openMergeModal(repo, pr, bugId) {
 					),
 				});
 			} catch {}
-			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });
 			btn.disabled = false;
 			const isConflictErr = /conflict|draft/i.test(e.message || '');
 			if (isConflictErr) {
 				btn.innerHTML = ansiToHtml('Close');
-				btn.onclick = () =>
-					document.getElementById('modal').classList.remove('open');
+				btn.onclick = () => {
+					closeDrawer({ clear: true });
+					const _m5 = document.getElementById('modal');
+					_m5.classList.remove('is-drawer');
+					_m5.classList.remove('open');
+				};
 			} else {
 				btn.innerHTML = ansiToHtml('Retry merge');
 			}
@@ -2007,37 +2045,51 @@ export function openDeployModal(repo) {
 		rInfo?.deployInfo?.sshCmd ||
 		rInfo?.deployInfo?.cmd ||
 		'no deploy configured';
+	const _scmForDeploy = (() => {
+		try {
+			const _r = S.overview?.repos.find((x) => x.repo === repo);
+			return (_r?.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
+		} catch { return 'github'; }
+	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Deploy ${esc(repo)}?</h3><div class="mono x-repo-10">${esc(cmd)}</div><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div id="dOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('dCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono x-repo-10">${esc(cmd)}</div><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label></div>`;
+	const _modalDeploy = document.getElementById('modal');
+	_modalDeploy.classList.add('is-drawer');
+	_modalDeploy.classList.add('open');
+	document.getElementById('dCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	document.getElementById('dDry').onclick = async () => {
-		const out = document.getElementById('dOut');
-		out.classList.add('is-visible');
-		out.innerHTML = ansiToHtml('Dry run — no changes.');
 		const r = S.overview?.repos.find((x) => x.repo === repo);
-		out.innerHTML = ansiToHtml(
-			'Deploy type: ' +
-				(r?.deployConfigured ? 'configured' : 'none') +
-				' — ' +
-				(r?.deployConfigured
-					? JSON.stringify(
-							S.overview.repos.find((x) => x.repo === repo),
-							null,
-							2,
-						)
-					: 'no deploy configured'),
+		openDrawer(
+			ansiToHtml(
+				'Deploy type: ' +
+					(r?.deployConfigured ? 'configured' : 'none') +
+					' — ' +
+					(r?.deployConfigured
+						? JSON.stringify(
+								S.overview.repos.find((x) => x.repo === repo),
+								null,
+								2,
+							)
+						: 'no deploy configured'),
+			),
+			{ log: true },
 		);
 	};
 	document.getElementById('dDo').onclick = async () => {
-		const out = document.getElementById('dOut');
 		const btn = document.getElementById('dDo');
 		const cancelBtn = document.getElementById('dCancel');
 		const dryBtn = document.getElementById('dDry');
-		out.classList.add('is-visible');
-		out.innerHTML = `<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Deploying…</span></div><div class="shimmer-bar x-repo-13"></div><div class="mono x-repo-14">${esc(cmd)}</div><div class="x-repo-15" id="dLive"></div>`;
+		openDrawer(
+			`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Deploying…</span></div><div class="shimmer-bar x-repo-13"></div><div class="mono x-repo-14">${esc(cmd)}</div><div class="x-repo-15" id="dLive"></div>`,
+			{ log: true },
+		);
 		const live = document.getElementById('dLive');
+		const drawerInner = document.getElementById('modalDrawerInner');
 		btn.disabled = true;
 		btn.innerHTML = `<span class="spinner x-pr-05"></span> Deploying…`;
 		if (cancelBtn) cancelBtn.disabled = true;
@@ -2053,12 +2105,14 @@ export function openDeployModal(repo) {
 				const bj = await br.json();
 				if (!br.ok && !bj.background)
 					throw new Error(bj.error || 'deploy failed');
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mBg = document.getElementById('modal');
+				_mBg.classList.remove('is-drawer');
+				_mBg.classList.remove('open');
 				trackBackgroundTask(bj.taskId, 'deploy', 'Deploying ' + repo);
 				return;
 			} catch (be) {
-				out.classList.add('is-visible');
-				out.innerHTML = ansiToHtml('Failed: ' + be.message);
+				openDrawer(ansiToHtml('Failed: ' + be.message), { log: true });
 				btn.disabled = false;
 				return;
 			}
@@ -2083,9 +2137,11 @@ export function openDeployModal(repo) {
 						live.innerHTML = ansiToHtml(
 							all || JSON.stringify(j, null, 2),
 						);
-					out.innerHTML =
+					openDrawer(
 						`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
-						ansiToHtml(all || JSON.stringify(j, null, 2));
+							ansiToHtml(all || JSON.stringify(j, null, 2)),
+						{ log: true },
+					);
 					btn.innerHTML = `Deployed ✓`;
 					const closeBtn = document.getElementById('railClose');
 					if (closeBtn) {
@@ -2110,7 +2166,10 @@ export function openDeployModal(repo) {
 				if (liveEl) {
 					liveEl.innerHTML = ansiToHtml(all);
 					liveEl.scrollTop = liveEl.scrollHeight;
-					out.scrollTop = out.scrollHeight;
+					if (drawerInner) drawerInner.scrollTop = drawerInner.scrollHeight;
+				} else if (drawerInner) {
+					drawerInner.innerHTML = ansiToHtml(all);
+					drawerInner.scrollTop = drawerInner.scrollHeight;
 				}
 			};
 			while (true) {
@@ -2144,9 +2203,11 @@ export function openDeployModal(repo) {
 				} catch {}
 			}
 			btn.innerHTML = `Deployed ✓`;
-			out.innerHTML =
+			openDrawer(
 				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
-				ansiToHtml(all);
+					ansiToHtml(all),
+				{ log: true },
+			);
 			const closeBtn2 = document.getElementById('railClose');
 			if (closeBtn2) {
 				closeBtn2.disabled = false;
@@ -2161,9 +2222,9 @@ export function openDeployModal(repo) {
 			if (all) {
 				if (live3)
 					live3.innerHTML = ansiToHtml(all + '\n\n✗ ' + e.message);
-				else out.innerHTML = ansiToHtml(all + '\n\n✗ ' + e.message);
+				else openDrawer(ansiToHtml(all + '\n\n✗ ' + e.message), { log: true });
 			} else {
-				out.innerHTML = ansiToHtml('Deploy failed:\n' + e.message);
+				openDrawer(ansiToHtml('Deploy failed:\n' + e.message), { log: true });
 			}
 			btn.disabled = false;
 			btn.innerHTML = `Deploy now`;
@@ -2177,17 +2238,27 @@ export function openCloseModal(bugId, repo) {
 		alert('No linked bug id on this PR — cannot close.');
 		return;
 	}
+	const _scmClose = (() => {
+		try {
+			const _r = S.overview?.repos.find((x) => x.repo === repo);
+			return (_r?.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
+		} catch { return 'github'; }
+	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Close trackers for ${esc(bugId)}?</h3><div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues.</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div><div id="cOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('cCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Close trackers for ${esc(bugId)}?`, `provider: ${_scmClose}`)}<div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues.</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div></div>`;
+	const _modalClose = document.getElementById('modal');
+	_modalClose.classList.add('is-drawer');
+	_modalClose.classList.add('open');
+	document.getElementById('cCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	document.getElementById('cDo').onclick = async () => {
-		const out = document.getElementById('cOut');
 		const btn = document.getElementById('cDo');
 		const cancelBtn = document.getElementById('cCancel');
-		out.classList.add('is-visible');
-		out.innerHTML = `<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`;
+		openDrawer(`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`);
 		btn.disabled = true;
 		btn.innerHTML = `<span class="spinner x-pr-05"></span> Closing…`;
 		if (cancelBtn) cancelBtn.disabled = true;
@@ -2203,9 +2274,11 @@ export function openCloseModal(bugId, repo) {
 				pruneBugFromOverview(bugId);
 				updateChrome();
 			} catch {}
-			out.innerHTML =
+			openDrawer(
 				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Closed ✓</div>` +
-				ansiToHtml(JSON.stringify(j, null, 2));
+					ansiToHtml(JSON.stringify(j, null, 2)),
+				{ log: true },
+			);
 			btn.innerHTML = `Closed ✓`;
 			const railBtn = document.getElementById('railClose');
 			if (railBtn) {
@@ -2217,7 +2290,7 @@ export function openCloseModal(bugId, repo) {
 				if (card) card.classList.add('is-dim');
 			}
 		} catch (e) {
-			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });
 			btn.disabled = false;
 			btn.innerHTML = `Close now`;
 			if (cancelBtn) cancelBtn.disabled = false;
@@ -2253,12 +2326,17 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 		action === 'close'
 			? `<label class="modal-check"><input type="checkbox" id="prActionDeleteBranch"> Delete branch after ${closeLabel.toLowerCase()}</label>`
 			: '';
-	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">${esc(titles[action] || action)}</h3><div class="meta">provider: <span class="mono">${esc(scm)}</span></div><div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div><div id="prActionOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('prActionCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(titles[action] || action, `provider: ${scm}`)}<div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div></div>`;
+	const _modalPA = document.getElementById('modal');
+	_modalPA.classList.add('is-drawer');
+	_modalPA.classList.add('open');
+	document.getElementById('prActionCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	document.getElementById('prActionDo').onclick = async () => {
-		const out = document.getElementById('prActionOut');
 		const btn = document.getElementById('prActionDo');
 		const cancelBtn = document.getElementById('prActionCancel');
 		const body = (
@@ -2295,7 +2373,10 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 		};
 		const refreshAndLock = async (kind, hint) => {
 			showToast(alreadyMsg(kind), 2500);
-			document.getElementById('modal').classList.remove('open');
+			closeDrawer({ clear: true });
+			const _mRL = document.getElementById('modal');
+			_mRL.classList.remove('is-drawer');
+			_mRL.classList.remove('open');
 			if (window._prCommentsCache)
 				delete window._prCommentsCache[`${repo}:${prNum}`];
 			await load();
@@ -2353,13 +2434,14 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 				: action === 'reopen'
 					? { comment: body || null }
 					: { event: 'REQUEST_CHANGES', body };
-		out.classList.add('is-visible');
-		out.innerHTML = ansiToHtml(
-			action === 'close'
-				? closeLabel + '…'
-				: action === 'reopen'
-					? 'Reopening…'
-					: 'Requesting changes…',
+		openDrawer(
+			ansiToHtml(
+				action === 'close'
+					? closeLabel + '…'
+					: action === 'reopen'
+						? 'Reopening…'
+						: 'Requesting changes…',
+			),
 		);
 		btn.disabled = true;
 		if (cancelBtn) cancelBtn.disabled = true;
@@ -2407,12 +2489,14 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 					doneMsg + (j.deletedBranch ? ' · branch deleted' : ''),
 					2500,
 				);
-			out.innerHTML =
+			openDrawer(
 				ansiToHtml(doneMsg) +
-				(j.warning
-					? `<div class="meta">branch: ${esc(j.warning)}</div>`
-					: '') +
-				closeResultSummaryHtml(j.closeResult);
+					(j.warning
+						? `<div class="meta">branch: ${esc(j.warning)}</div>`
+						: '') +
+					closeResultSummaryHtml(j.closeResult),
+				{ log: true },
+			);
 			btn.innerHTML = ansiToHtml('Done ✓');
 			try {
 				if (action === 'close') {
@@ -2426,7 +2510,10 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 			setTimeout(async () => {
 				const _tlWasOpen =
 					!!document.getElementById('prTimeline')?.open;
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mPA2 = document.getElementById('modal');
+				_mPA2.classList.remove('is-drawer');
+				_mPA2.classList.remove('open');
 				await load();
 				// the action may have finished after the user navigated away —
 				// don't yank them back: load() already refreshed their view.
@@ -2440,7 +2527,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 				}
 			}, 600);
 		} catch (e) {
-			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });
 			btn.disabled = false;
 			btn.innerHTML = ansiToHtml(confirmLabels[action] || action);
 			if (cancelBtn) cancelBtn.disabled = false;

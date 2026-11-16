@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>grom — components tester</title>
+		<script>
+			(function () {
+				try {
+					var k = 'grom:theme',
+						ls = null;
+					try {
+						ls = localStorage.getItem(k);
+					} catch (e) {}
+					var sys =
+						window.matchMedia &&
+						matchMedia('(prefers-color-scheme: dark)').matches
+							? 'dark'
+							: 'light';
+					var t =
+						ls === 'light' || ls === 'dark'
+							? ls
+							: ls === 'system'
+								? sys
+								: sys;
+					if (
+						ls === 'light' ||
+						ls === 'dark' ||
+						ls === 'system' ||
+						ls === null
+					) {
+						document.documentElement.dataset.theme = t;
+						document.documentElement.style.colorScheme = t;
+					}
+				} catch (e) {}
+			})();
+		</script>
+		<script>
+			try {
+				var p = localStorage.getItem('grom:priorityScheme');
+				if (['classic', 'violet', 'ocean', 'ember'].includes(p))
+					document.documentElement.dataset.palette = p;
+				else document.documentElement.dataset.palette = 'classic';
+			} catch (e) {}
+		</script>
+		<link rel="stylesheet" href="/styles/fonts.css" />
+		<link rel="stylesheet" href="/styles/tokens.css" />
+		<link rel="stylesheet" href="/styles/base.css" />
+		<link rel="stylesheet" href="/styles/layout.css" />
+		<link rel="stylesheet" href="/styles/components/buttons.css" />
+		<link rel="stylesheet" href="/styles/components/buttons-cta.css" />
+		<link
+			rel="stylesheet"
+			href="/styles/components/buttons-secondary.css"
+		/>
+		<link rel="stylesheet" href="/styles/components/buttons-danger.css" />
+		<link rel="stylesheet" href="/styles/components/forms.css" />
+		<link rel="stylesheet" href="/styles/components/selects.css" />
+		<link rel="stylesheet" href="/styles/components/badges.css" />
+		<link rel="stylesheet" href="/styles/components/cards.css" />
+		<link rel="stylesheet" href="/styles/components/modals.css" />
+		<link rel="stylesheet" href="/styles/components/banners.css" />
+		<link rel="stylesheet" href="/styles/components/misc.css" />
+		<link rel="stylesheet" href="/styles/utilities.css" />
+		<style>
+			.tester-wrap {
+				display: flex;
+				min-height: calc(100vh - 64px);
+			}
+			.tester-controls {
+				width: 360px;
+				flex-shrink: 0;
+				background: var(--surface-muted-background);
+				border-right: 1px solid var(--border-default);
+				padding: 20px;
+				display: flex;
+				flex-direction: column;
+				gap: 16px;
+				overflow: auto;
+			}
+			.tester-preview {
+				flex: 1;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				padding: 40px;
+				background: var(--page-background);
+				gap: 20px;
+				min-height: 400px;
+			}
+			.tester-card {
+				background: var(--surface-background);
+				border: 1px solid var(--border-default);
+				border-radius: 14px;
+				padding: 16px 20px;
+				max-width: 560px;
+				width: 100%;
+			}
+			.tester-head {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				margin-bottom: 6px;
+			}
+			.tester-head h2 {
+				margin: 0;
+				font-family:
+					Space Grotesk,
+					system-ui,
+					sans-serif;
+				font-size: 18px;
+				font-weight: 700;
+				color: var(--text-primary);
+			}
+			.tester-sub {
+				font-family: 'JetBrains Mono', monospace;
+				font-size: 11px;
+				color: var(--text-muted);
+				line-height: 14px;
+			}
+			.control-group {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				padding: 12px;
+				background: var(--surface-background);
+				border: 1px solid var(--border-default);
+				border-radius: 10px;
+			}
+			.control-group__title {
+				font-family: 'JetBrains Mono', monospace;
+				font-size: 10px;
+				font-weight: 700;
+				color: var(--text-faint);
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+			}
+			.control-row {
+				display: flex;
+				gap: 8px;
+			}
+			.control-row .field-col {
+				flex: 1;
+			}
+			.tester-big-btn {
+				padding: 14px 28px;
+				font-size: 16px;
+			}
+			.hint {
+				font-size: 11px;
+				color: var(--text-muted);
+				line-height: 14px;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="topbar">
+			<div class="topbar-left">
+				<a href="/" class="brand-link"
+					><div class="logo">◈</div>
+					<div class="brand">grom</div></a
+				>
+				<span class="meta" style="margin-left: 12px"
+					>components tester</span
+				>
+				<span
+					class="mono"
+					style="
+						font-size: 11px;
+						color: var(--text-faint);
+						background: var(--surface-muted-background);
+						border: 1px solid var(--border-default);
+						border-radius: 999px;
+						padding: 3px 8px;
+						margin-left: 8px;
+					"
+					>modal lab</span
+				>
+			</div>
+			<div class="topbar-right">
+				<span class="meta">/components</span>
+				<button
+					class="btn"
+					id="themeToggle"
+					title="Toggle light/dark"
+					aria-label="Toggle theme"
+				>
+					○
+				</button>
+				<a href="/" class="btn">← Queue</a>
+			</div>
+		</div>
+
+		<div class="tester-wrap">
+			<aside class="tester-controls">
+				<div>
+					<div class="tester-head"><h2>Modal lab</h2></div>
+					<div class="tester-sub">
+						Pick a modal, tweak features, then
+						<strong>Open modal</strong>. Primary click fakes the
+						drawer — hidden until first status, then Aqua slide from
+						under. No API calls.
+					</div>
+				</div>
+
+				<div class="control-group">
+					<div class="control-group__title">Modal</div>
+					<label class="field-col"
+						><span class="field-label">Type</span>
+						<select id="ctlType" class="filter-select">
+							<option value="merge">Merge PR</option>
+							<option value="deploy">Deploy</option>
+							<option value="closeTrackers">
+								Close trackers
+							</option>
+							<option value="prClose">PR Action — Close</option>
+							<option value="prReopen">PR Action — Reopen</option>
+							<option value="prReview">
+								PR Action — Request changes
+							</option>
+							<option value="bugClose">Bug — Close</option>
+							<option value="bugReopen">Bug — Reopen</option>
+							<option value="createPr">Create PR</option>
+							<option value="createIssue">New Issue</option>
+						</select>
+					</label>
+					<div class="control-row">
+						<label class="field-col"
+							><span class="field-label">Provider pill</span>
+							<select id="ctlProvider" class="filter-select">
+								<option value="">(none)</option>
+								<option value="github" selected>github</option>
+								<option value="bitbucket">bitbucket</option>
+								<option value="forgejo">forgejo</option>
+								<option value="gitlab">gitlab</option>
+								<option value="detail">detail</option>
+								<option value="scan">scan</option>
+								<option value="grom">grom</option>
+							</select>
+						</label>
+						<label class="field-col"
+							><span class="field-label">PR / Bug #</span
+							><input
+								id="ctlId"
+								class="filter-input"
+								value="402"
+								placeholder="402"
+						/></label>
+					</div>
+					<label class="field-col"
+						><span class="field-label">Repo</span
+						><input
+							id="ctlRepo"
+							class="filter-input"
+							value="zhephree/504comedy"
+					/></label>
+					<label class="field-col"
+						><span class="field-label">Branch</span
+						><input
+							id="ctlBranch"
+							class="filter-input"
+							value="fix/bug_f2c0f3b4"
+					/></label>
+				</div>
+
+				<div class="control-group">
+					<div class="control-group__title">Features</div>
+					<label class="modal-check"
+						><input type="checkbox" id="ctlDeleteBranch" checked />
+						Delete branch</label
+					>
+					<label class="modal-check"
+						><input type="checkbox" id="ctlBg" /> Run in
+						background</label
+					>
+					<label class="modal-check"
+						><input type="checkbox" id="ctlLinked" checked /> Also
+						close linked issue</label
+					>
+					<div class="control-row">
+						<label class="field-col"
+							><span class="field-label">Close state</span>
+							<select id="ctlCloseState" class="filter-select">
+								<option value="dismissed" selected>
+									Dismiss (won't fix)
+								</option>
+								<option value="resolved">
+									Resolve (fixed)
+								</option>
+							</select>
+						</label>
+						<label class="field-col"
+							><span class="field-label">Draft</span>
+							<select id="ctlDraft" class="filter-select">
+								<option value="off">off</option>
+								<option value="on">on</option>
+							</select>
+						</label>
+					</div>
+					<label class="modal-check"
+						><input type="checkbox" id="ctlBlocked" /> Blocked:
+						changes requested</label
+					>
+					<label class="modal-check"
+						><input type="checkbox" id="ctlGenerate" /> Show ✨
+						Generate (Create PR/Issue)</label
+					>
+				</div>
+
+				<div class="control-group">
+					<div class="control-group__title">Drawer</div>
+					<label class="field-col"
+						><span class="field-label"
+							>Status on primary click</span
+						>
+						<select id="ctlStatus" class="filter-select">
+							<option value="Merging…">Merging…</option>
+							<option value="Deploying…">Deploying…</option>
+							<option value="Closing…">Closing…</option>
+							<option value="Creating PR fix/bug_f2c0 → main…">
+								Creating PR…
+							</option>
+							<option value="Reopening…">Reopening…</option>
+							<option value="Requesting changes…">
+								Requesting changes…
+							</option>
+							<option value="Generating title + body…">
+								Generating…
+							</option>
+							<option value="custom">Custom ⤵</option>
+						</select>
+					</label>
+					<label class="field-col"
+						><span class="field-label"
+							>Custom status (if custom)</span
+						><input
+							id="ctlCustom"
+							class="filter-input"
+							placeholder="My status…"
+					/></label>
+					<label class="field-col"
+						><span class="field-label">Log (expands drawer)</span
+						><textarea
+							id="ctlLog"
+							class="config-input"
+							rows="4"
+							placeholder="Optional long log — paste or type, will be ansi→html"
+						>
+gh pr merge 402 --squash --delete-branch
+✓ Merged
+a1b2c3d → f7e8d9c</textarea>
+					</label>
+					<label class="modal-check"
+						><input type="checkbox" id="ctlLongLog" /> Make log long
+						(20 lines)</label
+					>
+					<div
+						style="
+							display: flex;
+							flex-direction: column;
+							gap: 10px;
+							padding: 10px;
+							background: var(--surface-muted-background);
+							border: 1px dashed var(--border-default);
+							border-radius: 8px;
+						"
+					>
+						<div
+							style="
+								font-family: 'JetBrains Mono', monospace;
+								font-size: 10px;
+								font-weight: 700;
+								color: var(--text-faint);
+								letter-spacing: 0.06em;
+								text-transform: uppercase;
+							"
+						>
+							Animation — tweak live
+						</div>
+						<label class="field-col"
+							><span
+								class="field-label"
+								style="
+									display: flex;
+									justify-content: space-between;
+								"
+								><span>Height</span
+								><span
+									id="valHeight"
+									class="mono"
+									style="color: var(--text-muted)"
+									>260ms</span
+								></span
+							><input
+								type="range"
+								id="ctlHeightMs"
+								min="80"
+								max="500"
+								step="10"
+								value="260"
+						/></label>
+						<label class="field-col"
+							><span
+								class="field-label"
+								style="
+									display: flex;
+									justify-content: space-between;
+								"
+								><span>Slide</span
+								><span
+									id="valTransform"
+									class="mono"
+									style="color: var(--text-muted)"
+									>300ms</span
+								></span
+							><input
+								type="range"
+								id="ctlTransformMs"
+								min="80"
+								max="500"
+								step="10"
+								value="300"
+						/></label>
+						<label class="field-col"
+							><span
+								class="field-label"
+								style="
+									display: flex;
+									justify-content: space-between;
+								"
+								><span>Fade</span
+								><span
+									id="valOpacity"
+									class="mono"
+									style="color: var(--text-muted)"
+									>160ms</span
+								></span
+							><input
+								type="range"
+								id="ctlOpacityMs"
+								min="80"
+								max="400"
+								step="10"
+								value="160"
+						/></label>
+						<label class="field-col"
+							><span
+								class="field-label"
+								style="
+									display: flex;
+									justify-content: space-between;
+								"
+								><span>Distance</span
+								><span
+									id="valTranslate"
+									class="mono"
+									style="color: var(--text-muted)"
+									>19px</span
+								></span
+							><input
+								type="range"
+								id="ctlTranslatePx"
+								min="4"
+								max="28"
+								step="1"
+								value="19"
+						/></label>
+						<label class="field-col"
+							><span class="field-label">Easing</span>
+							<select id="ctlEasing" class="filter-select">
+								<option
+									value="cubic-bezier(0.2, 0.8, 0.2, 1)"
+									selected
+								>
+									smooth (0.2,0.8,0.2,1)
+								</option>
+								<option value="cubic-bezier(0.16, 1, 0.3, 1)">
+									snap (0.16,1,0.3,1)
+								</option>
+								<option
+									value="cubic-bezier(0.25, 0.8, 0.25, 1)"
+								>
+									soft (0.25,0.8,0.25,1)
+								</option>
+								<option value="ease">ease</option>
+								<option value="ease-out">ease-out</option>
+								<option value="cubic-bezier(0.4, 0, 0.2, 1)">
+									standard (0.4,0,0.2,1)
+								</option>
+							</select>
+						</label>
+						<div style="display: flex; gap: 8px">
+							<button
+								class="btn btn--slim"
+								id="ctlAnimReset"
+								style="flex: 1"
+							>
+								Reset
+							</button>
+							<span
+								class="mono"
+								id="valEasing"
+								style="
+									flex: 1;
+									font-size: 10px;
+									color: var(--text-faint);
+									align-self: center;
+									text-align: right;
+									overflow: hidden;
+									text-overflow: ellipsis;
+									white-space: nowrap;
+								"
+								>cubic-bezier(0.2, 0.8, 0.2, 1)</span
+							>
+						</div>
+					</div>
+					<div class="control-row">
+						<button class="btn btn--slim" id="ctlShowDrawer">
+							Show drawer now
+						</button>
+						<button class="btn btn--slim" id="ctlHideDrawer">
+							Hide drawer
+						</button>
+					</div>
+					<div class="hint">
+						Drawer is `hidden until first status` — open the modal
+						first, then click primary. The lab fakes the async so
+						you can see the Aqua slide without merging anything.
+					</div>
+				</div>
+
+				<div class="hint">
+					Tip: try Merge PR → primary → wait 1s → drawer should slide,
+					not jump, and box stays at 6vh. Toggle provider pill to see
+					`1EH-0` top-right.
+				</div>
+			</aside>
+
+			<main class="tester-preview">
+				<div class="tester-card">
+					<div
+						style="
+							font-family: 'JetBrains Mono', monospace;
+							font-size: 10px;
+							font-weight: 700;
+							letter-spacing: 0.08em;
+							text-transform: uppercase;
+							color: var(--text-faint);
+						"
+					>
+						Preview
+					</div>
+					<div
+						style="
+							font-size: 22px;
+							font-weight: 700;
+							font-family:
+								Space Grotesk,
+								system-ui,
+								sans-serif;
+							margin: 6px 0 8px;
+						"
+					>
+						Modal sandbox
+					</div>
+					<div class="tester-sub" style="margin-bottom: 16px">
+						Uses the real `#modal` + `.modal-drawer` from
+						`modal-drawer.js` — same chassis, same 606w inset, same
+						inset shadow. Nothing hits the API.
+					</div>
+					<div style="display: flex; gap: 10px; flex-wrap: wrap">
+						<button class="btn primary tester-big-btn" id="btnOpen">
+							Open modal
+						</button>
+						<button class="btn tester-big-btn" id="btnClose">
+							Close
+						</button>
+					</div>
+					<div class="hint" style="margin-top: 12px">
+						Overlay click + Esc also close (and clear the drawer).
+						After opening, hit the modal’s primary to see the
+						drawer.
+					</div>
+				</div>
+				<div
+					class="tester-card"
+					style="background: var(--surface-muted-background)"
+				>
+					<div
+						style="
+							font-family: 'JetBrains Mono', monospace;
+							font-size: 11px;
+							color: var(--text-muted);
+						"
+					>
+						Current:
+						<span
+							id="curDesc"
+							class="mono"
+							style="color: var(--text-primary)"
+							>Merge PR — github — #402</span
+						>
+					</div>
+				</div>
+			</main>
+		</div>
+
+		<div class="modal" id="modal">
+			<div class="modal-box" id="modalBox"></div>
+		</div>
+		<div id="toast" class="toast"></div>
+
+		<script type="module" src="/js/components-tester.js"></script>
+	</body>
+</html>

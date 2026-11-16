@@ -33,6 +33,11 @@ import {
 } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks } from './tasks.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+import {
+	openDrawer,
+	closeDrawer,
+	modalHeaderHtml,
+} from './modal-drawer.js';
 
 function loadComboHist(key) {
 	try {
@@ -512,10 +517,16 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 		? `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" ${defaultState !== 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.resolved)}</span></label><label class="modal-check"><input type="radio" name="bugCloseState" value="dismissed" ${defaultState === 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.dismissed)}</span></label>`
 		: `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" checked> <span class="strong">${esc(labels.resolved)}</span></label>`;
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">Close ${esc(bugId)}?</h3><div class="meta">${esc(meta)}${ctx.branch ? ` · branch <span class="mono">${esc(ctx.branch)}</span>` : ''}</div><div class="pr-action-stack">${stateRadios}<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before close)</span><textarea id="bugCloseReason" class="config-input pr-action-text" placeholder="reason"></textarea></label>${branchRow}<label class="modal-check"><input type="checkbox" id="bugCloseBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCloseCancel">Cancel</button><button class="btn btn--destructive" id="bugCloseDo">Close</button></div><div id="bugCloseOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('bugCloseCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Close ${esc(bugId)}?`, `provider: ${src}`)}<div class="meta">${esc(meta)}${ctx.branch ? ` · branch <span class="mono">${esc(ctx.branch)}</span>` : ''}</div><div class="pr-action-stack">${stateRadios}<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before close)</span><textarea id="bugCloseReason" class="config-input pr-action-text" placeholder="reason"></textarea></label>${branchRow}<label class="modal-check"><input type="checkbox" id="bugCloseBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCloseCancel">Cancel</button><button class="btn btn--destructive" id="bugCloseDo">Close</button></div></div>`;
+	const _modalBugClose = document.getElementById('modal');
+	_modalBugClose.classList.add('is-drawer');
+	_modalBugClose.classList.add('open');
+	document.getElementById('bugCloseCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	document.getElementById('bugCloseDo').onclick = async () => {
 		const closeState =
 			document.querySelector('input[name="bugCloseState"]:checked')
@@ -529,11 +540,9 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 		const deleteBranch = !!document.getElementById('bugCloseDeleteBranch')
 			?.checked;
 		const bg = !!document.getElementById('bugCloseBg')?.checked;
-		const out = document.getElementById('bugCloseOut');
 		const btn = document.getElementById('bugCloseDo');
 		const cancelBtn = document.getElementById('bugCloseCancel');
-		out.classList.add('is-visible');
-		out.innerHTML = ansiToHtml('Closing…');
+		openDrawer(ansiToHtml('Closing…'));
 		btn.disabled = true;
 		if (cancelBtn) cancelBtn.disabled = true;
 		try {
@@ -554,7 +563,10 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 			if (!r.ok && !j.background)
 				throw new Error(j.error || 'close failed');
 			if (j.background && j.taskId) {
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mBg = document.getElementById('modal');
+				_mBg.classList.remove('is-drawer');
+				_mBg.classList.remove('open');
 				trackBackgroundTask(j.taskId, 'bug-close', 'Closing ' + bugId);
 				return;
 			}
@@ -574,24 +586,29 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 					already ? 'Already closed — refreshed' : 'Closed ✓',
 					2500,
 				);
-			out.innerHTML =
+			openDrawer(
 				ansiToHtml(
 					already ? 'Already closed — refreshed.' : `Closed ✓`,
 				) +
-				(j.warning
-					? `<div class="meta">branch: ${esc(j.warning)}</div>`
-					: '') +
-				closeResultSummaryHtml(j);
+					(j.warning
+						? `<div class="meta">branch: ${esc(j.warning)}</div>`
+						: '') +
+					closeResultSummaryHtml(j),
+				{ log: true },
+			);
 			btn.innerHTML = 'Done ✓';
 			setTimeout(async () => {
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mDone = document.getElementById('modal');
+				_mDone.classList.remove('is-drawer');
+				_mDone.classList.remove('open');
 				S.view = 'queue';
 				pushUrl();
 				render();
 				await load();
 			}, 450);
 		} catch (e) {
-			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });
 			btn.disabled = false;
 			btn.textContent = 'Close';
 			if (cancelBtn) cancelBtn.disabled = false;
@@ -600,21 +617,36 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 }
 
 export function openBugReopenModal(bugId, repo) {
+	const _srcReopen = (() => {
+		try {
+			const ctx = window._bugCloseCtx || {};
+			if (ctx.source) return ctx.source;
+			const id = String(bugId);
+			if (id.startsWith('scan-')) return 'scan';
+			if (id.startsWith('gh-')) return 'github';
+			if (id.startsWith('forgejo-')) return 'forgejo';
+			return 'detail';
+		} catch { return 'detail'; }
+	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad pr-action-modal"><h3 class="modal-title">Reopen ${esc(bugId)}?</h3><div class="pr-action-stack"><label class="field-col"><span class="field-label">Reason (optional — posted as a comment before reopen)</span><textarea id="bugReopenReason" class="config-input pr-action-text" placeholder="reason"></textarea></label><label class="modal-check"><input type="checkbox" id="bugReopenBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugReopenCancel">Cancel</button><button class="btn primary" id="bugReopenDo">Reopen</button></div><div id="bugReopenOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('bugReopenCancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Reopen ${esc(bugId)}?`, `provider: ${_srcReopen}`)}<div class="pr-action-stack"><label class="field-col"><span class="field-label">Reason (optional — posted as a comment before reopen)</span><textarea id="bugReopenReason" class="config-input pr-action-text" placeholder="reason"></textarea></label><label class="modal-check"><input type="checkbox" id="bugReopenBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugReopenCancel">Cancel</button><button class="btn primary" id="bugReopenDo">Reopen</button></div></div>`;
+	const _modalReopen = document.getElementById('modal');
+	_modalReopen.classList.add('is-drawer');
+	_modalReopen.classList.add('open');
+	document.getElementById('bugReopenCancel').onclick = () => {
+		closeDrawer({ clear: true });
+		const _m = document.getElementById('modal');
+		_m.classList.remove('is-drawer');
+		_m.classList.remove('open');
+	};
 	document.getElementById('bugReopenDo').onclick = async () => {
 		const comment =
 			(document.getElementById('bugReopenReason')?.value || '').trim() ||
 			null;
 		const bg = !!document.getElementById('bugReopenBg')?.checked;
-		const out = document.getElementById('bugReopenOut');
 		const btn = document.getElementById('bugReopenDo');
 		const cancelBtn = document.getElementById('bugReopenCancel');
-		out.classList.add('is-visible');
-		out.innerHTML = ansiToHtml('Reopening…');
+		openDrawer(ansiToHtml('Reopening…'));
 		btn.disabled = true;
 		if (cancelBtn) cancelBtn.disabled = true;
 		try {
@@ -630,7 +662,10 @@ export function openBugReopenModal(bugId, repo) {
 			if (!r.ok && !j.background)
 				throw new Error(j.error || 'reopen failed');
 			if (j.background && j.taskId) {
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mBg2 = document.getElementById('modal');
+				_mBg2.classList.remove('is-drawer');
+				_mBg2.classList.remove('open');
 				trackBackgroundTask(
 					j.taskId,
 					'bug-reopen',
@@ -644,17 +679,23 @@ export function openBugReopenModal(bugId, repo) {
 				j.alreadyOpen ? 'Already open — refreshed' : 'Reopened ✓',
 				2500,
 			);
-			out.innerHTML = ansiToHtml(
-				j.alreadyOpen ? 'Already open — refreshed.' : 'Reopened ✓',
+			openDrawer(
+				ansiToHtml(
+					j.alreadyOpen ? 'Already open — refreshed.' : 'Reopened ✓',
+				),
+				{ log: true },
 			);
 			btn.innerHTML = 'Done ✓';
 			setTimeout(async () => {
-				document.getElementById('modal').classList.remove('open');
+				closeDrawer({ clear: true });
+				const _mDone2 = document.getElementById('modal');
+				_mDone2.classList.remove('is-drawer');
+				_mDone2.classList.remove('open');
 				await load();
 				renderBug();
 			}, 450);
 		} catch (e) {
-			out.innerHTML = ansiToHtml('Failed: ' + e.message);
+			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });
 			btn.disabled = false;
 			btn.textContent = 'Reopen';
 			if (cancelBtn) cancelBtn.disabled = false;
