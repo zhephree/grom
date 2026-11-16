@@ -156,4 +156,18 @@ describe('doc-drift prose/shell fences', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('skips config path in sh fence but still flags js drift (scan-doc-drift-8e7ce7)', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor8e7ce7();\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some((c) => c.summary.includes("'config()'")), JSON.stringify(out));
+      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor8e7ce7')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
