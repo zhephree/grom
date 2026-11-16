@@ -2,11 +2,20 @@
 import { S, $app } from './state.js';
 import { esc, normalizeMergeConfigClient } from './utils.js';
 import {
+	THEME_KEY,
 	resolveTheme,
 	resolveSource,
 	themeCaption,
 	applyTheme,
 } from './theme.js';
+import {
+	resolvePalette,
+	resolvePaletteSource,
+	paletteCaption,
+	paletteLabel,
+	applyPalette,
+	PALETTE_KEY,
+} from './palette.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
@@ -183,6 +192,9 @@ export async function renderConfig() {
 		S.configSnapshot = JSON.parse(JSON.stringify(S.configData));
 		try {
 			applyTheme(resolveTheme());
+		} catch {}
+		try {
+			applyPalette(resolvePalette());
 		} catch {}
 		try {
 			const ap = await fetch('/api/agent-presets');
@@ -856,13 +868,31 @@ export function cfgAppearanceHtml() {
 		})
 		.join('');
 	const showFollow = source !== 'system';
+	const palette = resolvePalette();
+	const paletteSource = resolvePaletteSource();
+	const paletteOpts = ['classic', 'violet', 'ocean', 'ember']
+		.map((v) => {
+			const active = palette === v;
+			const label = paletteLabel(v);
+			return `<button class="theme-opt${active ? ' active' : ''}" data-palette-opt="${v}" role="tab" aria-selected="${active}">${esc(label)}</button>`;
+		})
+		.join('');
+	const paletteFollow = paletteSource === 'local';
 	return (
-		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · shared default</div></div>` +
+		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · palette · shared defaults</div></div>` +
 		`<div class="config-card theme-card"><h4>Theme</h4><div class="theme-seg" role="tablist" aria-label="Theme">${opts}</div>` +
 		`<div class="meta theme-caption" id="theme-caption">${esc(themeCaption())}</div>` +
 		`<div class="meta">Unset means following the OS (Settings → Appearance). Picking a theme saves it as the shared default.</div>` +
 		(showFollow
 			? `<div><button class="btn" id="theme-follow">Follow system</button></div>`
+			: '') +
+		`</div>` +
+		`<div class="config-card theme-card"><h4>Priority palette</h4><div class="theme-seg" role="tablist" aria-label="Priority palette">${paletteOpts}</div>` +
+		`<div class="meta theme-caption" id="palette-caption">${esc(paletteCaption())}</div>` +
+		`<div class="palette-preview" aria-label="Palette preview: P1, P2, P3, none, SEC"><span class="badge p1">P1</span><span class="badge p2">P2</span><span class="badge p3">P3</span><span class="badge none">none</span><span class="badge sec">SEC</span></div>` +
+		`<div class="meta">Classic is the current traffic-light. Violet is lavender → deep purple, Ocean is cyan → indigo, Ember is amber → crimson. SEC stays red-ish per palette, none stays neutral.</div>` +
+		(paletteFollow
+			? `<div><button class="btn" id="palette-follow">Follow config</button></div>`
 			: '') +
 		`</div>`
 	);
@@ -1190,6 +1220,36 @@ export function wireConfigSection() {
 			localStorage.setItem(THEME_KEY, 'system');
 		} catch {}
 		applyTheme(resolveTheme());
+		markConfigDirty();
+		renderConfigSection();
+	});
+	pane.querySelectorAll('[data-palette-opt]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const v = btn.dataset.paletteOpt;
+			if (!['classic', 'violet', 'ocean', 'ember'].includes(v)) return;
+			S.configData.ui = S.configData.ui || {
+				theme: 'system',
+				priorityScheme: 'classic',
+			};
+			S.configData.ui.priorityScheme = v;
+			try {
+				localStorage.setItem(PALETTE_KEY, v);
+			} catch {}
+			applyPalette(v);
+			markConfigDirty();
+			renderConfigSection();
+		});
+	});
+	document.getElementById('palette-follow')?.addEventListener('click', () => {
+		S.configData.ui = S.configData.ui || {
+			theme: 'system',
+			priorityScheme: 'classic',
+		};
+		try {
+			localStorage.removeItem(PALETTE_KEY);
+		} catch {}
+		// follow config: if config is still classic default, keep it
+		applyPalette(resolvePalette());
 		markConfigDirty();
 		renderConfigSection();
 	});
