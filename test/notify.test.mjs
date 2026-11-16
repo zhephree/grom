@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { expand, resolveNotifier, __resetProbeCache, __setProbeCache } from '../lib/notify.mjs';
+import { expand, resolveNotifier } from '../lib/notify.mjs';
 
 describe('notify expand', () => {
   it('replaces {title} {message} {subtitle} {repo} {pr} {bugId} {ci}', () => {
@@ -35,17 +35,6 @@ describe('resolveNotifier', () => {
   it('null disables', () => {
     const cfg = { notify: null, repos: {} };
     assert.equal(resolveNotifier(cfg, 'a/b'), null);
-  });
-});
-
-describe('notify auto probe (mocked)', () => {
-  it('probe cache can be set', async () => {
-    __resetProbeCache();
-    __setProbeCache('noop');
-    // no actual exec, just ensure cache holds
-    const { expand: _e } = await import('../lib/notify.mjs');
-    assert.ok(true);
-    __resetProbeCache();
   });
 });
 
