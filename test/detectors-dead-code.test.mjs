@@ -141,10 +141,10 @@ describe('dead-code js regression', () => {
     }
   });
 
-  it('static import alongside unrelated dynamic import is a real ref', async () => {
+  it('static default import alongside unrelated dynamic import is a real ref', async () => {
     const dir = await initRepo({
       'a.js': 'export function liveFn() { return 1; }\nexport function goneFn() { return 2; }\n',
-      'b.js': 'import { liveFn } from "./a.js";\nliveFn();\nasync function lazy() { const m = await import("./other.js"); return m; }\nlazy();\n',
+      'b.js': 'import liveFn from "./a.js";\nliveFn();\nasync function lazy() { const m = await import("./other.js"); return m; }\nlazy();\n',
       'other.js': 'export const x = 1;\n',
     });
     try {
@@ -152,6 +152,37 @@ describe('dead-code js regression', () => {
       const summaries = byFile(out, 'a.js');
       assert.ok(!summaries.some(s => s.includes('liveFn')), `liveFn false positive: ${JSON.stringify(summaries)}`);
       assert.ok(summaries.some(s => s.includes('goneFn')), JSON.stringify(summaries));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('import of a longer name does not mark its prefix as used', async () => {
+    const dir = await initRepo({
+      'a.js': 'export function liveFn() { return 1; }\nexport function liveFnExtra() { return 2; }\n',
+      'b.js': 'import { liveFnExtra } from "./a.js";\nliveFnExtra();\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      const summaries = byFile(out, 'a.js');
+      assert.ok(summaries.some(s => s.includes('liveFn') && !s.includes('liveFnExtra')), `liveFn should still flag: ${JSON.stringify(summaries)}`);
+      assert.ok(!summaries.some(s => s.includes('liveFnExtra')), `liveFnExtra false positive: ${JSON.stringify(summaries)}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('symbol named only inside import() stays dynamic-only medium', async () => {
+    const dir = await initRepo({
+      'a.js': 'export function lazyMod() { return 1; }\n',
+      'b.js': 'async function lazy() { const m = await import("lazyMod"); return m; }\nlazy();\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      const hit = out.find(c => c.file === 'a.js' && c.summary.includes('lazyMod'));
+      assert.ok(hit, `lazyMod missing: ${JSON.stringify(out)}`);
+      assert.equal(hit.confidence, 'medium');
+      assert.ok(hit.summary.includes('dynamic import only'), JSON.stringify(hit));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
