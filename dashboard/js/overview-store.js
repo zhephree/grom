@@ -179,6 +179,59 @@ export function seedCreatedIssue(repo, issue) {
 	return true;
 }
 
+export function patchIssueInOverview(repo, issue) {
+	if (!S.overview || !issue?.id) return false;
+	let patched = false;
+	const nid = String(issue.id).toLowerCase();
+	const toBugPatch = (cur) => {
+		const labels = Array.isArray(issue.labels) ? issue.labels : cur.labels;
+		const prio = issue.priority || cur.priority;
+		const isSec = (labels || []).some((l) => String(typeof l === 'string' ? l : l?.name || '').toLowerCase() === 'security');
+		return {
+			...cur,
+			id: issue.id,
+			title: issue.title ?? cur.title,
+			body: issue.body ?? cur.body,
+			summary: issue.body ?? cur.summary,
+			labels,
+			priority: prio,
+			isSecurityVulnerability: isSec,
+			status: issue.status || cur.status,
+			assignee: issue.assignee ?? cur.assignee,
+			milestone: issue.milestone ?? cur.milestone,
+			prompt: issue.prompt ?? cur.prompt,
+			contextBundle: issue.contextBundle !== undefined ? issue.contextBundle : cur.contextBundle,
+			attachments: issue.attachments ?? cur.attachments,
+			updatedAt: issue.updatedAt ?? cur.updatedAt,
+			updated_at: issue.updatedAt ?? cur.updated_at,
+			raw: { ...(cur.raw || {}), ...issue },
+		};
+	};
+	const r = (S.overview.repos || []).find((x) => x.repo === repo);
+	if (r && Array.isArray(r.pendingBugs)) {
+		const idx = r.pendingBugs.findIndex((b) => String(b?.id || '').toLowerCase() === nid);
+		if (idx !== -1) {
+			r.pendingBugs[idx] = toBugPatch(r.pendingBugs[idx]);
+			patched = true;
+		}
+	}
+	if (Array.isArray(S.overview.queue)) {
+		const qidx = S.overview.queue.findIndex((b) => String(b?.id || '').toLowerCase() === nid);
+		if (qidx !== -1) {
+			S.overview.queue[qidx] = toBugPatch(S.overview.queue[qidx]);
+			const order = { P1: 0, P2: 1, P3: 2, none: 3 };
+			S.overview.queue.sort((a, b) => {
+				const ao = order[a.priority] ?? 3, bo = order[b.priority] ?? 3;
+				if (ao !== bo) return ao - bo;
+				if (a.isSecurityVulnerability !== b.isSecurityVulnerability) return a.isSecurityVulnerability ? -1 : 1;
+				return (a.createdAt || 0) - (b.createdAt || 0);
+			});
+			patched = true;
+		}
+	}
+	return patched;
+}
+
 // Merge the full single-PR view over an optimistic seed (or any entry) —
 // keeps number stable, lets the server's fields win.
 export function patchPrInOverview(repo, prNum, fresh) {
