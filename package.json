@@ -13,9 +13,13 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "format": "prettier --write \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\"",
-    "format:check": "prettier --check \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\""
+    "format:check": "prettier --check \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\"",
+    "ui:critique": "node scripts/ui-critique/capture.mjs && node scripts/ui-critique/critique.mjs && node scripts/ui-critique/report.mjs",
+    "ui:critique:free": "node scripts/ui-critique/capture.mjs && node scripts/ui-critique/critique.mjs --free && node scripts/ui-critique/report.mjs"
   },
   "devDependencies": {
-    "prettier": "^3.9.10"
+    "playwright": "^1.49.0",
+    "prettier": "^3.9.10",
+    "sharp": "^0.34.0"
   }
 }
