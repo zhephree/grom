@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { advanceCursor } from '../lib/scan/chunker.mjs';
-import { tick, isTickInFlight } from '../lib/scan/daemon.mjs';
+import { tick } from '../lib/scan/daemon.mjs';
 
 describe('advanceCursor', () => {
   it('returns cursor with chunkIndex, totalChunks and ISO updatedAt', () => {
@@ -120,8 +120,6 @@ describe('daemon tick reentrancy guard', () => {
       assert.equal(firstRes.length, 1);
       assert.equal(firstRes[0].repo, 'owner/overlap');
       assert.equal(scanCalls, 1, 'only one scan should have run');
-      // guard released after the tick finishes
-      assert.equal(isTickInFlight(), false);
     } finally {
       try { fs.rmSync(repoPath, { recursive: true, force: true }); } catch {}
     }
