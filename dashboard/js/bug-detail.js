@@ -13,21 +13,48 @@ import {
 	stripAnsi,
 	labelsHtml,
 } from './utils.js';
-import { fetchBugComments, updateIssue, stageAttachment, removeStagedAttachment } from './api.js';
+import {
+	fetchBugComments,
+	updateIssue,
+	stageAttachment,
+	removeStagedAttachment,
+} from './api.js';
+import {
+	attachIssueAutocomplete,
+	detachIssueAutocomplete,
+} from './issue-autocomplete.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
-import { load, pruneBugFromOverview, patchIssueInOverview } from './overview-store.js';
+import {
+	load,
+	pruneBugFromOverview,
+	patchIssueInOverview,
+} from './overview-store.js';
 import { trackBackgroundTask, refreshTasks } from './tasks.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 
 function loadComboHist(key) {
-	try { const raw = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(raw) ? raw.filter((s) => typeof s === 'string' && s.trim()).slice(0, 30) : []; } catch { return []; }
+	try {
+		const raw = JSON.parse(localStorage.getItem(key) || '[]');
+		return Array.isArray(raw)
+			? raw.filter((s) => typeof s === 'string' && s.trim()).slice(0, 30)
+			: [];
+	} catch {
+		return [];
+	}
 }
 function saveComboHist(key, values) {
 	try {
-		const seen = new Set(); const out = [];
-		for (const v of values) { const t = String(v || '').trim(); if (!t || seen.has(t.toLowerCase())) continue; seen.add(t.toLowerCase()); out.push(t); if (out.length >= 30) break; }
+		const seen = new Set();
+		const out = [];
+		for (const v of values) {
+			const t = String(v || '').trim();
+			if (!t || seen.has(t.toLowerCase())) continue;
+			seen.add(t.toLowerCase());
+			out.push(t);
+			if (out.length >= 30) break;
+		}
 		localStorage.setItem(key, JSON.stringify(out));
 	} catch {}
 }
@@ -42,17 +69,25 @@ export function openEditGromModal(bug, repo) {
 	const curFiles = (() => {
 		const cb = raw.contextBundle || bug.contextBundle;
 		if (!cb) return '';
-		if (Array.isArray(cb.files)) return cb.files.map((f) => typeof f === 'string' ? f : (f.path || '')).filter(Boolean).join(', ');
+		if (Array.isArray(cb.files))
+			return cb.files
+				.map((f) => (typeof f === 'string' ? f : f.path || ''))
+				.filter(Boolean)
+				.join(', ');
 		if (typeof cb === 'string') return cb;
 		return '';
 	})();
-	const curAttachments = Array.isArray(raw.attachments) ? raw.attachments : (Array.isArray(bug.attachments) ? bug.attachments : []);
+	const curAttachments = Array.isArray(raw.attachments)
+		? raw.attachments
+		: Array.isArray(bug.attachments)
+			? bug.attachments
+			: [];
 	box.innerHTML =
 		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">Edit ${esc(bug.id)} in ${esc(repo)}</h3>` +
 		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="editIssueTitleCount">${esc(String((raw.title || bug.title || '').length))} / 240</span><button class="btn btn--slim" id="editIssueGenBtn">✨ Generate</button></div><input id="editIssueTitle" class="filter-input" value="${esc(raw.title || bug.title || '')}" maxlength="240">` +
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="editIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images">${esc(raw.body || bug.body || bug.summary || '')}</textarea><div class="attach-zone" id="editAttachZone"><div class="attach-drop" id="editAttachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="editAttachPickBtn">Attach images</button><input type="file" id="editAttachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="editAttachPreviews"></div><div class="attach-error meta" id="editAttachError"></div></div>` +
 		`<div class="edit-existing-attachments" id="editExistingAttachments"></div>` +
-		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="editIssueLabels" class="filter-input" value="${esc(curLabels)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="editIssueLabelsSuggest"><span class="combo-list is-hidden" id="editIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="editIssuePriority" class="filter-select"><option value="">auto</option><option value="P1" ${curPriority==='P1'?'selected':''}>P1</option><option value="P2" ${curPriority==='P2'?'selected':''}>P2</option><option value="P3" ${curPriority==='P3'?'selected':''}>P3</option><option value="none" ${curPriority==='none'?'selected':''}>none</option></select></label></div>` +
+		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="editIssueLabels" class="filter-input" value="${esc(curLabels)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="editIssueLabelsSuggest"><span class="combo-list is-hidden" id="editIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="editIssuePriority" class="filter-select"><option value="">auto</option><option value="P1" ${curPriority === 'P1' ? 'selected' : ''}>P1</option><option value="P2" ${curPriority === 'P2' ? 'selected' : ''}>P2</option><option value="P3" ${curPriority === 'P3' ? 'selected' : ''}>P3</option><option value="none" ${curPriority === 'none' ? 'selected' : ''}>none</option></select></label></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="editIssueAssignee" class="filter-input" value="${esc(raw.assignee || '')}" list="editIssueAssigneeList" autocomplete="off"><datalist id="editIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="editIssueMilestone" class="filter-input" value="${esc(raw.milestone || '')}" placeholder="v1.1"></label></div>` +
 		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="editIssuePrompt" class="config-input pr-action-text" placeholder="Extra instructions for auto-fix">${esc(raw.prompt || '')}</textarea></details>` +
 		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="editIssueFiles" class="filter-input" value="${esc(curFiles)}" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
@@ -76,27 +111,45 @@ export function openEditGromModal(bug, repo) {
 	doBtn.disabled = !titleEl.value.trim();
 	titleEl.focus();
 	document.getElementById('editIssueCancel').onclick = () => {
+		detachIssueAutocomplete(document.getElementById('editIssueBody'));
 		document.getElementById('modal').classList.remove('open');
-		if (Array.isArray(window._gromEditStaged) && window._gromEditStaged.length) {
-			for (const sid of window._gromEditStaged.map(s => s.stagedId)) { removeStagedAttachment(repo, sid).catch(() => {}); }
+		if (
+			Array.isArray(window._gromEditStaged) &&
+			window._gromEditStaged.length
+		) {
+			for (const sid of window._gromEditStaged.map((s) => s.stagedId)) {
+				removeStagedAttachment(repo, sid).catch(() => {});
+			}
 			window._gromEditStaged = [];
 		}
 		if (Array.isArray(window._gromEditRemove)) window._gromEditRemove = [];
 	};
 	window._gromEditStaged = [];
+	attachIssueAutocomplete(bodyEl, repo);
 	window._gromEditRemove = [];
 	function renderExisting() {
 		if (!existingWrap) return;
-		const cur = curAttachments.filter(a => !window._gromEditRemove.includes(a.storedAs));
-		if (!cur.length) { existingWrap.innerHTML = ''; return; }
-		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur.map(a => `<div class="attach-thumb"><img src="${esc(a.url)}" alt="${esc(a.filename)}"><span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`).join('')}</div>`;
-		existingWrap.querySelectorAll('[data-existing-rm]').forEach(btn => {
+		const cur = curAttachments.filter(
+			(a) => !window._gromEditRemove.includes(a.storedAs),
+		);
+		if (!cur.length) {
+			existingWrap.innerHTML = '';
+			return;
+		}
+		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur.map((a) => `<div class="attach-thumb"><img src="${esc(a.url)}" alt="${esc(a.filename)}"><span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`).join('')}</div>`;
+		existingWrap.querySelectorAll('[data-existing-rm]').forEach((btn) => {
 			btn.addEventListener('click', () => {
 				window._gromEditRemove.push(btn.dataset.existingRm);
 				renderExisting();
 				if (bodyEl) {
-					const att = curAttachments.find(x => x.storedAs === btn.dataset.existingRm);
-					if (att) bodyEl.value = bodyEl.value.split(att.url).join('').replace(/\n{3,}/g, '\n\n');
+					const att = curAttachments.find(
+						(x) => x.storedAs === btn.dataset.existingRm,
+					);
+					if (att)
+						bodyEl.value = bodyEl.value
+							.split(att.url)
+							.join('')
+							.replace(/\n{3,}/g, '\n\n');
 				}
 			});
 		});
@@ -105,16 +158,32 @@ export function openEditGromModal(bug, repo) {
 	function renderPreviews() {
 		if (!attachPreviews) return;
 		const staged = window._gromEditStaged || [];
-		if (!staged.length) { attachPreviews.innerHTML = ''; return; }
-		attachPreviews.innerHTML = staged.map(s => `<div class="attach-thumb"><img src="${esc(s.url)}" alt="${esc(s.filename)}"><span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`).join('');
-		attachPreviews.querySelectorAll('[data-staged-rm]').forEach(btn => {
+		if (!staged.length) {
+			attachPreviews.innerHTML = '';
+			return;
+		}
+		attachPreviews.innerHTML = staged
+			.map(
+				(s) =>
+					`<div class="attach-thumb"><img src="${esc(s.url)}" alt="${esc(s.filename)}"><span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`,
+			)
+			.join('');
+		attachPreviews.querySelectorAll('[data-staged-rm]').forEach((btn) => {
 			btn.addEventListener('click', async () => {
 				const sid = btn.dataset.stagedRm;
-				try { await removeStagedAttachment(repo, sid); } catch {}
+				try {
+					await removeStagedAttachment(repo, sid);
+				} catch {}
 				const cur = window._gromEditStaged || [];
-				const found = cur.find(x => x.stagedId === sid);
-				if (found && bodyEl) bodyEl.value = bodyEl.value.split(`![${found.filename}](${found.url})`).join('').split(found.url).join('').replace(/\n{3,}/g, '\n\n');
-				window._gromEditStaged = cur.filter(x => x.stagedId !== sid);
+				const found = cur.find((x) => x.stagedId === sid);
+				if (found && bodyEl)
+					bodyEl.value = bodyEl.value
+						.split(`![${found.filename}](${found.url})`)
+						.join('')
+						.split(found.url)
+						.join('')
+						.replace(/\n{3,}/g, '\n\n');
+				window._gromEditStaged = cur.filter((x) => x.stagedId !== sid);
 				renderPreviews();
 				if (attachError) attachError.textContent = '';
 			});
@@ -124,123 +193,282 @@ export function openEditGromModal(bug, repo) {
 		if (!bodyEl) return;
 		const start = bodyEl.selectionStart ?? bodyEl.value.length;
 		const end = bodyEl.selectionEnd ?? bodyEl.value.length;
-		bodyEl.value = bodyEl.value.slice(0, start) + text + bodyEl.value.slice(end);
+		bodyEl.value =
+			bodyEl.value.slice(0, start) + text + bodyEl.value.slice(end);
 		bodyEl.focus();
 		bodyEl.setSelectionRange(start + text.length, start + text.length);
 	}
 	async function fileToBase64(file) {
 		const buf = await file.arrayBuffer();
-		let binary = ''; const bytes = new Uint8Array(buf);
-		for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+		let binary = '';
+		const bytes = new Uint8Array(buf);
+		for (let i = 0; i < bytes.byteLength; i++)
+			binary += String.fromCharCode(bytes[i]);
 		return btoa(binary);
 	}
 	async function handleFiles(files) {
-		const list = Array.from(files || []).filter(f => f.type.startsWith('image/'));
+		const list = Array.from(files || []).filter((f) =>
+			f.type.startsWith('image/'),
+		);
 		if (!list.length) return;
 		if (attachError) attachError.textContent = '';
 		for (const file of list) {
-			if (file.size > 5 * 1024 * 1024) { if (attachError) attachError.textContent = `${file.name} too large (max 5MB)`; continue; }
+			if (file.size > 5 * 1024 * 1024) {
+				if (attachError)
+					attachError.textContent = `${file.name} too large (max 5MB)`;
+				continue;
+			}
 			try {
 				if (attachDrop) attachDrop.classList.add('is-busy');
 				const data = await fileToBase64(file);
-				const res = await stageAttachment(repo, { filename: file.name, mime: file.type, data });
+				const res = await stageAttachment(repo, {
+					filename: file.name,
+					mime: file.type,
+					data,
+				});
 				window._gromEditStaged.push(res);
 				const md = `\n![${res.filename}](${res.url})\n`;
 				insertAtCursor(md);
 				renderPreviews();
-			} catch (e) { if (attachError) attachError.textContent = e.message || String(e); }
-			finally { if (attachDrop) attachDrop.classList.remove('is-busy'); }
+			} catch (e) {
+				if (attachError)
+					attachError.textContent = e.message || String(e);
+			} finally {
+				if (attachDrop) attachDrop.classList.remove('is-busy');
+			}
 		}
 	}
 	attachPickBtn?.addEventListener('click', () => attachInput?.click());
-	attachInput?.addEventListener('change', () => { handleFiles(attachInput.files); attachInput.value = ''; });
+	attachInput?.addEventListener('change', () => {
+		handleFiles(attachInput.files);
+		attachInput.value = '';
+	});
 	bodyEl?.addEventListener('paste', (e) => {
-		const items = e.clipboardData?.items; if (!items) return;
-		const imgs = []; for (const it of items) if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) imgs.push(f); }
-		if (imgs.length) { e.preventDefault(); handleFiles(imgs); }
+		const items = e.clipboardData?.items;
+		if (!items) return;
+		const imgs = [];
+		for (const it of items)
+			if (it.type.startsWith('image/')) {
+				const f = it.getAsFile();
+				if (f) imgs.push(f);
+			}
+		if (imgs.length) {
+			e.preventDefault();
+			handleFiles(imgs);
+		}
 	});
-	['dragenter','dragover'].forEach(ev => {
-		bodyEl?.addEventListener(ev, (e) => { e.preventDefault(); attachDrop?.classList.add('is-dragging'); attachZone?.classList.add('is-dragging'); });
-		attachDrop?.addEventListener(ev, (e) => { e.preventDefault(); attachDrop.classList.add('is-dragging'); attachZone?.classList.add('is-dragging'); });
+	['dragenter', 'dragover'].forEach((ev) => {
+		bodyEl?.addEventListener(ev, (e) => {
+			e.preventDefault();
+			attachDrop?.classList.add('is-dragging');
+			attachZone?.classList.add('is-dragging');
+		});
+		attachDrop?.addEventListener(ev, (e) => {
+			e.preventDefault();
+			attachDrop.classList.add('is-dragging');
+			attachZone?.classList.add('is-dragging');
+		});
 	});
-	['dragleave','drop'].forEach(ev => {
-		bodyEl?.addEventListener(ev, (e) => { if (ev === 'drop') { e.preventDefault(); attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); const dt = e.dataTransfer; if (dt?.files?.length) handleFiles(dt.files); } else { attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); } });
-		attachDrop?.addEventListener(ev, (e) => { if (ev === 'drop') { e.preventDefault(); attachDrop.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); const dt = e.dataTransfer; if (dt?.files?.length) handleFiles(dt.files); } else { attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); } });
+	['dragleave', 'drop'].forEach((ev) => {
+		bodyEl?.addEventListener(ev, (e) => {
+			if (ev === 'drop') {
+				e.preventDefault();
+				attachDrop?.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+				const dt = e.dataTransfer;
+				if (dt?.files?.length) handleFiles(dt.files);
+			} else {
+				attachDrop?.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+			}
+		});
+		attachDrop?.addEventListener(ev, (e) => {
+			if (ev === 'drop') {
+				e.preventDefault();
+				attachDrop.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+				const dt = e.dataTransfer;
+				if (dt?.files?.length) handleFiles(dt.files);
+			} else {
+				attachDrop?.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+			}
+		});
 	});
 	const labelsEl = document.getElementById('editIssueLabels');
 	const suggestEl = document.getElementById('editIssueLabelsSuggest');
 	if (labelsEl && suggestEl) {
-		const curToken = () => { const parts = labelsEl.value.split(','); return (parts[parts.length - 1] || '').trim().toLowerCase(); };
-		const usedSet = new Set(labelsEl.value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+		const curToken = () => {
+			const parts = labelsEl.value.split(',');
+			return (parts[parts.length - 1] || '').trim().toLowerCase();
+		};
+		const usedSet = new Set(
+			labelsEl.value
+				.split(',')
+				.map((s) => s.trim().toLowerCase())
+				.filter(Boolean),
+		);
 		const refresh = () => {
 			const tok = curToken();
-			const matches = labelHist.filter((l) => !usedSet.has(l.toLowerCase()) && (!tok || l.toLowerCase().startsWith(tok))).slice(0, 6);
-			if (!matches.length) { suggestEl.classList.add('is-hidden'); suggestEl.innerHTML = ''; labelsEl.setAttribute('aria-expanded','false'); return; }
-			suggestEl.innerHTML = matches.map((m) => `<button type="button" class="combo-item" data-label-pick="${esc(m)}" role="option">${esc(m)}</button>`).join('');
-			suggestEl.classList.remove('is-hidden'); labelsEl.setAttribute('aria-expanded','true');
+			const matches = labelHist
+				.filter(
+					(l) =>
+						!usedSet.has(l.toLowerCase()) &&
+						(!tok || l.toLowerCase().startsWith(tok)),
+				)
+				.slice(0, 6);
+			if (!matches.length) {
+				suggestEl.classList.add('is-hidden');
+				suggestEl.innerHTML = '';
+				labelsEl.setAttribute('aria-expanded', 'false');
+				return;
+			}
+			suggestEl.innerHTML = matches
+				.map(
+					(m) =>
+						`<button type="button" class="combo-item" data-label-pick="${esc(m)}" role="option">${esc(m)}</button>`,
+				)
+				.join('');
+			suggestEl.classList.remove('is-hidden');
+			labelsEl.setAttribute('aria-expanded', 'true');
 		};
-		labelsEl.addEventListener('input', () => { usedSet.clear(); for (const s of labelsEl.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) usedSet.add(s); refresh(); });
+		labelsEl.addEventListener('input', () => {
+			usedSet.clear();
+			for (const s of labelsEl.value
+				.split(',')
+				.map((x) => x.trim().toLowerCase())
+				.filter(Boolean))
+				usedSet.add(s);
+			refresh();
+		});
 		labelsEl.addEventListener('focus', refresh);
-		labelsEl.addEventListener('blur', () => { setTimeout(() => { suggestEl.classList.add('is-hidden'); labelsEl.setAttribute('aria-expanded','false'); }, 150); });
+		labelsEl.addEventListener('blur', () => {
+			setTimeout(() => {
+				suggestEl.classList.add('is-hidden');
+				labelsEl.setAttribute('aria-expanded', 'false');
+			}, 150);
+		});
 		suggestEl.addEventListener('mousedown', (e) => {
-			const btn = e.target.closest('[data-label-pick]'); if (!btn) return; e.preventDefault();
-			const parts = labelsEl.value.split(','); parts[parts.length - 1] = ` ${btn.dataset.labelPick}, `;
-			labelsEl.value = parts.join(',').replace(/^,\s*/,'').replace(/,\s*,/g, ',');
-			usedSet.add(btn.dataset.labelPick.toLowerCase()); labelsEl.focus(); refresh();
+			const btn = e.target.closest('[data-label-pick]');
+			if (!btn) return;
+			e.preventDefault();
+			const parts = labelsEl.value.split(',');
+			parts[parts.length - 1] = ` ${btn.dataset.labelPick}, `;
+			labelsEl.value = parts
+				.join(',')
+				.replace(/^,\s*/, '')
+				.replace(/,\s*,/g, ',');
+			usedSet.add(btn.dataset.labelPick.toLowerCase());
+			labelsEl.focus();
+			refresh();
 		});
 	}
 	const genBtn = document.getElementById('editIssueGenBtn');
-	if (genBtn) genBtn.onclick = async () => {
-		const t = titleEl.value.trim(); if (!t) { showToast('Enter a title first', 2500); return; }
-		const out = document.getElementById('editIssueOut');
-		genBtn.disabled = true; if (bodyEl) bodyEl.classList.add('is-generating');
-		out.classList.add('is-visible'); out.innerHTML = '<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating body…</span></div>';
-		try {
-			const r = await fetch('/api/issues/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, title: t }) });
-			const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.error || 'generate failed ('+r.status+')');
-			if (bodyEl && j.body) bodyEl.value = j.body;
-			showToast('Generated ✓ — edit before Save', 2500); out.classList.remove('is-visible'); out.innerHTML = '';
-		} catch (e) { out.innerHTML = `<span class="form-error">Generate failed: ${esc(e.message)}</span>`; }
-		finally { if (bodyEl) bodyEl.classList.remove('is-generating'); genBtn.disabled = false; }
-	};
+	if (genBtn)
+		genBtn.onclick = async () => {
+			const t = titleEl.value.trim();
+			if (!t) {
+				showToast('Enter a title first', 2500);
+				return;
+			}
+			const out = document.getElementById('editIssueOut');
+			genBtn.disabled = true;
+			if (bodyEl) bodyEl.classList.add('is-generating');
+			out.classList.add('is-visible');
+			out.innerHTML =
+				'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating body…</span></div>';
+			try {
+				const r = await fetch('/api/issues/generate', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ repo, title: t }),
+				});
+				const j = await r.json().catch(() => ({}));
+				if (!r.ok)
+					throw new Error(
+						j.error || 'generate failed (' + r.status + ')',
+					);
+				if (bodyEl && j.body) bodyEl.value = j.body;
+				showToast('Generated ✓ — edit before Save', 2500);
+				out.classList.remove('is-visible');
+				out.innerHTML = '';
+			} catch (e) {
+				out.innerHTML = `<span class="form-error">Generate failed: ${esc(e.message)}</span>`;
+			} finally {
+				if (bodyEl) bodyEl.classList.remove('is-generating');
+				genBtn.disabled = false;
+			}
+		};
 	doBtn.onclick = async () => {
-		const title = titleEl.value.trim(); if (!title) return;
-		const labels = (document.getElementById('editIssueLabels')?.value || '').split(',').map((s)=>s.trim()).filter(Boolean);
-		const files = (document.getElementById('editIssueFiles')?.value || '').split(',').map((s)=>s.trim()).filter(Boolean);
-		const stagedIds = (window._gromEditStaged || []).map(s=>s.stagedId);
+		const title = titleEl.value.trim();
+		if (!title) return;
+		const labels = (document.getElementById('editIssueLabels')?.value || '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const files = (document.getElementById('editIssueFiles')?.value || '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean);
+		const stagedIds = (window._gromEditStaged || []).map((s) => s.stagedId);
 		const removeAttachments = window._gromEditRemove || [];
-		const prioSel = document.getElementById('editIssuePriority')?.value || '';
+		const prioSel =
+			document.getElementById('editIssuePriority')?.value || '';
 		const patch = {
 			title,
 			body: bodyEl?.value || '',
 			labels,
 			...(prioSel ? { priority: prioSel } : {}),
-			assignee: document.getElementById('editIssueAssignee')?.value.trim() || null,
-			milestone: document.getElementById('editIssueMilestone')?.value.trim() || null,
+			assignee:
+				document.getElementById('editIssueAssignee')?.value.trim() ||
+				null,
+			milestone:
+				document.getElementById('editIssueMilestone')?.value.trim() ||
+				null,
 			prompt: document.getElementById('editIssuePrompt')?.value || null,
 			contextBundle: files.length ? { files } : null,
 			stagedIds,
 			removeAttachments,
 		};
 		const out = document.getElementById('editIssueOut');
-		doBtn.disabled = true; doBtn.innerHTML = '<span class="spinner"></span> Saving…';
-		out.classList.add('is-visible'); out.innerHTML = '<div class="busy-row"><span class="spinner spinner--sm"></span><span>Saving…</span></div>';
+		doBtn.disabled = true;
+		doBtn.innerHTML = '<span class="spinner"></span> Saving…';
+		out.classList.add('is-visible');
+		out.innerHTML =
+			'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Saving…</span></div>';
 		try {
 			const issue = await updateIssue(bug.id, repo, patch);
-			window._gromEditStaged = []; window._gromEditRemove = [];
+			detachIssueAutocomplete(document.getElementById('editIssueBody'));
+			window._gromEditStaged = [];
+			window._gromEditRemove = [];
 			saveComboHist('grom:issueLabels', [...labelHist, ...labels]);
-			const ass = document.getElementById('editIssueAssignee')?.value.trim();
-			if (ass) saveComboHist('grom:issueAssignees', [...loadComboHist('grom:issueAssignees'), ass]);
+			const ass = document
+				.getElementById('editIssueAssignee')
+				?.value.trim();
+			if (ass)
+				saveComboHist('grom:issueAssignees', [
+					...loadComboHist('grom:issueAssignees'),
+					ass,
+				]);
 			document.getElementById('modal').classList.remove('open');
 			showToast(`${issue.id || bug.id} updated ✓`);
-			try { patchIssueInOverview(repo, issue); } catch {}
-			if (window._bugCommentsCache) delete window._bugCommentsCache[bug.id];
+			try {
+				patchIssueInOverview(repo, issue);
+			} catch {}
+			if (window._bugCommentsCache)
+				delete window._bugCommentsCache[bug.id];
 			updateChrome();
 			renderBug();
-			load({ isAuto: true }).catch(() => {}).then(() => { if (S.view === 'bug' && S.selectedBugId === bug.id) renderBug(); });
+			load({ isAuto: true })
+				.catch(() => {})
+				.then(() => {
+					if (S.view === 'bug' && S.selectedBugId === bug.id)
+						renderBug();
+				});
 		} catch (e) {
 			out.innerHTML = `<span class="form-error">${esc(e.message)}</span>`;
-			doBtn.disabled = false; doBtn.textContent = 'Save';
+			doBtn.disabled = false;
+			doBtn.textContent = 'Save';
 		}
 	};
 }
@@ -608,9 +836,9 @@ export async function renderBug() {
 	if (isGrom && promoted) {
 		gromHtml += `<div class="grom-card is-promoted"><div class="grom-card__head"><span class="filter-label">Promoted</span><a href="${esc(promoted.url || '#')}" target="_blank">${esc(promoted.id || '')} ↗</a></div></div>`;
 	}
-	const attachments = (raw.attachments || bug.attachments || []);
+	const attachments = raw.attachments || bug.attachments || [];
 	const attachmentsHtml = attachments.length
-		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments.map(a => `<a class="attach-gallery__item" href="${esc(a.url)}" target="_blank"><img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`).join('')}</div></div>`
+		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments.map((a) => `<a class="attach-gallery__item" href="${esc(a.url)}" target="_blank"><img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`).join('')}</div></div>`
 		: '';
 	if (attachmentsHtml) gromHtml += attachmentsHtml;
 	const gromBeforeTimeline = gromHtml

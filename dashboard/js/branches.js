@@ -6,6 +6,10 @@ import { render } from './app.js';
 import { load, seedCreatedPr, patchPrInOverview } from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { pushUrl } from './router.js';
+import {
+	attachIssueAutocomplete,
+	detachIssueAutocomplete,
+} from './issue-autocomplete.js';
 
 export async function ensureBranches(repo, opts = {}) {
 	const force = !!opts.force;
@@ -253,6 +257,8 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	}
 	const titleEl = document.getElementById('createPrTitle');
 	const doBtn = document.getElementById('createPrDo');
+	const bodyElPr = document.getElementById('createPrBody');
+	if (bodyElPr) attachIssueAutocomplete(bodyElPr, repo);
 	titleEl.addEventListener('input', () => {
 		const warnEl = document.getElementById('createPrWarn');
 		const blocked = !!warnEl && warnEl.classList.contains('is-error');
@@ -528,8 +534,10 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		if (headEl) headEl.value = preselectHead;
 		refreshWarningAndGen();
 	}
-	document.getElementById('createPrCancel').onclick = () =>
+	document.getElementById('createPrCancel').onclick = () => {
+		detachIssueAutocomplete(document.getElementById('createPrBody'));
 		document.getElementById('modal').classList.remove('open');
+	};
 	doBtn.onclick = async () => {
 		const head = document.getElementById('createPrHead')?.value || '';
 		const base = document.getElementById('createPrBase')?.value || '';
@@ -573,6 +581,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			}
 			if (!r.ok)
 				throw new Error(j.error || 'create failed (' + r.status + ')');
+			detachIssueAutocomplete(document.getElementById('createPrBody'));
 			showToast(`PR #${j.pr?.number ?? '?'} created`, 2500);
 			markBranchHasOpenPr(repo, j.pr?.headRefName || head);
 			document.getElementById('modal').classList.remove('open');

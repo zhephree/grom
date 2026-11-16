@@ -186,7 +186,12 @@ export function patchIssueInOverview(repo, issue) {
 	const toBugPatch = (cur) => {
 		const labels = Array.isArray(issue.labels) ? issue.labels : cur.labels;
 		const prio = issue.priority || cur.priority;
-		const isSec = (labels || []).some((l) => String(typeof l === 'string' ? l : l?.name || '').toLowerCase() === 'security');
+		const isSec = (labels || []).some(
+			(l) =>
+				String(
+					typeof l === 'string' ? l : l?.name || '',
+				).toLowerCase() === 'security',
+		);
 		return {
 			...cur,
 			id: issue.id,
@@ -200,7 +205,10 @@ export function patchIssueInOverview(repo, issue) {
 			assignee: issue.assignee ?? cur.assignee,
 			milestone: issue.milestone ?? cur.milestone,
 			prompt: issue.prompt ?? cur.prompt,
-			contextBundle: issue.contextBundle !== undefined ? issue.contextBundle : cur.contextBundle,
+			contextBundle:
+				issue.contextBundle !== undefined
+					? issue.contextBundle
+					: cur.contextBundle,
 			attachments: issue.attachments ?? cur.attachments,
 			updatedAt: issue.updatedAt ?? cur.updatedAt,
 			updated_at: issue.updatedAt ?? cur.updated_at,
@@ -209,21 +217,27 @@ export function patchIssueInOverview(repo, issue) {
 	};
 	const r = (S.overview.repos || []).find((x) => x.repo === repo);
 	if (r && Array.isArray(r.pendingBugs)) {
-		const idx = r.pendingBugs.findIndex((b) => String(b?.id || '').toLowerCase() === nid);
+		const idx = r.pendingBugs.findIndex(
+			(b) => String(b?.id || '').toLowerCase() === nid,
+		);
 		if (idx !== -1) {
 			r.pendingBugs[idx] = toBugPatch(r.pendingBugs[idx]);
 			patched = true;
 		}
 	}
 	if (Array.isArray(S.overview.queue)) {
-		const qidx = S.overview.queue.findIndex((b) => String(b?.id || '').toLowerCase() === nid);
+		const qidx = S.overview.queue.findIndex(
+			(b) => String(b?.id || '').toLowerCase() === nid,
+		);
 		if (qidx !== -1) {
 			S.overview.queue[qidx] = toBugPatch(S.overview.queue[qidx]);
 			const order = { P1: 0, P2: 1, P3: 2, none: 3 };
 			S.overview.queue.sort((a, b) => {
-				const ao = order[a.priority] ?? 3, bo = order[b.priority] ?? 3;
+				const ao = order[a.priority] ?? 3,
+					bo = order[b.priority] ?? 3;
 				if (ao !== bo) return ao - bo;
-				if (a.isSecurityVulnerability !== b.isSecurityVulnerability) return a.isSecurityVulnerability ? -1 : 1;
+				if (a.isSecurityVulnerability !== b.isSecurityVulnerability)
+					return a.isSecurityVulnerability ? -1 : 1;
 				return (a.createdAt || 0) - (b.createdAt || 0);
 			});
 			patched = true;

@@ -14,6 +14,10 @@ import { trackBackgroundTask, refreshTasks, renderTaskBar } from './tasks.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
 
 import { createIssue, stageAttachment, removeStagedAttachment } from './api.js';
+import {
+	attachIssueAutocomplete,
+	detachIssueAutocomplete,
+} from './issue-autocomplete.js';
 
 function loadComboHist(key) {
 	try {
@@ -68,15 +72,19 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	});
 	titleEl.focus();
 	document.getElementById('createIssueCancel').onclick = () => {
+		detachIssueAutocomplete(document.getElementById('createIssueBody'));
 		document.getElementById('modal').classList.remove('open');
 		// best-effort cleanup staged orphans
 		if (Array.isArray(window._gromStaged) && window._gromStaged.length) {
-			for (const sid of window._gromStaged.map(s => s.stagedId)) { removeStagedAttachment(repo, sid).catch(() => {}); }
+			for (const sid of window._gromStaged.map((s) => s.stagedId)) {
+				removeStagedAttachment(repo, sid).catch(() => {});
+			}
 			window._gromStaged = [];
 		}
 	};
 	window._gromStaged = [];
 	const bodyEl = document.getElementById('createIssueBody');
+	attachIssueAutocomplete(bodyEl, repo);
 	const attachZone = document.getElementById('attachZone');
 	const attachDrop = document.getElementById('attachDrop');
 	const attachInput = document.getElementById('attachFileInput');
@@ -87,19 +95,34 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	function renderPreviews() {
 		if (!attachPreviews) return;
 		const staged = window._gromStaged || [];
-		if (!staged.length) { attachPreviews.innerHTML = ''; return; }
-		attachPreviews.innerHTML = staged.map(s => `<div class="attach-thumb"><img src="${esc(s.url)}" alt="${esc(s.filename)}"><span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`).join('');
-		attachPreviews.querySelectorAll('[data-staged-rm]').forEach(btn => {
+		if (!staged.length) {
+			attachPreviews.innerHTML = '';
+			return;
+		}
+		attachPreviews.innerHTML = staged
+			.map(
+				(s) =>
+					`<div class="attach-thumb"><img src="${esc(s.url)}" alt="${esc(s.filename)}"><span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`,
+			)
+			.join('');
+		attachPreviews.querySelectorAll('[data-staged-rm]').forEach((btn) => {
 			btn.addEventListener('click', async () => {
 				const sid = btn.dataset.stagedRm;
-				try { await removeStagedAttachment(repo, sid); } catch {}
+				try {
+					await removeStagedAttachment(repo, sid);
+				} catch {}
 				const cur = window._gromStaged || [];
-				const found = cur.find(x => x.stagedId === sid);
+				const found = cur.find((x) => x.stagedId === sid);
 				if (found && bodyEl) {
 					// remove inline markdown for this image if present
-					bodyEl.value = bodyEl.value.split(`![${found.filename}](${found.url})`).join('').split(found.url).join('').replace(/\n{3,}/g, '\n\n');
+					bodyEl.value = bodyEl.value
+						.split(`![${found.filename}](${found.url})`)
+						.join('')
+						.split(found.url)
+						.join('')
+						.replace(/\n{3,}/g, '\n\n');
 				}
-				window._gromStaged = cur.filter(x => x.stagedId !== sid);
+				window._gromStaged = cur.filter((x) => x.stagedId !== sid);
 				renderPreviews();
 				if (attachError) attachError.textContent = '';
 			});
@@ -109,7 +132,8 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		if (!bodyEl) return;
 		const start = bodyEl.selectionStart ?? bodyEl.value.length;
 		const end = bodyEl.selectionEnd ?? bodyEl.value.length;
-		bodyEl.value = bodyEl.value.slice(0, start) + text + bodyEl.value.slice(end);
+		bodyEl.value =
+			bodyEl.value.slice(0, start) + text + bodyEl.value.slice(end);
 		bodyEl.focus();
 		bodyEl.setSelectionRange(start + text.length, start + text.length);
 	}
@@ -117,44 +141,98 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		const buf = await file.arrayBuffer();
 		let binary = '';
 		const bytes = new Uint8Array(buf);
-		for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+		for (let i = 0; i < bytes.byteLength; i++)
+			binary += String.fromCharCode(bytes[i]);
 		return btoa(binary);
 	}
 	async function handleFiles(files) {
-		const list = Array.from(files || []).filter(f => f.type.startsWith('image/'));
+		const list = Array.from(files || []).filter((f) =>
+			f.type.startsWith('image/'),
+		);
 		if (!list.length) return;
 		if (attachError) attachError.textContent = '';
 		for (const file of list) {
-			if (file.size > 5 * 1024 * 1024) { if (attachError) attachError.textContent = `${file.name} too large (max 5MB)`; continue; }
+			if (file.size > 5 * 1024 * 1024) {
+				if (attachError)
+					attachError.textContent = `${file.name} too large (max 5MB)`;
+				continue;
+			}
 			try {
 				if (attachDrop) attachDrop.classList.add('is-busy');
 				const data = await fileToBase64(file);
-				const res = await stageAttachment(repo, { filename: file.name, mime: file.type, data });
+				const res = await stageAttachment(repo, {
+					filename: file.name,
+					mime: file.type,
+					data,
+				});
 				window._gromStaged.push(res);
 				const md = `\n![${res.filename}](${res.url})\n`;
 				insertAtCursor(md);
 				renderPreviews();
 			} catch (e) {
-				if (attachError) attachError.textContent = e.message || String(e);
-			} finally { if (attachDrop) attachDrop.classList.remove('is-busy'); }
+				if (attachError)
+					attachError.textContent = e.message || String(e);
+			} finally {
+				if (attachDrop) attachDrop.classList.remove('is-busy');
+			}
 		}
 	}
 	attachPickBtn?.addEventListener('click', () => attachInput?.click());
-	attachInput?.addEventListener('change', () => { handleFiles(attachInput.files); attachInput.value = ''; });
+	attachInput?.addEventListener('change', () => {
+		handleFiles(attachInput.files);
+		attachInput.value = '';
+	});
 	bodyEl?.addEventListener('paste', (e) => {
 		const items = e.clipboardData?.items;
 		if (!items) return;
 		const imgs = [];
-		for (const it of items) if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) imgs.push(f); }
-		if (imgs.length) { e.preventDefault(); handleFiles(imgs); }
+		for (const it of items)
+			if (it.type.startsWith('image/')) {
+				const f = it.getAsFile();
+				if (f) imgs.push(f);
+			}
+		if (imgs.length) {
+			e.preventDefault();
+			handleFiles(imgs);
+		}
 	});
-	['dragenter', 'dragover'].forEach(ev => {
-		bodyEl?.addEventListener(ev, (e) => { e.preventDefault(); attachDrop?.classList.add('is-dragging'); attachZone?.classList.add('is-dragging'); });
-		attachDrop?.addEventListener(ev, (e) => { e.preventDefault(); attachDrop.classList.add('is-dragging'); attachZone?.classList.add('is-dragging'); });
+	['dragenter', 'dragover'].forEach((ev) => {
+		bodyEl?.addEventListener(ev, (e) => {
+			e.preventDefault();
+			attachDrop?.classList.add('is-dragging');
+			attachZone?.classList.add('is-dragging');
+		});
+		attachDrop?.addEventListener(ev, (e) => {
+			e.preventDefault();
+			attachDrop.classList.add('is-dragging');
+			attachZone?.classList.add('is-dragging');
+		});
 	});
-	['dragleave', 'drop'].forEach(ev => {
-		bodyEl?.addEventListener(ev, (e) => { if (ev === 'drop') { e.preventDefault(); attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); const dt = e.dataTransfer; if (dt?.files?.length) handleFiles(dt.files); } else { attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); } });
-		attachDrop?.addEventListener(ev, (e) => { if (ev === 'drop') { e.preventDefault(); attachDrop.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); const dt = e.dataTransfer; if (dt?.files?.length) handleFiles(dt.files); } else { attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); } });
+	['dragleave', 'drop'].forEach((ev) => {
+		bodyEl?.addEventListener(ev, (e) => {
+			if (ev === 'drop') {
+				e.preventDefault();
+				attachDrop?.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+				const dt = e.dataTransfer;
+				if (dt?.files?.length) handleFiles(dt.files);
+			} else {
+				attachDrop?.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+			}
+		});
+		attachDrop?.addEventListener(ev, (e) => {
+			if (ev === 'drop') {
+				e.preventDefault();
+				attachDrop.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+				const dt = e.dataTransfer;
+				if (dt?.files?.length) handleFiles(dt.files);
+			} else {
+				attachDrop?.classList.remove('is-dragging');
+				attachZone?.classList.remove('is-dragging');
+			}
+		});
 	});
 	// labels combobox: token-aware suggest from history (current comma-token)
 	const labelsEl = document.getElementById('createIssueLabels');
@@ -276,7 +354,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			.split(',')
 			.map((s) => s.trim())
 			.filter(Boolean);
-		const stagedIds = (window._gromStaged || []).map(s => s.stagedId);
+		const stagedIds = (window._gromStaged || []).map((s) => s.stagedId);
 		const data = {
 			title,
 			body: document.getElementById('createIssueBody')?.value || '',
@@ -306,6 +384,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating issue…</span></div>';
 		try {
 			const j = await createIssue(repo, data);
+			detachIssueAutocomplete(document.getElementById('createIssueBody'));
 			window._gromStaged = [];
 			saveComboHist('grom:issueLabels', [...labelHist, ...labels]);
 			if (data.assignee)
