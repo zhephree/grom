@@ -747,3 +747,44 @@
 .issue-prompt {
 	margin-top: 4px;
 }
+
+/* grom attachments */
+.attach-gallery {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.attach-gallery__item {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	width: 120px;
+	text-decoration: none;
+	color: var(--text-muted);
+	border: 1px solid var(--border-default);
+	border-radius: 8px;
+	padding: 6px;
+	background: var(--surface-muted-background);
+}
+.attach-gallery__item img {
+	width: 100%;
+	height: 80px;
+	object-fit: contain;
+	border-radius: 4px;
+	background: var(--surface-background);
+}
+.attach-gallery__name {
+	font-family: 'JetBrains Mono';
+	font-size: 10px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 100%;
+}
+.markdown img {
+	max-width: 100%;
+	height: auto;
+	border-radius: 6px;
+	border: 1px solid var(--border-default);
+}

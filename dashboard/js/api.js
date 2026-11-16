@@ -63,6 +63,28 @@ export async function createIssue(repo, data) {
 		});
 	return j;
 }
+
+export async function stageAttachment(repo, { filename, mime, data }) {
+	const r = await fetch('/api/issues/attachments/stage', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, filename, mime, data }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw Object.assign(new Error(j.error || 'stage failed'), { code: j.code, status: r.status });
+	return j;
+}
+
+export async function removeStagedAttachment(repo, stagedId) {
+	const r = await fetch(`/api/issues/attachments/staged/${encodeURIComponent(stagedId)}?repo=${encodeURIComponent(repo)}`, {
+		method: 'DELETE',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw Object.assign(new Error(j.error || 'remove failed'), { code: j.code });
+	return j;
+}
 export async function updateIssue(id, repo, patch) {
 	const r = await fetch(`/api/issues/${encodeURIComponent(id)}`, {
 		method: 'PATCH',

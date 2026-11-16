@@ -386,3 +386,78 @@
 .combo-item:hover {
 	background: var(--surface-hover-background);
 }
+
+/* attach zone */
+.attach-zone {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px;
+	border: 1px dashed var(--border-default);
+	border-radius: 8px;
+	background: var(--surface-muted-background);
+}
+.attach-zone.is-dragging {
+	border-color: var(--blue-400);
+	background: var(--blue-50);
+}
+.attach-drop {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	font-size: 12px;
+	color: var(--text-muted);
+}
+.attach-drop.is-busy {
+	opacity: 0.6;
+}
+.attach-drop.is-dragging {
+	color: var(--blue-600);
+}
+.attach-drop__hint {
+	font-size: 11px;
+}
+.attach-previews {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.attach-thumb {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 6px;
+	border: 1px solid var(--border-default);
+	border-radius: 6px;
+	background: var(--surface-background);
+}
+.attach-thumb img {
+	width: 32px;
+	height: 32px;
+	object-fit: cover;
+	border-radius: 4px;
+}
+.attach-thumb__name {
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+	max-width: 100px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.attach-thumb__remove {
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	color: var(--text-faint);
+	font-size: 12px;
+	padding: 2px 4px;
+}
+.attach-thumb__remove:hover {
+	color: var(--red-600);
+}
+.attach-error {
+	color: var(--red-600);
+	font-size: 11px;
+}

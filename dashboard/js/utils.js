@@ -379,10 +379,19 @@ export function mdToHtml(md) {
 	text = esc(text);
 	// inline code `...`
 	text = text.replace(/`([^`]+?)`/g, (_, c) => `<code>${c}</code>`);
+	// images ![alt](url) — allow http(s) and internal /api/issues/... relative (attachments)
+	text = text.replace(/!\[([^\]]*)\]\(([^\)]+)\)/g, (_, alt, u) => {
+		const raw = String(u).trim();
+		// undo &amp; from esc for the check, but keep escaped for output
+		const dec = raw.replace(/&amp;/g, '&');
+		const safe = /^https?:\/\//i.test(dec) || /^\/api\/issues\//.test(dec);
+		if (!safe) return `${alt} (${u})`;
+		return `<img src="${u}" alt="${alt}">`;
+	});
 	// links [text](url) — http(s) only: javascript:/data: URLs from PR bodies would run
 	// in the dashboard origin (XSS). Anything else renders as plain text.
 	const safeLink = (_, t, u) =>
-		/^https?:\/\//i.test(u)
+		/^https?:\/\//i.test(u) || /^\/api\/issues\//.test(u)
 			? `<a href="${u}" target="_blank" rel="noopener">${t}</a>`
 			: `${t} (${u})`;
 	text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, safeLink);
@@ -390,7 +399,7 @@ export function mdToHtml(md) {
 	// stash generated links/code: _ and * inside URLs (org_72f0ad82-…) or code spans
 	// must not pair with emphasis markers in the prose (unclosed <em> italicizes the page)
 	const tags = [];
-	text = text.replace(/<(a|code)\b[^>]*>[\s\S]*?<\/\1>/g, (m) => {
+	text = text.replace(/<(a|code|img)\b[^>]*>(?:[\s\S]*?<\/\1>)?/g, (m) => {
 		const ti = tags.length;
 		tags.push(m);
 		return `\u0000TAG${ti}\u0000`;

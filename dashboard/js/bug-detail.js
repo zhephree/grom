@@ -379,6 +379,11 @@ export async function renderBug() {
 	if (isGrom && promoted) {
 		gromHtml += `<div class="grom-card is-promoted"><div class="grom-card__head"><span class="filter-label">Promoted</span><a href="${esc(promoted.url || '#')}" target="_blank">${esc(promoted.id || '')} ↗</a></div></div>`;
 	}
+	const attachments = (raw.attachments || bug.attachments || []);
+	const attachmentsHtml = attachments.length
+		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments.map(a => `<a class="attach-gallery__item" href="${esc(a.url)}" target="_blank"><img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`).join('')}</div></div>`
+		: '';
+	if (attachmentsHtml) gromHtml += attachmentsHtml;
 	const gromBeforeTimeline = gromHtml
 		? `<div class="grom-stack">${gromHtml}</div>`
 		: '';
