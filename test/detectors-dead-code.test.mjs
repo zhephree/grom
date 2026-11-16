@@ -140,6 +140,22 @@ describe('dead-code js regression', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('static import alongside unrelated dynamic import is a real ref', async () => {
+    const dir = await initRepo({
+      'a.js': 'export function liveFn() { return 1; }\nexport function goneFn() { return 2; }\n',
+      'b.js': 'import { liveFn } from "./a.js";\nliveFn();\nasync function lazy() { const m = await import("./other.js"); return m; }\nlazy();\n',
+      'other.js': 'export const x = 1;\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      const summaries = byFile(out, 'a.js');
+      assert.ok(!summaries.some(s => s.includes('liveFn')), `liveFn false positive: ${JSON.stringify(summaries)}`);
+      assert.ok(summaries.some(s => s.includes('goneFn')), JSON.stringify(summaries));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('dead-code extensionless entry scripts', () => {
