@@ -1,5 +1,18 @@
 // state.js — shared mutable dashboard state (single writer pattern) (GH #115: split from dashboard/index.html).
-export const $app = document.getElementById('app');
+const _doc =
+	typeof document !== 'undefined' ? document : { getElementById: () => null };
+const _ls = (() => {
+	try {
+		if (
+			typeof localStorage !== 'undefined' &&
+			localStorage &&
+			typeof localStorage.getItem === 'function'
+		)
+			return localStorage;
+	} catch {}
+	return { getItem: () => null, setItem: () => {} };
+})();
+export const $app = _doc.getElementById('app');
 
 export const S = {
 	overview: null,
@@ -23,7 +36,7 @@ export const S = {
 	autofixJobs: [],
 	autofixPrKeys: new Set(),
 	_optimisticAutofix: new Map(),
-	autoFixCollapsed: localStorage.getItem('grom:autoFixCollapsed') === 'true',
+	autoFixCollapsed: _ls.getItem('grom:autoFixCollapsed') === 'true',
 	globalRepo: null,
 	pendingGlobalRepo: null,
 	bulkSelected: new Set(),
