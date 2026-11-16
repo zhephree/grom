@@ -13,13 +13,237 @@ import {
 	stripAnsi,
 	labelsHtml,
 } from './utils.js';
-import { fetchBugComments } from './api.js';
+import { fetchBugComments, updateIssue, stageAttachment, removeStagedAttachment } from './api.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
-import { load, pruneBugFromOverview } from './overview-store.js';
+import { load, pruneBugFromOverview, patchIssueInOverview } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks } from './tasks.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+
+function loadComboHist(key) {
+	try { const raw = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(raw) ? raw.filter((s) => typeof s === 'string' && s.trim()).slice(0, 30) : []; } catch { return []; }
+}
+function saveComboHist(key, values) {
+	try {
+		const seen = new Set(); const out = [];
+		for (const v of values) { const t = String(v || '').trim(); if (!t || seen.has(t.toLowerCase())) continue; seen.add(t.toLowerCase()); out.push(t); if (out.length >= 30) break; }
+		localStorage.setItem(key, JSON.stringify(out));
+	} catch {}
+}
+
+export function openEditGromModal(bug, repo) {
+	const raw = bug.raw || bug;
+	const box = document.getElementById('modalBox');
+	const labelHist = loadComboHist('grom:issueLabels');
+	const assigneeHist = loadComboHist('grom:issueAssignees');
+	const curLabels = (raw.labels || bug.labels || []).join(', ');
+	const curPriority = raw.priority || bug.priority || '';
+	const curFiles = (() => {
+		const cb = raw.contextBundle || bug.contextBundle;
+		if (!cb) return '';
+		if (Array.isArray(cb.files)) return cb.files.map((f) => typeof f === 'string' ? f : (f.path || '')).filter(Boolean).join(', ');
+		if (typeof cb === 'string') return cb;
+		return '';
+	})();
+	const curAttachments = Array.isArray(raw.attachments) ? raw.attachments : (Array.isArray(bug.attachments) ? bug.attachments : []);
+	box.innerHTML =
+		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">Edit ${esc(bug.id)} in ${esc(repo)}</h3>` +
+		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="editIssueTitleCount">${esc(String((raw.title || bug.title || '').length))} / 240</span><button class="btn btn--slim" id="editIssueGenBtn">✨ Generate</button></div><input id="editIssueTitle" class="filter-input" value="${esc(raw.title || bug.title || '')}" maxlength="240">` +
+		`<label class="filter-label">Body (markdown, optional)</label><textarea id="editIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images">${esc(raw.body || bug.body || bug.summary || '')}</textarea><div class="attach-zone" id="editAttachZone"><div class="attach-drop" id="editAttachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="editAttachPickBtn">Attach images</button><input type="file" id="editAttachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="editAttachPreviews"></div><div class="attach-error meta" id="editAttachError"></div></div>` +
+		`<div class="edit-existing-attachments" id="editExistingAttachments"></div>` +
+		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="editIssueLabels" class="filter-input" value="${esc(curLabels)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="editIssueLabelsSuggest"><span class="combo-list is-hidden" id="editIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="editIssuePriority" class="filter-select"><option value="">auto</option><option value="P1" ${curPriority==='P1'?'selected':''}>P1</option><option value="P2" ${curPriority==='P2'?'selected':''}>P2</option><option value="P3" ${curPriority==='P3'?'selected':''}>P3</option><option value="none" ${curPriority==='none'?'selected':''}>none</option></select></label></div>` +
+		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="editIssueAssignee" class="filter-input" value="${esc(raw.assignee || '')}" list="editIssueAssigneeList" autocomplete="off"><datalist id="editIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="editIssueMilestone" class="filter-input" value="${esc(raw.milestone || '')}" placeholder="v1.1"></label></div>` +
+		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="editIssuePrompt" class="config-input pr-action-text" placeholder="Extra instructions for auto-fix">${esc(raw.prompt || '')}</textarea></details>` +
+		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="editIssueFiles" class="filter-input" value="${esc(curFiles)}" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
+		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="editIssueCancel">Cancel</button><button class="btn primary" id="editIssueDo">Save</button></div><div id="editIssueOut" class="stream modal-output"></div></div>`;
+	document.getElementById('modal').classList.add('open');
+	const titleEl = document.getElementById('editIssueTitle');
+	const doBtn = document.getElementById('editIssueDo');
+	const count = document.getElementById('editIssueTitleCount');
+	const bodyEl = document.getElementById('editIssueBody');
+	const attachZone = document.getElementById('editAttachZone');
+	const attachDrop = document.getElementById('editAttachDrop');
+	const attachInput = document.getElementById('editAttachFileInput');
+	const attachPickBtn = document.getElementById('editAttachPickBtn');
+	const attachPreviews = document.getElementById('editAttachPreviews');
+	const attachError = document.getElementById('editAttachError');
+	const existingWrap = document.getElementById('editExistingAttachments');
+	titleEl.addEventListener('input', () => {
+		doBtn.disabled = !titleEl.value.trim();
+		if (count) count.textContent = `${titleEl.value.length} / 240`;
+	});
+	doBtn.disabled = !titleEl.value.trim();
+	titleEl.focus();
+	document.getElementById('editIssueCancel').onclick = () => {
+		document.getElementById('modal').classList.remove('open');
+		if (Array.isArray(window._gromEditStaged) && window._gromEditStaged.length) {
+			for (const sid of window._gromEditStaged.map(s => s.stagedId)) { removeStagedAttachment(repo, sid).catch(() => {}); }
+			window._gromEditStaged = [];
+		}
+		if (Array.isArray(window._gromEditRemove)) window._gromEditRemove = [];
+	};
+	window._gromEditStaged = [];
+	window._gromEditRemove = [];
+	function renderExisting() {
+		if (!existingWrap) return;
+		const cur = curAttachments.filter(a => !window._gromEditRemove.includes(a.storedAs));
+		if (!cur.length) { existingWrap.innerHTML = ''; return; }
+		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur.map(a => `<div class="attach-thumb"><img src="${esc(a.url)}" alt="${esc(a.filename)}"><span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`).join('')}</div>`;
+		existingWrap.querySelectorAll('[data-existing-rm]').forEach(btn => {
+			btn.addEventListener('click', () => {
+				window._gromEditRemove.push(btn.dataset.existingRm);
+				renderExisting();
+				if (bodyEl) {
+					const att = curAttachments.find(x => x.storedAs === btn.dataset.existingRm);
+					if (att) bodyEl.value = bodyEl.value.split(att.url).join('').replace(/\n{3,}/g, '\n\n');
+				}
+			});
+		});
+	}
+	renderExisting();
+	function renderPreviews() {
+		if (!attachPreviews) return;
+		const staged = window._gromEditStaged || [];
+		if (!staged.length) { attachPreviews.innerHTML = ''; return; }
+		attachPreviews.innerHTML = staged.map(s => `<div class="attach-thumb"><img src="${esc(s.url)}" alt="${esc(s.filename)}"><span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`).join('');
+		attachPreviews.querySelectorAll('[data-staged-rm]').forEach(btn => {
+			btn.addEventListener('click', async () => {
+				const sid = btn.dataset.stagedRm;
+				try { await removeStagedAttachment(repo, sid); } catch {}
+				const cur = window._gromEditStaged || [];
+				const found = cur.find(x => x.stagedId === sid);
+				if (found && bodyEl) bodyEl.value = bodyEl.value.split(`![${found.filename}](${found.url})`).join('').split(found.url).join('').replace(/\n{3,}/g, '\n\n');
+				window._gromEditStaged = cur.filter(x => x.stagedId !== sid);
+				renderPreviews();
+				if (attachError) attachError.textContent = '';
+			});
+		});
+	}
+	function insertAtCursor(text) {
+		if (!bodyEl) return;
+		const start = bodyEl.selectionStart ?? bodyEl.value.length;
+		const end = bodyEl.selectionEnd ?? bodyEl.value.length;
+		bodyEl.value = bodyEl.value.slice(0, start) + text + bodyEl.value.slice(end);
+		bodyEl.focus();
+		bodyEl.setSelectionRange(start + text.length, start + text.length);
+	}
+	async function fileToBase64(file) {
+		const buf = await file.arrayBuffer();
+		let binary = ''; const bytes = new Uint8Array(buf);
+		for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+		return btoa(binary);
+	}
+	async function handleFiles(files) {
+		const list = Array.from(files || []).filter(f => f.type.startsWith('image/'));
+		if (!list.length) return;
+		if (attachError) attachError.textContent = '';
+		for (const file of list) {
+			if (file.size > 5 * 1024 * 1024) { if (attachError) attachError.textContent = `${file.name} too large (max 5MB)`; continue; }
+			try {
+				if (attachDrop) attachDrop.classList.add('is-busy');
+				const data = await fileToBase64(file);
+				const res = await stageAttachment(repo, { filename: file.name, mime: file.type, data });
+				window._gromEditStaged.push(res);
+				const md = `\n![${res.filename}](${res.url})\n`;
+				insertAtCursor(md);
+				renderPreviews();
+			} catch (e) { if (attachError) attachError.textContent = e.message || String(e); }
+			finally { if (attachDrop) attachDrop.classList.remove('is-busy'); }
+		}
+	}
+	attachPickBtn?.addEventListener('click', () => attachInput?.click());
+	attachInput?.addEventListener('change', () => { handleFiles(attachInput.files); attachInput.value = ''; });
+	bodyEl?.addEventListener('paste', (e) => {
+		const items = e.clipboardData?.items; if (!items) return;
+		const imgs = []; for (const it of items) if (it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) imgs.push(f); }
+		if (imgs.length) { e.preventDefault(); handleFiles(imgs); }
+	});
+	['dragenter','dragover'].forEach(ev => {
+		bodyEl?.addEventListener(ev, (e) => { e.preventDefault(); attachDrop?.classList.add('is-dragging'); attachZone?.classList.add('is-dragging'); });
+		attachDrop?.addEventListener(ev, (e) => { e.preventDefault(); attachDrop.classList.add('is-dragging'); attachZone?.classList.add('is-dragging'); });
+	});
+	['dragleave','drop'].forEach(ev => {
+		bodyEl?.addEventListener(ev, (e) => { if (ev === 'drop') { e.preventDefault(); attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); const dt = e.dataTransfer; if (dt?.files?.length) handleFiles(dt.files); } else { attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); } });
+		attachDrop?.addEventListener(ev, (e) => { if (ev === 'drop') { e.preventDefault(); attachDrop.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); const dt = e.dataTransfer; if (dt?.files?.length) handleFiles(dt.files); } else { attachDrop?.classList.remove('is-dragging'); attachZone?.classList.remove('is-dragging'); } });
+	});
+	const labelsEl = document.getElementById('editIssueLabels');
+	const suggestEl = document.getElementById('editIssueLabelsSuggest');
+	if (labelsEl && suggestEl) {
+		const curToken = () => { const parts = labelsEl.value.split(','); return (parts[parts.length - 1] || '').trim().toLowerCase(); };
+		const usedSet = new Set(labelsEl.value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+		const refresh = () => {
+			const tok = curToken();
+			const matches = labelHist.filter((l) => !usedSet.has(l.toLowerCase()) && (!tok || l.toLowerCase().startsWith(tok))).slice(0, 6);
+			if (!matches.length) { suggestEl.classList.add('is-hidden'); suggestEl.innerHTML = ''; labelsEl.setAttribute('aria-expanded','false'); return; }
+			suggestEl.innerHTML = matches.map((m) => `<button type="button" class="combo-item" data-label-pick="${esc(m)}" role="option">${esc(m)}</button>`).join('');
+			suggestEl.classList.remove('is-hidden'); labelsEl.setAttribute('aria-expanded','true');
+		};
+		labelsEl.addEventListener('input', () => { usedSet.clear(); for (const s of labelsEl.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)) usedSet.add(s); refresh(); });
+		labelsEl.addEventListener('focus', refresh);
+		labelsEl.addEventListener('blur', () => { setTimeout(() => { suggestEl.classList.add('is-hidden'); labelsEl.setAttribute('aria-expanded','false'); }, 150); });
+		suggestEl.addEventListener('mousedown', (e) => {
+			const btn = e.target.closest('[data-label-pick]'); if (!btn) return; e.preventDefault();
+			const parts = labelsEl.value.split(','); parts[parts.length - 1] = ` ${btn.dataset.labelPick}, `;
+			labelsEl.value = parts.join(',').replace(/^,\s*/,'').replace(/,\s*,/g, ',');
+			usedSet.add(btn.dataset.labelPick.toLowerCase()); labelsEl.focus(); refresh();
+		});
+	}
+	const genBtn = document.getElementById('editIssueGenBtn');
+	if (genBtn) genBtn.onclick = async () => {
+		const t = titleEl.value.trim(); if (!t) { showToast('Enter a title first', 2500); return; }
+		const out = document.getElementById('editIssueOut');
+		genBtn.disabled = true; if (bodyEl) bodyEl.classList.add('is-generating');
+		out.classList.add('is-visible'); out.innerHTML = '<div class="busy-row"><span class="spinner spinner--sm"></span><span>Generating body…</span></div>';
+		try {
+			const r = await fetch('/api/issues/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, title: t }) });
+			const j = await r.json().catch(()=>({})); if (!r.ok) throw new Error(j.error || 'generate failed ('+r.status+')');
+			if (bodyEl && j.body) bodyEl.value = j.body;
+			showToast('Generated ✓ — edit before Save', 2500); out.classList.remove('is-visible'); out.innerHTML = '';
+		} catch (e) { out.innerHTML = `<span class="form-error">Generate failed: ${esc(e.message)}</span>`; }
+		finally { if (bodyEl) bodyEl.classList.remove('is-generating'); genBtn.disabled = false; }
+	};
+	doBtn.onclick = async () => {
+		const title = titleEl.value.trim(); if (!title) return;
+		const labels = (document.getElementById('editIssueLabels')?.value || '').split(',').map((s)=>s.trim()).filter(Boolean);
+		const files = (document.getElementById('editIssueFiles')?.value || '').split(',').map((s)=>s.trim()).filter(Boolean);
+		const stagedIds = (window._gromEditStaged || []).map(s=>s.stagedId);
+		const removeAttachments = window._gromEditRemove || [];
+		const prioSel = document.getElementById('editIssuePriority')?.value || '';
+		const patch = {
+			title,
+			body: bodyEl?.value || '',
+			labels,
+			...(prioSel ? { priority: prioSel } : {}),
+			assignee: document.getElementById('editIssueAssignee')?.value.trim() || null,
+			milestone: document.getElementById('editIssueMilestone')?.value.trim() || null,
+			prompt: document.getElementById('editIssuePrompt')?.value || null,
+			contextBundle: files.length ? { files } : null,
+			stagedIds,
+			removeAttachments,
+		};
+		const out = document.getElementById('editIssueOut');
+		doBtn.disabled = true; doBtn.innerHTML = '<span class="spinner"></span> Saving…';
+		out.classList.add('is-visible'); out.innerHTML = '<div class="busy-row"><span class="spinner spinner--sm"></span><span>Saving…</span></div>';
+		try {
+			const issue = await updateIssue(bug.id, repo, patch);
+			window._gromEditStaged = []; window._gromEditRemove = [];
+			saveComboHist('grom:issueLabels', [...labelHist, ...labels]);
+			const ass = document.getElementById('editIssueAssignee')?.value.trim();
+			if (ass) saveComboHist('grom:issueAssignees', [...loadComboHist('grom:issueAssignees'), ass]);
+			document.getElementById('modal').classList.remove('open');
+			showToast(`${issue.id || bug.id} updated ✓`);
+			try { patchIssueInOverview(repo, issue); } catch {}
+			if (window._bugCommentsCache) delete window._bugCommentsCache[bug.id];
+			updateChrome();
+			renderBug();
+			load({ isAuto: true }).catch(() => {}).then(() => { if (S.view === 'bug' && S.selectedBugId === bug.id) renderBug(); });
+		} catch (e) {
+			out.innerHTML = `<span class="form-error">${esc(e.message)}</span>`;
+			doBtn.disabled = false; doBtn.textContent = 'Save';
+		}
+	};
+}
 
 export function openBugCloseModal(bugId, repo, defaultState) {
 	const ctx = window._bugCloseCtx || {};
@@ -345,7 +569,12 @@ export async function renderBug() {
 			: _isAutofixing
 				? `<button class="btn primary btn--promote is-off" id="gromPromoteBtn" disabled>Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`
 				: `<button class="btn primary btn--promote" id="gromPromoteBtn">Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`;
-	h += `<div class="x-bug-23"><button class="btn x-bug-24" id="copyBugId">⧉ Copy ID</button>${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanActions}${_gromPromoteHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span><button class="btn x-bug-26" id="bugRefreshBtn">Refresh</button></div>`;
+	const _gromEditHtml = !_isGromToolbar
+		? ''
+		: _isAutofixing
+			? `<button class="btn is-off" id="gromEditBtn" disabled>Edit</button>`
+			: `<button class="btn" id="gromEditBtn">Edit</button>`;
+	h += `<div class="x-bug-23"><button class="btn x-bug-24" id="copyBugId">⧉ Copy ID</button>${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanActions}${_gromEditHtml}${_gromPromoteHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span><button class="btn x-bug-26" id="bugRefreshBtn">Refresh</button></div>`;
 	const renderedMd = mdToHtml(bug.summary || '');
 	const isScanDetail =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
@@ -520,6 +749,9 @@ export async function renderBug() {
 				btn.disabled = false;
 			}
 		});
+	document
+		.getElementById('gromEditBtn')
+		?.addEventListener('click', () => openEditGromModal(bug, repoName));
 	// split close: primary uses last-used state, arrow opens the menu
 	window._bugCloseCtx = {
 		bugId: bug.id,
@@ -672,6 +904,7 @@ export async function renderBug() {
 		const reopenRail = document.getElementById('bugReopenBtn');
 		const promote = document.getElementById('scanPromoteBtn');
 		const gromPromote = document.getElementById('gromPromoteBtn');
+		const gromEdit = document.getElementById('gromEditBtn');
 		const worktree = document.getElementById('bugWorktreeBtn');
 		const hdrSpinner = document.getElementById('autoFix-spinner');
 		const hdrStep = document.getElementById('autoFix-step');
@@ -704,6 +937,7 @@ export async function renderBug() {
 					'Autofix is running — wait for it to finish';
 			setEl(promote, true);
 			setEl(gromPromote, true);
+			setEl(gromEdit, true);
 			setEl(worktree, true);
 			if (hdrSpinner) hdrSpinner.classList.add('is-visible');
 			if (hdrStatus) hdrStatus.textContent = 'running';
@@ -721,6 +955,7 @@ export async function renderBug() {
 			setClose(false);
 			setEl(promote, true); // promote not needed once PR exists
 			setEl(gromPromote, true);
+			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) {
 				hdrSpinner.classList.add('is-visible');
@@ -744,6 +979,7 @@ export async function renderBug() {
 			setClose(false);
 			setEl(promote, false);
 			setEl(gromPromote, false);
+			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
 			if (hdrStatus) hdrStatus.textContent = 'done';
@@ -765,6 +1001,7 @@ export async function renderBug() {
 			setClose(false);
 			setEl(promote, false);
 			setEl(gromPromote, false);
+			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			const k4 = document.getElementById('autoFixKill');
 			if (k4) k4.classList.remove('is-visible');
@@ -793,6 +1030,7 @@ export async function renderBug() {
 			setClose(false);
 			setEl(promote, false);
 			setEl(gromPromote, false);
+			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
 			if (hdrStatus) hdrStatus.textContent = 'idle';
