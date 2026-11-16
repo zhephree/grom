@@ -189,8 +189,27 @@ describe('dead-code js regression', () => {
   });
 });
 
+describe('dead-code $-prefixed identifiers', () => {
+	it('does not flag imported $app as dead', async () => {
+		// $ is non-word so \b never matches it — hasReference used to miss
+		// every $-leading export and flag it dead (scan-dead-code-e30b7b).
+		const dir = await initRepo({
+			'state.js': 'export const $app = document.getElementById("app");\nexport const $dead = 1;\n',
+			'app.js': 'import { $app } from "./state.js";\n$app.innerHTML = "hi";\n',
+		});
+		try {
+			const out = await findUnusedExports(dir, []);
+			const summaries = byFile(out, 'state.js');
+			assert.ok(!summaries.some((s) => s.includes('$app')), `$app false positive: ${JSON.stringify(summaries)}`);
+			assert.ok(summaries.some((s) => s.includes('$dead')), JSON.stringify(summaries));
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
 describe('dead-code extensionless entry scripts', () => {
-  it('scans shebang entry files so their imports are not flagged dead', async () => {
+	it('scans shebang entry files so their imports are not flagged dead', async () => {
     // bin/grom has no extension, so it used to fall out of the JS file set
     // entirely and every symbol it imported looked unreferenced.
     const dir = await initRepo({
