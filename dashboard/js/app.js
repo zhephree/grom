@@ -33,6 +33,7 @@ import {
 	teardownDockForViewSwitch,
 } from './bottom-dock.js';
 import { clearTaskBarExit } from './tasks.js';
+import './palette.js';
 
 export function render() {
 	renderInner();

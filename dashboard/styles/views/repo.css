@@ -374,17 +374,19 @@ label.switch.is-disabled {
 	flex-shrink: 0;
 }
 .prio-tag--p1 {
-	background: var(--red-600);
-	color: var(--white);
+	background: var(--badge-p1-background-color);
+	color: var(--badge-p1-text-color);
+	border: 1px solid var(--badge-p1-background-color);
 }
 .prio-tag--p2 {
-	background: var(--black);
-	color: var(--white);
+	background: var(--badge-p2-background-color);
+	color: var(--badge-p2-text-color);
+	border: 1px solid var(--badge-p2-background-color);
 }
 .prio-tag--p3 {
-	background: var(--amber-100);
-	color: var(--amber-800);
-	border: 1px solid var(--amber-200);
+	background: var(--badge-p3-background-color);
+	color: var(--badge-p3-text-color);
+	border: 1px solid var(--badge-p3-border-color);
 }
 .prio-tag--none {
 	background: var(--surface-background);

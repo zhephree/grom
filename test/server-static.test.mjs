@@ -115,8 +115,9 @@ describe('server static routes', () => {
     assert.equal(r.status, 200);
     const html = r.body.toString('utf8');
     assert.match(html, /<script type="module" src="\/js\/app\.js"><\/script>/);
-    // FOUC guard in <head> stays; the old inline bundle must be gone
-    assert.equal(html.split('<script').length - 1, 2);
+    // FOUC guards in <head> stay (theme + palette); the old inline bundle must be gone
+    assert.equal(html.split('<script').length - 1, 3);
+    assert.ok(html.includes('grom:theme') && html.includes('grom:priorityScheme'));
     assert.ok(!html.includes('const $app'), 'old inline state should not remain');
   });
 });

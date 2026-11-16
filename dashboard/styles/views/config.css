@@ -934,3 +934,14 @@ details.config-card > summary:hover {
 	gap: 8px;
 	position: relative;
 }
+.palette-preview {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	align-items: center;
+	margin-top: 6px;
+	padding: 8px;
+	background: var(--surface-muted-background);
+	border: 1px dashed var(--border-default);
+	border-radius: var(--radius-input);
+}
