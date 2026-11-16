@@ -34,6 +34,7 @@ import {
 	teardownDockForViewSwitch,
 } from './bottom-dock.js';
 import { clearTaskBarExit } from './tasks.js';
+import { initGlobalNew } from './global-new.js';
 import './palette.js';
 
 export function render() {
@@ -280,6 +281,7 @@ window.addEventListener('keydown', (e) => {
 	}
 });
 
+initGlobalNew();
 parseUrl();
 if (S.pendingGlobalRepo) setGlobalRepo(S.pendingGlobalRepo); // seed focus + filter sets from ?repo= before first render
 replaceUrl();

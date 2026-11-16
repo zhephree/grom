@@ -330,3 +330,18 @@
 	gap: 8px;
 	align-items: center;
 }
+
+.global-new-wrap {
+	position: relative;
+	display: inline-flex;
+}
+
+.global-new-wrap .dropdown {
+	right: 0;
+	left: auto;
+	min-width: 160px;
+}
+
+.global-new-wrap .dropdown.is-hidden {
+	display: none;
+}

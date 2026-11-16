@@ -51,13 +51,24 @@ function saveComboHist(key, values) {
 }
 
 export function openCreateIssueModal(repo, trackerLabel) {
+	const needsRepoPicker = !repo;
+	let currentRepo = repo || '';
+	const getRepo = () => needsRepoPicker ? (document.getElementById('createIssueRepo')?.value || '') : repo;
 	const box = document.getElementById('modalBox');
-	const tracker = trackerLabel || 'tracker';
+	let tracker = trackerLabel || 'tracker';
+	if (needsRepoPicker) tracker = 'tracker';
 	const labelHist = loadComboHist('grom:issueLabels');
 	const assigneeHist = loadComboHist('grom:issueAssignees');
+	let repoPickerHtml = '';
+	if (needsRepoPicker) {
+		const repos = (S.overview?.repos || []).map((r) => r.repo).sort();
+		const repoOpts = repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createIssueRepo" class="filter-select"><option value="">Select repo…</option>${repoOpts}</select>`;
+	}
+	const headerTitle = needsRepoPicker ? 'New issue' : `New issue in ${esc(repo)}`;
 	box.innerHTML =
-		`<div class="modal-pad create-issue-modal__form">${modalHeaderHtml(`New issue in ${esc(repo)}`, `provider: grom`)}` +
-		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">✨ Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
+		`<div class="modal-pad create-issue-modal__form">${modalHeaderHtml(headerTitle, `provider: grom`)}` +
+		`<div class="modal-stack">${repoPickerHtml}<div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">✨ Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images"></textarea><div class="attach-zone" id="attachZone"><div class="attach-drop" id="attachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="attachPickBtn">Attach images</button><input type="file" id="attachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="attachPreviews"></div><div class="attach-error meta" id="attachError"></div></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="createIssueAssignee" class="filter-input" placeholder="name" list="createIssueAssigneeList" autocomplete="off"><datalist id="createIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="createIssueMilestone" class="filter-input" placeholder="v1.1"></label></div>` +
@@ -73,10 +84,41 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	const titleEl = document.getElementById('createIssueTitle');
 	const doBtn = document.getElementById('createIssueDo');
 	const count = document.getElementById('issueTitleCount');
+	const repoSelIssue = document.getElementById('createIssueRepo');
+	const refreshIssueCreateBtn = () => {
+		const needRepo = needsRepoPicker && !getRepo();
+		doBtn.disabled = needRepo || !titleEl.value.trim();
+	};
 	titleEl.addEventListener('input', () => {
-		doBtn.disabled = !titleEl.value.trim();
+		refreshIssueCreateBtn();
 		if (count) count.textContent = `${titleEl.value.length} / 240`;
 	});
+	if (needsRepoPicker && repoSelIssue) {
+		repoSelIssue.addEventListener('change', async () => {
+			const newRepo = getRepo();
+			currentRepo = newRepo;
+			if (bodyEl) { detachIssueAutocomplete(bodyEl); attachIssueAutocomplete(bodyEl, newRepo || ''); }
+			// cleanup staged for previous repo
+			if (Array.isArray(window._gromStaged) && window._gromStaged.length) {
+				for (const sid of window._gromStaged.map((s) => s.stagedId)) {
+					try { await removeStagedAttachment(newRepo || repo, sid); } catch {}
+				}
+				window._gromStaged = [];
+				const previews = document.getElementById('attachPreviews');
+				if (previews) previews.innerHTML = '';
+			}
+			// update alsoCreate label if present
+			let newTracker = 'tracker';
+			try { const r = await fetch('/api/config'); const j = await r.json(); newTracker = j.config?.repos?.[newRepo]?.bugs || j.config?.defaults?.bugs || 'tracker'; } catch {}
+			tracker = newTracker;
+			const alsoEl = document.getElementById('createIssueAlso');
+			if (alsoEl) {
+				const label = alsoEl.closest('label');
+				if (label) label.innerHTML = `<input type="checkbox" id="createIssueAlso"> Also create on ${newTracker}`;
+			}
+			refreshIssueCreateBtn();
+		});
+	}
 	titleEl.focus();
 	document.getElementById('createIssueCancel').onclick = () => {
 		detachIssueAutocomplete(document.getElementById('createIssueBody'));
@@ -87,14 +129,14 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		// best-effort cleanup staged orphans
 		if (Array.isArray(window._gromStaged) && window._gromStaged.length) {
 			for (const sid of window._gromStaged.map((s) => s.stagedId)) {
-				removeStagedAttachment(repo, sid).catch(() => {});
+				removeStagedAttachment(getRepo() || repo, sid).catch(() => {});
 			}
 			window._gromStaged = [];
 		}
 	};
 	window._gromStaged = [];
 	const bodyEl = document.getElementById('createIssueBody');
-	attachIssueAutocomplete(bodyEl, repo);
+	attachIssueAutocomplete(bodyEl, getRepo() || repo || '');
 	const attachZone = document.getElementById('attachZone');
 	const attachDrop = document.getElementById('attachDrop');
 	const attachInput = document.getElementById('attachFileInput');
@@ -119,7 +161,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			btn.addEventListener('click', async () => {
 				const sid = btn.dataset.stagedRm;
 				try {
-					await removeStagedAttachment(repo, sid);
+					await removeStagedAttachment(getRepo() || repo, sid);
 				} catch {}
 				const cur = window._gromStaged || [];
 				const found = cur.find((x) => x.stagedId === sid);
@@ -170,7 +212,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			try {
 				if (attachDrop) attachDrop.classList.add('is-busy');
 				const data = await fileToBase64(file);
-				const res = await stageAttachment(repo, {
+				const res = await stageAttachment(getRepo() || repo, {
 					filename: file.name,
 					mime: file.type,
 					data,
@@ -332,7 +374,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 				const r = await fetch('/api/issues/generate', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ repo, title: t }),
+					body: JSON.stringify({ repo: getRepo() || repo, title: t }),
 				});
 				const j = await r.json().catch(() => ({}));
 				if (!r.ok)
@@ -353,6 +395,8 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			}
 		};
 	doBtn.onclick = async () => {
+		const effRepo = getRepo() || repo;
+		if (needsRepoPicker && !effRepo) { showToast('Select a repo'); return; }
 		const title = titleEl.value.trim();
 		if (!title) return;
 		const labels = (
@@ -393,7 +437,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			'<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating issue…</span></div>',
 		);
 		try {
-			const j = await createIssue(repo, data);
+			const j = await createIssue(effRepo, data);
 			detachIssueAutocomplete(document.getElementById('createIssueBody'));
 			window._gromStaged = [];
 			saveComboHist('grom:issueLabels', [...labelHist, ...labels]);
@@ -411,7 +455,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			);
 			let seeded = false;
 			try {
-				seeded = !!seedCreatedIssue(repo, j.issue);
+				seeded = !!seedCreatedIssue(effRepo, j.issue);
 			} catch {}
 			if (seeded) {
 				render();
