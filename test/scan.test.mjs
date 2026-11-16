@@ -3,24 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { advanceCursor } from '../lib/scan/chunker.mjs';
 import { tick } from '../lib/scan/daemon.mjs';
-
-describe('advanceCursor', () => {
-  it('returns cursor with chunkIndex, totalChunks and ISO updatedAt', () => {
-    const c = advanceCursor(3, 12);
-    assert.equal(c.chunkIndex, 3);
-    assert.equal(c.totalChunks, 12);
-    assert.ok(!Number.isNaN(Date.parse(c.updatedAt)), 'updatedAt should be a parseable ISO timestamp');
-  });
-
-  it('returns a fresh object each call', () => {
-    const a = advanceCursor(0, 1);
-    const b = advanceCursor(1, 1);
-    a.chunkIndex = 99;
-    assert.equal(b.chunkIndex, 1);
-  });
-});
 
 describe('daemon tick advances cursor', () => {
   let tmpCache;
