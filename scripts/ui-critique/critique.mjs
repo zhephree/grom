@@ -90,8 +90,8 @@ function runOpencode(prompt, model, timeoutMs = 120000) {
 			return;
 		}
 		const withModel = withOneShotModel(agent, model);
-		const { agent: withSession, sessionId } = withEphemeralSession(withModel);
-		const inv = buildAgentInvocation(withSession, { title: 'ui-critique', prompt, worktree: process.cwd() });
+		const { agent: withSession, sessionId } = withEphemeralSession(withModel, undefined, { model });
+		const inv = buildAgentInvocation(withSession, { title: 'ui-critique', prompt, worktree: process.cwd(), model });
 		execFile(inv.command, inv.args, { timeout: timeoutMs, cwd: process.cwd(), maxBuffer: 4 * 1024 * 1024 }, async (err, stdout, stderr) => {
 			if (sessionId) await deleteOpencodeSession(sessionId).catch(() => {});
 			if (err) {

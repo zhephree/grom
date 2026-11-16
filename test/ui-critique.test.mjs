@@ -120,6 +120,14 @@ describe('ui-critique critique helpers', () => {
 		assert.equal(parseCritiqueArgs(['--free']).model, MODELS.free);
 		assert.equal(parseCritiqueArgs([]).model, MODELS.primary);
 	});
+	it('opencode invocation expands {model} (no literal leak)', () => {
+		const agent = getAgentConfig('ui-critique/ui', { defaults: { agent: 'opencode' } });
+		const withModel = withOneShotModel(agent, MODELS.primary);
+		const { agent: withSession } = withEphemeralSession(withModel);
+		const inv = buildAgentInvocation(withSession, { title: 't', prompt: 'p', worktree: '/tmp', model: MODELS.primary });
+		assert.ok(!inv.args.some((a) => String(a).includes('{model}')), `leaked {model} in ${inv.args.join(' ')}`);
+		assert.ok(inv.args.includes(MODELS.primary), 'model id present in args');
+	});
 });
 
 describe('ui-critique report', () => {
