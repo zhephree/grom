@@ -243,6 +243,36 @@ export async function renderPR() {
 			!_blockedByReview;
 		const hasConflict = !isMerged && pr.mergeable === 'CONFLICTING';
 		h += `<div class="right-rail">`;
+		{
+			const _riskHead = pr.headRefName || pr.branch || '';
+			const _isScanRisk =
+				String(_riskHead).includes('scan-') ||
+				!!pr.riskSource ||
+				!!pr.risk;
+			const _risk = pr.risk ? String(pr.risk).toLowerCase() : '';
+			if (
+				_isScanRisk &&
+				_risk &&
+				['low', 'medium', 'high'].includes(_risk)
+			) {
+				const _riskLabel =
+					_risk.charAt(0).toUpperCase() + _risk.slice(1);
+				const _riskReason =
+					pr.riskReason ||
+					(Array.isArray(pr.riskFactors)
+						? pr.riskFactors.join(' · ')
+						: '');
+				const _riskCls = `risk-card risk-card--${_risk}`;
+				const _riskSource = pr.riskSource
+					? `via ${esc(pr.riskSource)}`
+					: '';
+				const _factors =
+					Array.isArray(pr.riskFactors) && pr.riskFactors.length
+						? `<div class="risk-factors">${pr.riskFactors.map((f) => `<span class="risk-factor">${esc(f)}</span>`).join('')}</div>`
+						: '';
+				h += `<div class="${_riskCls}"><div class="risk-card-head"><span class="filter-label">Risk assessment</span><span class="pill pill--risk pill--risk-${_risk}">${esc(_riskLabel)}</span></div>${_riskReason ? `<div class="mini-card-note">${esc(_riskReason)}</div>` : ''}${_riskSource ? `<div class="risk-source">${esc(_riskSource)}</div>` : ''}${_factors}</div>`;
+			}
+		}
 		// Checks + Deploy moved to rail (diff-first, per mockup — no deploy command here, modal only)
 		// Surface CI failures explicitly so user doesn't need to open GitHub
 		{

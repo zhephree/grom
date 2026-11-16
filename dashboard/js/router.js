@@ -61,6 +61,12 @@ export function prFilterStateToQuery() {
 			S.prFilterState.mergeable.size < 3
 		)
 			p.set('pr_mergeable', [...S.prFilterState.mergeable].join(','));
+		if (
+			S.prFilterState.risk &&
+			S.prFilterState.risk.size &&
+			S.prFilterState.risk.size < 3
+		)
+			p.set('pr_risk', [...S.prFilterState.risk].join(','));
 		if (S.prFilterState.review && S.prFilterState.review.size)
 			p.set('pr_review', [...S.prFilterState.review].join(','));
 		if (S.prFilterState.linked && S.prFilterState.linked !== 'all')
@@ -87,6 +93,7 @@ export function applyPrFilterFromQuery(search) {
 			'CONFLICTING',
 			'UNKNOWN',
 		]);
+		S.prFilterState.risk = new Set(['low', 'medium', 'high']);
 		S.prFilterState.review = new Set();
 		S.prFilterState.linked = 'all';
 		S.prFilterState.search = '';
@@ -123,6 +130,15 @@ export function applyPrFilterFromQuery(search) {
 				v.split(',')
 					.filter(Boolean)
 					.forEach((c) => S.prFilterState.mergeable.add(c));
+			}
+		}
+		if (p.has('pr_risk')) {
+			const v = p.get('pr_risk');
+			if (v) {
+				S.prFilterState.risk = new Set();
+				v.split(',')
+					.filter(Boolean)
+					.forEach((c) => S.prFilterState.risk.add(c.toLowerCase()));
 			}
 		}
 		if (p.has('pr_review')) {

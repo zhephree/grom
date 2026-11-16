@@ -530,7 +530,7 @@ export function renderPRsList() {
 		'<div class="list-head"><span class="filter-label">Open PRs · ' +
 		all.length +
 		(all.length !== allRaw.length ? ' / ' + allRaw.length : '') +
-		'</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="title">Title A→Z</option></select></div></div>';
+		'</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option></select></div></div>';
 	// bulk action bar
 	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
 	h +=
@@ -648,6 +648,13 @@ export function renderPRsList() {
 		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="CONFLICTING" checked> conflicting</label>';
 	h +=
 		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="UNKNOWN" checked> unknown</label></div>';
+	h += '<div class="filter-col"><span class="filter-label">Risk</span>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-risk="low" checked> low</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-risk="medium" checked> medium</label>';
+	h +=
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-risk="high" checked> high</label></div>';
 	h +=
 		'<div class="filter-col"><span class="filter-label">Review</span><div id="prFilterReviewList" class="filter-repo-list"></div></div>';
 	h += '<div class="filter-col"><span class="filter-label">Linked bug</span>';
@@ -736,6 +743,23 @@ export function renderPRsList() {
 				: pr.ci && pr.ci !== 'unknown'
 					? `<span class="pill pill--ci"><span class="ci-dot ci-dot--${pr.ci}"></span>${esc(pr.ci)}</span>`
 					: '';
+			const headName = pr.headRefName || pr.branch || '';
+			const isScanPr =
+				String(headName).includes('scan-') ||
+				!!pr.riskSource ||
+				!!pr.risk;
+			const riskVal = pr.risk ? String(pr.risk).toLowerCase() : '';
+			const riskTip =
+				pr.riskReason ||
+				(Array.isArray(pr.riskFactors)
+					? pr.riskFactors.join(' · ')
+					: '');
+			const riskPill =
+				isScanPr &&
+				riskVal &&
+				['low', 'medium', 'high'].includes(riskVal)
+					? `<span class="pill pill--risk pill--risk-${riskVal}" title="${esc(riskTip || `risk: ${riskVal}`)}">risk:${esc(riskVal)}</span>`
+					: '';
 
 			h +=
 				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
@@ -746,6 +770,7 @@ export function renderPRsList() {
 				autofixPill +
 				draftPill +
 				mergeFailPill +
+				riskPill +
 				ciPill +
 				`<button class="btn btn--review-pr${isAutofix || isDraft || mergeFail ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>`;
 		}
@@ -803,6 +828,20 @@ export function renderPRsList() {
 			render();
 		});
 	});
+	document.querySelectorAll('[data-pr-filter-risk]').forEach((cb) => {
+		const v = cb.dataset.prFilterRisk;
+		if (!S.prFilterState.risk)
+			S.prFilterState.risk = new Set(['low', 'medium', 'high']);
+		cb.checked = S.prFilterState.risk.has(v);
+		cb.addEventListener('change', () => {
+			if (!S.prFilterState.risk)
+				S.prFilterState.risk = new Set(['low', 'medium', 'high']);
+			if (cb.checked) S.prFilterState.risk.add(v);
+			else S.prFilterState.risk.delete(v);
+			replaceUrl();
+			render();
+		});
+	});
 	const linkedEl = document.getElementById('prFilterLinked');
 	if (linkedEl) {
 		linkedEl.value = S.prFilterState.linked;
@@ -828,6 +867,7 @@ export function renderPRsList() {
 			ci: new Set(['pass', 'pending', 'fail', 'unknown']),
 			mergeable: new Set(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
 			review: new Set(),
+			risk: new Set(['low', 'medium', 'high']),
 			linked: 'all',
 			search: '',
 			sort: 'updated_desc',

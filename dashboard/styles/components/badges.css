@@ -119,6 +119,35 @@
 	flex-shrink: 0;
 }
 
+.pill--risk {
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 3px 8px;
+	display: inline-flex;
+	align-items: center;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+.pill--risk-low {
+	background: var(--green-50);
+	border: 1px solid var(--green-200);
+	color: var(--green-600);
+}
+
+.pill--risk-medium {
+	background: var(--amber-50);
+	border: 1px solid var(--amber-200);
+	color: var(--amber-800);
+}
+
+.pill--risk-high {
+	background: var(--red-600);
+	border: 1px solid var(--red-600);
+	color: var(--white);
+}
+
 /* issue labels (bug detail Properties + queue rows) — GROM-28: per-name hue
    via inline style="--label-h:<0-359>" (labelHue in dashboard/js/utils.js);
    the palette tuning stays here so dark mode stays legible. The +N overflow

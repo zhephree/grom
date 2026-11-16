@@ -426,6 +426,18 @@ export function getFilteredPRs() {
 	// review filter - if set is non-empty, filter
 	if (S.prFilterState.review.size)
 		all = all.filter((pr) => S.prFilterState.review.has(pr._review));
+	// risk filter — staged scan PRs carry pr.risk; absent means unrated (show when all selected, hide otherwise)
+	if (
+		S.prFilterState.risk &&
+		S.prFilterState.risk.size &&
+		S.prFilterState.risk.size < 3
+	) {
+		all = all.filter((pr) => {
+			const r = String(pr.risk || '').toLowerCase();
+			if (!r) return false;
+			return S.prFilterState.risk.has(r);
+		});
+	}
 	// linked filter
 	if (S.prFilterState.linked === 'with')
 		all = all.filter(
@@ -490,6 +502,22 @@ export function getFilteredPRs() {
 		all.sort(
 			(a, b) =>
 				(order[a._merge] ?? 1) - (order[b._merge] ?? 1) ||
+				new Date(b.updatedAt) - new Date(a.updatedAt),
+		);
+	} else if (S.prFilterState.sort === 'risk_asc') {
+		const order = { low: 0, medium: 1, high: 2 };
+		all.sort(
+			(a, b) =>
+				(order[String(a.risk || '').toLowerCase()] ?? 1) -
+					(order[String(b.risk || '').toLowerCase()] ?? 1) ||
+				new Date(b.updatedAt) - new Date(a.updatedAt),
+		);
+	} else if (S.prFilterState.sort === 'risk_desc') {
+		const order = { low: 0, medium: 1, high: 2 };
+		all.sort(
+			(a, b) =>
+				(order[String(b.risk || '').toLowerCase()] ?? 1) -
+					(order[String(a.risk || '').toLowerCase()] ?? 1) ||
 				new Date(b.updatedAt) - new Date(a.updatedAt),
 		);
 	} else all.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
