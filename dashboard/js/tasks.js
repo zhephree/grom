@@ -303,25 +303,47 @@ export async function taskKill(id) {
 	}
 	refreshTasks();
 }
+let _taskLogTimer = null;
+let _taskLogId = null;
+
+export function clearTaskLogPoll() {
+	if (_taskLogTimer) {
+		clearInterval(_taskLogTimer);
+		_taskLogTimer = null;
+	}
+	_taskLogId = null;
+}
+
 export async function taskLog(id) {
+	clearTaskLogPoll();
+	_taskLogId = id;
 	const box = document.getElementById('modalBox');
 	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Task log</h3><div class="mono modal-sub">${esc(id)}</div><div class="modal-row"><button class="btn btn--slim" data-task="close-modal">Close</button></div><div class="stream modal-output is-visible" id="taskLogOut">Loading…</div></div>`;
 	document.getElementById('modal').classList.add('open');
-	try {
-		const r = await fetch(
-			'/api/tasks/' + encodeURIComponent(id) + '/log?bytes=200000',
-		);
-		const j = await r.json();
-		if (!r.ok) throw new Error(j.error || 'log failed');
+	const fetchLog = async () => {
+		try {
+			const r = await fetch('/api/tasks/' + encodeURIComponent(id) + '/log?bytes=200000');
+			const j = await r.json();
+			if (!r.ok) throw new Error(j.error || 'log failed');
+			const o = document.getElementById('taskLogOut');
+			if (!o || _taskLogId !== id) return;
+			o.textContent = (j.truncated ? '(truncated to last 200KB)\n' : '') + (j.log || '(empty)');
+			o.scrollTop = o.scrollHeight;
+		} catch (e) {
+			const o = document.getElementById('taskLogOut');
+			if (o && _taskLogId === id) o.textContent = 'Failed: ' + e.message;
+		}
+	};
+	await fetchLog();
+	_taskLogTimer = setInterval(async () => {
+		const modal = document.getElementById('modal');
 		const o = document.getElementById('taskLogOut');
-		if (o)
-			o.textContent =
-				(j.truncated ? '(truncated to last 200KB)\n' : '') +
-				(j.log || '(empty)');
-	} catch (e) {
-		const o = document.getElementById('taskLogOut');
-		if (o) o.textContent = 'Failed: ' + e.message;
-	}
+		if (!modal || !modal.classList.contains('open') || !o || _taskLogId !== id) {
+			clearTaskLogPoll();
+			return;
+		}
+		await fetchLog();
+	}, 1000);
 }
 export async function taskPrune() {
 	try {
@@ -365,6 +387,7 @@ document.addEventListener('click', (e) => {
 		pushUrl();
 		render();
 	} else if (a === 'close-modal') {
+		clearTaskLogPoll();
 		document.getElementById('modal').classList.remove('open');
 	} else if (a === 'kill' && el.dataset.id) {
 		taskKill(el.dataset.id);
@@ -378,5 +401,16 @@ document.addEventListener('click', (e) => {
 		S.view = 'pr';
 		pushUrl();
 		render();
+	}
+});
+
+// also stop streaming when modal is dismissed via backdrop/Escape (app.js handles the close)
+document.getElementById('modal')?.addEventListener('click', (e) => {
+	if (e.target && e.target.id === 'modal') clearTaskLogPoll();
+});
+window.addEventListener('keydown', (e) => {
+	if (e.key === 'Escape') {
+		const m = document.getElementById('modal');
+		if (m && m.classList.contains('open') && document.getElementById('taskLogOut')) clearTaskLogPoll();
 	}
 });
