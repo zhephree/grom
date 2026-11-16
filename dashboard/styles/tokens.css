@@ -1126,7 +1126,10 @@ text legible instead of the generic near-black hover. */
 	background: var(--surface-background);
 	border-color: var(--border-default);
 }
-:root[data-theme='dark']:not([data-palette='violet']):not([data-palette='ocean']):not([data-palette='ember']) .prio-tag--p2,
+:root[data-theme='dark']:not([data-palette='violet']):not(
+		[data-palette='ocean']
+	):not([data-palette='ember'])
+	.prio-tag--p2,
 :root[data-theme='dark'] .scan-tag,
 :root[data-theme='dark'] .autofix-next-arrow {
 	background: var(--white);

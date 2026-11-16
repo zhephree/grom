@@ -1731,6 +1731,62 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-timeline.is-open .pr-timeline-head {
 	border-bottom: 1px solid var(--border-default);
 }
+.risk-card {
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--box-border-radius, 12px);
+	padding: 12px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.risk-card--low {
+	border-color: var(--green-200);
+	background: var(--green-50);
+}
+
+.risk-card--medium {
+	border-color: var(--amber-200);
+	background: var(--amber-50);
+}
+
+.risk-card--high {
+	border-color: var(--red-200);
+	background: var(--red-50);
+}
+
+.risk-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.risk-source {
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--text-faint);
+}
+
+.risk-factors {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.risk-factor {
+	background: var(--surface-muted-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	padding: 2px 6px;
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--text-muted);
+}
+
 .pr-timeline-body {
 	display: flex;
 	flex-direction: column;

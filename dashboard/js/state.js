@@ -75,6 +75,7 @@ export const S = {
 		state: new Set(['OPEN']),
 		mergeable: new Set(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
 		review: new Set(),
+		risk: new Set(['low', 'medium', 'high']),
 		linked: 'all',
 		search: '',
 		sort: 'updated_desc',
