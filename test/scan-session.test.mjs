@@ -9,6 +9,7 @@ import {
   isOpencodeAgent,
   agentHasSessionFlag,
   withEphemeralSession,
+  isFreeModelId,
 } from '../lib/agent/index.mjs';
 
 describe('ephemeral opencode sessions (issue #112)', () => {
@@ -56,6 +57,19 @@ describe('ephemeral opencode sessions (issue #112)', () => {
     const { agent: out, sessionId } = withEphemeralSession(agent);
     assert.equal(sessionId, null);
     assert.deepEqual(out.args, agent.args);
+  });
+
+  it('skips injection for free-tier models (free + --session is rejected)', () => {
+    const agent = getAgentConfig('o/r', { defaults: { agent: 'opencode' } });
+    const { agent: out, sessionId } = withEphemeralSession(agent, undefined, { model: 'opencode/nemotron-3.5-super-vl-free' });
+    assert.equal(sessionId, null);
+    assert.ok(!out.args.includes('--session'));
+  });
+
+  it('still injects for paid models when model is passed', () => {
+    const agent = getAgentConfig('o/r', { defaults: { agent: 'opencode' } });
+    const { sessionId } = withEphemeralSession(agent, undefined, { model: 'opencode-go/muse-spark-1.3-contributor' });
+    assert.match(sessionId, /^ses_[0-9a-f]{24}$/);
   });
 
   it('invocation expands the session id into args', () => {
@@ -158,6 +172,19 @@ describe('runScan session cleanup', () => {
     });
     assert.ok(!res.sessionId);
     assert.equal(deleteCalled, false);
+  });
+});
+
+describe('isFreeModelId', () => {
+  it('matches -free suffix, case-insensitive, trims', () => {
+    assert.equal(isFreeModelId('opencode/nemotron-3.5-super-vl-free'), true);
+    assert.equal(isFreeModelId('opencode-go/beam-free'), true);
+    assert.equal(isFreeModelId('opencode-go/beam-FREE '), true);
+    assert.equal(isFreeModelId('opencode-go/muse-spark-1.3-contributor'), false);
+    assert.equal(isFreeModelId('haiku'), false);
+    assert.equal(isFreeModelId(null), false);
+    assert.equal(isFreeModelId(undefined), false);
+    assert.equal(isFreeModelId(''), false);
   });
 });
 
