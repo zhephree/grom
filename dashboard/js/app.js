@@ -28,6 +28,7 @@ import {
 	staleRefresh,
 	staleDismiss,
 } from './stale-banner.js';
+import { closeDrawer } from './modal-drawer.js';
 import {
 	setupDockObservers,
 	teardownDockForViewSwitch,
@@ -262,7 +263,21 @@ document.getElementById('nextUpCard').addEventListener('click', () => {
 });
 // --- filters & sorting ---
 document.getElementById('modal').addEventListener('click', (e) => {
-	if (e.target.id === 'modal') e.currentTarget.classList.remove('open');
+	if (e.target.id === 'modal') {
+		closeDrawer({ clear: true });
+		e.currentTarget.classList.remove('is-drawer');
+		e.currentTarget.classList.remove('open');
+	}
+});
+window.addEventListener('keydown', (e) => {
+	if (e.key === 'Escape') {
+		const m = document.getElementById('modal');
+		if (m && m.classList.contains('open')) {
+			closeDrawer({ clear: true });
+			m.classList.remove('is-drawer');
+			m.classList.remove('open');
+		}
+	}
 });
 
 parseUrl();

@@ -10,6 +10,11 @@ import {
 	attachIssueAutocomplete,
 	detachIssueAutocomplete,
 } from './issue-autocomplete.js';
+import {
+	openDrawer,
+	closeDrawer,
+	modalHeaderHtml,
+} from './modal-drawer.js';
 
 export async function ensureBranches(repo, opts = {}) {
 	const force = !!opts.force;
@@ -234,7 +239,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	const baseOpts = `<optgroup label="Branches">${branches.map((b) => opt(b, b.name === def)).join('')}</optgroup>`;
 	const box = document.getElementById('modalBox');
 	box.innerHTML =
-		`<div class="modal-pad create-pr-modal__form"><h3 class="modal-title">New PR in ${esc(repo)}</h3><div class="meta">provider:<span class="mono">${esc(scm)}</span>${data.warning ? ` · <span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span>` : ''}</div>` +
+		`<div class="modal-pad create-pr-modal__form">${modalHeaderHtml(`New PR in ${repo}`, `provider: ${scm}`)}${data.warning ? `<div class="meta"><span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span></div>` : ''}` +
 		`<div class="modal-stack"><label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>` +
 		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select">${baseOpts}</select>` +
 		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
@@ -244,8 +249,10 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		(isBitbucket
 			? `<div class="meta">draft not supported on this host</div>`
 			: `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label>`) +
-		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div><div id="createPrOut" class="stream modal-output"></div></div>`;
-	document.getElementById('modal').classList.add('open');
+		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div></div>`;
+	const _modalPr = document.getElementById('modal');
+	_modalPr.classList.add('is-drawer');
+	_modalPr.classList.add('open');
 	const headSel = document.getElementById('createPrHead');
 	const baseSel = document.getElementById('createPrBase');
 	// default head to the newest branch that isn't the base — otherwise the
@@ -475,16 +482,14 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				showToast('Pick distinct head and base first', 2500);
 				return;
 			}
-			const out = document.getElementById('createPrOut');
 			genBtn.disabled = true;
 			const bodyEl = document.getElementById('createPrBody');
 			titleEl.classList.add('is-generating');
 			if (bodyEl) bodyEl.classList.add('is-generating');
-			out.classList.add('is-visible');
-			out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span data-pr-gen-status>Generating title + body…</span></div>`;
+			openDrawer(`<div class="busy-row"><span class="spinner spinner--sm"></span><span data-pr-gen-status>Generating title + body…</span></div>`);
 			// one-shot request, server kills the agent at 120s — update the
 			// label so a slow cold-start doesn't look hung, no action needed.
-			const statusEl = () => out.querySelector('[data-pr-gen-status]');
+			const statusEl = () => document.getElementById('modalDrawerInner')?.querySelector('[data-pr-gen-status]');
 			const statusTimer = setInterval(() => {
 				const el = statusEl();
 				if (el)
@@ -510,11 +515,13 @@ export function openCreatePrModal(repo, data, preselectHead) {
 						? 'Generated ✓ — diff truncated, review before Create'
 						: 'Generated ✓ — edit before Create';
 				showToast('Generated ✓ — edit before Create', 2500);
-				out.classList.remove('is-visible');
-				out.innerHTML = '';
+				closeDrawer({ clear: true });
 			} catch (e) {
-				out.innerHTML = ansiToHtml(
-					'Generate failed: ' + (e.message || String(e)),
+				openDrawer(
+					ansiToHtml(
+						'Generate failed: ' + (e.message || String(e)),
+					),
+					{ log: true },
 				);
 				showToast(
 					'Generate failed: ' +
@@ -536,7 +543,10 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	}
 	document.getElementById('createPrCancel').onclick = () => {
 		detachIssueAutocomplete(document.getElementById('createPrBody'));
-		document.getElementById('modal').classList.remove('open');
+		closeDrawer({ clear: true });
+		const _mC = document.getElementById('modal');
+		_mC.classList.remove('is-drawer');
+		_mC.classList.remove('open');
 	};
 	doBtn.onclick = async () => {
 		const head = document.getElementById('createPrHead')?.value || '';
@@ -552,9 +562,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			showToast('Head and base must differ', 2500);
 			return;
 		}
-		const out = document.getElementById('createPrOut');
-		out.classList.add('is-visible');
-		out.innerHTML = `<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating PR ${esc(head)} → ${esc(base)}…</span></div>`;
+		openDrawer(
+			`<div class="busy-row"><span class="spinner spinner--sm"></span><span>Creating PR ${esc(head)} → ${esc(base)}…</span></div>`,
+		);
 		doBtn.disabled = true;
 		try {
 			const r = await fetch('/api/prs/create', {
@@ -572,11 +582,18 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			const j = await r.json().catch(() => ({}));
 			if (r.status === 409 && j.code === 'ALREADY_EXISTS') {
 				markBranchHasOpenPr(repo, head);
-				out.innerHTML = `<div>A PR already exists for this branch — ${j.existingUrl ? `<a href="${esc(j.existingUrl)}" target="_blank" rel="noopener">View PR${j.existingNumber ? ' #' + esc(String(j.existingNumber)) : ''}</a>` : esc(j.error || 'duplicate')}</div>`;
+				openDrawer(
+					`<div>A PR already exists for this branch — ${j.existingUrl ? `<a href="${esc(j.existingUrl)}" target="_blank" rel="noopener">View PR${j.existingNumber ? ' #' + esc(String(j.existingNumber)) : ''}</a>` : esc(j.error || 'duplicate')}</div>`,
+					{ log: true },
+				);
 				doBtn.disabled = false;
 				doBtn.textContent = 'Close';
-				doBtn.onclick = () =>
-					document.getElementById('modal').classList.remove('open');
+				doBtn.onclick = () => {
+					closeDrawer({ clear: true });
+					const _m409 = document.getElementById('modal');
+					_m409.classList.remove('is-drawer');
+					_m409.classList.remove('open');
+				};
 				return;
 			}
 			if (!r.ok)
@@ -584,7 +601,10 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			detachIssueAutocomplete(document.getElementById('createPrBody'));
 			showToast(`PR #${j.pr?.number ?? '?'} created`, 2500);
 			markBranchHasOpenPr(repo, j.pr?.headRefName || head);
-			document.getElementById('modal').classList.remove('open');
+			closeDrawer({ clear: true });
+			const _mOk = document.getElementById('modal');
+			_mOk.classList.remove('is-drawer');
+			_mOk.classList.remove('open');
 			if (j.pr?.number != null) {
 				// Paint the detail view instantly from the create response —
 				// don't wait on the full overview reload to navigate.
@@ -616,7 +636,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				render();
 			}
 		} catch (e) {
-			out.innerHTML = ansiToHtml('Failed: ' + (e.message || String(e)));
+			openDrawer(ansiToHtml('Failed: ' + (e.message || String(e))), {
+				log: true,
+			});
 			doBtn.disabled = !titleEl.value.trim();
 		}
 	};
