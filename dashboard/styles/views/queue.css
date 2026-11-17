@@ -649,33 +649,181 @@
 	:root[data-theme='dark'] #bugBulkBarWrap .bulk-bar.is-active {
 		background: var(--neutral-800);
 	}
-	/* stats 4-col becomes a snap row so NEXT UP enters first viewport */
-	#navStats .stats {
-		display: flex;
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		scroll-snap-type: x mandatory;
-		-webkit-overflow-scrolling: touch;
-		overscroll-behavior-x: contain;
-		gap: 8px;
-		padding: 12px 16px;
-		scrollbar-width: none;
+}
+/* queue strip (C1) — thin combined summary replacing the 4 stat cards.
+   sticky under the topbar; metrics left, next up right. */
+.queue-strip {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-height: 40px;
+	padding: 4px 28px;
+	background: var(--surface-background);
+	border-bottom: 1px solid var(--border-default);
+	position: sticky;
+	top: var(--header-height);
+	z-index: 10;
+}
+.strip-metrics {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	flex-shrink: 0;
+	background: none;
+	border: 0;
+	padding: 0;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+	text-align: left;
+}
+.strip-label {
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	flex-shrink: 0;
+}
+.strip-counts {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	font-size: 11px;
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+.strip-counts strong {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--text-primary);
+}
+.strip-unit {
+	margin-left: 3px;
+	font-weight: 400;
+}
+.strip-scope {
+	font-family: 'JetBrains Mono';
+	font-size: 10px;
+	color: var(--text-faint);
+}
+.strip-sep {
+	color: var(--border-default);
+}
+.queue-bar {
+	display: block;
+	width: 48px;
+	height: 6px;
+	flex-shrink: 0;
+}
+.queue-bar__seg--p1 {
+	fill: var(--badge-p1-background-color);
+}
+.queue-bar__seg--p2 {
+	fill: var(--badge-p2-background-color);
+}
+.queue-bar__seg--p3 {
+	fill: var(--badge-p3-background-color);
+}
+.queue-bar__seg--none {
+	fill: var(--border-default);
+}
+.strip-meta {
+	font-family: 'JetBrains Mono';
+	font-size: 10px;
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+.strip-ci {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.strip-ci-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+}
+.strip-ci-item--pass {
+	color: var(--green-600);
+}
+.strip-ci-item--pending {
+	color: var(--amber-500);
+}
+.strip-ci-item--fail {
+	color: var(--red-600);
+}
+.strip-divider {
+	width: 1px;
+	height: 20px;
+	background: var(--border-default);
+	flex-shrink: 0;
+}
+.strip-next {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: 1;
+	min-width: 0;
+	justify-content: flex-end;
+	cursor: pointer;
+}
+.strip-next-body {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+}
+.strip-next-prio {
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--red-600);
+	flex-shrink: 0;
+}
+.strip-next-repo {
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+	color: var(--text-muted);
+	flex-shrink: 0;
+}
+.strip-next-title {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-primary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 0;
+}
+.strip-next-empty {
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+/* strip wraps to two lines under the tablet gate: metrics row, then
+   full-width next up — no snap carousel needed now deploy is gone. */
+@media (max-width: 640px) {
+	.queue-strip {
+		flex-wrap: wrap;
+		row-gap: 4px;
+		padding: 8px 16px;
 	}
-	#navStats .stats::-webkit-scrollbar {
+	.strip-metrics {
+		flex: 1 1 100%;
+		flex-wrap: wrap;
+		row-gap: 4px;
+	}
+	.strip-divider {
 		display: none;
 	}
-	#navStats .stats .stat-card {
-		flex: 0 0 72%;
-		scroll-snap-align: start;
-		min-width: 0;
-	}
-	#navStats .stats .stat-card.dark {
-		width: auto;
-		flex-basis: 72%;
-	}
-}
-@media (max-width: 640px) and (min-width: 480px) {
-	#navStats .stats .stat-card {
-		flex-basis: 48%;
+	.strip-next {
+		flex: 1 1 100%;
+		justify-content: flex-start;
 	}
 }

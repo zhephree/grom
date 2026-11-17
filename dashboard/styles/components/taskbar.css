@@ -215,9 +215,3 @@
 		overflow-wrap: anywhere;
 	}
 }
-
-.prio-chips {
-	display: flex;
-	gap: 8px;
-	margin-top: 2px;
-}

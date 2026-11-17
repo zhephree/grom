@@ -753,13 +753,6 @@
 }
 
 /* dark hand-tuned surfaces — raw usages that bypass semantic tokens */
-:root[data-theme='dark'] .stat-card.dark {
-	border-color: var(--border-default);
-	background: var(--surface-background);
-}
-:root[data-theme='dark'] .stat-card.muted {
-	background: var(--surface-background);
-}
 :root[data-theme='dark'] .markdown pre,
 :root[data-theme='dark'] .stream {
 	background: var(--code-dark-background);

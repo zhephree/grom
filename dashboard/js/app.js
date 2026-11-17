@@ -234,8 +234,8 @@ document.getElementById('brandLink')?.addEventListener('click', (e) => {
 document.getElementById('globalRepoSelect').addEventListener('change', (e) => {
 	setGlobalRepo(e.target.value || null);
 });
-// stat cards navigation
-document.getElementById('pendingCard').addEventListener('click', () => {
+// queue strip navigation
+document.getElementById('stripMetrics').addEventListener('click', () => {
 	S.view = 'queue';
 	pushUrl();
 	render();
@@ -244,23 +244,21 @@ document.getElementById('pendingCard').addEventListener('click', () => {
 		behavior: 'smooth',
 	});
 });
-document.getElementById('prsCard').addEventListener('click', () => {
-	S.view = 'prs';
-	pushUrl();
-	render();
-});
-document.getElementById('nextUpCard').addEventListener('click', () => {
+const openStripNext = () => {
 	const b = topBug();
 	if (b) {
 		S.selectedBugId = b.id;
 		S.view = 'bug';
-		pushUrl();
-		render();
 	} else {
 		S.view = 'queue';
-		pushUrl();
-		render();
 	}
+	pushUrl();
+	render();
+};
+document.getElementById('stripNext').addEventListener('click', openStripNext);
+document.getElementById('stripNextOpen').addEventListener('click', (e) => {
+	e.stopPropagation();
+	openStripNext();
 });
 // --- filters & sorting ---
 document.getElementById('modal').addEventListener('click', (e) => {

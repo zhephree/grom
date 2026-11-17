@@ -79,12 +79,6 @@
 	.config-cols-3 {
 		grid-template-columns: 1fr;
 	}
-	.stats {
-		flex-wrap: wrap;
-	}
-	.stat-card.dark {
-		width: 100%;
-	}
 	.queue-controls {
 		flex-wrap: wrap;
 		gap: 8px;
