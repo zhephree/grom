@@ -68,11 +68,6 @@ export function closeDrawer(opts = {}) {
 	if (inner) inner.classList.remove('is-log');
 }
 
-export function isDrawerOpen() {
-	const drawer = document.getElementById('modalDrawer');
-	return !!(drawer && drawer.classList.contains('is-open'));
-}
-
 // New PR / new issue modals hold user-typed drafts — backdrop click and
 // Escape must not silently discard them. Implicit dismiss is allowed only
 // while every field is still empty; Cancel stays the explicit discard path.
