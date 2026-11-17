@@ -54,6 +54,13 @@
     <span class="meta" id="refreshedAgo">refreshed 8s ago</span>
     <button class="btn" id="refreshBtn">↻ Refresh</button>
     <button class="btn primary" id="gromNextBtn">grom next</button>
+    <div class="global-new-wrap">
+      <button class="btn primary" id="globalNewBtn" aria-haspopup="menu" aria-expanded="false">+ New</button>
+      <div class="dropdown is-hidden" id="globalNewMenu" role="menu">
+        <button role="menuitem" data-global-new="pr">New PR…</button>
+        <button role="menuitem" data-global-new="issue">New issue…</button>
+      </div>
+    </div>
     <button id="configBtn" class="config-btn" title="Config" aria-label="Config">⚙</button>
   </div>
 </div>

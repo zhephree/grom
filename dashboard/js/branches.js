@@ -214,6 +214,23 @@ export function mountCreatePrSlot(repo, slotId) {
 	});
 }
 export function openCreatePrModal(repo, data, preselectHead) {
+	const needsRepoPicker = !repo;
+	let currentRepoHolder = repo || '';
+	// keep original repo param mutable for test compatibility - we will reassign repo on picker change
+	if (needsRepoPicker && !data) {
+		data = {
+			branches: [],
+			defaultBranch: 'main',
+			openPrBranches: [],
+			openPrMap: {},
+			prsIncomplete: false,
+			source: 'api',
+			fetchOk: false,
+			warning: null,
+			timings: null,
+			scm: 'github',
+		};
+	}
 	data = data || {
 		branches: [],
 		defaultBranch: 'main',
@@ -225,22 +242,30 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		.sort((a, b) => (b.lastCommitAt || 0) - (a.lastCommitAt || 0));
 	const fresh = branches.filter((b) => !b.hasOpenPr);
 	const withPr = branches.filter((b) => b.hasOpenPr);
-	const scm = (
+	let scm = (
 		data.scm ||
 		getRepoScmHost(repo).scm ||
 		'github'
 	).toLowerCase();
 	const isBitbucket = scm === 'bitbucket';
-	const def = data.defaultBranch || 'main';
+	let def = data.defaultBranch || 'main';
 	const opt = (b, sel) =>
 		`<option value="${esc(b.name)}"${sel ? ' selected' : ''}>${esc(b.displayName || b.name)}${b.lastCommitAt ? ' · ' + fmtAge((b.lastCommitAt || 0) * 1000) : ''}</option>`;
 	const headOpts = `<optgroup label="Recent branches">${fresh.map((b) => opt(b, (preselectHead || '') === b.name)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup><optgroup label="With open PR (deprioritized)">${withPr.map((b) => opt(b, (preselectHead || '') === b.name)).join('') || '<option value="" disabled>none</option>'}</optgroup>`;
 	// base defaults to the real default branch; allow any branch as base
 	const baseOpts = `<optgroup label="Branches">${branches.map((b) => opt(b, b.name === def)).join('')}</optgroup>`;
+	let repoPickerHtml = '';
+	if (needsRepoPicker) {
+		const repos = (S.overview?.repos || []).map((r) => r.repo).sort();
+		const repoOpts = repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createPrRepo" class="filter-select"><option value="">Select repo…</option>${repoOpts}</select>`;
+	}
 	const box = document.getElementById('modalBox');
+	const headerTitle = needsRepoPicker ? 'New PR' : `New PR in ${repo}`;
+	const headerSub = `provider: ${scm}`;
 	box.innerHTML =
-		`<div class="modal-pad create-pr-modal__form">${modalHeaderHtml(`New PR in ${repo}`, `provider: ${scm}`)}${data.warning ? `<div class="meta"><span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span></div>` : ''}` +
-		`<div class="modal-stack"><label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>` +
+		`<div class="modal-pad create-pr-modal__form">${modalHeaderHtml(headerTitle, headerSub)}${data.warning ? `<div class="meta"><span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span></div>` : ''}` +
+		`<div class="modal-stack">${repoPickerHtml}<label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>` +
 		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select">${baseOpts}</select>` +
 		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
 		`<div class="pr-gen-row"><label class="filter-label">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn">✨ Generate</button></div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">` +
@@ -255,9 +280,14 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	_modalPr.classList.add('open');
 	const headSel = document.getElementById('createPrHead');
 	const baseSel = document.getElementById('createPrBase');
+	const repoSel = document.getElementById('createPrRepo');
+	if (needsRepoPicker) {
+		if (headSel) headSel.disabled = true;
+		if (baseSel) baseSel.disabled = true;
+	}
 	// default head to the newest branch that isn't the base — otherwise the
 	// modal opens with head == base and both Generate + prefetch stay dead.
-	if (headSel && baseSel && !preselectHead) {
+	if (headSel && baseSel && !preselectHead && !needsRepoPicker) {
 		const baseVal = baseSel.value || def;
 		const better = fresh.map((b) => b.name).find((n) => n && n !== baseVal);
 		if (better && headSel.value === baseVal) headSel.value = better;
@@ -265,7 +295,50 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	const titleEl = document.getElementById('createPrTitle');
 	const doBtn = document.getElementById('createPrDo');
 	const bodyElPr = document.getElementById('createPrBody');
-	if (bodyElPr) attachIssueAutocomplete(bodyElPr, repo);
+	if (bodyElPr) attachIssueAutocomplete(bodyElPr, repo || '');
+	if (needsRepoPicker && repoSel) {
+		repoSel.addEventListener('change', async () => {
+			const newRepo = repoSel.value || '';
+			repo = newRepo;
+			currentRepoHolder = newRepo;
+			if (!newRepo) {
+				if (headSel) { headSel.innerHTML = '<option value="" disabled>Select repo first</option>'; headSel.disabled = true; }
+				if (baseSel) { baseSel.innerHTML = '<option value="" disabled>Select repo first</option>'; baseSel.disabled = true; }
+				if (bodyElPr) { detachIssueAutocomplete(bodyElPr); attachIssueAutocomplete(bodyElPr, ''); }
+				refreshWarningAndGen();
+				return;
+			}
+			if (headSel) headSel.disabled = true;
+			if (baseSel) baseSel.disabled = true;
+			if (headSel) headSel.innerHTML = '<option>Loading branches…</option>';
+			if (baseSel) baseSel.innerHTML = '<option>Loading…</option>';
+			try {
+				const freshData = await ensureBranches(newRepo);
+				data = freshData;
+				const br = (freshData.branches || []).slice().sort((a,b)=>(b.lastCommitAt||0)-(a.lastCommitAt||0));
+				const fr = br.filter((b)=>!b.hasOpenPr);
+				const wp = br.filter((b)=>b.hasOpenPr);
+				const newScm = (freshData.scm || getRepoScmHost(newRepo).scm || 'github').toLowerCase();
+				// update outer vars used by warning/gen/create
+				scm = newScm;
+				def = freshData.defaultBranch || 'main';
+				const newHeadOpts = `<optgroup label="Recent branches">${fr.map((b)=>opt(b,false)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup><optgroup label="With open PR (deprioritized)">${wp.map((b)=>opt(b,false)).join('') || '<option value="" disabled>none</option>'}</optgroup>`;
+				const newBaseOpts = `<optgroup label="Branches">${br.map((b)=>opt(b, b.name===def)).join('')}</optgroup>`;
+				if (headSel) { headSel.innerHTML = newHeadOpts; headSel.disabled = false; }
+				if (baseSel) { baseSel.innerHTML = newBaseOpts; baseSel.disabled = false; }
+				const baseVal2 = baseSel.value || def;
+				const better2 = fr.map((b)=>b.name).find((n)=>n && n!==baseVal2);
+				if (better2 && headSel) headSel.value = better2;
+				if (bodyElPr) { detachIssueAutocomplete(bodyElPr); attachIssueAutocomplete(bodyElPr, newRepo); }
+				const pill = box.querySelector('.modal-provider-pill');
+				if (pill) pill.textContent = `provider: ${newScm}`;
+			} catch (e) {
+				if (headSel) headSel.innerHTML = `<option value="" disabled>Failed to load branches</option>`;
+				showToast(e.message || String(e));
+			}
+			refreshWarningAndGen();
+		});
+	}
 	titleEl.addEventListener('input', () => {
 		const warnEl = document.getElementById('createPrWarn');
 		const blocked = !!warnEl && warnEl.classList.contains('is-error');
@@ -279,6 +352,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	const updateCreatePrWarning = () => {
 		const warnEl = document.getElementById('createPrWarn');
 		if (!warnEl) return 'ok';
+		if (needsRepoPicker && !repo) { warnEl.className = `create-pr-warn is-error`; warnEl.textContent = 'Select a repo'; return 'error'; }
 		const h = document.getElementById('createPrHead')?.value || '';
 		const b = document.getElementById('createPrBase')?.value || '';
 		const set = (kind, text) => {
