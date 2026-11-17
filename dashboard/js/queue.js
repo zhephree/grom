@@ -939,7 +939,7 @@ export function renderQueue() {
 			}
 		}
 		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${b.priority === 'P1' ? ' is-p1' : ''}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}">
-      <input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(b.id)}">
+      <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(b.id)}"></label>
       <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : isGrom ? `<span class="src-tag">GROM</span>` : isGh ? `<span class="src-tag">GH</span>` : isForgejo ? `<span class="src-tag">FORGEJO</span>` : ''}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0, 8)} · worktree</div></div>
       <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath || '')}: ${esc(linkedMeta)}${isScan ? ` · fingerprint ${esc(String(b.fingerprint || '').slice(7, 13))}` : ''}</div>${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
@@ -971,6 +971,9 @@ export function renderQueue() {
 }
 
 export function bindBugBulkEvents() {
+	$app.querySelectorAll('.bulk-check-hit').forEach((hit) => {
+		hit.addEventListener('click', (e) => e.stopPropagation());
+	});
 	$app.querySelectorAll('[data-bug-bulk]').forEach((cb) => {
 		cb.addEventListener('click', (e) => e.stopPropagation());
 		cb.addEventListener('change', (e) => {

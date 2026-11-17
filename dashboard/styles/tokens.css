@@ -779,7 +779,8 @@
 }
 /* dark state rows — same precedence as light (autofix/draft/conflict win over selected) */
 :root[data-theme='dark'] .queue-row.is-selected,
-:root[data-theme='dark'] .pr-row.is-selected {
+:root[data-theme='dark'] .pr-row.is-selected,
+:root[data-theme='dark'] .bug-row.is-selected {
 	background: var(--selected-dark-background);
 }
 :root[data-theme='dark'] .queue-row.is-autofix,
@@ -794,7 +795,8 @@
 	background: var(--diff-del-dark);
 }
 :root[data-theme='dark'] .queue-row.is-autofix.is-selected,
-:root[data-theme='dark'] .queue-row.is-draft.is-selected {
+:root[data-theme='dark'] .queue-row.is-draft.is-selected,
+:root[data-theme='dark'] .bug-row.is-autofix.is-selected {
 	background: var(--warn-dark-background);
 }
 :root[data-theme='dark'] .queue-row.is-conflict.is-selected {
