@@ -60,23 +60,6 @@ export function openDrawer(html, opts = {}) {
 	return ctx;
 }
 
-export function appendDrawer(html, opts = {}) {
-	const ctx = ensureModalDrawer();
-	if (!ctx) return null;
-	const { modal, drawer, inner } = ctx;
-	if (opts.log) inner.classList.add('is-log');
-	inner.insertAdjacentHTML('beforeend', html || '');
-	if (!drawer.classList.contains('is-open')) {
-		drawer.classList.add('is-open');
-		modal.classList.add('is-drawer');
-		modal.classList.add('open');
-	}
-	requestAnimationFrame(() => {
-		if (inner.classList.contains('is-log')) inner.scrollTop = inner.scrollHeight;
-	});
-	return ctx;
-}
-
 export function closeDrawer(opts = {}) {
 	const drawer = document.getElementById('modalDrawer');
 	const inner = document.getElementById('modalDrawerInner');
