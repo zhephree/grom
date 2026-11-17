@@ -402,7 +402,22 @@
 	flex-shrink: 0;
 	gap: 14px;
 	min-width: 0;
-	width: 240px;
+	width: min(240px, 100%);
+}
+
+/* Phase 2 — rail stacks below the content column under the tablet gate. */
+@media (max-width: 640px) {
+	.x-bug-36 {
+		flex-direction: column;
+	}
+	.x-bug-53 {
+		width: 100%;
+	}
+	.bug-detail-rail {
+		position: static;
+		max-height: none;
+		min-height: 0;
+	}
 }
 .x-bug-54 {
 	background: var(--surface-background);
@@ -424,7 +439,7 @@
 .x-bug-56 {
 	display: flex;
 	flex-direction: column;
-	gap: 1px;
+	gap: 8px;
 }
 .x-bug-57 {
 	align-items: center;
@@ -434,8 +449,10 @@
 .x-bug-58 {
 	border-radius: 999px;
 	border: 1px solid var(--border-default);
+	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
+	font: inherit;
 	font-size: 10px;
 	padding: 2px 6px;
 }
@@ -448,7 +465,7 @@
 .prop-labels {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px;
+	gap: 8px;
 	min-width: 0;
 }
 .x-bug-60 {
@@ -552,6 +569,7 @@
 	cursor: pointer;
 	display: flex;
 	flex-shrink: 0;
+	font: inherit;
 	font-size: 12px;
 	height: 20px;
 	justify-content: center;

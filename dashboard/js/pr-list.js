@@ -519,7 +519,7 @@ export function openBulkCloseModal() {
 
 export function renderPRsList() {
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail">Loading…</div>';
+		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
 		return;
 	}
 	const wasSearchFocused =
@@ -565,7 +565,7 @@ export function renderPRsList() {
 		'<div class="list-head"><span class="filter-label">Open PRs · ' +
 		all.length +
 		(all.length !== allRaw.length ? ' / ' + allRaw.length : '') +
-		'</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option></select></div></div>';
+		'</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option></select></div></div>';
 	// bulk action bar
 	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
 	h +=
@@ -694,7 +694,7 @@ export function renderPRsList() {
 		'<div class="filter-col"><span class="filter-label">Review</span><div id="prFilterReviewList" class="filter-repo-list"></div></div>';
 	h += '<div class="filter-col"><span class="filter-label">Linked bug</span>';
 	h +=
-		'<select id="prFilterLinked" class="filter-select"><option value="all">All PRs</option><option value="with">With linked bug</option><option value="without">Without linked bug</option></select></div>';
+		'<select id="prFilterLinked" class="filter-select" aria-label="Filter by linked bug"><option value="all">All PRs</option><option value="with">With linked bug</option><option value="without">Without linked bug</option></select></div>';
 	h +=
 		'<div class="filter-col filter-col--wide"><div class="filter-repo-head"><span class="filter-label">Repo</span><button class="btn btn--tiny" id="prFilterRepoAll">All</button></div><div id="prFilterRepoList" class="filter-repo-list"></div><span id="prFilterRepoHint" class="filter-hint is-hidden"></span></div>';
 	h +=
@@ -798,16 +798,17 @@ export function renderPRsList() {
 
 			h +=
 				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
-				`<input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''}>` +
+				`<input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}">` +
 				dot +
 				`<span class="mono ${numberCls}">#${pr.number}</span>` +
 				`<div class="pr-main"><div class="${titleCls} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.repo)} · ${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · <span class="pr-date">${esc(updatedStr)}</span></div></div>` +
 				autofixPill +
 				draftPill +
 				mergeFailPill +
+				`<div class="pr-action-slot">` +
 				riskPill +
 				ciPill +
-				`<button class="btn btn--review-pr${isAutofix || isDraft || mergeFail ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>`;
+				`<button class="btn btn--review-pr${isAutofix || isDraft || mergeFail ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div></div>`;
 		}
 	}
 	h += '</div></div>';

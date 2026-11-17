@@ -823,11 +823,13 @@ export async function renderBug() {
 	const _splitHtml = _isClosedBug
 		? `<button class="btn primary" id="bugReopenBtnTop" ${_isAutofixing ? 'disabled' : ''}>Reopen</button>`
 		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn primary" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : ''}>Close · ${_closeLabel}</button><button class="btn primary btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="More close options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu"><button role="menuitem" data-state="resolved">✓ Resolved — fixed</button><button role="menuitem" data-state="dismissed">⊘ Dismissed — won't fix</button></div></div>`;
-	const _scanActions = _isAutofixing
-		? `${isScanBug ? `<button class="btn primary btn--promote is-off" id="scanPromoteBtn" disabled>Promote to issue</button>` : `<button class="btn btn--mini is-off" id="bugWorktreeBtn" disabled>Create worktree</button>`}${_splitHtml}`
+	const _scanCta = _isAutofixing
+		? isScanBug
+			? `<button class="btn primary btn--promote is-off" id="scanPromoteBtn" disabled>Promote to issue</button>`
+			: ''
 		: isScanBug
-			? `<button class="btn primary btn--promote" id="scanPromoteBtn">Promote to issue</button>${_splitHtml}`
-			: `<button class="btn btn--mini" id="bugWorktreeBtn">Create worktree</button>${_splitHtml}`;
+			? `<button class="btn primary btn--promote" id="scanPromoteBtn">Promote to issue</button>`
+			: '';
 	const _gromRaw = bug.raw || {};
 	const _gromPromoted = _gromRaw.promotedTo || bug.promotedTo;
 	const _isGromToolbar =
@@ -836,14 +838,18 @@ export async function renderBug() {
 		!_isGromToolbar || _gromPromoted
 			? ''
 			: _isAutofixing
-				? `<button class="btn primary btn--promote is-off" id="gromPromoteBtn" disabled>Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`
-				: `<button class="btn primary btn--promote" id="gromPromoteBtn">Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`;
+				? `<button role="menuitem" id="gromPromoteBtn" disabled>Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`
+				: `<button role="menuitem" id="gromPromoteBtn">Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`;
 	const _gromEditHtml = !_isGromToolbar
 		? ''
 		: _isAutofixing
-			? `<button class="btn is-off" id="gromEditBtn" disabled>Edit</button>`
-			: `<button class="btn" id="gromEditBtn">Edit</button>`;
-	h += `<div class="x-bug-23"><button class="btn x-bug-24" id="copyBugId">⧉ Copy ID</button>${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanActions}${_gromEditHtml}${_gromPromoteHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span><button class="btn x-bug-26" id="bugRefreshBtn">Refresh</button></div>`;
+			? `<button role="menuitem" id="gromEditBtn" disabled>Edit</button>`
+			: `<button role="menuitem" id="gromEditBtn">Edit</button>`;
+	const _moreItems = `${_gromEditHtml}${_gromPromoteHtml}`;
+	const _moreHtml = _moreItems
+		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">···</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
+		: '';
+	h += `<div class="x-bug-23">${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span></div>`;
 	const renderedMd = mdToHtml(bug.summary || '');
 	const isScanDetail =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
@@ -889,8 +895,8 @@ export async function renderBug() {
 		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div><div class="rail-step-ci">Reopen this bug without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
 		: '';
 	const labelsRowHtml = `<div class="x-bug-56"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtml(bug.labels) || '<span class="x-bug-59">—</span>'}</span></div>`;
-	h += `<div class="bug-detail-layout x-bug-36"><div class="x-bug-37"><div class="x-bug-38"><div class="x-bug-39"><span class="x-bug-40">Description</span><span class="x-bug-41">·</span><span class="x-bug-42">rendered markdown · ${(bug.summary || '').length} chars</span><a class="x-bug-43" href="https://github.com/${esc(repoName)}/issues" target="_blank">View raw ↗</a></div><div class="markdown x-bug-44">${renderedMd || '<span class="x-bug-45">No description</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div class="x-bug-46"><span class="x-bug-47">◈</span><div class="x-bug-48"><span class="x-bug-49">Worktree</span><span class="x-bug-50">~/.cache/grom/worktrees/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0, 8))}</span></div><span class="x-bug-51">on demand</span></div><div id="wt-out" class="stream x-bug-52"></div></div><div class="bug-detail-rail x-bug-53"><div class="x-bug-54"><span class="x-bug-55">Properties</span><div class="x-bug-56"><span class="filter-label">ID</span><div class="x-bug-57"><span class="x-pr-40">${esc(bug.id)}</span><span class="x-bug-58" onclick="navigator.clipboard.writeText('${esc(bug.id)}')">⧉</span></div></div><div class="x-bug-56"><span class="filter-label">File</span><span class="x-pr-40">${esc(bug.filePath || 'no file')}</span></div><div class="x-bug-56"><span class="filter-label">Introduced</span><span class="x-bug-32">${introducedHtml || '—'}</span></div><div class="x-bug-56"><span class="filter-label">Linked issue</span>${linkedShown.length ? linkedShown.map((li) => `<a class="x-pr-25" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="x-bug-59">No linked issue</span>'}</div><div class="x-bug-56"><span class="filter-label">Age</span><span class="x-pr-30">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div class="x-bug-56"><span class="filter-label">Repo</span><span class="x-bug-60">${esc(repoName)}</span></div>${labelsRowHtml}</div><div class="x-bug-61" id="nextStepsCard"><span class="x-bug-55">Next steps</span>${linkedPR ? `<div class="x-repo-12"><span class="x-bug-62">PR #${linkedPR.number} opened</span><button class="btn x-bug-63" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="x-bug-32">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : `<div class="x-bug-64">No PR yet. Auto-fix will create <span class="x-bug-65">fix/${esc(bug.id.slice(0, 8))}</span> and open a PR.</div>`}${lifecycleHtml}</div></div></div>`;
-	h += `<div class="x-bug-66"><div class="x-bug-67" id="autoFix-header"><span class="x-bug-55">Autofix</span><span class="x-bug-68" id="autoFix-status">idle</span><span class="x-bug-69" id="autoFix-spinner"><span class="spinner x-pr-05"></span></span><span class="x-bug-70" id="autoFix-step"></span><span class="x-bug-25">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><button class="x-bug-71" id="autoFixKill" title="Stop autofix">⏹</button><span class="x-bug-72" id="autoFix-toggle">−</span></div><div id="autoFix-body"><div id="autoFix-out" class="stream x-bug-73"></div><div class="x-bug-74" id="autoFix-idle">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
+	h += `<div class="bug-detail-layout x-bug-36"><div class="x-bug-37"><div class="x-bug-38"><div class="x-bug-39"><span class="x-bug-40">Description</span><span class="x-bug-41">·</span><span class="x-bug-42">rendered markdown · ${(bug.summary || '').length} chars</span><a class="x-bug-43" href="https://github.com/${esc(repoName)}/issues" target="_blank">View raw ↗</a></div><div class="markdown x-bug-44">${renderedMd || '<span class="x-bug-45">No description</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div class="x-bug-46"><span class="x-bug-47">◈</span><div class="x-bug-48"><span class="x-bug-49">Worktree</span><span class="x-bug-50">~/.cache/grom/worktrees/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0, 8))}</span></div><span class="x-bug-51">on demand</span></div><div id="wt-out" class="stream x-bug-52"></div></div><div class="bug-detail-rail x-bug-53"><div class="x-bug-54"><span class="x-bug-55">Properties</span><div class="x-bug-56"><span class="filter-label">ID</span><div class="x-bug-57"><span class="x-pr-40">${esc(bug.id)}</span><button type="button" class="x-bug-58" onclick="navigator.clipboard.writeText('${esc(bug.id)}')" aria-label="Copy bug ID">⧉</button></div></div><div class="x-bug-56"><span class="filter-label">File</span><span class="x-pr-40">${esc(bug.filePath || 'no file')}</span></div><div class="x-bug-56"><span class="filter-label">Introduced</span><span class="x-bug-32">${introducedHtml || '—'}</span></div><div class="x-bug-56"><span class="filter-label">Linked issue</span>${linkedShown.length ? linkedShown.map((li) => `<a class="x-pr-25" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="x-bug-59">No linked issue</span>'}</div><div class="x-bug-56"><span class="filter-label">Age</span><span class="x-pr-30">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div class="x-bug-56"><span class="filter-label">Repo</span><span class="x-bug-60">${esc(repoName)}</span></div>${labelsRowHtml}</div><div class="x-bug-61" id="nextStepsCard"><span class="x-bug-55">Next steps</span>${linkedPR ? `<div class="x-repo-12"><span class="x-bug-62">PR #${linkedPR.number} opened</span><button class="btn x-bug-63" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="x-bug-32">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : `<div class="x-bug-64">No PR yet. Auto-fix will create <span class="x-bug-65">fix/${esc(bug.id.slice(0, 8))}</span> and open a PR.</div>`}${lifecycleHtml}</div></div></div>`;
+	h += `<div class="x-bug-66"><div class="x-bug-67" id="autoFix-header"><span class="x-bug-55">Autofix</span><span class="x-bug-68" id="autoFix-status">idle</span><span class="x-bug-69" id="autoFix-spinner"><span class="spinner x-pr-05"></span></span><span class="x-bug-70" id="autoFix-step"></span><span class="x-bug-25">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><button class="x-bug-71" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">⏹</button><button type="button" class="x-bug-72" id="autoFix-toggle" aria-label="Collapse autofix log">−</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream x-bug-73"></div><div class="x-bug-74" id="autoFix-idle">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
 	$app.innerHTML = h;
 	scheduleDockUpdate();
 	// fill in which agent Auto-fix will run (per-repo > defaults > opencode)
@@ -929,16 +935,6 @@ export async function renderBug() {
 			render();
 		}
 	});
-	document.getElementById('copyBugId').addEventListener('click', async () => {
-		try {
-			await navigator.clipboard.writeText(bug.id);
-			const b = document.getElementById('copyBugId');
-			b.innerHTML = ansiToHtml('Copied!');
-			setTimeout(() => (b.innerHTML = ansiToHtml('Copy bug id')), 1200);
-		} catch {
-			prompt('Copy bug id', bug.id);
-		}
-	});
 	document.querySelector('[data-next-pr]')?.addEventListener('click', (e) => {
 		const btn = e.currentTarget;
 		S.selectedRepo = btn.dataset.nextRepo;
@@ -947,27 +943,6 @@ export async function renderBug() {
 		pushUrl();
 		render();
 	});
-	document
-		.getElementById('bugRefreshBtn')
-		.addEventListener('click', () => renderBug());
-	document
-		.getElementById('bugWorktreeBtn')
-		?.addEventListener('click', async () => {
-			const out = document.getElementById('wt-out');
-			out.classList.add('is-visible');
-			out.innerHTML = ansiToHtml('Creating worktree…');
-			try {
-				const r = await fetch('/api/worktree', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ bugId: bug.id }),
-				});
-				const j = await r.json();
-				out.innerHTML = ansiToHtml(JSON.stringify(j, null, 2));
-			} catch (e) {
-				out.innerHTML = ansiToHtml('Failed: ' + e.message);
-			}
-		});
 	document
 		.getElementById('scanPromoteBtn')
 		?.addEventListener('click', async () => {
@@ -1079,6 +1054,44 @@ export async function renderBug() {
 				document
 					.getElementById('bugCloseMenu')
 					?.querySelector('[data-state]')
+					?.focus();
+			}
+		});
+	if (window._bugMoreOutsideHandler)
+		document.removeEventListener('click', window._bugMoreOutsideHandler);
+	window._bugMoreOutsideHandler = function (e) {
+		if (!document.getElementById('bugMoreMenu')) return;
+		if (!e.target.closest || !e.target.closest('#bugMoreGroup'))
+			_toggleMoreRef(false);
+	};
+	const _toggleMoreRef = (force) => {
+		const menu = document.getElementById('bugMoreMenu');
+		const btn = document.getElementById('bugMoreBtn');
+		if (!menu || !btn) return;
+		const show =
+			force !== undefined ? force : menu.classList.contains('is-hidden');
+		menu.classList.toggle('is-hidden', !show);
+		menu.classList.toggle('is-open', show);
+		btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+	};
+	document.addEventListener('click', window._bugMoreOutsideHandler);
+	document.getElementById('bugMoreBtn')?.addEventListener('click', (e) => {
+		e.stopPropagation();
+		_toggleMoreRef();
+	});
+	document.getElementById('bugMoreMenu')?.addEventListener('click', () => {
+		_toggleMoreRef(false);
+	});
+	document
+		.getElementById('bugMoreGroup')
+		?.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape') _toggleMoreRef(false);
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				_toggleMoreRef(true);
+				document
+					.getElementById('bugMoreMenu')
+					?.querySelector('[role="menuitem"]:not([disabled])')
 					?.focus();
 			}
 		});

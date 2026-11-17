@@ -23,7 +23,7 @@ import { openDeployModal } from './pr-detail.js';
 
 export function renderReposList() {
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail">Loading…</div>';
+		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
 		return;
 	}
 	let h =
@@ -46,7 +46,7 @@ export function renderReposList() {
 		const bugsLabel = enabled
 			? `${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name">${esc(r.repo)}</span><span class="mono repo-path">${esc(r.path || 'no path')}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
+		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name">${esc(r.repo)}</span><span class="mono repo-path" title="${esc(r.path || '')}">${esc(r.path || 'no path')}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
 	}
 	h += '</div>';
 	// diagnostics sections — gaps / ignored / scan roots
@@ -183,8 +183,7 @@ export function renderReposList() {
 export function renderRepo() {
 	const r = S.overview.repos.find((x) => x.repo === S.selectedRepo);
 	if (!r) {
-		$app.innerHTML =
-			'<div class="repo-missing"><div class="meta">Repo not found</div><button class="btn" id="backBtn">← Queue</button></div>';
+		$app.innerHTML = `<div class="repo-missing"><div class="empty-card"><h1 class="empty-title">Repo not found</h1><p class="empty-sub">“${esc(S.selectedRepo || '')}” isn’t in the overview — it may have been removed, renamed, or never discovered.</p><button class="btn primary" id="backBtn" aria-label="Return to queue">← Queue</button></div></div>`;
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'queue';
 			pushUrl();
@@ -246,7 +245,7 @@ export function renderRepo() {
 					day: 'numeric',
 				})
 			: fmtAge(pr.updatedAt);
-		h += `<div class="pr-row${isConflict ? ' is-conflict' : ''}${isLast ? ' is-last' : ''}" data-pr-row="${esc(r.repo)}:${pr.number}">${isConflict ? `<span class="conflict-dot"></span>` : ''}<span class="mono ${isConflict ? 'pr-num is-conflict' : 'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict ? 'pr-title is-conflict' : 'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · ${esc(updatedStr)}</div></div>${ciPill}<button class="btn btn--open-strong${isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div>`;
+		h += `<div class="pr-row${isConflict ? ' is-conflict' : ''}${isLast ? ' is-last' : ''}" data-pr-row="${esc(r.repo)}:${pr.number}">${isConflict ? `<span class="conflict-dot"></span>` : ''}<span class="mono ${isConflict ? 'pr-num is-conflict' : 'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict ? 'pr-title is-conflict' : 'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · ${esc(updatedStr)}</div></div><div class="pr-action-slot">${ciPill}<button class="btn btn--open-strong${isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div></div>`;
 	}
 	h += `</div>`;
 	h += `</div>`;

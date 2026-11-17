@@ -99,6 +99,26 @@
 }
 
 .dropdown [role='menuitem']:focus-visible {
-	outline: 2px solid var(--blue-600);
+	outline: 2px solid var(--focus-ring-color);
 	outline-offset: -2px;
+}
+
+.dropdown [role='menuitem']:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.more-wrap {
+	position: relative;
+	display: inline-flex;
+}
+
+.more-wrap .dropdown {
+	left: 0;
+	right: auto;
+	min-width: 160px;
+}
+
+.more-wrap .dropdown.is-hidden {
+	display: none;
 }

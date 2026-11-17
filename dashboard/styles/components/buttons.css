@@ -40,13 +40,51 @@
 }
 
 .btn--tiny {
-	padding: 2px 6px;
-	font-size: 10px;
+	padding: 4px 10px;
+	font-size: 11px;
 }
 
 .btn--slim {
 	padding: 6px 14px;
 	font-size: 12px;
+}
+
+/* feel — one vertical rhythm for every button-like control.
+   .btn sets this already; standalone variants never did, so text
+   rode high or loose depending on padding. transition matches the
+   dimensional system (120ms color-only, no motion). */
+.btn-review,
+.btn--review,
+.btn--review-pr,
+.btn--open-strong,
+.btn--open,
+.btn--promote,
+.btn--promoted,
+.btn--pr,
+.btn--mini,
+.btn--tiny,
+.btn--slim,
+.btn--copy,
+.btn--diag,
+.btn--add,
+.btn--tab,
+.btn--filter,
+.btn--clear,
+.btn--bulk-clear,
+.btn--bulk-merge,
+.btn--deploy,
+.btn--pg,
+.btn--only {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	white-space: nowrap;
+	transition:
+		background 120ms ease,
+		border-color 120ms ease,
+		color 120ms ease,
+		box-shadow 120ms ease;
 }
 
 .btn--review {

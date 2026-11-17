@@ -141,7 +141,7 @@ function renderInner() {
 		return;
 	}
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail">Loading…</div>';
+		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
 		return;
 	}
 	if (S.view === 'queue') renderQueue();

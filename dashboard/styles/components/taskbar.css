@@ -82,11 +82,11 @@
 }
 
 .task-bar__row {
-	padding: 8px 12px;
+	padding: 12px 14px;
 	border-bottom: 1px solid var(--border-default);
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 }
 
 .task-bar__row:last-child {
@@ -111,7 +111,7 @@
 }
 
 .task-bar__subject {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-sans);
 	font-size: 11px;
 	color: var(--text-secondary);
 	flex: 1;
@@ -208,8 +208,16 @@
 	flex-direction: column;
 }
 
+/* Phase 2 — task subjects wrap instead of clipping on narrow screens. */
+@media (max-width: 640px) {
+	.task-bar__subject {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}
+
 .prio-chips {
 	display: flex;
-	gap: 6px;
+	gap: 8px;
 	margin-top: 2px;
 }

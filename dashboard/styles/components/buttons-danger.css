@@ -64,7 +64,7 @@
 .btn.danger:focus-visible,
 .btn--danger:focus-visible,
 .btn.primary.danger:focus-visible {
-	outline: 2px solid var(--blue-600);
+	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 }
 

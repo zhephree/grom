@@ -209,7 +209,7 @@ export async function renderPR() {
 					: '') +
 				`</div>`;
 		}
-		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="x-pr-30" id="prTimelineCount">expand to load</span><span class="x-pr-31"><span class="x-pr-32">read-only · no compose here</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading conversation…</span></div></div></details>`;
+		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="x-pr-30" id="prTimelineCount">expand to load</span><span class="x-pr-31"><span class="x-pr-32">read-only · no compose here</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="x-pr-37" role="status"><span class="spinner x-pr-38"></span><span>Loading conversation…</span></div></div></details>`;
 		const _cacheKey = `${repo}:${prNum}`;
 		const _cached = window._diffCache && window._diffCache[_cacheKey];
 		const _cachedHtml = _cached
@@ -224,7 +224,7 @@ export async function renderPR() {
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
 		const _statDels = _cachedStats ? `−${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30" id="diffFileCount">${_statFiles}</span><span class="x-pr-34" id="diffAddCount">${_statAdds}</span><span class="x-pr-35" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="x-pr-33">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="x-pr-36 diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30" id="diffFileCount">${_statFiles}</span><span class="x-pr-34" id="diffAddCount">${_statAdds}</span><span class="x-pr-35" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="x-pr-33">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="x-pr-36 diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37" role="status"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
 		const isDraft = !!pr.isDraft;
 		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';

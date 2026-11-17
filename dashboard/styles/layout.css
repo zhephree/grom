@@ -191,7 +191,7 @@
 }
 .queue-controls-actions {
 	display: flex;
-	gap: 10px;
+	gap: 8px;
 	align-items: center;
 }
 .ctrl-label {
@@ -275,7 +275,7 @@
 	color: var(--text-primary);
 }
 .col-head:focus-visible {
-	outline: 2px solid var(--border-default);
+	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 	border-radius: var(--radius-small);
 }
@@ -344,4 +344,70 @@
 
 .global-new-wrap .dropdown.is-hidden {
 	display: none;
+}
+
+/* Phase 2 — responsive: wrap instead of scroll. 640px tablet gate,
+   375px phone trims side padding to the mobile token. */
+@media (max-width: 640px) {
+	.topbar {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		min-height: 0;
+		padding: 10px 16px;
+	}
+	.topbar-left,
+	.topbar-right {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		gap: 8px;
+	}
+	.stats {
+		flex-wrap: wrap;
+		padding: 12px 16px;
+	}
+	.stat-card {
+		flex: 1 1 140px;
+	}
+	.stat-card.dark {
+		width: auto;
+		flex: 1 1 200px;
+	}
+	.queue-controls {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		padding: 10px 16px;
+	}
+	.table-head {
+		padding: 8px 16px;
+	}
+	.split {
+		flex-direction: column;
+	}
+	.right-rail {
+		width: 100%;
+		position: static;
+		max-height: none;
+		min-height: 0;
+	}
+	.footer {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		padding: 10px 16px;
+	}
+}
+@media (max-width: 375px) {
+	.topbar,
+	.stats,
+	.queue-controls,
+	.list-toolbar,
+	.page-toolbar,
+	.table-head,
+	.list-wrap {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.page-stack {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
 }

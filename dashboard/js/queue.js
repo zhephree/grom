@@ -63,7 +63,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	if (needsRepoPicker) {
 		const repos = (S.overview?.repos || []).map((r) => r.repo).sort();
 		const repoOpts = repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
-		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createIssueRepo" class="filter-select"><option value="">Select repo…</option>${repoOpts}</select>`;
+		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createIssueRepo" class="filter-select" aria-label="Repository"><option value="">Select repo…</option>${repoOpts}</select>`;
 	}
 	const headerTitle = needsRepoPicker ? 'New issue' : `New issue in ${esc(repo)}`;
 	box.innerHTML =
@@ -938,7 +938,7 @@ export function renderQueue() {
 				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
 			}
 		}
-		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}">
+		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${b.priority === 'P1' ? ' is-p1' : ''}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}">
       <input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(b.id)}">
       <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : isGrom ? `<span class="src-tag">GROM</span>` : isGh ? `<span class="src-tag">GH</span>` : isForgejo ? `<span class="src-tag">FORGEJO</span>` : ''}${autofixHtml}</div>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0, 8)} · worktree</div></div>

@@ -160,6 +160,41 @@
 	align-items: center;
 	gap: 10px;
 }
+/* fixed right action slot: badge + Review button pinned flush right
+   regardless of branch-name length; children never shrink. */
+.pr-action-slot {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-left: auto;
+	flex-shrink: 0;
+}
+.pr-action-slot > * {
+	flex-shrink: 0;
+}
+
+/* Phase 2 — PR rows stack like queue cards below the tablet gate. */
+@media (max-width: 640px) {
+	.list-head {
+		flex-wrap: wrap;
+		row-gap: 8px;
+	}
+	.pr-row {
+		flex-wrap: wrap;
+		row-gap: 8px;
+	}
+	.pr-main {
+		flex: 1 1 100%;
+		order: -1;
+	}
+	.pr-title {
+		white-space: normal;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+}
 .list-toolbar-right {
 	margin-left: auto;
 	display: flex;
@@ -211,7 +246,7 @@
 	background: var(--surface-background);
 	display: flex;
 	align-items: center;
-	gap: 10px;
+	gap: 8px;
 	flex-wrap: wrap;
 }
 .bulk-bar.is-active {
@@ -376,8 +411,8 @@
 	background: var(--gray-400);
 }
 .bulk-check {
-	width: 16px;
-	height: 16px;
+	width: 20px;
+	height: 20px;
 	flex-shrink: 0;
 }
 .bulk-check--warn {
@@ -1036,8 +1071,8 @@ the white-button hover (light bg, dark text) in both themes. */
 	color: var(--text-faint);
 }
 .btn--only {
-	padding: 1px 5px;
-	font-size: 10px;
+	padding: 4px 8px;
+	font-size: 11px;
 }
 .prio-tag--sm {
 	padding: 2px 6px;
