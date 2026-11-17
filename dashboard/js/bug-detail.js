@@ -822,7 +822,7 @@ export async function renderBug() {
 		_lastCloseState === 'dismissed' ? 'Dismissed' : 'Resolved';
 	const _splitHtml = _isClosedBug
 		? `<button class="btn primary" id="bugReopenBtnTop" ${_isAutofixing ? 'disabled' : ''}>Reopen</button>`
-		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn primary" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : ''}>Close · ${_closeLabel}</button><button class="btn primary btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="More close options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu"><button role="menuitem" data-state="resolved">✓ Resolved — fixed</button><button role="menuitem" data-state="dismissed">⊘ Dismissed — won't fix</button></div></div>`;
+		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : ''}>Close · ${_closeLabel}</button><button class="btn btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="More close options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu"><button role="menuitem" data-state="resolved">✓ Resolved — fixed</button><button role="menuitem" data-state="dismissed">⊘ Dismissed — won't fix</button></div></div>`;
 	const _scanCta = _isAutofixing
 		? isScanBug
 			? `<button class="btn primary btn--promote is-off" id="scanPromoteBtn" disabled>Promote to issue</button>`

@@ -304,6 +304,21 @@
 	flex-wrap: nowrap;
 }
 
+/* hover-reveal: rows read as content first, actions appear on intent.
+   :focus-within keeps keyboard users at full opacity; disabled controls
+   stay dim. (desktop-first: row tap still navigates on touch.) */
+.bug-row .row-action > :not(.is-off):not(:disabled):not(.is-busy),
+.bug-row .bulk-check {
+	opacity: 0.45;
+	transition: opacity 120ms ease;
+}
+.bug-row:hover .row-action > *,
+.bug-row:focus-within .row-action > *,
+.bug-row:hover .bulk-check,
+.bug-row:focus-within .bulk-check {
+	opacity: 1;
+}
+
 /* Phase 2 — queue table becomes stacked cards below the tablet gate.
    title takes its own line (2-line clamp), meta columns flow beneath. */
 @media (max-width: 640px) {

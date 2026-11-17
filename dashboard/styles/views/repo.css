@@ -123,6 +123,16 @@
 	flex-shrink: 0;
 }
 
+/* hover-reveal: same pattern as queue rows. */
+.repo-row .btn--open {
+	opacity: 0.45;
+	transition: opacity 120ms ease;
+}
+.repo-row:hover .btn--open,
+.repo-row:focus-within .btn--open {
+	opacity: 1;
+}
+
 /* Phase 2 — repo rows collapse to name-over-meta below the tablet gate;
    the absolute path truncates instead of forcing scroll. */
 @media (max-width: 640px) {
