@@ -179,8 +179,10 @@
 	opacity: 0.45;
 	transition: opacity 120ms ease;
 }
-.pr-row:hover .pr-action-slot > *,
-.pr-row:focus-within .pr-action-slot > *,
+.pr-row:hover .pr-action-slot > :not(.is-off):not(:disabled):not(.is-busy),
+.pr-row:focus-within
+	.pr-action-slot
+	> :not(.is-off):not(:disabled):not(.is-busy),
 .pr-row:hover .bulk-check,
 .pr-row:focus-within .bulk-check {
 	opacity: 1;

@@ -1,6 +1,6 @@
 // queue.js — queue view + bug bulk bar/modal (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, badge, fmtAge, fmtDate, ciDot, labelsHtml } from './utils.js';
+import { esc, fmtAge, fmtDate, ciDot, labelsHtml, normBugId } from './utils.js';
 import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
@@ -897,27 +897,8 @@ export function renderQueue() {
 			? `<div class="autofix-mini"><span class="spinner spinner--sm"></span><span class="autofix-mini-label">autofix</span></div>`
 			: '';
 		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
-		const isGrom = b.source === 'grom' || String(b.id).startsWith('grom-');
-		const src = String(b.source || '').toLowerCase();
-		const isGh =
-			!isScan && (src === 'github' || String(b.id).startsWith('gh-'));
-		const isForgejo =
-			!isScan &&
-			!isGh &&
-			(src === 'forgejo' || String(b.id).startsWith('forgejo-'));
-		const issueNum =
-			b.number ?? String(b.id).match(/^(?:gh|forgejo)-(\d+)/i)?.[1] ?? '';
-		const linkedMeta = isScan
-			? `Scan ${b.category || 'finding'}`
-			: isGrom
-				? `Grom ${b.id}`
-				: isGh
-					? `GH #${issueNum}`
-					: isForgejo
-						? `Forgejo #${issueNum}`
-						: b.linkedIssues?.[0]
-							? `Detail bug ${b.id.slice(4, 8)} · introduced in PR #${b.introducedIn?.prNumber || '—'} by ${b.introducedIn?.author || '—'}`
-							: `Detail bug ${b.id.slice(4, 8)}`;
+		const bugId = normBugId(b.id);
+		const scanMeta = isScan ? `: Scan ${b.category || 'finding'}` : '';
 		const hasPR = !!hit;
 		const isPromoted =
 			isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
@@ -925,6 +906,9 @@ export function renderQueue() {
 			isScan &&
 			(b.status === 'staged' || b.raw?.status === 'staged' || !b.status);
 		const isSel = S.bulkSelectedBugs.has(b.id);
+		const prio = b.priority || 'none';
+		const prioCls =
+			prio === 'P1' ? ' is-p1' : prio === 'P2' ? ' is-p2' : prio === 'P3' ? ' is-p3' : ' is-none';
 		const labelPills = labelsHtml(b.labels, 3);
 		let scanActions = '';
 		if (isScan && !hasPR) {
@@ -938,12 +922,12 @@ export function renderQueue() {
 				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
 			}
 		}
-		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${b.priority === 'P1' ? ' is-p1' : ''}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}">
-      <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(b.id)}"></label>
-      <div class="row-prio">${badge(b)}${isScan ? `<span class="scan-tag">SCAN</span>` : isGrom ? `<span class="src-tag">GROM</span>` : isGh ? `<span class="src-tag">GH</span>` : isForgejo ? `<span class="src-tag">FORGEJO</span>` : ''}${autofixHtml}</div>
-      <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${esc(b.repo)}</div><div class="r3">fix/${b.id.slice(0, 8)} · worktree</div></div>
-      <div class="row-bug"><div class="t">${esc(b.title)}</div><div class="m">${esc(b.filePath || '')}: ${esc(linkedMeta)}${isScan ? ` · fingerprint ${esc(String(b.fingerprint || '').slice(7, 13))}` : ''}</div>${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
-      <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)} · oldest</div></div>
+		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" title="${esc(prio)} · ${esc(bugId)} · ${esc(b.title)}">
+      <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(prio)} ${esc(bugId)}"></label>
+      <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${b.isSecurityVulnerability ? '<span class="badge sec">SEC</span>' : ''}${autofixHtml}</div></div>
+      <div class="row-id" title="${esc(b.id)}">${esc(bugId)}</div>
+      <div class="row-bug"><div class="t">${esc(b.title)}</div>${b.filePath || scanMeta ? `<div class="m">${esc((b.filePath || '') + scanMeta)}</div>` : ''}${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
+      <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>
       <div class="row-action row-action--queue">${hasPR ? `<button class="btn btn--pr" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}">PR #${hit.pr.number} →</button>` : scanActions}<button class="btn-review${isAutofix ? ' is-busy' : ''}" data-bug-open="${esc(b.id)}" ${isAutofix ? 'disabled title="autofix running — check jobs/logs"' : ''}>${hit ? `View bug →` : `Open →`}</button></div>
     </div>`;
 	}

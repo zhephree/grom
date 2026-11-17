@@ -10,8 +10,20 @@
 .bug-row:hover {
 	background: var(--surface-hover-background);
 }
+/* priority lives on the row edge, not in a badge — colors reuse the badge
+   vars so every palette + dark mode follows for free. inset shadow, not
+   border, so P1 rows don't jog 3px against the rest. */
 .bug-row.is-p1 {
-	border-left: 3px solid var(--red-600);
+	box-shadow: inset 3px 0 0 var(--badge-p1-background-color);
+}
+.bug-row.is-p2 {
+	box-shadow: inset 3px 0 0 var(--badge-p2-background-color);
+}
+.bug-row.is-p3 {
+	box-shadow: inset 3px 0 0 var(--badge-p3-background-color);
+}
+.bug-row.is-none {
+	box-shadow: inset 3px 0 0 var(--border-default);
 }
 .bug-row.sec {
 	background: var(--queue-sec-background);
@@ -31,12 +43,26 @@
 [data-pr-row] {
 	cursor: pointer;
 }
-.row-prio {
-	width: 84px;
+/* source + sec live under the repo name now — the old prio column is gone,
+   so repo names line up whether or not a row carries tags. */
+.row-repo .r2 {
 	display: flex;
-	flex-direction: column;
+	align-items: center;
 	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+}
+.row-repo .r2:empty {
+	display: none;
+}
+.row-repo .r2 > * {
 	flex-shrink: 0;
+}
+.row-repo .r2 .autofix-mini {
+	margin-top: 0;
+}
+.table-head .col-prio {
+	width: auto;
 }
 .row-repo {
 	width: 140px;
@@ -56,20 +82,16 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.row-repo .r2 {
-	font-family: 'JetBrains Mono';
+.row-id {
+	width: 104px;
+	flex-shrink: 0;
+	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 500;
-	color: var(--text-muted);
+	color: var(--text-secondary);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-.row-repo .r3 {
-	font-family: 'JetBrains Mono';
-	font-size: 10px;
-	font-weight: 500;
-	color: var(--text-faint);
 }
 .row-bug {
 	flex: 1;
@@ -312,8 +334,8 @@
 	opacity: 0.45;
 	transition: opacity 120ms ease;
 }
-.bug-row:hover .row-action > *,
-.bug-row:focus-within .row-action > *,
+.bug-row:hover .row-action > :not(.is-off):not(:disabled):not(.is-busy),
+.bug-row:focus-within .row-action > :not(.is-off):not(:disabled):not(.is-busy),
 .bug-row:hover .bulk-check,
 .bug-row:focus-within .bulk-check {
 	opacity: 1;
@@ -344,12 +366,12 @@
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
-	.row-prio {
-		width: auto;
-	}
 	.row-repo {
 		width: auto;
 		flex: 1 1 120px;
+	}
+	.row-id {
+		width: auto;
 	}
 	.row-age {
 		width: auto;
@@ -580,7 +602,6 @@
 	font-size: 12px;
 	color: var(--text-primary);
 }
-.bug-row .row-repo .r2,
 .bug-row .row-bug .m {
 	font-family: var(--font-mono);
 	font-size: 11px;

@@ -238,6 +238,9 @@
 .col-repo {
 	width: 140px;
 }
+.col-id {
+	width: 104px;
+}
 .col-bug {
 	flex: 1;
 }
