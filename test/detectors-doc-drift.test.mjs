@@ -170,4 +170,18 @@ describe('doc-drift prose/shell fences', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('skips --json flags and json paths in sh fence in AGENTS.md (scan-doc-drift-0991f8)', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'AGENTS.md': '# grom\n\n```sh\ngrom status --json\ngrom repos --json\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor0991f8();\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some((c) => c.summary.includes("'json()'")), JSON.stringify(out));
+      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor0991f8')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
