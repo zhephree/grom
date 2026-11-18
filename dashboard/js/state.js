@@ -48,6 +48,7 @@ export const S = {
 	bulkBugging: false,
 	_settledPrs: new Map(),
 	_closedBugs: new Map(),
+	_deployedPrs: new Map(),
 	_prMergeFailures: new Map(),
 	_prsAutofixFetching: false,
 	tasksCache: [],

@@ -12,6 +12,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const JS = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/pr-detail.js'), 'utf8');
 const MODAL = JS.slice(JS.indexOf('export function openDeployModal'), JS.indexOf('export function openCloseModal'));
+const STORE = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/overview-store.js'), 'utf8');
+const TASKS = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/tasks.js'), 'utf8');
+const SERVER = fs.readFileSync(path.join(__dirname, '..', 'lib/server.mjs'), 'utf8');
 
 describe('deploy modal survives self-restart aborts', () => {
 	it('tracks the terminal done event instead of trusting socket EOF', () => {
@@ -42,7 +45,44 @@ describe('deploy modal survives self-restart aborts', () => {
 	it('success reconverges the rail via overview reload', () => {
 		assert.ok(MODAL.includes('const showDeploySuccess = (reload = true)'), 'expected reloadable success renderer');
 		assert.ok(MODAL.includes('showDeploySuccess(false)'), 'expected verify path to skip the second reload (already loaded)');
-		const reloads = MODAL.match(/load\(\)\.catch\(\(\) => \{\}\)/g) || [];
-		assert.ok(reloads.length >= 1, 'expected success to trigger an overview reload for the deploy card');
+		assert.ok(MODAL.includes('deployShaNote'), 'expected the deploy note to be addressable for optimistic update');
+		assert.ok(MODAL.includes('deployed just now'), 'expected instant deploy feedback on the card, not just after reload');
+		assert.ok(MODAL.includes('await load()'), 'expected a reload after success so step 2/3 reconverge');
+	});
+});
+
+describe('step-2 check flips when this PR is deployed', () => {
+	it('overview-store tracks repo:pr deploys refresh-safe', () => {
+		for (const fn of ['markDeployed(repo, prNum)', 'isDeployed(repo, prNum)']) {
+			assert.ok(STORE.includes(fn), `expected ${fn} in overview-store.js`);
+		}
+		assert.ok(STORE.includes('grom:deployedPrs'), 'expected localStorage persistence for deployed PRs');
+	});
+
+	it('rail step 2 renders a green check for deployed PRs', () => {
+		assert.ok(JS.includes('isDeployed(repo, prNum)'), 'expected the close card to consult isDeployed');
+		assert.ok(JS.includes("step-num--ok' : deployEnabled ? ' step-num--light'"), 'expected step 2 to go green when deployed');
+		assert.ok(MODAL.includes('markDeployed(repo, S.selectedPR)'), 'expected success to record the deploy for this PR');
+	});
+
+	it('rail marks are declared before the cards that read them (no TDZ)', () => {
+		for (const name of ['_deployed', '_bugClosed', '_bugKnownOpen']) {
+			const decl = JS.indexOf(`const ${name} =`);
+			assert.ok(decl !== -1, `expected a const ${name} declaration`);
+			assert.ok(JS.indexOf(name) === decl + 'const '.length, `${name} must be declared before any use or renderPR throws`);
+		}
+	});
+
+	it('close card goes green for bugs closed outside this session', () => {
+		assert.ok(JS.includes('_bugKnownOpen'), 'expected an overview lookup for the linked bug');
+		assert.ok(JS.includes('pendingBugs'), 'expected the lookup to cover per-repo pending bugs');
+		assert.ok(JS.includes('S.overview ? !_bugKnownOpen : false'), 'expected absence from a loaded overview to count as closed');
+	});
+
+	it('background deploys carry the PR through tasks to the same mark', () => {
+		assert.ok(SERVER.includes('createTask(\'deploy\''), 'expected deploy task creation');
+		assert.ok(SERVER.includes('pr ? { repo, pr } : { repo }'), 'expected the PR to ride along on background deploy tasks');
+		assert.ok(TASKS.includes('t.type === \'deploy\''), 'expected task completion to handle deploys');
+		assert.ok(TASKS.includes('markDeployed(t.repo, t.pr)'), 'expected deploy tasks to record the same mark on done');
 	});
 });

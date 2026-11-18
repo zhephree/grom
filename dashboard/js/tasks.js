@@ -8,6 +8,7 @@ import {
 	pruneBugFromOverview,
 	markPrSettled,
 	prunePrFromOverview,
+	markDeployed,
 	load,
 } from './overview-store.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
@@ -121,9 +122,10 @@ export async function refreshTasks() {
 				const frac = p.total > 1 ? ` (${p.succeeded}/${p.total})` : '';
 				showToast(`${taskTypeLabel(t)} ${t.status}${frac}`);
 			}
-			// background merges/closes land here with no modal to prune from —
-			// settle succeeded items immediately so the list drops them even when
-			// the server still reports them as OPEN (search lag), then revalidate
+			// background merges/closes/deploys land here with no modal to
+			// prune from — settle succeeded items immediately so the list
+			// drops them even when the server still reports them as OPEN
+			// (search lag), then revalidate
 			if (
 				prev &&
 				prev !== t.status &&
@@ -132,7 +134,8 @@ export async function refreshTasks() {
 					t.type === 'bulk-merge' ||
 					t.type === 'bulk-close' ||
 					t.type === 'bulk-bug-close' ||
-					t.type === 'bug-close')
+					t.type === 'bug-close' ||
+					t.type === 'deploy')
 			) {
 				for (const item of t.items || []) {
 					if (item.status === 'done' && item.bugId) {
@@ -158,6 +161,17 @@ export async function refreshTasks() {
 					try {
 						pruneBugFromOverview(t.bugId);
 					} catch {}
+					tasksSettled = true;
+				}
+				// background deploys land here with no modal to update —
+				// record repo:pr so the PR rail's step-2 check flips, then
+				// re-render through the shared path below.
+				if (t.type === 'deploy' && t.status === 'done' && t.repo) {
+					if (t.pr != null) {
+						try {
+							markDeployed(t.repo, t.pr);
+						} catch {}
+					}
 					tasksSettled = true;
 				}
 			}

@@ -63,6 +63,29 @@ export function isBugClosed(bugId) {
 	}
 	return true;
 }
+// Deploys launched from a PR page that reported success — "this repo was
+// deployed from this PR's view". Keyed repo:pr (a repo-only deploy can't be
+// attributed to a PR). No TTL: unlike the suppression marks above this is a
+// fact about what happened, not a hedge against server lag. Capped + persisted
+// so a refresh keeps the rail's green check.
+export function persistDeployedPrs() {
+	try {
+		const obj = {};
+		for (const [k, ts] of S._deployedPrs) obj[k] = ts;
+		const trimmed = {};
+		for (const k of Object.keys(obj).slice(-100)) trimmed[k] = obj[k];
+		localStorage.setItem('grom:deployedPrs', JSON.stringify(trimmed));
+	} catch {}
+}
+export function markDeployed(repo, prNum) {
+	if (!repo || prNum == null) return;
+	S._deployedPrs.set(`${repo}:${prNum}`, Date.now());
+	persistDeployedPrs();
+}
+export function isDeployed(repo, prNum) {
+	if (!repo || prNum == null) return false;
+	return S._deployedPrs.has(`${repo}:${prNum}`);
+}
 // PRs we know are gone (merged/closed) but `gh pr list` (search-backed) may
 // still report as OPEN for a while — the post-action load() would otherwise
 // resurrect them into the list. Suppressed until the server confirms non-OPEN
@@ -470,6 +493,15 @@ try {
 		for (const [k, ts] of Object.entries(obj)) {
 			if (typeof ts === 'number' && Date.now() - ts < 5 * 60 * 1000)
 				S._closedBugs.set(k, ts);
+		}
+	}
+} catch {}
+try {
+	const raw = localStorage.getItem('grom:deployedPrs');
+	if (raw) {
+		const obj = JSON.parse(raw);
+		for (const [k, ts] of Object.entries(obj)) {
+			if (typeof ts === 'number') S._deployedPrs.set(k, ts);
 		}
 	}
 } catch {}

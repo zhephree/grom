@@ -42,6 +42,8 @@ import {
 	markPrSettled,
 	markBugClosed,
 	isBugClosed,
+	markDeployed,
+	isDeployed,
 	prunePrFromOverview,
 	pruneBugFromOverview,
 	isPrSettled,
@@ -434,12 +436,25 @@ export async function renderPR() {
 			h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div>${canMerge ? '' : `<div class="rail-step-ci is-faint">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div>`}<div class="mono rail-step-cmd"${canMerge ? ` title="gh pr merge ${pr.number} --squash"` : ''}>${canMerge ? 'squash merge · ready' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label></div>`;
 		}
 		const deployEnabled = isMerged;
-		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${deployEnabled ? ' step-num--light' : ' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? 'streams stdout/stderr live · failure stops the chain' : 'Available after merge'}</div></div></div>`;
+		// green check once a deploy launched from this PR's view succeeds —
+		// same treatment as the merged/closed steps. deployEnabled only
+		// gates the buttons; the check reflects this PR's own deploy.
+		const _deployed = isMerged && isDeployed(repo, prNum);
+		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}">${_deployed ? '✓' : '2'}</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? 'streams stdout/stderr live · failure stops the chain' : 'Available after merge'}</div></div></div>`;
 		const closeEnabled =
 			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
 		// no linked bug, no close step — the card would be permanently disabled
 		if (_linkedBug || _linkedIssues.length) {
-		const _bugClosed = _linkedBug ? isBugClosed(_linkedBug) : false;
+		// closed manually elsewhere (gh CLI, another session) leaves no
+		// session mark — but a closed bug also leaves the queue, so absence
+		// from a loaded overview counts as closed too.
+		const _bugKnownOpen = _linkedBug
+			? !!(
+				(S.overview?.queue || []).find((b) => b.id === _linkedBug) ||
+				(S.overview?.repos || []).some((r) => (r.pendingBugs || []).some((b) => b.id === _linkedBug))
+			)
+			: false;
+		const _bugClosed = _linkedBug ? (isBugClosed(_linkedBug) || (S.overview ? !_bugKnownOpen : false)) : false;
 		if (_bugClosed) {
 		h += `<div class="rail-step is-disabled"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title is-muted">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · Closed ✓</div><button class="btn merge-btn is-blocked" id="railClose" disabled>Closed ✓</button></div></div>`;
 		} else {
@@ -2108,12 +2123,15 @@ export function openDeployModal(repo) {
 		if (cancelBtn) cancelBtn.disabled = true;
 		if (dryBtn) dryBtn.disabled = true;
 		const bg0 = !!document.getElementById('deployBg')?.checked;
+		// attribute background runs to this PR so the step-2 check can flip
+		// when the task finishes (server carries payload.pr onto the job).
+		const deployPr = S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null ? String(S.selectedPR) : null;
 		if (bg0) {
 			try {
 				const br = await fetch('/api/deploy', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ repo, background: true }),
+					body: JSON.stringify(deployPr ? { repo, background: true, pr: deployPr } : { repo, background: true }),
 				});
 				const bj = await br.json();
 				if (!br.ok && !bj.background)
@@ -2157,6 +2175,10 @@ export function openDeployModal(repo) {
 		};
 		const showDeploySuccess = (reload = true) => {
 			btn.innerHTML = `Deployed ✓`;
+			try {
+				if (S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null)
+					markDeployed(repo, S.selectedPR);
+			} catch {}
 			openDrawer(
 				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
 					ansiToHtml(all),
@@ -2183,8 +2205,26 @@ export function openDeployModal(repo) {
 			}
 			// reconverge rail step 2 (deploy note) and step 3 with the fresh
 			// overview — otherwise the cards keep their pre-deploy snapshot.
+			// self-restarting deploys kill the server ~5s after success while
+			// a slow overview build is still in flight, so retry after it
+			// comes back instead of leaving the cards stale forever.
 			if (reload) {
-				try { load().catch(() => {}); } catch {}
+				try {
+					const note = document.getElementById('deployShaNote');
+					if (note) note.textContent = (preDeploySha ? preDeploySha + ' ✓ · ' : '') + 'deployed just now';
+				} catch {}
+				(async () => {
+					try { await load(); return; } catch {}
+					const deadline = Date.now() + 30000;
+					while (Date.now() < deadline) {
+						try {
+							const h = await fetch('/api/health', { cache: 'no-store' });
+							if (h.ok) break;
+						} catch {}
+						await new Promise((r) => setTimeout(r, 1000));
+					}
+					try { await load(); } catch {}
+				})();
 			}
 		};
 		const verifyDeployRecovery = async () => {
