@@ -16,6 +16,7 @@ import {
 	recordPrMergeFailure,
 	getPrMergeFailure,
 	clearPrMergeFailure,
+	isAutoMergeQueued,
 } from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { renderTaskBar } from './tasks.js';
@@ -767,6 +768,7 @@ export function renderPRsList() {
 			const isAutofix = isPrAutofixing(pr);
 			const isDraft = !!pr.isDraft;
 			const mergeFail = getPrMergeFailure(pr.repo, pr.number);
+			const autoQueued = isAutoMergeQueued(pr.repo, pr.number, pr);
 			const rowCls =
 				'pr-row' +
 				(isAutofix
@@ -777,7 +779,9 @@ export function renderPRsList() {
 							? ' is-conflict'
 							: mergeFail
 								? ' is-mergefail'
-								: '') +
+								: autoQueued
+									? ' is-automerge'
+									: '') +
 				(sel ? ' is-selected' : '');
 			const headName = pr.headRefName || pr.branch || '';
 			const isScanPr =
@@ -806,17 +810,20 @@ export function renderPRsList() {
 						? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
 						: mergeFail
 							? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
-							: pr.ci === 'fail'
-								? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
-								: (riskVal === 'medium' ||
-											riskVal === 'high') &&
-									  isScanPr
-									? riskPill
-									: pr.ci === 'pass' || pr.ci === 'pending'
-										? ciPill
-										: riskVal === 'low' && isScanPr
-											? riskPill
-											: `<span class="pr-empty">—</span>`;
+							: autoQueued
+								? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
+								: pr.ci === 'fail'
+									? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
+									: (riskVal === 'medium' ||
+												riskVal === 'high') &&
+										  isScanPr
+										? riskPill
+										: pr.ci === 'pass' ||
+											  pr.ci === 'pending'
+											? ciPill
+											: riskVal === 'low' && isScanPr
+												? riskPill
+												: `<span class="pr-empty">—</span>`;
 			// hover detail: every signal behind the worst-of pill, revealed on hover/focus
 			let statusDetail = '';
 			let statusDetailCount = 0;
@@ -835,6 +842,11 @@ export function renderPRsList() {
 					'State',
 					`Merge failed — ${mergeFail.error || 'Merge failed'}`,
 					true,
+				);
+			if (autoQueued)
+				dRow(
+					'State',
+					'Auto-merge queued — merges when checks go green',
 				);
 			if (pr.ci === 'fail') dRow('CI', 'Checks failing');
 			else if (pr.ci === 'pass' || pr.ci === 'pending')
