@@ -151,3 +151,85 @@ describe('ui.sounds', () => {
 		}
 	});
 });
+
+describe('preview playback resumes a suspended context', () => {
+	it('playKind resumes then plays instead of staying silent', async () => {
+		const played = [];
+		const resumed = [];
+		const fakeGain = () => ({
+			gain: {
+				setValueAtTime() {},
+				exponentialRampToValueAtTime() {},
+			},
+			connect() {},
+		});
+		const fakeOsc = () => ({
+			frequency: {
+				setValueAtTime() {},
+				exponentialRampToValueAtTime() {},
+			},
+			connect() {},
+			start() {
+				played.push('start');
+			},
+			stop() {},
+		});
+		globalThis.window = {
+			AudioContext: class {
+				constructor() {
+					this.state = 'suspended';
+					this.destination = {};
+				}
+				get currentTime() {
+					return 0;
+				}
+				resume() {
+					resumed.push('resume');
+					this.state = 'running';
+					return Promise.resolve();
+				}
+				createOscillator() {
+					return fakeOsc();
+				}
+				createGain() {
+					return fakeGain();
+				}
+			},
+			addEventListener() {},
+		};
+		globalThis.document = {
+			hidden: false,
+			addEventListener() {},
+			getElementById() {
+				return null;
+			},
+		};
+		globalThis.matchMedia = () => ({ matches: false });
+		const store = {};
+		globalThis.localStorage = {
+			getItem: (k) => (k in store ? store[k] : null),
+			setItem: (k, v) => {
+				store[k] = String(v);
+			},
+			removeItem: (k) => {
+				delete store[k];
+			},
+		};
+		const sound = await import('../dashboard/js/sound.js');
+		const ok = sound.playKind('success');
+		assert.equal(ok, true);
+		await new Promise((r) => setImmediate(r));
+		assert.ok(
+			resumed.length > 0,
+			'expected resume() on a suspended context',
+		);
+		assert.ok(
+			played.length > 0,
+			'expected the preset to play after resume',
+		);
+		delete globalThis.window;
+		delete globalThis.document;
+		delete globalThis.matchMedia;
+		delete globalThis.localStorage;
+	});
+});

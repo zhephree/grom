@@ -265,12 +265,31 @@ export function playPreset(kind, pack, volume) {
 	}
 }
 
-// direct play for settings Preview — ignores enabled/hidden gates, honors volume 0 + ctx
+// direct play for settings Preview — ignores enabled/hidden gates, honors volume 0 + ctx.
+// Preview is an explicit user gesture, so a suspended context resumes first
+// (resume() from the pointerdown unlock rarely resolves before the click
+// handler runs — without this the first Preview click is always silent).
 export function playKind(kind, repo) {
 	if (!SOUND_KINDS.includes(kind)) return false;
 	const p = resolveSoundPrefs(repo);
 	if (!(p.volume > 0)) return false;
-	return playPreset(kind, p.pack, p.volume);
+	const ctx = getCtx();
+	if (!ctx) return false;
+	try {
+		if (ctx.state === 'suspended') {
+			ctx.resume()
+				.then(() => {
+					try {
+						playPreset(kind, p.pack, p.volume);
+					} catch {}
+				})
+				.catch(() => {});
+			return true;
+		}
+		return playPreset(kind, p.pack, p.volume);
+	} catch {
+		return false;
+	}
 }
 
 export function dispatchSound(kind, repo) {
