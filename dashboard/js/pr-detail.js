@@ -2131,6 +2131,92 @@ export function openDeployModal(repo) {
 			}
 		}
 		let all = '';
+		// Self-restarting deploys (e.g. `grom serve restart` as the last
+		// script step) kill the server holding this stream: read() throws or
+		// returns done with no terminal event. That's ambiguous, not failure —
+		// verify instead of reporting either outcome blindly.
+		let gotDone = false;
+		let gotServerError = null;
+		const deployStartedAt = Date.now();
+		const preDeploySha = S.overview?.repos.find((x) => x.repo === repo)?.deployedSha || null;
+		const RESTART_MARKERS = /stopping old server|restarted on|listening on|serve restart/i;
+		const isTransportAbort = (err) => {
+			if (gotServerError) return false;
+			const m = String(err?.message || '');
+			return (
+				err?.name === 'TypeError' ||
+				/failed to fetch|load failed|network error|terminated|aborted|socket hang up|econnreset|econnrefused|connection reset|connection closed|fetch failed/i.test(m)
+			);
+		};
+		const freshDeployEvidence = () => {
+			const cur = S.overview?.repos.find((x) => x.repo === repo);
+			const lr = cur?.lastRun;
+			if (lr && lr.ok && new Date(lr.at).getTime() >= deployStartedAt - 5000) return true;
+			if (cur?.deployedSha && cur.deployedSha !== preDeploySha) return true;
+			return false;
+		};
+		const showDeploySuccess = () => {
+			btn.innerHTML = `Deployed ✓`;
+			openDrawer(
+				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
+					ansiToHtml(all),
+				{ log: true },
+			);
+			const closeBtn2 = document.getElementById('railClose');
+			if (closeBtn2 && closeBtn2.textContent !== 'Closed ✓') {
+				closeBtn2.disabled = false;
+				closeBtn2.textContent = 'Close now';
+				closeBtn2.classList.remove('is-blocked');
+				closeBtn2.classList.add('is-ready');
+				const card2 = closeBtn2.closest('.rail-step');
+				if (card2) card2.classList.remove('is-disabled');
+			}
+			if (cancelBtn) {
+				cancelBtn.disabled = false;
+				cancelBtn.textContent = 'Close';
+				cancelBtn.onclick = () => {
+					closeDrawer({ clear: true });
+					const _m = document.getElementById('modal');
+					_m.classList.remove('is-drawer');
+					_m.classList.remove('open');
+				};
+			}
+		};
+		const verifyDeployRecovery = async () => {
+			openDrawer(
+				`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Connection lost — server may be restarting, verifying…</span></div><div class="shimmer-bar x-repo-13"></div>` +
+					(all ? ansiToHtml(all) : ''),
+				{ log: true },
+			);
+			const up = async () => {
+				try {
+					const h = await fetch('/api/health', { cache: 'no-store' });
+					return h.ok;
+				} catch { return false; }
+			};
+			if (await up()) {
+				// server never went down — the break came from elsewhere.
+				// only trust it with fresh deploy evidence in the overview.
+				await load();
+				if (freshDeployEvidence()) return;
+				throw new Error('deploy stream broke but the server is still up — outcome unknown. Check the server log, or re-run with "Run in background".');
+			}
+			const deadline = Date.now() + 30000;
+			let back = false;
+			while (Date.now() < deadline) {
+				if (await up()) { back = true; break; }
+				await new Promise((r) => setTimeout(r, 1000));
+			}
+			if (!back) throw new Error('deploy stream broke and the server did not come back within 30s — check the server log.');
+			await load();
+			if (freshDeployEvidence()) return;
+			// server went down mid-deploy and came back: with `cmd && restart`
+			// chains the kill only runs after the pull succeeded, and a live
+			// server means the restart completed — trust it only when the
+			// pre-abort output shows the restart happening.
+			if (RESTART_MARKERS.test(all)) return;
+			throw new Error('server restarted during deploy but no deploy evidence found — verify the deploy manually.');
+		};
 		try {
 			const r = await fetch('/api/deploy?stream=1', {
 				method: 'POST',
@@ -2193,18 +2279,19 @@ export function openDeployModal(repo) {
 				buf = parts.pop() || '';
 				for (const part of parts) {
 					if (!part.startsWith('data: ')) continue;
+					let data;
 					try {
-						const data = JSON.parse(part.slice(6));
-						if (data.type === 'stdout' || data.type === 'stderr') {
-							append(data.chunk);
-						} else if (data.type === 'error') {
-							append('\n\n✗ ' + data.error + '\n');
-							throw new Error(data.error);
-						} else if (data.type === 'done') {
-							append('\n\n✓ Done\n');
-						}
-					} catch (e) {
-						if (e.message && e.message.includes('✗')) throw e;
+						data = JSON.parse(part.slice(6));
+					} catch { continue; }
+					if (data.type === 'stdout' || data.type === 'stderr') {
+						append(data.chunk);
+					} else if (data.type === 'error') {
+						append('\n\n✗ ' + data.error + '\n');
+						gotServerError = data.error;
+						throw new Error(data.error);
+					} else if (data.type === 'done') {
+						gotDone = true;
+						append('\n\n✓ Done\n');
 					}
 				}
 			}
@@ -2215,22 +2302,18 @@ export function openDeployModal(repo) {
 						append(data.chunk);
 				} catch {}
 			}
-			btn.innerHTML = `Deployed ✓`;
-			openDrawer(
-				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
-					ansiToHtml(all),
-				{ log: true },
-			);
-			const closeBtn2 = document.getElementById('railClose');
-			if (closeBtn2) {
-				closeBtn2.disabled = false;
-				closeBtn2.textContent = 'Close now';
-				closeBtn2.classList.remove('is-blocked');
-				closeBtn2.classList.add('is-ready');
-				const card2 = closeBtn2.closest('.rail-step');
-				if (card2) card2.classList.remove('is-disabled');
-			}
+			if (!gotDone) await verifyDeployRecovery();
+			showDeploySuccess();
 		} catch (e) {
+			if (isTransportAbort(e)) {
+				try {
+					await verifyDeployRecovery();
+					showDeploySuccess();
+					return;
+				} catch (ve) {
+					e = ve;
+				}
+			}
 			const live3 = document.getElementById('dLive');
 			if (all) {
 				if (live3)
