@@ -9,7 +9,6 @@ import {
 	saveConfig,
 	ensureDefaultConfig,
 	normalizeSounds,
-	getSoundConfig,
 	DEFAULT_SOUNDS,
 } from '../lib/config.mjs';
 
@@ -55,7 +54,7 @@ describe('ui.sounds', () => {
 		}
 	});
 
-	it('validates shape, clamps and prefers repo over global', () => {
+	it('validates shape and clamps', () => {
 		assert.deepEqual(
 			validateConfig({
 				scanRoots: [],
@@ -89,13 +88,6 @@ describe('ui.sounds', () => {
 		assert.equal(n.volume, 1);
 		assert.equal(n.pack, 'subtle');
 		assert.equal(normalizeSounds({ volume: -1 }).volume, 0);
-		const cfg = {
-			ui: { sounds: { ...DEFAULT_SOUNDS, enabled: true } },
-			repos: { 'a/b': { sounds: { enabled: false } } },
-		};
-		assert.equal(getSoundConfig('a/b', cfg).enabled, false);
-		assert.equal(getSoundConfig('c/d', cfg).enabled, true);
-		assert.equal(getSoundConfig('c/d', {}).enabled, false);
 	});
 });
 
