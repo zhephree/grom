@@ -2,6 +2,12 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-18 — single-PR endpoint imported deriveCi from a module that never exported it (found during grom-51)
+
+`GET /api/prs/:owner/:repo/:n` in `lib/server.mjs` destructured `deriveCi` from `./scm/base.mjs`, which only exports `prLinkedIssueIds`/`prLinkedBugId`/`isTransientMergeError` (the real `deriveCi` lives in `lib/scm/github.mjs` and as a method on `GithubScm`). The import threw on every request, the surrounding `try{}` swallowed it, and `v.ci` stayed whatever raw `gh pr view` returned — which has no `ci` field at all. So the live CI poll (`refreshCiState` in `dashboard/js/pr-detail.js`) compared `undefined` against its base and could miss transitions the overview already knew about.
+
+Fixed: prefer `provider.deriveCi` when present, else import `deriveCi` from `./scm/github.mjs`. No new test — covered implicitly by the grom-51 auto-merge poll, which now keys transitions on `ci` plus `autoMerge`.
+
 ## 2026-11-18 — backdrop click / Escape on new PR / new issue modals wiped typed drafts
 
 The global `#modal` backdrop-click and Escape handlers in `dashboard/js/app.js` closed any modal unconditionally, so a stray click outside the new PR or new issue modal discarded whatever the user had typed.

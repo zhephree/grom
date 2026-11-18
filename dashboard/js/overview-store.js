@@ -393,6 +393,82 @@ export function pruneStalePrMergeFailures() {
 		if (changed) persistPrMergeFailures();
 	} catch {}
 }
+// Auto-merge queued via "merge when checks pass": optimistic local mark so the
+// rail shows the waiting state immediately (before the server's gh pr list
+// converges on autoMergeRequest) and across reloads. Cleared on merge success,
+// manual cancel, or once the server stops reporting the PR as OPEN.
+export function persistAutoMergeQueued() {
+	try {
+		const obj = {};
+		for (const [k, v] of S._autoMergeQueued) {
+			if (Date.now() - v.at < 7 * 24 * 60 * 60 * 1000) obj[k] = v;
+		}
+		const keys = Object.keys(obj).slice(-50);
+		const trimmed = {};
+		for (const k of keys) trimmed[k] = obj[k];
+		localStorage.setItem('grom:autoMergeQueued', JSON.stringify(trimmed));
+	} catch {}
+}
+export function markAutoMergeQueued(repo, prNum) {
+	if (!repo || prNum == null) return;
+	S._autoMergeQueued.set(`${repo}:${prNum}`, { at: Date.now() });
+	persistAutoMergeQueued();
+}
+export function unmarkAutoMergeQueued(repo, prNum) {
+	if (!repo || prNum == null) return false;
+	const had = S._autoMergeQueued.delete(`${repo}:${prNum}`);
+	if (had) persistAutoMergeQueued();
+	return had;
+}
+export function isAutoMergeQueued(repo, prNum, pr) {
+	if (pr && (pr.autoMergeRequest || pr.autoMergeEnabled)) return true;
+	const k = `${repo}:${prNum}`;
+	const f = S._autoMergeQueued.get(k);
+	if (!f) return false;
+	if (Date.now() - f.at > 7 * 24 * 60 * 60 * 1000) {
+		S._autoMergeQueued.delete(k);
+		persistAutoMergeQueued();
+		return false;
+	}
+	let cur = null;
+	try {
+		cur = S.overview?.repos
+			.find((r) => r.repo === repo)
+			?.openPRs.find((p) => String(p.number) === String(prNum));
+	} catch {}
+	// server converged (no longer OPEN) → the flag served its purpose
+	if (cur && String(cur.state || '').toUpperCase() !== 'OPEN') {
+		S._autoMergeQueued.delete(k);
+		persistAutoMergeQueued();
+		return false;
+	}
+	// server caught up and reports no auto-merge → clear the optimistic mark
+	if (cur && !cur.autoMergeRequest && !cur.autoMergeEnabled) {
+		// keep the mark for 5 minutes after queueing (gh search lag), then trust the server
+		if (Date.now() - f.at > 5 * 60 * 1000) {
+			S._autoMergeQueued.delete(k);
+			persistAutoMergeQueued();
+			return false;
+		}
+	}
+	return true;
+}
+export function pruneStaleAutoMergeQueued() {
+	try {
+		const open = new Set();
+		for (const r of S.overview?.repos || [])
+			for (const p of r.openPRs || [])
+				if (String(p.state || 'OPEN').toUpperCase() === 'OPEN')
+					open.add(`${r.repo}:${p.number}`);
+		let changed = false;
+		for (const k of [...S._autoMergeQueued.keys()])
+			if (!open.has(k)) {
+				S._autoMergeQueued.delete(k);
+				changed = true;
+			}
+		if (changed) persistAutoMergeQueued();
+	} catch {}
+}
 export async function load(opts = {}) {
 	const viewAtStart = S.view;
 	const isDetailAtStart = [
@@ -438,6 +514,7 @@ export async function load(opts = {}) {
 		resetRefreshClock();
 		validateGlobalRepo();
 		pruneStalePrMergeFailures();
+		pruneStaleAutoMergeQueued();
 		// if user navigated away during fetch, don't re-render and reset scroll
 		if (S.view !== viewAtStart) {
 			updateChrome();
@@ -516,6 +593,20 @@ try {
 				Date.now() - v.at < 24 * 60 * 60 * 1000
 			)
 				S._prMergeFailures.set(k, v);
+		}
+	}
+} catch {}
+try {
+	const raw = localStorage.getItem('grom:autoMergeQueued');
+	if (raw) {
+		const obj = JSON.parse(raw);
+		for (const [k, v] of Object.entries(obj)) {
+			if (
+				v &&
+				typeof v.at === 'number' &&
+				Date.now() - v.at < 7 * 24 * 60 * 60 * 1000
+			)
+				S._autoMergeQueued.set(k, v);
 		}
 	}
 } catch {}

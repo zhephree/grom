@@ -26,6 +26,10 @@
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
 }
+.pr-row.is-automerge {
+	background: var(--blue-50);
+	border-left: 3px solid var(--blue-400);
+}
 .pr-row.is-selected {
 	background: var(--blue-50);
 }
@@ -133,6 +137,10 @@
 .rail-step.is-warn {
 	background: var(--amber-50);
 	border-color: var(--amber-200);
+}
+.rail-step.is-waiting {
+	background: var(--blue-50);
+	border-color: var(--blue-200);
 }
 .rail-step.is-error {
 	background: var(--red-50);
@@ -441,6 +449,20 @@
 	padding: 24px;
 	text-align: center;
 	color: var(--text-muted);
+}
+.pill--auto {
+	background: var(--blue-50);
+	border: 1px solid var(--blue-200);
+	color: var(--blue-700);
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 3px 10px;
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	white-space: nowrap;
+	flex-shrink: 0;
 }
 .pill--warn {
 	background: var(--amber-50);

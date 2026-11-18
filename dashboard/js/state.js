@@ -50,6 +50,7 @@ export const S = {
 	_closedBugs: new Map(),
 	_deployedPrs: new Map(),
 	_prMergeFailures: new Map(),
+	_autoMergeQueued: new Map(),
 	_prsAutofixFetching: false,
 	tasksCache: [],
 	_optimisticTasks: new Map(),
