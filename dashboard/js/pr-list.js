@@ -1,6 +1,6 @@
 // pr-list.js — PR list view + bulk merge/close modals (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, ciDot, fmtAge } from './utils.js';
+import { esc, ciDot, fmtAge, fmtDate } from './utils.js';
 import { getFilteredPRs, syncPRFilterPanel } from './filters.js';
 import { replaceUrl, pushUrl } from './router.js';
 import { render } from './app.js';
@@ -20,6 +20,46 @@ import { setGlobalRepo } from './repo-focus.js';
 
 export function bulkKey(pr) {
 	return `${pr.repo}:${pr.number}`;
+}
+
+function hideStatusPop() {
+	document.getElementById('statusPop')?.classList.remove('is-open');
+}
+
+function showStatusPop(cell) {
+	const html = (window._prStatusDetails || [])[Number(cell.dataset.di)];
+	if (!html) return;
+	let pop = document.getElementById('statusPop');
+	if (!pop) {
+		pop = document.createElement('div');
+		pop.id = 'statusPop';
+		pop.className = 'status-pop';
+		pop.setAttribute('role', 'status');
+		document.body.appendChild(pop);
+		if (!window._statusPopDocBound) {
+			window._statusPopDocBound = true;
+			window.addEventListener('scroll', hideStatusPop, {
+				capture: true,
+				passive: true,
+			});
+			document.addEventListener('keydown', (e) => {
+				if (e.key === 'Escape') hideStatusPop();
+			});
+		}
+	}
+	pop.innerHTML = html;
+	pop.classList.add('is-open');
+	pop.style.visibility = 'hidden';
+	const r = cell.getBoundingClientRect();
+	const w = pop.offsetWidth;
+	const h = pop.offsetHeight;
+	const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+	let top = r.bottom + 6;
+	if (top + h > window.innerHeight - 8)
+		top = Math.max(8, r.top - h - 6);
+	pop.style.left = `${left}px`;
+	pop.style.top = `${top}px`;
+	pop.style.visibility = '';
 }
 export function openBulkMergeModal() {
 	let selected = getFilteredPRs().filter((pr) =>
@@ -518,6 +558,7 @@ export function openBulkCloseModal() {
 }
 
 export function renderPRsList() {
+	hideStatusPop();
 	if (!S.overview) {
 		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
 		return;
@@ -705,16 +746,9 @@ export function renderPRsList() {
 		h +=
 			'<div class="empty-note">No PRs match filters — <button class="btn btn--clear" id="prFilterClear2">Clear filters</button></div>';
 	} else {
+		window._prStatusDetails = [];
+		h += '<div class="pr-table-head"><span class="col-check"></span><span class="col-num">#</span><span class="col-repo">Repo</span><span class="col-main">PR · branch</span><span class="col-status">Status</span><span class="col-age">Age</span><span class="col-action"></span></div>';
 		for (const pr of all) {
-			const ciColor = ciDot(pr.ci);
-			const updatedStr = pr.updatedAt
-				? new Date(pr.updatedAt).toLocaleDateString('en-US', {
-						month: 'short',
-						day: 'numeric',
-					}) +
-					' · ' +
-					fmtAge(pr.updatedAt)
-				: '—';
 			const sel = S.bulkSelected.has(bulkKey(pr));
 			const isConflict =
 				String(pr.mergeable || '').toUpperCase() === 'CONFLICTING';
@@ -733,54 +767,13 @@ export function renderPRsList() {
 								? ' is-mergefail'
 								: '') +
 				(sel ? ' is-selected' : '');
-			const autofixPill = isAutofix
-				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
-				: '';
-			const draftPill =
-				!isAutofix && isDraft
-					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
-					: '';
-			const mergeFailPill = mergeFail
-				? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
-				: '';
-			const dot = isAutofix
-				? ``
-				: isDraft
-					? `<span class="state-dot state-dot--warn"></span>`
-					: isConflict
-						? `<span class="state-dot state-dot--err"></span>`
-						: mergeFail
-							? `<span class="state-dot state-dot--warn"></span>`
-							: '';
-			const numberCls = isAutofix
-				? 'pr-num is-warn'
-				: isDraft
-					? 'pr-num is-warn'
-					: isConflict
-						? 'pr-num is-conflict'
-						: mergeFail
-							? 'pr-num is-warn'
-							: 'pr-num';
-			const titleCls = isAutofix
-				? 'pr-title is-warn'
-				: isDraft
-					? 'pr-title is-warn'
-					: isConflict
-						? 'pr-title is-conflict'
-						: mergeFail
-							? 'pr-title is-warn'
-							: 'pr-title';
-			const ciPill = isConflict
-				? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
-				: pr.ci && pr.ci !== 'unknown'
-					? `<span class="pill pill--ci"><span class="ci-dot ci-dot--${pr.ci}"></span>${esc(pr.ci)}</span>`
-					: '';
 			const headName = pr.headRefName || pr.branch || '';
 			const isScanPr =
 				String(headName).includes('scan-') ||
 				!!pr.riskSource ||
 				!!pr.risk;
 			const riskVal = pr.risk ? String(pr.risk).toLowerCase() : '';
+			const ciPill = `<span class="pill pill--ci"><span class="ci-dot ci-dot--${pr.ci}"></span>${esc(pr.ci)}</span>`;
 			const riskTip =
 				pr.riskReason ||
 				(Array.isArray(pr.riskFactors)
@@ -792,20 +785,70 @@ export function renderPRsList() {
 				['low', 'medium', 'high'].includes(riskVal)
 					? `<span class="pill pill--risk pill--risk-${riskVal}" title="${esc(riskTip || `risk: ${riskVal}`)}">risk:${esc(riskVal)}</span>`
 					: '';
+			// single status cluster, worst-of: state > failed CI > notable risk > passing CI > low risk
+			const statusPill =
+				isAutofix
+					? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
+					: isDraft
+						? `<span class="pill pill--warn pill--strong">◐ draft</span>`
+						: isConflict
+							? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
+							: mergeFail
+								? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
+								: pr.ci === 'fail'
+									? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
+									: (riskVal === 'medium' || riskVal === 'high') && isScanPr
+										? riskPill
+										: pr.ci === 'pass' || pr.ci === 'pending'
+											? ciPill
+											: riskVal === 'low' && isScanPr
+												? riskPill
+												: `<span class="pr-empty">—</span>`;
+			// hover detail: every signal behind the worst-of pill, revealed on hover/focus
+			let statusDetail = '';
+			let statusDetailCount = 0;
+			let statusDetailRich = false;
+			const dRow = (label, text, rich) => {
+				statusDetail += `<div class="status-pop-row"><span class="status-pop-label">${esc(label)}</span><span>${esc(text)}</span></div>`;
+				statusDetailCount += 1;
+				if (rich) statusDetailRich = true;
+			};
+			if (isAutofix) dRow('State', 'Autofix running');
+			if (isDraft) dRow('State', 'Draft — not mergeable');
+			if (isConflict)
+				dRow('State', `Conflicting with ${pr.baseRefName || 'main'}`);
+			if (mergeFail)
+				dRow('State', `Merge failed — ${mergeFail.error || 'Merge failed'}`, true);
+			if (pr.ci === 'fail') dRow('CI', 'Checks failing');
+			else if (pr.ci === 'pass' || pr.ci === 'pending')
+				dRow('CI', `Checks ${pr.ci}`);
+			if (isScanPr && riskVal)
+				dRow(
+					'Risk',
+					`${riskVal}${riskTip ? ` — ${riskTip}` : ''}`,
+					!!riskTip,
+				);
+			let statusDi = -1;
+			if (statusDetail && (statusDetailCount > 1 || statusDetailRich)) {
+				statusDi = window._prStatusDetails.length;
+				window._prStatusDetails.push(statusDetail);
+			}
+			const ageRel = pr.updatedAt ? fmtAge(pr.updatedAt) : '—';
+			const ageDate = pr.updatedAt ? fmtDate(pr.updatedAt) : '';
+			const bugFrag =
+				pr.linkedBugId || pr.detailBugId
+					? ' · ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8))
+					: '';
 
 			h +=
 				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
 				`<input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}">` +
-				dot +
-				`<span class="mono ${numberCls}">#${pr.number}</span>` +
-				`<div class="pr-main"><div class="${titleCls} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.repo)} · ${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · <span class="pr-date">${esc(updatedStr)}</span></div></div>` +
-				autofixPill +
-				draftPill +
-				mergeFailPill +
-				`<div class="pr-action-slot">` +
-				riskPill +
-				ciPill +
-				`<button class="btn btn--review-pr${isAutofix || isDraft || mergeFail ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div></div>`;
+				`<span class="mono pr-num">#${pr.number}</span>` +
+				`<span class="mono pr-repo" title="${esc(pr.repo)}">${esc(pr.repo.split('/')[1] || pr.repo)}</span>` +
+				`<div class="pr-main"><div class="pr-title pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(headName)}${bugFrag}</div></div>` +
+				`<div class="pr-status"${statusDi >= 0 ? ` tabindex="0" role="button" aria-label="Status details" data-di="${statusDi}"` : ''}>${statusPill}</div>` +
+				`<div class="pr-age"><div class="d">${esc(ageRel)}</div>${ageDate ? `<div class="d2">${esc(ageDate)}</div>` : ''}</div>` +
+				`<div class="pr-action-slot"><button class="btn btn--review-pr${isAutofix || isDraft || mergeFail ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div></div>`;
 		}
 	}
 	h += '</div></div>';
@@ -979,6 +1022,12 @@ export function renderPRsList() {
 			render();
 		}),
 	);
+	$app.querySelectorAll('.pr-status[data-di]').forEach((cell) => {
+		cell.addEventListener('mouseenter', () => showStatusPop(cell));
+		cell.addEventListener('mouseleave', hideStatusPop);
+		cell.addEventListener('focusin', () => showStatusPop(cell));
+		cell.addEventListener('focusout', hideStatusPop);
+	});
 	$app.querySelectorAll('[data-pr-row]').forEach((row) =>
 		row.addEventListener('click', (e) => {
 			if (

@@ -1044,14 +1044,6 @@ text legible instead of the generic near-black hover. */
 :root[data-theme='dark'] .x-pr-11 {
 	color: var(--red-400);
 }
-:root[data-theme='dark'] .pr-num.is-conflict,
-:root[data-theme='dark'] .pr-title.is-conflict {
-	color: var(--red-400);
-}
-:root[data-theme='dark'] .pr-num.is-warn,
-:root[data-theme='dark'] .pr-title.is-warn {
-	color: var(--amber-200);
-}
 :root[data-theme='dark'] .pr-check-state--fail {
 	color: var(--red-400);
 }

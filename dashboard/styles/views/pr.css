@@ -2,7 +2,7 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 12px 14px;
+	padding: 14px 24px;
 	background: var(--list-background);
 	cursor: pointer;
 }
@@ -31,12 +31,9 @@
 }
 .pr-num {
 	font-size: 12px;
-	flex-shrink: 0;
+	width: 64px;
+	flex: none;
 	color: var(--text-primary);
-}
-.pr-num.is-conflict {
-	color: var(--red-800);
-	font-weight: 700;
 }
 .pr-main {
 	flex: 1;
@@ -54,8 +51,16 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.pr-title.is-conflict {
-	color: var(--red-800);
+.pr-repo {
+	font-family: JetBrains Mono;
+	font-size: 12px;
+	width: 140px;
+	flex: none;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-primary);
 }
 .pr-sub {
 	font-size: 11px;
@@ -162,12 +167,93 @@
 .pr-action-slot {
 	display: flex;
 	align-items: center;
+	justify-content: flex-end;
 	gap: 12px;
-	margin-left: auto;
-	flex-shrink: 0;
+	width: 120px;
+	flex: none;
 }
 .pr-action-slot > * {
 	flex-shrink: 0;
+}
+/* queue-style column header — static labels (sorting stays in the Sort select) */
+.pr-table-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 24px 6px;
+	border-bottom: 1px solid var(--border-default);
+}
+.pr-table-head > span {
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.col-check {
+	width: 20px;
+	flex: none;
+}
+.col-num {
+	width: 64px;
+	flex: none;
+}
+.col-repo {
+	width: 140px;
+	flex: none;
+}
+.col-main {
+	flex: 1;
+	min-width: 0;
+}
+.col-status {
+	width: 132px;
+	flex: none;
+}
+.col-age {
+	width: 84px;
+	flex: none;
+	text-align: right;
+}
+.col-action {
+	width: 120px;
+	flex: none;
+}
+.pr-status {
+	width: 132px;
+	flex: none;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+.pr-age {
+	width: 84px;
+	flex: none;
+	text-align: right;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	align-items: flex-end;
+	flex-shrink: 0;
+}
+.pr-age .d {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--text-primary);
+}
+.pr-age .d2 {
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--text-faint);
+}
+.pr-empty {
+	font-size: 11px;
+	color: var(--text-muted);
 }
 
 /* hover-reveal: same pattern as queue rows — actions appear on intent. */
@@ -191,13 +277,34 @@
 		flex-wrap: wrap;
 		row-gap: 8px;
 	}
+	.pr-table-head {
+		display: none;
+	}
 	.pr-row {
 		flex-wrap: wrap;
 		row-gap: 8px;
+		padding: 12px 16px;
 	}
 	.pr-main {
 		flex: 1 1 100%;
 		order: -1;
+	}
+	.col-repo,
+	.pr-repo,
+	.col-status,
+	.pr-status,
+	.col-age,
+	.pr-age,
+	.col-action,
+	.pr-action-slot {
+		width: auto;
+	}
+	.pr-age {
+		align-items: flex-start;
+		text-align: left;
+	}
+	.pr-action-slot {
+		justify-content: flex-start;
 	}
 	.pr-title {
 		white-space: normal;
@@ -400,13 +507,6 @@
 	background: var(--red-600);
 	box-shadow: 0 0 0 3px var(--red-100);
 }
-.pr-num.is-warn {
-	color: var(--amber-800);
-	font-weight: 700;
-}
-.pr-title.is-warn {
-	color: var(--amber-800);
-}
 .ci-dot--on-dark {
 	background: var(--white);
 }
@@ -440,11 +540,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-.pr-date {
-	font-family: Space Grotesk;
-	font-weight: 500;
-	color: var(--text-faint);
 }
 .btn--review-pr {
 	padding: 6px 12px;
@@ -1882,4 +1977,44 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-family: Space Grotesk;
 	font-size: 11px;
 	margin-left: auto;
+}
+
+/* status hover detail — floating card for signals behind the worst-of pill */
+.pr-status[data-di] {
+	cursor: help;
+}
+.status-pop {
+	position: fixed;
+	z-index: 90;
+	display: none;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--box-border-radius, 12px);
+	box-shadow: 0 8px 28px var(--overlay-shadow);
+	padding: 10px 12px;
+	min-width: 220px;
+	max-width: 320px;
+}
+.status-pop.is-open {
+	display: block;
+}
+.status-pop-row {
+	display: flex;
+	gap: 8px;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--text-primary);
+}
+.status-pop-row + .status-pop-row {
+	margin-top: 4px;
+}
+.status-pop-label {
+	flex: none;
+	width: 44px;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	padding-top: 2px;
 }
