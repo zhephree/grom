@@ -809,7 +809,7 @@ export async function renderBug() {
 	const introducedHtml = bug.introducedIn
 		? `${esc(bug.introducedIn.sha || '').slice(0, 7)} by ${esc(bug.introducedIn.author || '')}`
 		: '';
-	let h = `<div class="x-bug-05"><button class="btn" id="backBtn">← Queue</button></div>`;
+	let h = '';
 	h += `<div class="x-bug-10"><div class="x-bug-11"><div class="x-bug-12">${badgeHtml}<span class="x-bug-06" id="bugRepoBtn"><span class="x-bug-07"></span><span class="x-bug-08">${esc(repoName)}</span></span><span class="x-bug-13">${esc(bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file')} · ${esc(age)} · ${esc(fmtAge(bug.createdAt))}</span></div><div class="x-bug-14">${esc(bug.title || 'Bug')}</div><div class="x-bug-12"><span class="x-bug-15" title="${esc(bug.id)}">${esc(bug.id)}</span>${introducedHtml ? `<span class="x-bug-16">·</span><span class="x-bug-17">introduced ${introducedHtml}</span>` : ''}</div></div></div>`;
 	const isScanBug =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
@@ -858,7 +858,7 @@ export async function renderBug() {
 	const _moreHtml = _moreItems
 		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn btn--caret" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">Edit</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
 		: '';
-	h += `<div class="x-bug-23">${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span></div>`;
+	h += `<div class="x-bug-23"><button class="btn" id="backBtn">← Queue</button>${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span></div>`;
 	const renderedMd = mdToHtml(bug.summary || '');
 	const isScanDetail =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');

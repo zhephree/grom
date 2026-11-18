@@ -93,6 +93,8 @@ function renderInner() {
 	S._lastRenderPR = S.selectedPR;
 	S._lastRenderBug = S.selectedBugId;
 	S._lastRenderRepo = S.selectedRepo;
+	// per-view styling hook (e.g. bug view slims the global topbar)
+	document.body.dataset.view = S.view;
 	// GROM-19: filter disclosure is queue-only and must not survive navigation
 	if (navChanged)
 		document.getElementById('filterPanel')?.classList.remove('is-visible');

@@ -67,15 +67,6 @@
 	color: var(--banner-error-text-color);
 	padding: 12px;
 }
-.x-bug-05 {
-	align-items: center;
-	box-sizing: border-box;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-	max-width: 100%;
-	padding: 8px 24px;
-}
 .x-bug-06 {
 	align-items: center;
 	background: var(--button-primary-background-color);
@@ -162,7 +153,7 @@
 	flex-shrink: 0;
 }
 .x-bug-17 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	min-width: 0;
@@ -182,7 +173,7 @@
 	padding: 6px 12px;
 }
 .x-bug-25 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	margin-left: auto;
@@ -308,7 +299,7 @@
 	min-width: 0;
 }
 .x-bug-45 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 13px;
 }
@@ -490,7 +481,7 @@
 	white-space: pre-wrap;
 }
 .x-bug-74 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: JetBrains Mono;
 	font-size: 11px;
 	line-height: 16px;
@@ -725,4 +716,19 @@
 }
 .x-bug-03b {
 	padding: 0 24px 24px;
+}
+
+/* secondary labels whisper: Description/Autofix stay uppercase, everything
+   else drops to sentence case so the page has two label volumes, not one */
+.bug-timeline-head .filter-label,
+.bug-timeline-head .meta,
+.x-bug-53 .filter-label,
+.x-bug-53 .x-bug-55 {
+	text-transform: none;
+	letter-spacing: 0;
+	font-weight: 500;
+}
+.bug-timeline-head .meta,
+.x-bug-53 .filter-label {
+	color: var(--text-muted);
 }
