@@ -2204,7 +2204,7 @@ export function openDeployModal(repo) {
 		} catch { return 'github'; }
 	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono x-repo-10">${esc(cmd)}</div><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label></div>`;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono x-repo-10">${esc(cmd)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
 	const _modalDeploy = document.getElementById('modal');
 	_modalDeploy.classList.add('is-drawer');
 	_modalDeploy.classList.add('open');

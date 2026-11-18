@@ -1810,7 +1810,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	margin-top: 10px;
 }
 .pr-action-text {
 	width: 100%;

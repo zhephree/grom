@@ -100,7 +100,7 @@ export function isCreateFormDirty() {
 export function modalHeaderHtml(title, provider) {
 	const pill = provider ? `<span class="modal-provider-pill">${esc(provider)}</span>` : '';
 	if (!pill) return `<h3 class="modal-title">${esc(title)}</h3>`;
-	return `<div class="modal-header-row"><h3 class="modal-title" style="margin:0;">${esc(title)}</h3>${pill}</div>`;
+	return `<div class="modal-header-row"><h3 class="modal-title">${esc(title)}</h3>${pill}</div>`;
 }
 
 export function closeModalWithDrawer() {
