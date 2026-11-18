@@ -592,7 +592,7 @@
 	min-width: 0;
 }
 #app {
-	overflow-x: hidden;
+	overflow-x: clip;
 }
 
 /* queue meta in mono + secondary for AA (was muted/faint ~3.8:1).

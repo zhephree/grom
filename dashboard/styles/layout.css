@@ -252,9 +252,6 @@
 	position: sticky;
 	top: var(--header-height);
 	align-self: flex-start;
-	max-height: calc(100vh - var(--header-height));
-	min-height: calc(100vh - var(--header-height));
-	overflow: auto;
 }
 .footer {
 	padding: 12px 28px;

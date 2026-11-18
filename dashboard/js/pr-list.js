@@ -562,10 +562,7 @@ export function renderPRsList() {
 	if (S.globalRepo != null) h += `<div id="createPrSlot"></div>`;
 	h += '<div class="list-card">';
 	h +=
-		'<div class="list-head"><span class="filter-label">Open PRs · ' +
-		all.length +
-		(all.length !== allRaw.length ? ' / ' + allRaw.length : '') +
-		'</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option></select></div></div>';
+		'<div class="list-head"><span class="filter-label">Open PRs</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option></select></div></div>';
 	// bulk action bar
 	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
 	h +=
@@ -653,7 +650,7 @@ export function renderPRsList() {
 		h += '</div>';
 	} else {
 		h +=
-			'<span class="bulk-hint">tick PRs to merge multiple at once — green gate applies unless you force</span>';
+			'<span class="bulk-hint">tick rows to bulk-merge · green gate applies</span>';
 	}
 	h += '</div>';
 	h +=

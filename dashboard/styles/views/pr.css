@@ -1157,21 +1157,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	padding: 40px;
 	text-align: center;
 }
-.x-pr-14 {
-	align-items: center;
-	background: var(--surface-background);
-	border-bottom: 1px solid var(--border-default);
-	display: flex;
-	gap: 10px;
-	padding: 10px 28px;
-}
-.x-pr-15 {
-	color: var(--gray-300);
-}
-.x-pr-16 {
-	font-size: 13px;
-	font-weight: 700;
-}
 .x-pr-17 {
 	margin-left: auto;
 }
@@ -1234,13 +1219,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 600;
-	text-decoration: none;
-}
-.x-pr-26 {
-	color: var(--link-color);
-	font-family: Space Grotesk;
-	font-size: 11px;
-	font-weight: 500;
 	text-decoration: none;
 }
 .x-pr-27 {
@@ -1352,15 +1330,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-family: Space Grotesk;
 	font-size: 10px;
 	text-align: center;
-}
-.x-pr-44 {
-	display: flex;
-	gap: 8px;
-	margin-top: 6px;
-}
-.x-pr-45 {
-	flex: 1;
-	justify-content: center;
 }
 .x-pr-46 {
 	background: var(--amber-50);
@@ -1709,18 +1678,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	background: var(--amber-300);
 }
 
-/* PR lifecycle card — sits between merge (step 1) and deploy (step 2) */
-.lifecycle-card {
-	border-style: dashed;
-}
-.lifecycle-card.is-disabled {
-	opacity: 0.62;
-}
-.lifecycle-card .rail-btn-row {
-	display: flex;
-	gap: 8px;
-	margin-top: 8px;
-}
 .btn--destructive {
 	background: var(--button-danger-background);
 	color: var(--button-danger-text);
@@ -1874,4 +1831,55 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-comment-body {
 	font-size: 12px;
 	color: var(--text-secondary);
+}
+
+/* PR calm pass — info cards go quiet (stepper + alert states keep weight) */
+.risk-card--low,
+.risk-card--medium,
+.risk-card--high {
+	background: transparent;
+	border-color: transparent;
+}
+.check-card:not(.is-fail):not(.is-pending) {
+	background: transparent;
+	border-color: transparent;
+}
+.mini-card {
+	background: transparent;
+	border-color: transparent;
+}
+
+/* secondary labels whisper: Description stays uppercase, rail + timeline drop to sentence case */
+.risk-card-head .filter-label,
+.mini-card .filter-label,
+.pr-timeline-head .filter-label {
+	text-transform: none;
+	letter-spacing: 0;
+	font-weight: 500;
+}
+.pr-timeline-head .x-pr-30 {
+	color: var(--text-muted);
+}
+
+/* PR action toolbar under the title — mirrors the bug toolbar */
+.x-pr-44 {
+	align-items: center;
+	background: var(--surface-background);
+	border-bottom: 1px solid var(--border-default);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 8px 24px;
+}
+.x-pr-44 .x-pr-17 {
+	margin-left: 0;
+}
+.x-pr-44 .merge-btn {
+	width: auto;
+}
+.x-pr-45 {
+	color: var(--text-muted);
+	font-family: Space Grotesk;
+	font-size: 11px;
+	margin-left: auto;
 }

@@ -135,13 +135,12 @@ export async function renderPR() {
 		const _scm = repoState.scm || _sh.scm || 'github';
 		const _host = repoState.host || _sh.host || null;
 		const _prUrl = scmPrUrl(repo, prNum, _scm, _host);
-		const _repoUrl = scmRepoUrl(repo, _scm, _host);
 		const _hostLabel = scmLabel(_scm);
 		const _linkedBug = prLinkedBugIdOf(pr, _scm);
 		const _linkedIssues = prLinkedIssueIdsOf(pr);
-		let h = `<div class="x-pr-14"><button class="btn" id="backBtn">← PRs</button><span class="meta">PRs</span><span class="x-pr-15">→</span><span class="x-pr-16">PR review</span><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div>`;
+		let h = '';
 		h += `<div class="x-pr-18"><div class="x-pr-19">`;
-		h += `<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
+		h += `<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23" title="worktree: ~/.cache/grom/worktrees/${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))}">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
 			if (!_linkedIssues.length) return '';
 			return (
 				' · ' +
@@ -187,8 +186,43 @@ export async function renderPR() {
 				badgeHtml +
 				`<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ↗</a>`
 			);
-		})()}<a class="x-pr-26" href="${esc(_repoUrl)}" target="_blank">View repo ↗</a></div><div class="x-pr-27">${esc(pr.title)}</div><div class="x-pr-23">fix/${_linkedBug || pr.headRefName} · worktree: ~/.cache/grom/worktrees/${repo.split('/')[1]}/${_linkedBug || pr.number}</div></div></div>`;
+		})()}</div><div class="x-pr-27">${esc(pr.title)}</div></div></div>`;
 		h += `</div></div>`;
+		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
+		const isDraft = !!pr.isDraft;
+		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
+		const ciDisplay =
+			pr.ci === 'unknown'
+				? 'no checks'
+				: ciOk
+					? 'CI passing'
+					: 'CI ' + pr.ci;
+		const _mergeCfg = getMergeCfg(repo);
+		const _blockedByReview =
+			_mergeCfg.blockOnChangesRequested &&
+			String(pr.reviewDecision || '').toUpperCase() ===
+				'CHANGES_REQUESTED';
+		const canMerge =
+			!isMerged &&
+			!isDraft &&
+			pr.mergeable !== 'CONFLICTING' &&
+			!_blockedByReview;
+		// action toolbar under the title — mirrors the bug toolbar (view link,
+		// lifecycle actions, primary last). The rail stepper keeps its own copies.
+		const _tbState =
+			String(pr.state || 'OPEN').toUpperCase() === 'DECLINED'
+				? 'CLOSED'
+				: String(pr.state || 'OPEN').toUpperCase();
+		const _tbCloseLabel = _scm === 'bitbucket' ? 'Decline' : 'Close';
+		const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
+		const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
+		if (isMerged) {
+			h += `<div class="x-pr-44"><button class="btn" id="backBtn">← PRs</button><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><span class="x-pr-45">merged</span></div>`;
+		} else if (_tbState === 'CLOSED') {
+			h += `<div class="x-pr-44"><button class="btn" id="backBtn">← PRs</button><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn primary" id="reopenBtnTop">Reopen</button></div>`;
+		} else {
+			h += `<div class="x-pr-44"><button class="btn" id="backBtn">← PRs</button><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn danger" id="closeBtnTop">${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop">Request changes</button><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtnTop" ${canMerge ? '' : 'disabled'}>Merge</button><span class="x-pr-45">${esc(ciDisplay)} · ${esc(pr.mergeable || 'unknown')}${_reviewSuffix}</span></div>`;
+		}
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';
 		if (pr.body) {
@@ -198,7 +232,6 @@ export async function renderPR() {
 				`<div class="x-pr-28">` +
 				`<div class="x-pr-29">` +
 				`<span class="filter-label">Description</span>` +
-				`<span class="x-pr-30">rendered markdown · ${pr.body.length} chars</span>` +
 				`<span class="x-pr-31">` +
 				`<a class="x-pr-32" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>` +
 				`</span>` +
@@ -209,7 +242,7 @@ export async function renderPR() {
 					: '') +
 				`</div>`;
 		}
-		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="x-pr-30" id="prTimelineCount">expand to load</span><span class="x-pr-31"><span class="x-pr-32">read-only · no compose here</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="x-pr-37" role="status"><span class="spinner x-pr-38"></span><span>Loading conversation…</span></div></div></details>`;
+		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="x-pr-30" id="prTimelineCount">loading…</span><span class="x-pr-31"><span class="x-pr-32">read-only</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="x-pr-37" role="status"><span class="spinner x-pr-38"></span><span>Loading conversation…</span></div></div></details>`;
 		const _cacheKey = `${repo}:${prNum}`;
 		const _cached = window._diffCache && window._diffCache[_cacheKey];
 		const _cachedHtml = _cached
@@ -225,28 +258,6 @@ export async function renderPR() {
 		const _statDels = _cachedStats ? `−${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
 		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-head${descHtml ? ' is-spaced' : ''}"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30" id="diffFileCount">${_statFiles}</span><span class="x-pr-34" id="diffAddCount">${_statAdds}</span><span class="x-pr-35" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="x-pr-33">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="x-pr-36 diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37" role="status"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div>`;
-		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
-		const isDraft = !!pr.isDraft;
-		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
-		const ciDisplay =
-			pr.ci === 'unknown'
-				? 'no checks'
-				: ciOk
-					? 'CI passing'
-					: 'CI ' + pr.ci;
-		const ciColor =
-			pr.ci === 'unknown' ? '#9CA3AF' : ciOk ? '#059669' : '#F59E0B';
-		const _mergeCfg = getMergeCfg(repo);
-		const _blockedByReview =
-			_mergeCfg.blockOnChangesRequested &&
-			String(pr.reviewDecision || '').toUpperCase() ===
-				'CHANGES_REQUESTED';
-		const canMerge =
-			!isMerged &&
-			!isDraft &&
-			pr.mergeable !== 'CONFLICTING' &&
-			!_blockedByReview;
-		const hasConflict = !isMerged && pr.mergeable === 'CONFLICTING';
 		h += `<div class="right-rail">`;
 		{
 			const _riskHead = pr.headRefName || pr.branch || '';
@@ -292,15 +303,15 @@ export async function renderPR() {
 				return v === 'FAILURE' || v === 'FAILED' || v === 'ERROR';
 			}).length;
 			const headerText = !rollup.length
-				? 'Checks \u00b7 no checks'
+				? 'Checks'
 				: isFail
 					? `Checks \u00b7 ${failCount} failing`
 					: isPending
 						? 'Checks \u00b7 pending'
 						: `Checks \u00b7 ${rollup.length} passing`;
-			h += `<div class="${cardCls}"><div class="check-card-head">${esc(headerText)}${isFail ? `<span class="check-flag check-flag--fail">fail</span>` : isPending ? `<span class="check-flag check-flag--pending">pending</span>` : ''}<span class="check-ci">${esc(pr.ci || 'unknown')}</span></div>`;
+			h += `<div class="${cardCls}"><div class="check-card-head">${esc(headerText)}${isFail ? `<span class="check-flag check-flag--fail">fail</span>` : isPending ? `<span class="check-flag check-flag--pending">pending</span>` : ''}${rollup.length ? `<span class="check-ci">${esc(pr.ci || 'unknown')}</span>` : ''}</div>`;
 			if (!rollup.length) {
-				h += `<div class="check-empty">No checks reported</div>`;
+				h += `<div class="check-empty">None reported</div>`;
 			} else {
 				const orderForCheck = (c) => {
 					const s = (c.conclusion || c.state || '').toUpperCase();
@@ -397,7 +408,7 @@ export async function renderPR() {
 			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn">◐</span><div class="draft-main"><div class="draft-title">Draft — not mergeable</div><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span> · then you can merge</div></div></div>`;
 		}
 		if (isMerged) {
-			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd">gh pr merge ${pr.number} --squash</div></div></div>`;
+			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div></div></div>`;
 		} else {
 			// last merge attempt failed (recorded by openMergeModal) — flag it here
 			// so it's still visible after the modal closes
@@ -416,29 +427,14 @@ export async function renderPR() {
 			} catch {}
 			// unified disabled: same card/bubble/button treatment for 1/2/3
 			const isDisabled = !canMerge;
-			h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled ? ' is-faint' : ''}">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : ciDisplay + ' · ' + esc(pr.mergeable || 'unknown')}</div><div class="mono rail-step-cmd">${canMerge ? 'gh pr merge ' + pr.number + ' --squash' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label></div>`;
+			h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled ? ' is-faint' : ''}">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : ciDisplay + ' · ' + esc(pr.mergeable || 'unknown')}</div><div class="mono rail-step-cmd"${canMerge ? ` title="gh pr merge ${pr.number} --squash"` : ''}>${canMerge ? 'squash merge · ready' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label></div>`;
 		}
 		const deployEnabled = isMerged;
-		const prStateNorm =
-			String(pr.state || 'OPEN').toUpperCase() === 'DECLINED'
-				? 'CLOSED'
-				: String(pr.state || 'OPEN').toUpperCase();
-		const prScm = _scm;
-		const prCloseLabel = prScm === 'bitbucket' ? 'Decline' : 'Close';
-		const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
-		const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
-		if (prStateNorm === 'OPEN') {
-			h += `<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Open${_reviewSuffix}</div><div class="rail-step-ci">${prCloseLabel} without merging, or request changes</div></div><div class="rail-btn-row"><button class="btn danger" id="lifecycleClose">${prCloseLabel}</button><button class="btn" id="lifecycleReview">Request changes</button></div></div>`;
-		} else if (prStateNorm === 'CLOSED') {
-			h += `<div class="rail-step lifecycle-card"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · ${prScm === 'bitbucket' ? 'Declined' : 'Closed'}${_reviewSuffix}</div><div class="rail-step-ci">Reopen this PR without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="lifecycleReopen">Reopen</button></div></div>`;
-		} else {
-			h += `<div class="rail-step lifecycle-card is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">Lifecycle · Merged${_reviewSuffix}</div><div class="rail-step-ci is-faint">Merged PRs can't be reopened</div></div><div class="rail-btn-row"><button class="btn" id="lifecycleReopen" disabled>Reopen</button></div></div>`;
-		}
 		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${deployEnabled ? ' step-num--light' : ' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? 'streams stdout/stderr live · failure stops the chain' : 'Available after merge'}</div></div></div>`;
 		const closeEnabled =
 			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
 		h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub">${esc(_linkedBug ? `close ${_linkedBug} --state resolved` : 'no linked bug on this PR')}${_linkedIssues.length ? ` · Closes ${_linkedIssues.map((n) => '#' + n).join(' ')}` : ''}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
-		h += `<div class="x-pr-44"><a class="btn x-pr-45" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a></div></div></div>`;
+		h += `</div></div>`;
 		$app.innerHTML = h;
 		scheduleDockUpdate();
 		bindDiffWrapToggle();
@@ -551,19 +547,24 @@ export async function renderPR() {
 			.getElementById('railClose')
 			?.addEventListener('click', () => openCloseModal(_linkedBug, repo));
 		document
-			.getElementById('lifecycleClose')
+			.getElementById('mergeBtnTop')
+			?.addEventListener('click', () =>
+				openMergeModal(repo, prNum, _linkedBug),
+			);
+		document
+			.getElementById('closeBtnTop')
 			?.addEventListener('click', () =>
 				openPrActionModal(repo, prNum, 'close', _linkedBug),
 			);
 		document
-			.getElementById('lifecycleReopen')
-			?.addEventListener('click', () =>
-				openPrActionModal(repo, prNum, 'reopen', _linkedBug),
-			);
-		document
-			.getElementById('lifecycleReview')
+			.getElementById('reviewBtnTop')
 			?.addEventListener('click', () =>
 				openPrActionModal(repo, prNum, 'review', _linkedBug),
+			);
+		document
+			.getElementById('reopenBtnTop')
+			?.addEventListener('click', () =>
+				openPrActionModal(repo, prNum, 'reopen', _linkedBug),
 			);
 		const autofixBtn = document.getElementById('autofixConflictBtn');
 		// Clear any intervals leaked from a previous PR detail render (stale closure would
@@ -2350,13 +2351,13 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 			return;
 		}
 		const alreadyMsg = (kind) => `Already ${kind} — refreshed.`;
-		const disableLifecycle = (hint) => {
+		const disableToolbar = (hint) => {
 			const ids =
 				action === 'close'
-					? ['lifecycleClose', 'lifecycleReview']
+					? ['closeBtnTop', 'reviewBtnTop']
 					: action === 'reopen'
-						? ['lifecycleReopen']
-						: ['lifecycleReview'];
+						? ['reopenBtnTop']
+						: ['reviewBtnTop'];
 			for (const id of ids) {
 				const el = document.getElementById(id);
 				if (el) {
@@ -2365,7 +2366,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 					el.title = hint;
 				}
 			}
-			const ci = document.querySelector('.lifecycle-card .rail-step-ci');
+			const ci = document.querySelector('.x-pr-44 .x-pr-45');
 			if (ci) {
 				ci.classList.add('is-faint');
 				ci.textContent = hint;
@@ -2386,7 +2387,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 			S.view = 'pr';
 			await renderPR();
 			updateChrome();
-			disableLifecycle(hint || alreadyMsg(kind));
+			disableToolbar(hint || alreadyMsg(kind));
 		};
 		// Preflight (client) — cached state may be ~60s stale, so toast says refreshed + unconditional reload
 		try {
