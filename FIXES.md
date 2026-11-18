@@ -2,6 +2,18 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-18 — status route used repo primary, so union bugs reset on refresh (GROM-42)
+
+`POST /api/bugs/:id/status` resolved the provider from the repo's primary `bugs` source. On a detail-primary repo (the default), setting a `grom-*` id's status went to `DetailBugs.updateBug`, which wrote an overlay the grom store never reads. The response was 200 with the new status so the UI patched optimistically — then the next overview rebuild read the untouched store and the pill flipped back to open.
+
+Fixed: route by `inferSourceFromBugId` first (grom/gh/forgejo/detail own their ids; `scan-*` 400s), repo primary only as fallback. Same class of bug by accident worked for `gh-*` ids (detail wrote the overlay under the same key the github read path merges). Regression test posts a grom-id status against a detail-primary repo and reads it back from the store.
+
+## 2026-11-18 — forgejo createBug passed a Promise as the API base (found during GROM-42)
+
+`ForgejoBugs.createBug` called the async `resolveForgejoBase(repo, opts.config)` without `await`, then fed the result into `forgejoApiUrl(base, ...)` which calls `base.replace` — a Promise has no `.replace`, so every forgejo issue create threw into the `catch` and came back `PROVIDER_ERROR`. Every other call site awaits it; create was the only one that didn't.
+
+Fixed: `await resolveForgejoBase(repo, opts.config || opts)` in createBug (falls back to full opts so `host`/`repoPath` hints still work when config isn't threaded through). No new test — the GROM-42 `test/bugs-status.test.mjs` forgejo dryRun path exercises the module, and create itself needs a live instance.
+
 ## 2026-11-12 — Jev answered every batch "uncertain", so every batch paid for a second model (GROM-11)
 
 `scan.log` had 942 `jev custom uncertain noul in batch` lines against 4 successes. Every one retried through `scan.model`, so each scan was billed twice.

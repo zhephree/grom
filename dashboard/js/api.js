@@ -120,6 +120,23 @@ export async function promoteIssue(id, repo, opts = {}) {
 	return j;
 }
 
+// GROM-42: free status transition on any bug source (grom/issues PATCH for
+// grom ids, provider updateBug with label surgery + overlay fallback for
+// github/forgejo/detail). Returns {bug, warning}.
+export async function updateBugStatus(repo, bugId, status) {
+	const r = await fetch(`/api/bugs/${encodeURIComponent(bugId)}/status`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, status }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok)
+		throw Object.assign(new Error(j.error || 'status update failed'), {
+			code: j.code,
+		});
+	return j;
+}
+
 // credentials wrapper — ensure cookies sent
 (function () {
 	const orig = window.fetch;

@@ -1,6 +1,6 @@
 // issue-autocomplete.js — # and provider-prefix autocomplete at cursor in body
 import { S } from './state.js';
-import { esc, badge, labelsHtml } from './utils.js';
+import { esc, badge, labelsHtml, isTerminalStatus } from './utils.js';
 
 let overlay = null;
 let active = null; // { textarea, repo, selectedIdx, filtered, token }
@@ -262,9 +262,14 @@ function renderOverlay(filtered, selectedIdx) {
 		.map((b, i) => {
 			const sel = i === selectedIdx ? ' is-selected' : '';
 			const aria = i === selectedIdx ? ' aria-selected="true"' : '';
+			const raw = String(b.status || '').toLowerCase();
+			const isScan =
+				b.source === 'scan' || String(b.id || '').startsWith('scan-');
 			const closed =
-				String(b.status || '').toLowerCase() !== 'open' &&
-				String(b.status || '').toLowerCase() !== 'pending';
+				b.status != null &&
+				(isScan
+					? raw !== 'open' && raw !== 'pending'
+					: isTerminalStatus(raw));
 			const cls = closed ? ' is-closed' : '';
 			return `<button type="button" role="option" data-issue-pick="${esc(b.id)}" class="issue-ac__row${sel}${cls}"${aria}><span class="issue-ac__id">${esc(b.id)}</span>${closed ? `<span class="issue-ac__closed">closed</span>` : `<span class="issue-ac__prio">${badge(b)}</span>`}<span class="issue-ac__title">${esc((b.title || '').slice(0, 48))}</span>${labelsHtml(b.labels, 2) ? `<span class="issue-ac__labels">${labelsHtml(b.labels, 2)}</span>` : ''}</button>`;
 		})

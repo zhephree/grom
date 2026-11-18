@@ -64,6 +64,15 @@
 .table-head .col-prio {
 	width: auto;
 }
+/* pr.css loads after layout.css and redefines bare .col-* widths for the
+   PR table — scope the queue header back to its row widths so each header
+   text lines up with its data cells. */
+.table-head .col-status {
+	width: 104px;
+}
+.table-head .col-action {
+	width: 210px;
+}
 .row-repo {
 	width: 140px;
 	display: flex;
@@ -123,6 +132,13 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 4px;
+	min-width: 0;
+}
+.row-status {
+	width: 104px;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
 	min-width: 0;
 }
 .row-age {
@@ -371,6 +387,9 @@
 		flex: 1 1 120px;
 	}
 	.row-id {
+		width: auto;
+	}
+	.row-status {
 		width: auto;
 	}
 	.row-age {

@@ -12,10 +12,12 @@ import {
 	prLinkedIssueIdsOf,
 	stripAnsi,
 	labelsHtml,
+	isTerminalStatus,
 } from './utils.js';
 import {
 	fetchBugComments,
 	updateIssue,
+	updateBugStatus,
 	stageAttachment,
 	removeStagedAttachment,
 } from './api.js';
@@ -33,11 +35,7 @@ import {
 } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks } from './tasks.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
-import {
-	openDrawer,
-	closeDrawer,
-	modalHeaderHtml,
-} from './modal-drawer.js';
+import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 
 function loadComboHist(key) {
 	try {
@@ -815,8 +813,13 @@ export async function renderBug() {
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const _isAutofixing = S.autofixRunning.has(bug.id);
 	const _bugStatus = String(bug.status || bug.state || 'open').toLowerCase();
+	// Scan findings keep their own lifecycle (staged/promoted) — only real
+	// issue sources use the GROM-42 terminal set.
 	const _isClosedBug =
-		bug.status != null && _bugStatus !== 'open' && _bugStatus !== 'pending';
+		bug.status != null &&
+		(isScanBug
+			? _bugStatus !== 'open' && _bugStatus !== 'pending'
+			: isTerminalStatus(_bugStatus));
 	const _autoFixBtnHtml = _isAutofixing
 		? `<button class="btn af-btn is-busy" id="autoFixBtn" disabled title="Autofix is running"><span class="spinner"></span> Autofixing…</button>`
 		: `<button class="btn af-btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR">Auto-fix</button>`;
@@ -831,7 +834,7 @@ export async function renderBug() {
 		_lastCloseState === 'dismissed' ? 'Dismissed' : 'Resolved';
 	const _splitHtml = _isClosedBug
 		? `<button class="btn primary" id="bugReopenBtnTop" ${_isAutofixing ? 'disabled' : ''}>Reopen</button>`
-		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : ''}>Close · ${_closeLabel}</button><button class="btn btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="More close options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu"><button role="menuitem" data-state="resolved">✓ Resolved — fixed</button><button role="menuitem" data-state="dismissed">⊘ Dismissed — won't fix</button></div></div>`;
+		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : ''}>Close · ${_closeLabel}</button><button class="btn btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="Status options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu">${isScanBug ? '' : `<button role="menuitem" data-status="in_progress">In Progress</button><button role="menuitem" data-status="blocked">Blocked</button><button role="menuitem" data-status="in_review">In Review</button><button role="menuitem" data-status="open">Open</button>`}<button role="menuitem" data-state="resolved">✓ Resolved — fixed</button><button role="menuitem" data-state="dismissed">⊘ Dismissed — won't fix</button></div></div>`;
 	const _scanCta = _isAutofixing
 		? isScanBug
 			? `<button class="btn primary btn--promote is-off" id="scanPromoteBtn" disabled>Promote to issue</button>`
@@ -1052,6 +1055,39 @@ export async function renderBug() {
 		item.addEventListener('click', () => {
 			_toggleBugMenuRef(false);
 			openBugCloseModal(bug.id, repoName, item.dataset.state);
+		});
+	});
+	_closeMenu?.querySelectorAll('[data-status]').forEach((item) => {
+		item.addEventListener('click', async () => {
+			_toggleBugMenuRef(false);
+			item.disabled = true;
+			try {
+				const j = await updateBugStatus(
+					repoName,
+					bug.id,
+					item.dataset.status,
+				);
+				if (j.warning) showToast(j.warning, 3500);
+				else
+					showToast(
+						`Status → ${item.dataset.status.replace(/_/g, ' ')}`,
+						2200,
+					);
+				try {
+					patchIssueInOverview(repoName, {
+						id: bug.id,
+						status: item.dataset.status,
+					});
+					bug.status = item.dataset.status;
+					if (bug.raw) bug.raw.status = item.dataset.status;
+					updateChrome();
+					renderBug();
+				} catch {}
+			} catch (e) {
+				showToast(e.message || 'status update failed', 3500);
+			} finally {
+				item.disabled = false;
+			}
 		});
 	});
 	document

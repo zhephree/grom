@@ -27,6 +27,77 @@ export function badge(b) {
 	if (p === 'P3') return `<div class="badge p3">P3</div>`;
 	return `<div class="badge none">none${sec ? ' · SEC' : ''}</div>`;
 }
+// GROM-42 statuses. Client mirror of lib/issues/status.mjs (dashboard can't
+// import node code) — canonical snake_case, tolerant input, open fallback.
+export const STATUSES = [
+	'open',
+	'in_progress',
+	'blocked',
+	'in_review',
+	'resolved',
+	'dismissed',
+];
+const STATUS_ALIASES = {
+	open: 'open',
+	in_progress: 'in_progress',
+	'in-progress': 'in_progress',
+	'in progress': 'in_progress',
+	inprogress: 'in_progress',
+	blocked: 'blocked',
+	block: 'blocked',
+	in_review: 'in_review',
+	'in-review': 'in_review',
+	'in review': 'in_review',
+	review: 'in_review',
+	resolved: 'resolved',
+	resolve: 'resolved',
+	closed: 'resolved',
+	done: 'resolved',
+	fixed: 'resolved',
+	dismissed: 'dismissed',
+	dismiss: 'dismissed',
+	wontfix: 'dismissed',
+	'wont fix': 'dismissed',
+	"won't fix": 'dismissed',
+};
+export function normStatus(s) {
+	const k = String(s ?? '')
+		.trim()
+		.toLowerCase();
+	return STATUS_ALIASES[k] || 'open';
+}
+export function isTerminalStatus(s) {
+	const n = normStatus(s);
+	return n === 'resolved' || n === 'dismissed';
+}
+// Sort rank follows the STATUSES workflow order: actives first, terminals last.
+export function statusRank(s) {
+	return STATUSES.indexOf(normStatus(s));
+}
+const STATUS_LABEL = {
+	open: 'Open',
+	in_progress: 'In Progress',
+	blocked: 'Blocked',
+	in_review: 'In Review',
+	resolved: 'Resolved',
+	dismissed: 'Dismissed',
+};
+// GROM-42 statuses pass unknown scan states (staged/promoted/pr-open)
+// through with their own pill instead of mislabeling them Open.
+const SCAN_STATUS_LABEL = {
+	staged: 'Staged',
+	promoted: 'Promoted',
+	'pr-open': 'PR open',
+};
+export function statusBadge(status) {
+	const raw = String(status ?? '')
+		.trim()
+		.toLowerCase();
+	if (SCAN_STATUS_LABEL[raw])
+		return `<span class="badge st-${raw.replace(/-/g, '')}">${SCAN_STATUS_LABEL[raw]}</span>`;
+	const n = normStatus(status);
+	return `<span class="badge st-${n}">${STATUS_LABEL[n]}</span>`;
+}
 // Queue IDs in one voice: GH-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,
 // DETAIL-cc02. Raw ids stay in data attributes / titles; this is display only.
 export function normBugId(id) {

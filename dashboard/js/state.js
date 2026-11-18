@@ -64,6 +64,14 @@ export const S = {
 	filterState: {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
 		sources: new Set(['detail', 'github', 'forgejo', 'scan', 'grom']),
+		statuses: new Set([
+			'open',
+			'in_progress',
+			'blocked',
+			'in_review',
+			'resolved',
+			'dismissed',
+		]),
 		labels: new Set(),
 		secOnly: false,
 		excludeSec: false,
