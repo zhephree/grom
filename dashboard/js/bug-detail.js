@@ -732,21 +732,31 @@ export async function renderBug() {
 				hint && hint.includes('/')
 					? `?repo=${encodeURIComponent(hint)}`
 					: '';
-			const r = await fetch(
-				`/api/bugs/${encodeURIComponent(bugId)}${qs}`,
-			);
-			if (r.ok) bug = await r.json();
+			const ctrl = new AbortController();
+			const timer = setTimeout(() => ctrl.abort(), 8000);
+			try {
+				const r = await fetch(
+					`/api/bugs/${encodeURIComponent(bugId)}${qs}`,
+					{ signal: ctrl.signal },
+				);
+				if (r.ok) bug = await r.json();
+			} finally {
+				clearTimeout(timer);
+			}
 		} catch {}
 	}
 	// user navigated away (or into another bug) while the fetch was in flight — don't clobber the new S.view
 	if (myGen !== S.bugPollGen || S.view !== 'bug' || S.selectedBugId !== bugId)
 		return;
 	if (!bug) {
-		$app.innerHTML = `<div class="x-bug-01"><button class="btn" id="backBtn">← Queue</button></div><div class="x-bug-03"><div class="x-bug-04">Bug ${esc(bugId)} not found</div></div>`;
+		$app.innerHTML = `<div class="x-bug-01"><button class="btn" id="backBtn">← Queue</button></div><div class="x-bug-03"><div class="x-bug-04">Bug ${esc(bugId)} not found — it may have been closed or pruned.</div><div class="x-bug-03b"><button class="btn" id="bugRetryBtn">Retry</button></div></div>`;
 		document.getElementById('backBtn').addEventListener('click', () => {
 			S.view = 'queue';
 			pushUrl();
 			render();
+		});
+		document.getElementById('bugRetryBtn').addEventListener('click', () => {
+			renderBug();
 		});
 		return;
 	}
@@ -796,12 +806,11 @@ export async function renderBug() {
 		? new Date(bug.createdAt).toISOString().slice(0, 10)
 		: '—';
 	const badgeHtml = badge(bug);
-	const fileAge = `${esc(bug.filePath || 'no file')} · ${esc(age)} · ${fmtAge(bug.createdAt)}`;
 	const introducedHtml = bug.introducedIn
 		? `${esc(bug.introducedIn.sha || '').slice(0, 7)} by ${esc(bug.introducedIn.author || '')}`
 		: '';
-	let h = `<div class="x-bug-05"><button class="btn" id="backBtn">← Queue</button><span class="x-bug-06" id="bugRepoBtn"><span class="x-bug-07"></span><span class="x-bug-08">${esc(repoName)}</span></span><a class="x-bug-09" href="https://github.com/${esc(repoName)}" target="_blank">View repo ↗</a></div>`;
-	h += `<div class="x-bug-10"><div class="x-bug-11"><div class="x-bug-12">${badgeHtml}<span class="x-bug-13">${esc(repoName)} · ${esc(bug.filePath || 'no file')} · ${esc(age)}</span></div><div class="x-bug-14">${esc(bug.title || 'Bug')}</div><div class="x-bug-12"><span class="x-bug-15">${esc(bug.id)}</span><span class="x-bug-16">·</span><span class="x-bug-17">${esc(fileAge)}${introducedHtml ? ' · introduced ' + introducedHtml : ''}</span></div></div><div class="x-bug-18">${badgeHtml}</div></div>`;
+	let h = `<div class="x-bug-05"><button class="btn" id="backBtn">← Queue</button></div>`;
+	h += `<div class="x-bug-10"><div class="x-bug-11"><div class="x-bug-12">${badgeHtml}<span class="x-bug-06" id="bugRepoBtn"><span class="x-bug-07"></span><span class="x-bug-08">${esc(repoName)}</span></span><span class="x-bug-13">${esc(bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file')} · ${esc(age)} · ${esc(fmtAge(bug.createdAt))}</span></div><div class="x-bug-14">${esc(bug.title || 'Bug')}</div><div class="x-bug-12"><span class="x-bug-15" title="${esc(bug.id)}">${esc(bug.id)}</span>${introducedHtml ? `<span class="x-bug-16">·</span><span class="x-bug-17">introduced ${introducedHtml}</span>` : ''}</div></div></div>`;
 	const isScanBug =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const _isAutofixing = S.autofixRunning.has(bug.id);
@@ -847,7 +856,7 @@ export async function renderBug() {
 			: `<button role="menuitem" id="gromEditBtn">Edit</button>`;
 	const _moreItems = `${_gromEditHtml}${_gromPromoteHtml}`;
 	const _moreHtml = _moreItems
-		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">···</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
+		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn btn--caret" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">Edit</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
 		: '';
 	h += `<div class="x-bug-23">${linkedShown[0]?.url ? `<a class="btn x-bug-24" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}<span class="x-bug-25">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span></div>`;
 	const renderedMd = mdToHtml(bug.summary || '');
@@ -863,7 +872,7 @@ export async function renderBug() {
 		isScanDetail && bug.raw?.skippedDueToManualPR
 			? `<div class="x-bug-33"><span class="x-bug-34">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span class="x-bug-32">${esc(bug.raw.file || bug.filePath || '')}</span><button class="btn primary x-bug-35" id="forcePrBtn">Force PR</button></div>`
 			: '';
-	const timelineHtml = `<details class="bug-timeline" id="bugTimeline"><summary class="bug-timeline-head"><span class="filter-label">Conversation</span><span class="meta" id="bugTimelineCount">expand to load</span><span class="meta">read-only · no compose here</span></summary><div class="bug-timeline-body" id="bugTimelineBody"><span class="spinner"></span> Loading conversation…</div></details>`;
+	const timelineHtml = `<details class="bug-timeline" id="bugTimeline"><summary class="bug-timeline-head"><span class="filter-label">Conversation</span><span class="meta" id="bugTimelineCount">loading…</span><span class="meta">read-only</span></summary><div class="bug-timeline-body" id="bugTimelineBody"><span class="spinner"></span> Loading conversation…</div></details>`;
 	const raw = _gromRaw;
 	const prompt = raw.prompt || bug.prompt;
 	const ctxb = raw.contextBundle || bug.contextBundle;
@@ -894,9 +903,10 @@ export async function renderBug() {
 	const lifecycleHtml = _isClosedBug
 		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div><div class="rail-step-ci">Reopen this bug without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
 		: '';
-	const labelsRowHtml = `<div class="x-bug-56"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtml(bug.labels) || '<span class="x-bug-59">—</span>'}</span></div>`;
-	h += `<div class="bug-detail-layout x-bug-36"><div class="x-bug-37"><div class="x-bug-38"><div class="x-bug-39"><span class="x-bug-40">Description</span><span class="x-bug-41">·</span><span class="x-bug-42">rendered markdown · ${(bug.summary || '').length} chars</span><a class="x-bug-43" href="https://github.com/${esc(repoName)}/issues" target="_blank">View raw ↗</a></div><div class="markdown x-bug-44">${renderedMd || '<span class="x-bug-45">No description</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div class="x-bug-46"><span class="x-bug-47">◈</span><div class="x-bug-48"><span class="x-bug-49">Worktree</span><span class="x-bug-50">~/.cache/grom/worktrees/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} · fix/${esc(bug.id.slice(0, 8))}</span></div><span class="x-bug-51">on demand</span></div><div id="wt-out" class="stream x-bug-52"></div></div><div class="bug-detail-rail x-bug-53"><div class="x-bug-54"><span class="x-bug-55">Properties</span><div class="x-bug-56"><span class="filter-label">ID</span><div class="x-bug-57"><span class="x-pr-40">${esc(bug.id)}</span><button type="button" class="x-bug-58" onclick="navigator.clipboard.writeText('${esc(bug.id)}')" aria-label="Copy bug ID">⧉</button></div></div><div class="x-bug-56"><span class="filter-label">File</span><span class="x-pr-40">${esc(bug.filePath || 'no file')}</span></div><div class="x-bug-56"><span class="filter-label">Introduced</span><span class="x-bug-32">${introducedHtml || '—'}</span></div><div class="x-bug-56"><span class="filter-label">Linked issue</span>${linkedShown.length ? linkedShown.map((li) => `<a class="x-pr-25" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="x-bug-59">No linked issue</span>'}</div><div class="x-bug-56"><span class="filter-label">Age</span><span class="x-pr-30">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div class="x-bug-56"><span class="filter-label">Repo</span><span class="x-bug-60">${esc(repoName)}</span></div>${labelsRowHtml}</div><div class="x-bug-61" id="nextStepsCard"><span class="x-bug-55">Next steps</span>${linkedPR ? `<div class="x-repo-12"><span class="x-bug-62">PR #${linkedPR.number} opened</span><button class="btn x-bug-63" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="x-bug-32">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : `<div class="x-bug-64">No PR yet. Auto-fix will create <span class="x-bug-65">fix/${esc(bug.id.slice(0, 8))}</span> and open a PR.</div>`}${lifecycleHtml}</div></div></div>`;
-	h += `<div class="x-bug-66"><div class="x-bug-67" id="autoFix-header"><span class="x-bug-55">Autofix</span><span class="x-bug-68" id="autoFix-status">idle</span><span class="x-bug-69" id="autoFix-spinner"><span class="spinner x-pr-05"></span></span><span class="x-bug-70" id="autoFix-step"></span><span class="x-bug-25">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><button class="x-bug-71" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">⏹</button><button type="button" class="x-bug-72" id="autoFix-toggle" aria-label="Collapse autofix log">−</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream x-bug-73"></div><div class="x-bug-74" id="autoFix-idle">No run yet. Click Auto-fix to start — live log will appear here.</div></div></div>`;
+	const labelsHtmlOut = labelsHtml(bug.labels);
+	const labelsRowHtml = labelsHtmlOut ? `<div class="x-bug-56"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>` : '';
+	h += `<div class="bug-detail-layout x-bug-36"><div class="x-bug-37"><div class="x-bug-38"><div class="x-bug-39"><span class="x-bug-40">Description</span>${linkedShown[0]?.url ? `<a class="x-bug-43" href="${esc(linkedShown[0].url)}" target="_blank">View issue ↗</a>` : ''}</div><div class="markdown x-bug-44">${renderedMd || '<span class="x-bug-45">No description yet</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div id="wt-out" class="stream x-bug-52"></div></div><div class="bug-detail-rail x-bug-53"><div class="x-bug-54"><span class="x-bug-55">Properties</span><div class="x-bug-56"><span class="filter-label">ID</span><div class="x-bug-57"><span class="x-pr-40 bug-id-trunc" title="${esc(bug.id)}">${esc(bug.id.length > 28 ? bug.id.slice(0, 16) + '…' + bug.id.slice(-6) : bug.id)}</span><button type="button" class="x-bug-58" onclick="navigator.clipboard.writeText('${esc(bug.id)}')" aria-label="Copy bug ID">⧉</button></div></div>${bug.filePath && bug.filePath !== 'no file' ? `<div class="x-bug-56"><span class="filter-label">File</span><span class="x-pr-40">${esc(bug.filePath)}</span></div>` : ''}${introducedHtml ? `<div class="x-bug-56"><span class="filter-label">Introduced</span><span class="x-bug-32">${introducedHtml}</span></div>` : ''}<div class="x-bug-56"><span class="filter-label">Linked issue</span>${linkedShown.length ? linkedShown.map((li) => `<a class="x-pr-25" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="x-bug-59">No linked issue</span>'}</div><div class="x-bug-56"><span class="filter-label">Age</span><span class="x-pr-30">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div class="x-bug-56"><span class="filter-label">Repo</span><a class="x-pr-25" href="https://github.com/${esc(repoName)}" target="_blank">${esc(repoName)} ↗</a></div>${labelsRowHtml}</div><div class="x-bug-61" id="nextStepsCard"><span class="x-bug-55">Next steps</span>${linkedPR ? `<div class="x-repo-12"><span class="x-bug-62">PR #${linkedPR.number} opened</span><button class="btn x-bug-63" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="x-bug-32">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : `<div class="x-bug-64" title="Auto-fix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Auto-fix will open one.</div>`}${lifecycleHtml}</div></div></div>`;
+	h += `<div class="x-bug-66"><div class="x-bug-67" id="autoFix-header"><span class="x-bug-55">Autofix</span><span class="x-bug-68" id="autoFix-status">idle</span><span class="x-bug-69" id="autoFix-spinner"><span class="spinner x-pr-05"></span></span><span class="x-bug-70" id="autoFix-step"></span><span class="x-bug-25" title="Worktree ~/.cache/grom/worktrees/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} — created on demand">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><button class="x-bug-71" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">⏹</button><button type="button" class="x-bug-72" id="autoFix-toggle" aria-label="Collapse autofix log">−</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream x-bug-73"></div><div class="x-bug-74" id="autoFix-idle">No run yet — press Auto-fix above to start.</div></div></div>`;
 	$app.innerHTML = h;
 	scheduleDockUpdate();
 	// fill in which agent Auto-fix will run (per-repo > defaults > opencode)
