@@ -75,6 +75,7 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-serve-host': 'serve.host',
 	'cfg-serve-port': 'serve.port',
 	'cfg-serve-token': 'serve.token',
+	'cfg-mcp-enabled': 'mcp.enabled',
 };
 export function configKeyForEl(el) {
 	const f = el.getAttribute && el.getAttribute('data-f');
@@ -605,7 +606,7 @@ export function cfgAutomationHtml() {
   <div class="x-config-86"><div class="config-card config-card--divided"><h4>Autofix agent</h4><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input x-config-49">${esc((curAgent.args || ['{prompt}']).join('\n'))}</textarea></div><div class="x-repo-13">${cfgLabel('cwd (blank = inherit grom’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd || '')}" placeholder="{worktree}" class="config-input"></div><div class="mono x-config-41">Placeholders:<br>${ph}</div><div class="x-config-21"><div>${cfgLabel('autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div><div class="x-config-21"><div>${cfgLabel('pr generate model (blank = autofix)')}<input id="cfg-defaults-prGenerateModel" value="${esc(dPrGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div><div>${cfgLabel('issue generate model (blank = autofix)')}<input id="cfg-defaults-issueGenerateModel" value="${esc(dIssueGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div></div></div>
   <div class="config-card config-card--divided"><h4>Generation templates</h4><div class="meta x-config-41">Markdown — shapes what the model writes when you hit Generate.</div><div>${cfgLabel('pr template')}<textarea id="cfg-tpl-pr" rows="8" class="config-input" placeholder="Leave blank for default — Summary / Changes / Testing"></textarea></div><div>${cfgLabel('issue template')}<textarea id="cfg-tpl-issues" rows="8" class="config-input" placeholder="Leave blank — Description / Expected / Repro"></textarea></div><div class="meta x-config-41">PR context: repo, head/base, log, stat, diff, autoCloses · Issue context: repo, title</div><div><button class="btn primary btn--slim" id="cfg-tpl-save">Save templates</button> <span class="meta" id="cfg-tpl-note"></span></div></div>
   <div class="config-card config-card--divided"><h4>Scan agent</h4><div>${cfgLabel('preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-scan-args" class="config-input x-config-22">${esc(scanAgentArgs)}</textarea></div><div class="mono x-config-41">Placeholders:<br>${scanPh}</div><div class="x-repo-13">${cfgLabel('scan model (dashed = inherit agent default)')}<input id="cfg-scan-model" value="${esc(scan.model || '')}" placeholder="agent default" class="config-input input--inherit"></div></div>
-  <div class="config-card config-card--divided"><h4>Verifier</h4><div class="x-config-21"><div>${cfgLabel('model')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel || '')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch !== false ? 'selected' : ''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch === false ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div><div class="x-config-21"><div>${cfgLabel('endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint || '')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv || '')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta x-config-25">leave blank to disable. Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div></div>
+  <div class="config-card config-card--divided"><h4>Verifier</h4><div class="x-config-21"><div>${cfgLabel('model')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel || '')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch !== false ? 'selected' : ''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch === false ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div><div class="x-config-21"><div>${cfgLabel('endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint || '')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv || '')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta x-config-25">leave blank to disable. Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div><div class="config-card config-card--divided"><h4>Agent skill</h4><div class="meta x-config-41">Installs the grom skill for your chosen autofix agent.</div><div><button class="btn primary btn--slim" id="cfg-skill-install">Install skill</button> <span class="meta" id="cfg-skill-note"></span></div></div></div>
 `;
 }
 
@@ -681,7 +682,9 @@ export function cfgNetworkHtml() {
 		.join('\n');
 	const tokenMasked = serve.token ? '••••••••••••••••' : '';
 	const tokenHasValue = !!serve.token;
-	return `<div class="config-section-head"><h2>Network</h2></div><div class="config-card config-card--divided"><div class="x-config-21"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host || '127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta x-config-34">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">GROM_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port || 4747))}" class="config-input"><div class="meta x-config-34"><span class="mono">GROM_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div><div class="x-config-15">${cfgLabel('serve.token')} <div class="x-repo-12"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? tokenMasked + ' (saved) — enter new to replace' : 'leave empty to disable — prefer GROM_TOKEN env (≥16 chars)'}" class="config-input x-config-35" autocomplete="off"><button class="btn x-config-36" id="cfg-serve-token-generate" type="button">Generate</button>${tokenHasValue ? `<label class="x-config-37"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}</div><div class="meta x-config-34">${tokenHasValue ? '<span class="x-config-38">● token set in file</span> — env <span class="mono">GROM_TOKEN</span> wins if set. Check clear + save to remove. <span class="mono">Generate</span> fills a 64-hex token — save to persist.' : 'Opt-in auth for VPS: all <span class="mono">/api/*</span> + dashboard require bearer or cookie except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates 64-hex (same as <span class="mono">openssl rand -hex 32</span>). Prefer <span class="mono">GROM_TOKEN</span> env over file.'} Direct loopback without proxy headers still bypasses.</div></div></div>`;
+	const mcp = S.configData.mcp || { enabled: true };
+	const mcpOn = mcp.enabled !== false;
+	return `<div class="config-section-head"><h2>Network</h2></div><div class="config-card config-card--divided"><div class="x-config-21"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host || '127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta x-config-34">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">GROM_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port || 4747))}" class="config-input"><div class="meta x-config-34"><span class="mono">GROM_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div><div class="x-config-15">${cfgLabel('serve.token')} <div class="x-repo-12"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? tokenMasked + ' (saved) — enter new to replace' : 'leave empty to disable — prefer GROM_TOKEN env (≥16 chars)'}" class="config-input x-config-35" autocomplete="off"><button class="btn x-config-36" id="cfg-serve-token-generate" type="button">Generate</button>${tokenHasValue ? `<label class="x-config-37"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}</div><div class="meta x-config-34">${tokenHasValue ? '<span class="x-config-38">● token set in file</span> — env <span class="mono">GROM_TOKEN</span> wins if set. Check clear + save to remove. <span class="mono">Generate</span> fills a 64-hex token — save to persist.' : 'Opt-in auth for VPS: all <span class="mono">/api/*</span> + dashboard require bearer or cookie except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates 64-hex (same as <span class="mono">openssl rand -hex 32</span>). Prefer <span class="mono">GROM_TOKEN</span> env over file.'} Direct loopback without proxy headers still bypasses.</div></div></div><div class="config-card x-config-15"><h4>MCP server</h4><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-mcp-enabled" aria-label="Enable MCP server" ${mcpOn ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${mcpOn ? 'Enabled' : 'Disabled'}</span></div><div class="meta x-config-34">When off, agents use the CLI instead.</div></div>`;
 }
 
 export function cfgNotifyHtml() {
@@ -1349,6 +1352,43 @@ export function wireConfigSection() {
 					if (btn) btn.disabled = false;
 				}
 			});
+		document
+			.getElementById('cfg-skill-install')
+			?.addEventListener('click', async () => {
+				const note = document.getElementById('cfg-skill-note');
+				const btn = document.getElementById('cfg-skill-install');
+				if (btn) btn.disabled = true;
+				if (note) note.textContent = 'Installing…';
+				try {
+					// use the currently selected autofix preset, else saved default
+					const sel =
+						document.getElementById('cfg-agent-preset')?.value;
+					const saved = S.configData?.defaults?.agent;
+					const agent =
+						sel && sel !== 'custom'
+							? sel
+							: typeof saved === 'string'
+								? saved
+								: saved?.command || 'opencode';
+					const r = await fetch('/api/skill/install', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ agent }),
+					});
+					const j = await r.json().catch(() => ({}));
+					if (note) {
+						if (r.ok)
+							note.textContent = `Installed ✓ ${j.path || ''}`;
+						else
+							note.textContent = `Install failed: ${(j.error || r.status).toString().slice(0, 160)}`;
+					}
+				} catch (e) {
+					if (note)
+						note.textContent = `Install failed: ${(e.message || String(e)).slice(0, 120)}`;
+				} finally {
+					if (btn) btn.disabled = false;
+				}
+			});
 	}
 	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
 		btn.addEventListener('click', async () => {
@@ -1949,6 +1989,9 @@ export async function saveConfigGlobal(opts = {}) {
 		// handle explicit clear: if token input is empty and user checked a clear flag (we add a tiny link)
 		const clearCb = document.getElementById('cfg-serve-token-clear');
 		if (clearCb && clearCb.checked) serve.token = null;
+		let mcp = { ...(S.configData.mcp || { enabled: true }) };
+		const mcpEl = document.getElementById('cfg-mcp-enabled');
+		if (mcpEl) mcp.enabled = mcpEl.checked;
 		let notify = S.configData.notify;
 		const notifyTypeEl = document.getElementById('cfg-notify-type');
 		if (notifyTypeEl) {
@@ -2219,6 +2262,7 @@ export async function saveConfigGlobal(opts = {}) {
 			scanRoots,
 			hosts,
 			serve,
+			mcp,
 			notify,
 			repos: base,
 			defaults,

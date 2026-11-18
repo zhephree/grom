@@ -91,11 +91,11 @@ export function openEditGromModal(bug, repo) {
 	box.innerHTML =
 		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">Edit ${esc(bug.id)} in ${esc(repo)}</h3>` +
 		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="editIssueTitleCount">${esc(String((raw.title || bug.title || '').length))} / 240</span><button class="btn btn--slim" id="editIssueGenBtn">✨ Generate</button></div><input id="editIssueTitle" class="filter-input" value="${esc(raw.title || bug.title || '')}" maxlength="240">` +
-		`<label class="filter-label">Body (markdown, optional)</label><textarea id="editIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images">${esc(raw.body || bug.body || bug.summary || '')}</textarea><div class="attach-zone" id="editAttachZone"><div class="attach-drop" id="editAttachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="editAttachPickBtn">Attach images</button><input type="file" id="editAttachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="editAttachPreviews"></div><div class="attach-error meta" id="editAttachError"></div></div>` +
+		`<label class="filter-label">Body (markdown, optional)</label><textarea id="editIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual">${esc(raw.body || bug.body || bug.summary || '')}</textarea><div class="attach-zone" id="editAttachZone"><div class="attach-drop" id="editAttachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="editAttachPickBtn">Attach images</button><input type="file" id="editAttachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="editAttachPreviews"></div><div class="attach-error meta" id="editAttachError"></div></div>` +
 		`<div class="edit-existing-attachments" id="editExistingAttachments"></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="editIssueLabels" class="filter-input" value="${esc(curLabels)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="editIssueLabelsSuggest"><span class="combo-list is-hidden" id="editIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="editIssuePriority" class="filter-select"><option value="">auto</option><option value="P1" ${curPriority === 'P1' ? 'selected' : ''}>P1</option><option value="P2" ${curPriority === 'P2' ? 'selected' : ''}>P2</option><option value="P3" ${curPriority === 'P3' ? 'selected' : ''}>P3</option><option value="none" ${curPriority === 'none' ? 'selected' : ''}>none</option></select></label></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="editIssueAssignee" class="filter-input" value="${esc(raw.assignee || '')}" list="editIssueAssigneeList" autocomplete="off"><datalist id="editIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="editIssueMilestone" class="filter-input" value="${esc(raw.milestone || '')}" placeholder="v1.1"></label></div>` +
-		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="editIssuePrompt" class="config-input pr-action-text" placeholder="Extra instructions for auto-fix">${esc(raw.prompt || '')}</textarea></details>` +
+		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="editIssuePrompt" class="config-input pr-action-text">${esc(raw.prompt || '')}</textarea></details>` +
 		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="editIssueFiles" class="filter-input" value="${esc(curFiles)}" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
 		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="editIssueCancel">Cancel</button><button class="btn primary" id="editIssueDo">Save</button></div><div id="editIssueOut" class="stream modal-output"></div></div>`;
 	document.getElementById('modal').classList.add('open');
@@ -395,7 +395,7 @@ export function openEditGromModal(bug, repo) {
 						j.error || 'generate failed (' + r.status + ')',
 					);
 				if (bodyEl && j.body) bodyEl.value = j.body;
-				showToast('Generated ✓ — edit before Save', 2500);
+				showToast('Generated ✓', 2500);
 				out.classList.remove('is-visible');
 				out.innerHTML = '';
 			} catch (e) {
@@ -499,12 +499,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 						dismissed: `Dismissed (won't fix)`,
 					}
 				: { resolved: 'Closed', dismissed: 'Closed' };
-	const meta =
-		src === 'scan'
-			? 'Scan → fixed/dismissed'
-			: src === 'detail'
-				? 'Detail → resolved/dismissed + linked gh closes'
-				: 'GitHub/Forgejo → close issue';
+	const meta = src === 'detail' ? 'Also closes linked GitHub issues.' : null;
 	const canBranch = !!(ctx.linkedOpen && ctx.branch);
 	// no linked branch (e.g. an SCM-imported issue with no PR) — omit the
 	// row entirely instead of showing a disabled checkbox with an empty name
@@ -518,7 +513,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 		? `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" ${defaultState !== 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.resolved)}</span></label><label class="modal-check"><input type="radio" name="bugCloseState" value="dismissed" ${defaultState === 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.dismissed)}</span></label>`
 		: `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" checked> <span class="strong">${esc(labels.resolved)}</span></label>`;
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Close ${esc(bugId)}?`, `provider: ${src}`)}<div class="meta">${esc(meta)}${ctx.branch ? ` · branch <span class="mono">${esc(ctx.branch)}</span>` : ''}</div><div class="pr-action-stack">${stateRadios}<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before close)</span><textarea id="bugCloseReason" class="config-input pr-action-text" placeholder="reason"></textarea></label>${branchRow}<label class="modal-check"><input type="checkbox" id="bugCloseBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCloseCancel">Cancel</button><button class="btn btn--destructive" id="bugCloseDo">Close</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Close ${esc(bugId)}?`, `provider: ${src}`)}${meta ? `<div class="meta">${esc(meta)}</div>` : ''}<div class="pr-action-stack">${stateRadios}<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before close)</span><textarea id="bugCloseReason" class="config-input pr-action-text"></textarea></label>${branchRow}<label class="modal-check"><input type="checkbox" id="bugCloseBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCloseCancel">Cancel</button><button class="btn btn--destructive" id="bugCloseDo">Close</button></div></div>`;
 	const _modalBugClose = document.getElementById('modal');
 	_modalBugClose.classList.add('is-drawer');
 	_modalBugClose.classList.add('open');
@@ -636,7 +631,7 @@ export function openBugReopenModal(bugId, repo) {
 		} catch { return 'detail'; }
 	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Reopen ${esc(bugId)}?`, `provider: ${_srcReopen}`)}<div class="pr-action-stack"><label class="field-col"><span class="field-label">Reason (optional — posted as a comment before reopen)</span><textarea id="bugReopenReason" class="config-input pr-action-text" placeholder="reason"></textarea></label><label class="modal-check"><input type="checkbox" id="bugReopenBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugReopenCancel">Cancel</button><button class="btn primary" id="bugReopenDo">Reopen</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Reopen ${esc(bugId)}?`, `provider: ${_srcReopen}`)}<div class="pr-action-stack"><label class="field-col"><span class="field-label">Reason (optional — posted as a comment before reopen)</span><textarea id="bugReopenReason" class="config-input pr-action-text"></textarea></label><label class="modal-check"><input type="checkbox" id="bugReopenBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugReopenCancel">Cancel</button><button class="btn primary" id="bugReopenDo">Reopen</button></div></div>`;
 	const _modalReopen = document.getElementById('modal');
 	_modalReopen.classList.add('is-drawer');
 	_modalReopen.classList.add('open');

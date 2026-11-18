@@ -1965,7 +1965,7 @@ export function openMergeModal(repo, pr, bugId) {
 	})();
 	const _supportsAuto = ['github', 'gitlab', 'forgejo'].includes(_scmForHeader);
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><div class="meta">This runs <span class="mono">gh pr merge ${pr} --repo ${repo} --squash</span> <span class="mono x-pr-84" id="mCmdSuffix"></span></div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="x-pr-86"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="x-pr-86"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>${_ciPending ? `<div class="meta" id="mAutoHint">checks are pending — with this checked the provider merges the moment they go green.</div>` : ''}` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader} — merge once checks are green.</div>`}<div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="x-pr-86"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="x-pr-86"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
 	const _modalEl = document.getElementById('modal');
 	_modalEl.classList.add('is-drawer');
 	_modalEl.classList.add('open');
@@ -1977,8 +1977,6 @@ export function openMergeModal(repo, pr, bugId) {
 		const suffix =
 			(delCheck.checked ? ' --delete-branch' : '') +
 			(auto ? ' --auto' : '');
-		const s1 = document.getElementById('mCmdSuffix');
-		if (s1) s1.textContent = suffix;
 		const s2 = document.getElementById('mPreSuffix');
 		if (s2) s2.textContent = suffix;
 		if (mDoBtn0)
@@ -2610,7 +2608,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 	const box = document.getElementById('modalBox');
 	const linkedRow =
 		action === 'close'
-			? `<label class="modal-check${bugId ? '' : ' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId ? '' : 'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId ? '' : 'disabled'}><option value="dismissed">Dismiss (won't fix)</option><option value="resolved">Resolve (fixed)</option></select><div class="meta">Scan findings → fixed/dismissed · Detail bugs → resolved/dismissed · GitHub issues → closed</div>`
+			? `<label class="modal-check${bugId ? '' : ' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId ? '' : 'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId ? '' : 'disabled'}><option value="dismissed">Dismiss (won't fix)</option><option value="resolved">Resolve (fixed)</option></select>`
 			: '';
 	const branchRow =
 		action === 'close'
