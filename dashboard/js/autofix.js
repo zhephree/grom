@@ -3,6 +3,7 @@ import { S } from './state.js';
 import { render } from './app.js';
 import { load } from './overview-store.js';
 import { updateChrome } from './chrome.js';
+import { dispatchSound } from './sound.js';
 
 export function isPrAutofixing(pr) {
 	if (!pr || !pr.repo) return false;
@@ -123,6 +124,13 @@ export async function refreshAutofixRunning() {
 								`Autofix ${sj.reason || sj.status} for ${String(id).slice(0, 12)} — see PR rail`,
 								4500,
 							);
+						} catch {}
+						try {
+							dispatchSound('error', sj.repo);
+						} catch {}
+					} else {
+						try {
+							dispatchSound('task', sj?.repo);
 						} catch {}
 					}
 				}

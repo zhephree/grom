@@ -6,6 +6,7 @@ import { esc } from './utils.js';
 import { render } from './app.js';
 import { updateChrome } from './chrome.js';
 import { staleViewSig, staleIsStale } from './stale-sig.js';
+import { dispatchSound } from './sound.js';
 
 // views whose main content renders from S.overview — tasks/config have their
 // own data sources, a banner there would be noise
@@ -73,6 +74,9 @@ export function maybeShowStaleBanner() {
 		return false;
 	}
 	S._staleVisible = true;
+	try {
+		dispatchSound('arrival');
+	} catch {}
 	try {
 		const el = document.getElementById('staleBanner');
 		if (el) {

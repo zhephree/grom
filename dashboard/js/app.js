@@ -37,6 +37,7 @@ import {
 import { clearTaskBarExit } from './tasks.js';
 import { initGlobalNew } from './global-new.js';
 import './palette.js';
+import './sound.js';
 import { isPaletteOpen } from './command-palette.js';
 
 export function render() {
