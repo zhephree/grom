@@ -10,15 +10,17 @@ export function initGlobalNew() {
 	const wrap = document.querySelector('.global-new-wrap');
 	if (!btn || !menu || !wrap) return;
 
-	function close() {
+	function close(returnFocus) {
 		menu.classList.add('is-hidden');
 		menu.classList.remove('is-open');
 		btn.setAttribute('aria-expanded', 'false');
+		if (returnFocus) btn.focus();
 	}
 	function open() {
 		menu.classList.remove('is-hidden');
 		menu.classList.add('is-open');
 		btn.setAttribute('aria-expanded', 'true');
+		menu.querySelector('[data-global-new]')?.focus();
 	}
 
 	btn.addEventListener('click', (e) => {
@@ -32,7 +34,8 @@ export function initGlobalNew() {
 	});
 
 	document.addEventListener('keydown', (e) => {
-		if (e.key === 'Escape') close();
+		if (e.key === 'Escape' && !menu.classList.contains('is-hidden'))
+			close(true);
 	});
 
 	menu.querySelectorAll('[data-global-new]').forEach((el) => {

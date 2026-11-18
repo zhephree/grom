@@ -505,8 +505,8 @@ export function cfgDiscoveryHtml() {
 	const scan = S.configData.scan || {};
 	return `<div class="config-section-head"><h2>Discovery</h2><div class="meta">Scan roots · hosts · defaults</div></div><div class="config-card"><h4>Scan roots</h4><div class="meta">one per line · depth 4</div>${cfgLabel('scanRoots')}<textarea id="cfg-scanRoots" class="config-input x-config-14">${esc((S.configData.scanRoots || []).join('\n'))}</textarea></div>
   <div class="config-card x-config-15"><h4>Hosts</h4><div class="meta">host = scm</div>${cfgLabel('hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input x-config-14">${esc(hostsLines)}</textarea></div>
-  <div class="config-card config-card--divided x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">block merge on changes-requested</span></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" ${dIncludeScm ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">include SCM issues</span></div><div class="meta x-config-34">opt-in — also pulls orphan github/forgejo issues when bugs != scm (mirrors suppressed)</div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues" ${dIncludeGrom ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">include grom issues</span></div><div class="meta x-config-34">on — unions local grom issues into every queue unless primary is grom</div><div class="x-config-23"><div>${cfgLabel('issueSync mode')}<select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local" ${dSyncMode === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${dSyncMode === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${dSyncMode === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('sync repo')}<input id="cfg-defaults-issueSyncRepo" value="${esc(dSyncRepo)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('interval (min)')}<input id="cfg-defaults-issueSyncInterval" type="number" min="5" value="${esc(String(dSyncInterval))}" class="config-input"></div></div><div class="x-repo-13"><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></div>
-  <div class="config-card x-config-15"><h4>Ignore</h4>${cfgLabel('scan.ignorePatterns')}<textarea id="cfg-scan-ignore" class="config-input x-config-24">${esc((scan.ignorePatterns || []).join('\n'))}</textarea></div>`;
+  <div class="config-card config-card--divided x-config-15"><h4>Defaults</h4><div class="x-config-21"><div>${cfgLabel('bugs source')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="x-config-23"><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" aria-label="Auto-discover repos" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('maxAutoDiscovered')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" aria-label="Block merge on changes requested" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">block merge on changes-requested</span></div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" aria-label="Include SCM issues" ${dIncludeScm ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">include SCM issues</span></div><div class="meta x-config-34">opt-in — also pulls orphan github/forgejo issues when bugs != scm (mirrors suppressed)</div><div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues" aria-label="Include grom issues" ${dIncludeGrom ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">include grom issues</span></div><div class="meta x-config-34">on — unions local grom issues into every queue unless primary is grom</div><div class="x-config-23"><div>${cfgLabel('issueSync mode')}<select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local" ${dSyncMode === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${dSyncMode === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${dSyncMode === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('sync repo')}<input id="cfg-defaults-issueSyncRepo" value="${esc(dSyncRepo)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('interval (min)')}<input id="cfg-defaults-issueSyncInterval" type="number" min="5" value="${esc(String(dSyncInterval))}" class="config-input"></div></div><div class="x-repo-13"><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></div>
+  <div class="config-card x-config-15${(scan.ignorePatterns || []).length ? '' : ' is-empty'}"><h4>Ignore</h4>${cfgLabel('scan.ignorePatterns')}<textarea id="cfg-scan-ignore" class="config-input x-config-24">${esc((scan.ignorePatterns || []).join('\n'))}</textarea></div>`;
 }
 
 export function cfgAutomationHtml() {
@@ -603,7 +603,7 @@ export function cfgAutomationHtml() {
 	const dAutofixTimeout = dflts.autofixTimeout || '15m';
 	return `<div class="config-section-head"><h2>◈ Automation</h2><div class="meta">Agents, models, verifiers in one hub.</div></div>
   <div class="x-config-86"><div class="config-card config-card--divided"><h4>Autofix agent</h4><div>${cfgLabel('preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-agent-args" class="config-input x-config-49">${esc((curAgent.args || ['{prompt}']).join('\n'))}</textarea></div><div class="x-repo-13">${cfgLabel('cwd (blank = inherit grom’s cwd)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd || '')}" placeholder="{worktree}" class="config-input"></div><div class="mono x-config-41">Placeholders:<br>${ph}</div><div class="x-config-21"><div>${cfgLabel('autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div><div class="x-config-21"><div>${cfgLabel('pr generate model (blank = autofix)')}<input id="cfg-defaults-prGenerateModel" value="${esc(dPrGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div><div>${cfgLabel('issue generate model (blank = autofix)')}<input id="cfg-defaults-issueGenerateModel" value="${esc(dIssueGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div></div></div>
-  <div class="config-card config-card--divided"><h4>Generation templates</h4><div class="meta x-config-41">Markdown — shapes what the model writes when you hit Generate.</div><div>${cfgLabel('pr template')}<textarea id="cfg-tpl-pr" rows="8" class="config-input" placeholder="Leave blank for default — Summary / Changes / Testing"></textarea></div><div>${cfgLabel('issue template')}<textarea id="cfg-tpl-issues" rows="8" class="config-input" placeholder="Leave blank — Description / Expected / Repro"></textarea></div><div class="meta x-config-41">PR context: repo, head/base, log, stat, diff, autoCloses · Issue context: repo, title</div><div><button class="btn btn--slim" id="cfg-tpl-save">Save templates</button> <span class="meta" id="cfg-tpl-note"></span></div></div>
+  <div class="config-card config-card--divided"><h4>Generation templates</h4><div class="meta x-config-41">Markdown — shapes what the model writes when you hit Generate.</div><div>${cfgLabel('pr template')}<textarea id="cfg-tpl-pr" rows="8" class="config-input" placeholder="Leave blank for default — Summary / Changes / Testing"></textarea></div><div>${cfgLabel('issue template')}<textarea id="cfg-tpl-issues" rows="8" class="config-input" placeholder="Leave blank — Description / Expected / Repro"></textarea></div><div class="meta x-config-41">PR context: repo, head/base, log, stat, diff, autoCloses · Issue context: repo, title</div><div><button class="btn primary btn--slim" id="cfg-tpl-save">Save templates</button> <span class="meta" id="cfg-tpl-note"></span></div></div>
   <div class="config-card config-card--divided"><h4>Scan agent</h4><div>${cfgLabel('preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div><div class="x-repo-13">${cfgLabel('args (one per line)')}<textarea id="cfg-scan-args" class="config-input x-config-22">${esc(scanAgentArgs)}</textarea></div><div class="mono x-config-41">Placeholders:<br>${scanPh}</div><div class="x-repo-13">${cfgLabel('scan model (dashed = inherit agent default)')}<input id="cfg-scan-model" value="${esc(scan.model || '')}" placeholder="agent default" class="config-input input--inherit"></div></div>
   <div class="config-card config-card--divided"><h4>Verifier</h4><div class="x-config-21"><div>${cfgLabel('model')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel || '')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('batch')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch !== false ? 'selected' : ''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch === false ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div><div class="x-config-21"><div>${cfgLabel('endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint || '')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('key env (blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv || '')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta x-config-25">leave blank to disable. Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div></div>
 `;
@@ -629,7 +629,7 @@ export function cfgScanningHtml() {
 			action: k === 'doc-drift' ? 'pr' : 'pr',
 		};
 		const action = v.action || (k === 'doc-drift' ? 'pr' : 'pr');
-		return `<tr><td class="x-config-06"><span class="mono x-config-07">${esc(k)}</span><div class="meta x-config-08">${esc(meta.desc)}</div></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
+		return `<tr><td class="x-config-06"><span class="mono x-config-07">${esc(k)}</span><div class="meta x-config-08">${esc(meta.desc)}</div></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" aria-label="Enable scan category ${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
 	}
 	const catRows = [
 		['doc-drift', { label: 'Doc drift', desc: 'README vs code' }],
@@ -642,7 +642,7 @@ export function cfgScanningHtml() {
 		.map((k) => {
 			const v = cats[k];
 			const action = v.action || 'issue';
-			return `<tr><td class="x-config-06"><span class="mono x-config-12">${esc(k)}</span></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
+			return `<tr><td class="x-config-06"><span class="mono x-config-12">${esc(k)}</span></td><td class="x-config-09"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" aria-label="Enable scan category ${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="x-config-06"><select data-scan-cat-schedule="${esc(k)}" class="config-input x-config-10"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="x-config-06"><select data-scan-cat-action="${esc(k)}" class="config-input x-config-10"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
 		})
 		.join('');
 	function advRow(k, labelHtml) {
@@ -663,9 +663,9 @@ export function cfgScanningHtml() {
 		.map(([k, label]) => advRow(k, label))
 		.join('');
 	return `
-  <div class="config-section-head"><h2>Scanning</h2><label class="switch"><input type="checkbox" id="cfg-scan-enabled" ${scan.enabled ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${scan.enabled ? 'Enabled' : 'Disabled'}</span></div>
+  <div class="config-section-head"><h2>Scanning</h2><label class="switch"><input type="checkbox" id="cfg-scan-enabled" aria-label="Enable scan" ${scan.enabled ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">${scan.enabled ? 'Enabled' : 'Disabled'}</span></div>
   <div class="config-card config-card--divided x-config-15"><div class="meta x-config-16">Progressive, chunked scan staged locally — promote to GitHub/Forgejo, autofix, or dismiss. Daemon runs inside <span class="mono">serve</span> (30s check, respects interval).</div>
-    <div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-scan-keepPromoted" ${scan.keepPromoted ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">Keep promoted in queue</span><span class="meta x-config-19">Detail repos keep GitHub promotions visible until closed/merged</span></div>
+    <div class="x-config-17"><label class="switch"><input type="checkbox" id="cfg-scan-keepPromoted" aria-label="Keep promoted findings in queue" ${scan.keepPromoted ? 'checked' : ''}><span class="switch-slider"></span></label><span class="x-config-18">Keep promoted in queue</span><span class="meta x-config-19">Detail repos keep GitHub promotions visible until closed/merged</span></div>
     <div class="config-cols-3"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes || 60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize || 50))}" class="config-input"></div><div>${cfgLabel('max per tick')}<input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan || 5))}" class="config-input"></div></div>
     <div class="x-config-27"><h4 class="x-config-28">Categories</h4><table class="x-config-29"><thead><tr class="x-config-30"><th class="x-config-31">Category</th><th class="x-config-32">On</th><th class="x-config-31">Schedule</th><th class="x-config-31">Action</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta x-config-33">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox.</div></div>
   </div>
@@ -878,8 +878,9 @@ export function cfgAppearanceHtml() {
 		})
 		.join('');
 	const paletteFollow = paletteSource === 'local';
+	const showNavStats = S.configData?.ui?.showNavStats !== false;
 	return (
-		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · palette · shared defaults</div></div>` +
+		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · palette · queue stats · shared defaults</div></div>` +
 		`<div class="config-card theme-card"><h4>Theme</h4><div class="theme-seg" role="tablist" aria-label="Theme">${opts}</div>` +
 		`<div class="meta theme-caption" id="theme-caption">${esc(themeCaption())}</div>` +
 		`<div class="meta">Unset means following the OS (Settings → Appearance). Picking a theme saves it as the shared default.</div>` +
@@ -894,6 +895,8 @@ export function cfgAppearanceHtml() {
 		(paletteFollow
 			? `<div><button class="btn" id="palette-follow">Follow config</button></div>`
 			: '') +
+		`</div>` +
+		`<div class="config-card theme-card"><h4>Queue stats</h4><label class="switch"><input type="checkbox" id="cfg-show-navstats" ${showNavStats ? 'checked' : ''} aria-label="Show queue stats on every page"><span class="switch-slider"></span></label><div class="meta theme-caption">Show the queue summary strip on every page (desktop). Off keeps it on Queue only.</div>` +
 		`</div>`
 	);
 }
@@ -1254,6 +1257,18 @@ export function wireConfigSection() {
 		renderConfigSection();
 	});
 	document
+		.getElementById('cfg-show-navstats')
+		?.addEventListener('change', (e) => {
+			S.configData.ui = S.configData.ui || {
+				theme: 'system',
+				priorityScheme: 'classic',
+				showNavStats: true,
+			};
+			S.configData.ui.showNavStats = e.target.checked;
+			updateChrome();
+			markConfigDirty();
+		});
+	document
 		.getElementById('cfg-agent-preset')
 		?.addEventListener('change', (e) => {
 			const p = (S.agentPresetsCache.presets || {})[e.target.value];
@@ -1413,6 +1428,14 @@ export function wireConfigSection() {
 			if (b) b.classList.toggle('is-visible', !!raw.value.trim());
 			markConfigDirty();
 		});
+	}
+	const scanIgnoreEl = document.getElementById('cfg-scan-ignore');
+	if (scanIgnoreEl) {
+		const syncIgnoreEmpty = () =>
+			scanIgnoreEl
+				.closest('.config-card')
+				?.classList.toggle('is-empty', !scanIgnoreEl.value.trim());
+		scanIgnoreEl.addEventListener('input', syncIgnoreEmpty);
 	}
 	const genBtn = document.getElementById('cfg-serve-token-generate');
 	if (genBtn) {
@@ -2171,13 +2194,27 @@ export async function saveConfigGlobal(opts = {}) {
 				if (base[repo]) delete base[repo].notify;
 			}
 		}
-		const ui = { ...(S.configData.ui || { theme: 'system' }) };
+		const ui = {
+			...(S.configData.ui || {
+				theme: 'system',
+				priorityScheme: 'classic',
+				showNavStats: true,
+			}),
+		};
 		if (
 			ui.theme == null ||
 			ui.theme === '' ||
 			!['light', 'dark', 'system'].includes(ui.theme)
 		)
 			ui.theme = 'system';
+		if (
+			ui.priorityScheme == null ||
+			ui.priorityScheme === '' ||
+			!['classic', 'violet', 'ocean', 'ember'].includes(ui.priorityScheme)
+		)
+			ui.priorityScheme = 'classic';
+		if (ui.showNavStats == null) ui.showNavStats = true;
+		else ui.showNavStats = !!ui.showNavStats;
 		payload = {
 			scanRoots,
 			hosts,

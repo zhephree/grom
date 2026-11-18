@@ -27,6 +27,18 @@ export function badge(b) {
 	if (p === 'P3') return `<div class="badge p3">P3</div>`;
 	return `<div class="badge none">none${sec ? ' · SEC' : ''}</div>`;
 }
+// Queue IDs in one voice: GH-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,
+// DETAIL-cc02. Raw ids stay in data attributes / titles; this is display only.
+export function normBugId(id) {
+	const s = String(id || '');
+	let m;
+	if ((m = s.match(/^(gh|forgejo|grom)-(\d+)$/i)))
+		return `${m[1].toUpperCase()}-${m[2]}`;
+	if ((m = s.match(/^scan-(?:[a-z-]+-)?([0-9a-f]{4,})$/i)))
+		return `SCAN-${m[1]}`;
+	if ((m = s.match(/^bug_([0-9a-f]{4})/i))) return `DETAIL-${m[1]}`;
+	return s.toUpperCase();
+}
 // Labels → pill HTML. Providers hand back plain strings (grom, detail) or
 // gh-style {name,color} objects (github, forgejo); normalize both, drop
 // blanks, dedupe case-insensitively, escape. `limit` truncates with a

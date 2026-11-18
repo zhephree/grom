@@ -157,3 +157,31 @@ a:hover {
 	background: var(--surface-muted-background);
 	font-weight: 700;
 }
+
+/* focus-visible system — one ring for every interactive element.
+   components keep their own offset/radius where the generic ring clips,
+   but all reference var(--focus-ring-color) so dark mode stays in sync. */
+a:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+	a:focus-visible,
+	button:focus-visible,
+	[role='button']:focus-visible,
+	input:focus-visible,
+	select:focus-visible,
+	textarea:focus-visible,
+	summary:focus-visible,
+	[tabindex]:not([tabindex='-1']):focus-visible {
+		outline: 2px solid CanvasText;
+	}
+}

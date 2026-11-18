@@ -113,6 +113,10 @@
 	border-color: var(--black);
 	box-shadow: 0 0 0 3px var(--dark-fade-08);
 }
+.config-input:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
 select.config-input {
 	font-family:
 		Space Grotesk,
@@ -466,8 +470,26 @@ input.config-input {
 	color: var(--text-muted);
 	font-size: 11px;
 	margin-bottom: 8px;
-	margin-top: 10px;
-	padding: 8px 10px;
+	margin-top: 12px;
+	padding: 12px 16px;
+}
+/* collapsed Ignore card when SCAN_IGNOREPATTERNS is blank */
+.config-card.is-empty {
+	gap: 8px;
+}
+.config-card.is-empty textarea {
+	min-height: 44px;
+}
+/* grid children must shrink or long model IDs push the page wider */
+.x-config-21 > div,
+.x-config-23 > div,
+.x-config-26 > div,
+.x-config-43 > div,
+.x-config-48 > div,
+.x-config-69 > div,
+.x-config-86 > div,
+.x-config-86 > .config-card {
+	min-width: 0;
 }
 .x-config-42 {
 	background: var(--surface-muted-background);
@@ -571,9 +593,10 @@ input.config-input {
 	padding: 10px 12px;
 }
 .x-config-60 {
-	color: var(--black);
-	font-size: 12px;
+	font-family: var(--font-sans);
+	font-size: 14px;
 	font-weight: 700;
+	color: var(--text-primary);
 }
 .x-config-61 {
 	margin: 0 0 0 auto;
@@ -870,6 +893,11 @@ details.config-card > summary:hover {
 .theme-card {
 	max-width: 560px;
 }
+/* prose inside appearance cards follows the type rule (sans),
+   mono stays reserved for code/ids/preview badges */
+.theme-card .meta {
+	font-family: var(--font-sans);
+}
 .theme-seg {
 	display: flex;
 	gap: 4px;
@@ -893,14 +921,21 @@ details.config-card > summary:hover {
 	background: var(--surface-hover-background);
 	color: var(--text-primary);
 }
+.theme-opt:focus-visible,
+.config-tab:focus-visible,
+.config-rail-item:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
 .theme-opt.active {
 	background: var(--nav-active-background);
 	color: var(--nav-active-text-color);
 	font-weight: 700;
 }
 .theme-caption {
-	font-weight: 600;
-	color: var(--text-primary);
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--text-muted);
 }
 .field-key {
 	display: none;
@@ -936,7 +971,7 @@ details.config-card > summary:hover {
 }
 .palette-preview {
 	display: flex;
-	gap: 6px;
+	gap: 8px;
 	flex-wrap: wrap;
 	align-items: center;
 	margin-top: 6px;
@@ -944,4 +979,9 @@ details.config-card > summary:hover {
 	background: var(--surface-muted-background);
 	border: 1px dashed var(--border-default);
 	border-radius: var(--radius-input);
+}
+.palette-preview .badge {
+	min-height: 32px;
+	display: inline-flex;
+	align-items: center;
 }

@@ -111,70 +111,6 @@
 .prs-fail-badge.is-visible {
 	display: flex;
 }
-.stats {
-	padding: 14px 28px 16px;
-	display: flex;
-	gap: 14px;
-}
-.stat-card {
-	background: var(--surface-background);
-	border: 1px solid var(--border-default);
-	border-radius: var(--card-border-radius);
-	padding: 14px 16px;
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-.stat-card.muted {
-	background: var(--surface-muted-background);
-}
-.stat-card.is-clickable {
-	cursor: pointer;
-}
-.stat-card.dark {
-	background: var(--stat-dark-background);
-	border-color: var(--stat-dark-background);
-	color: var(--text-inverse);
-	flex: none;
-	width: 220px;
-	justify-content: center;
-	gap: 8px;
-}
-.stat-card.dark .stat-label {
-	color: var(--white-fade-55);
-}
-.stat-label {
-	font-family: 'JetBrains Mono';
-	font-size: 10px;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--text-faint);
-}
-.stat-big {
-	font-size: 28px;
-	font-weight: 700;
-	letter-spacing: -0.04em;
-	line-height: 34px;
-	color: var(--text-primary);
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-}
-.stat-big small {
-	font-size: 12px;
-	font-weight: 600;
-	color: var(--text-muted);
-}
-.stat-big--deploy {
-	font-size: 13px;
-	gap: 8px;
-}
-.next-up-list {
-	display: flex;
-	flex-direction: column;
-}
 .queue-controls {
 	display: flex;
 	align-items: center;
@@ -191,7 +127,7 @@
 }
 .queue-controls-actions {
 	display: flex;
-	gap: 10px;
+	gap: 8px;
 	align-items: center;
 }
 .ctrl-label {
@@ -222,6 +158,9 @@
 	padding: 8px 28px;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
+	position: sticky;
+	top: var(--header-height);
+	z-index: 5;
 }
 .table-head > div {
 	font-family: Space Grotesk;
@@ -237,6 +176,9 @@
 }
 .col-repo {
 	width: 140px;
+}
+.col-id {
+	width: 104px;
 }
 .col-bug {
 	flex: 1;
@@ -275,7 +217,7 @@
 	color: var(--text-primary);
 }
 .col-head:focus-visible {
-	outline: 2px solid var(--border-default);
+	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 	border-radius: var(--radius-small);
 }
@@ -308,14 +250,11 @@
 	background: var(--rail-background);
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
-	padding: 16px 18px;
+	gap: 16px;
+	padding: 16px;
 	position: sticky;
 	top: var(--header-height);
 	align-self: flex-start;
-	max-height: calc(100vh - var(--header-height));
-	min-height: calc(100vh - var(--header-height));
-	overflow: auto;
 }
 .footer {
 	padding: 12px 28px;
@@ -344,4 +283,58 @@
 
 .global-new-wrap .dropdown.is-hidden {
 	display: none;
+}
+
+/* Phase 2 — responsive: wrap instead of scroll. 640px tablet gate,
+   375px phone trims side padding to the mobile token. */
+@media (max-width: 640px) {
+	.topbar {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		min-height: 0;
+		padding: 10px 16px;
+	}
+	.topbar-left,
+	.topbar-right {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		gap: 8px;
+	}
+	.queue-controls {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		padding: 10px 16px;
+	}
+	.table-head {
+		padding: 8px 16px;
+	}
+	.split {
+		flex-direction: column;
+	}
+	.right-rail {
+		width: 100%;
+		position: static;
+		max-height: none;
+		min-height: 0;
+	}
+	.footer {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		padding: 10px 16px;
+	}
+}
+@media (max-width: 375px) {
+	.topbar,
+	.queue-controls,
+	.list-toolbar,
+	.page-toolbar,
+	.table-head,
+	.list-wrap {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.page-stack {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
 }

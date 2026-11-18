@@ -52,6 +52,14 @@
 	color: var(--red-800);
 }
 
+.config-input:focus-visible,
+textarea.config-input:focus-visible,
+input.config-input:focus-visible,
+select.config-input:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+
 .strong {
 	font-weight: 600;
 }

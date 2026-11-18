@@ -12,6 +12,7 @@
 	--gray-300: #d1d5db;
 	--gray-400: #9ca3af;
 	--gray-500: #6b7280;
+	--gray-600: #4b5563;
 	--gray-700: #374151;
 	--gray-800: #1f2937;
 	--blue-50: #eff6ff;
@@ -48,6 +49,7 @@
 	--violet-200: #ddd6fe;
 	--violet-400: #a78bfa;
 	--violet-600: #7c3aed;
+	--violet-700: #6e0ff6;
 	--violet-800: #4c1d95;
 	--violet-900: #3c1a7a;
 	--violet-950: #2e1065;
@@ -142,6 +144,10 @@
 	--space-sm: 8px;
 	--space-md: 16px;
 	--space-lg: 24px;
+	/* type rule: sans for UI prose, mono for code/ids/timestamps only.
+	   body copy, captions, and headings never use mono. */
+	--font-sans: 'Space Grotesk', system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono', monospace;
 	--task-lift: 0px;
 	--toast-lift: 0px;
 	--bottom-pad: 32px;
@@ -153,10 +159,14 @@
 	--surface-hover-background: var(--gray-50);
 	--surface-raised-background: var(--gray-100);
 	--list-background: var(--surface-background);
+	/* text scale floor: faint must clear 4.5:1 on its usual surface.
+	   light on white — secondary 10.3, muted 7.6, faint 4.8.
+	   dark on neutral-650/800 — secondary 14.2, muted 10.0, faint 5.8.
+	   keep three distinct steps; demote to faint only what can afford it. */
 	--text-primary: var(--black);
 	--text-secondary: var(--gray-700);
-	--text-muted: var(--gray-500);
-	--text-faint: var(--gray-400);
+	--text-muted: var(--gray-600);
+	--text-faint: var(--gray-500);
 	--text-inverse: var(--white);
 	--border-default: var(--gray-200);
 	--border-soft: var(--gray-soft);
@@ -318,6 +328,9 @@
 	--pr-gen-glow-ring-to-soft: var(--glow-blue-soft);
 	--config-rail-background: var(--gray-50);
 	--input-focus-ring: var(--dark-fade-08);
+	--focus-ring-color: var(--blue-600);
+	/* dedicated progress color — focus blue would read as keyboard focus */
+	--refresh-ring-color: var(--violet-700);
 	--diff-pane-border-color: var(--gray-200);
 	--diff-hunk-background: var(--blue-100);
 	--diff-hunk-text: var(--link-color);
@@ -435,9 +448,9 @@
 	--surface-raised-background: var(--neutral-700);
 	--list-background: var(--neutral-900);
 	--text-primary: var(--gray-50);
-	--text-secondary: var(--gray-300);
-	--text-muted: var(--gray-400);
-	--text-faint: var(--gray-500);
+	--text-secondary: var(--gray-200);
+	--text-muted: var(--gray-300);
+	--text-faint: var(--gray-400);
 	--text-inverse: var(--black);
 	--border-default: var(--border-dark);
 	--border-soft: var(--border-dark-soft);
@@ -498,6 +511,8 @@
 	--pr-gen-glow-ring-to-soft: var(--glow-blue-dark-soft);
 	--config-rail-background: var(--neutral-800);
 	--input-focus-ring: var(--white-fade-14);
+	--focus-ring-color: var(--blue-400);
+	--refresh-ring-color: var(--violet-400);
 	--diff-pane-border-color: var(--border-dark);
 	--diff-hunk-background: var(--selected-dark-background);
 	--diff-gutter-border: var(--border-dark);
@@ -611,9 +626,10 @@
 		--surface-raised-background: var(--neutral-700);
 		--list-background: var(--neutral-900);
 		--text-primary: var(--gray-50);
-		--text-secondary: var(--gray-300);
-		--text-muted: var(--gray-400);
-		--text-faint: var(--gray-500);
+		--text-primary: var(--gray-50);
+		--text-secondary: var(--gray-200);
+		--text-muted: var(--gray-300);
+		--text-faint: var(--gray-400);
 		--text-inverse: var(--black);
 		--border-default: var(--border-dark);
 		--border-soft: var(--border-dark-soft);
@@ -630,6 +646,8 @@
 		--diff-add-marker: var(--green-400);
 		--diff-del-marker: var(--red-400);
 		--diff-gutter-blank: var(--gray-500);
+		--focus-ring-color: var(--blue-400);
+		--refresh-ring-color: var(--violet-400);
 	}
 }
 @media (prefers-color-scheme: dark) {
@@ -719,10 +737,14 @@
 	--surface-hover-background: var(--gray-50);
 	--surface-raised-background: var(--gray-100);
 	--list-background: var(--surface-background);
+	/* text scale floor: faint must clear 4.5:1 on its usual surface.
+	   light on white — secondary 10.3, muted 7.6, faint 4.8.
+	   dark on neutral-650/800 — secondary 14.2, muted 10.0, faint 5.8.
+	   keep three distinct steps; demote to faint only what can afford it. */
 	--text-primary: var(--black);
 	--text-secondary: var(--gray-700);
-	--text-muted: var(--gray-500);
-	--text-faint: var(--gray-400);
+	--text-muted: var(--gray-600);
+	--text-faint: var(--gray-500);
 	--border-default: var(--gray-200);
 	--border-soft: var(--gray-soft);
 	--link-color: var(--blue-600);
@@ -732,16 +754,12 @@
 	--config-rail-background: var(--gray-50);
 	--rail-background: var(--gray-50);
 	--modal-overlay-background: var(--overlay-dark);
+	--focus-ring-color: var(--blue-600);
+	/* dedicated progress color — focus blue would read as keyboard focus */
+	--refresh-ring-color: var(--violet-700);
 }
 
 /* dark hand-tuned surfaces — raw usages that bypass semantic tokens */
-:root[data-theme='dark'] .stat-card.dark {
-	border-color: var(--border-default);
-	background: var(--surface-background);
-}
-:root[data-theme='dark'] .stat-card.muted {
-	background: var(--surface-background);
-}
 :root[data-theme='dark'] .markdown pre,
 :root[data-theme='dark'] .stream {
 	background: var(--code-dark-background);
@@ -761,7 +779,8 @@
 }
 /* dark state rows — same precedence as light (autofix/draft/conflict win over selected) */
 :root[data-theme='dark'] .queue-row.is-selected,
-:root[data-theme='dark'] .pr-row.is-selected {
+:root[data-theme='dark'] .pr-row.is-selected,
+:root[data-theme='dark'] .bug-row.is-selected {
 	background: var(--selected-dark-background);
 }
 :root[data-theme='dark'] .queue-row.is-autofix,
@@ -776,7 +795,8 @@
 	background: var(--diff-del-dark);
 }
 :root[data-theme='dark'] .queue-row.is-autofix.is-selected,
-:root[data-theme='dark'] .queue-row.is-draft.is-selected {
+:root[data-theme='dark'] .queue-row.is-draft.is-selected,
+:root[data-theme='dark'] .bug-row.is-autofix.is-selected {
 	background: var(--warn-dark-background);
 }
 :root[data-theme='dark'] .queue-row.is-conflict.is-selected {
@@ -1030,14 +1050,6 @@ text legible instead of the generic near-black hover. */
 :root[data-theme='dark'] .x-pr-09,
 :root[data-theme='dark'] .x-pr-11 {
 	color: var(--red-400);
-}
-:root[data-theme='dark'] .pr-num.is-conflict,
-:root[data-theme='dark'] .pr-title.is-conflict {
-	color: var(--red-400);
-}
-:root[data-theme='dark'] .pr-num.is-warn,
-:root[data-theme='dark'] .pr-title.is-warn {
-	color: var(--amber-200);
 }
 :root[data-theme='dark'] .pr-check-state--fail {
 	color: var(--red-400);

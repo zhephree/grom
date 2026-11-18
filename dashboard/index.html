@@ -51,8 +51,7 @@
 
   </div>
   <div class="topbar-right">
-    <span class="meta" id="refreshedAgo">refreshed 8s ago</span>
-    <button class="btn" id="refreshBtn">↻ Refresh</button>
+    <button class="btn btn--countdown" id="refreshBtn" aria-label="Refresh, auto-refreshes every 60 seconds" title="">↻ Refresh</button>
     <button class="btn primary" id="gromNextBtn">grom next</button>
     <div class="global-new-wrap">
       <button class="btn primary" id="globalNewBtn" aria-haspopup="menu" aria-expanded="false">+ New</button>
@@ -65,13 +64,24 @@
   </div>
 </div>
 
-<!-- STATS (queue view only, hidden for other views via JS) -->
+<!-- QUEUE STRIP (queue view only, hidden for other views via JS) — C1 thin
+     combined summary: metrics left, next up right. deploy card dropped. -->
 <div id="navStats">
-  <div class="stats" id="statsRow">
-    <div class="stat-card is-clickable" id="pendingCard" title="Go to bug list"><div class="stat-label">Pending bugs</div><div class="stat-big"><span id="pendingBig">—</span><small id="acrossRepos"></small></div><div class="prio-chips" id="prioChips"></div></div>
-    <div class="stat-card muted is-clickable" id="prsCard" title="Go to PR list"><div class="stat-label">Open PRs · CI</div><div class="stat-big" id="prStats">—</div></div>
-    <div class="stat-card muted"><div class="stat-label">Deploy state</div><div class="stat-big stat-big--deploy" id="deployStats"></div><div class="meta meta--deploy" id="deployMeta"></div></div>
-    <div class="stat-card dark is-clickable" id="nextUpCard" title="Open next bug"><div class="stat-label">Next up · grom next</div><div id="nextUp" class="next-up-list"></div><div class="meta meta--on-dark" id="nextUpMeta"></div></div>
+  <div class="queue-strip" id="queueStrip" role="region" aria-label="Queue summary">
+    <button class="strip-metrics" id="stripMetrics" title="Go to bug list">
+      <span class="strip-label">Queue</span>
+      <span class="strip-counts"><strong id="stripBugCount">—</strong><span class="strip-unit">bugs</span><span class="strip-sep">·</span><strong id="stripPrCount">—</strong><span class="strip-unit">PRs</span><span class="strip-scope" id="stripScope"></span></span>
+      <svg class="queue-bar" id="stripPrioBar" width="48" height="6" role="img" aria-label=""></svg>
+      <span class="strip-meta" id="stripPrioText" title=""></span>
+      <span class="strip-sep">·</span>
+      <span class="strip-ci" id="stripCi"></span>
+    </button>
+    <span class="strip-divider" aria-hidden="true"></span>
+    <div class="strip-next" id="stripNext" title="Open next bug">
+      <span class="strip-label">Next up</span>
+      <span class="strip-next-body" id="stripNextBody"><span class="strip-next-empty">—</span></span>
+      <button class="btn-review" id="stripNextOpen">Open →</button>
+    </div>
   </div>
 </div>
 
@@ -141,7 +151,7 @@
   </div>
 </div>
 <div class="bulk-bar-wrap is-hidden" id="bugBulkBarWrap"></div>
-<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>
+<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>
 
 <div id="app"></div>
 

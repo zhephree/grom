@@ -8,6 +8,7 @@ import { updateChrome } from './chrome.js';
 import { refreshAutofixRunning } from './autofix.js';
 import { refreshTasks } from './tasks.js';
 import { maybeShowStaleBanner, hideStaleBanner } from './stale-banner.js';
+import { resetRefreshClock, markRefreshFailed } from './refresh-ring.js';
 
 export function pruneBugFromOverview(bugId) {
 	if (!S.overview || !bugId) return false;
@@ -360,6 +361,8 @@ export async function load(opts = {}) {
 			if (cached && cached.queue) {
 				S.overview = cached;
 				S.lastGeneratedAt = cached.generatedAt;
+				S.lastRefreshAt = Date.now();
+				S.refreshFailed = false;
 				validateGlobalRepo();
 				// don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
 				if (
@@ -376,6 +379,7 @@ export async function load(opts = {}) {
 		const live = await fetchOverview(false);
 		S.overview = live;
 		S.lastGeneratedAt = live.generatedAt;
+		resetRefreshClock();
 		validateGlobalRepo();
 		pruneStalePrMergeFailures();
 		// if user navigated away during fetch, don't re-render and reset scroll
@@ -406,6 +410,7 @@ export async function load(opts = {}) {
 		render();
 		updateChrome();
 	} catch (e) {
+		markRefreshFailed();
 		// only overwrite if we're on the queue
 		if (['queue'].includes(S.view))
 			$app.innerHTML = `<div class="load-fail">Failed to load overview: ${esc(e.message)}</div>`;

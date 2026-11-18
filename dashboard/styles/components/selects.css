@@ -125,7 +125,7 @@ select.config-input:active {
 .filter-select:focus-visible,
 .sort-select:focus-visible,
 select.config-input:focus-visible {
-	outline: 2px solid var(--blue-600);
+	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 	box-shadow: var(--select-shadow-focused);
 }

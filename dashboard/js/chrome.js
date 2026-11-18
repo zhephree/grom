@@ -5,6 +5,7 @@ import { getFilteredQueue } from './filters.js';
 import { isPrSettled } from './overview-store.js';
 import { renderHeaderSelector, topBug, setGlobalRepo } from './repo-focus.js';
 import { renderDiagnosticsBanner } from './diagnostics.js';
+import { updateRefreshRing } from './refresh-ring.js';
 
 export function updateChrome() {
 	if (!S.overview) return;
@@ -60,40 +61,57 @@ export function updateChrome() {
 			document.getElementById('navPRs')?.removeAttribute('data-has-fail');
 		}
 	}
-	document.getElementById('pendingBig').textContent = qScoped.length;
-	document.getElementById('acrossRepos').textContent = focused
+	document.getElementById('stripBugCount').textContent = qScoped.length;
+	document.getElementById('stripPrCount').textContent = totalPRs;
+	document.getElementById('stripScope').textContent = focused
 		? `in ${shortName}`
-		: `across ${new Set(S.overview.queue.map((b) => b.repo)).size} repos`;
+		: `${new Set(S.overview.queue.map((b) => b.repo)).size} repos`;
 	const pCounts = { P1: 0, P2: 0, P3: 0, none: 0 };
 	for (const b of qScoped) pCounts[b.priority || 'none']++;
-	document.getElementById('prioChips').innerHTML =
-		`<span class="pill pill--p1">P1 ×${pCounts.P1}</span><span class="pill pill--p2">P2 ×${pCounts.P2}</span><span class="pill pill--p3">P3 ×${pCounts.P3}</span>`;
-	document.getElementById('prStats').innerHTML =
-		`<span class="stat-total">${totalPRs}</span><span class="stat-ci stat-ci--pass">${ciCounts.pass} passing</span><span class="stat-ci stat-ci--pending">${ciCounts.pending} pending</span><span class="stat-ci stat-ci--fail">${ciCounts.fail} failing</span>`;
-	const live = scopedRepos.filter(
-			(r) => r.deployedSha || r.lastRun?.ok,
-		).length,
-		unknown = scopedRepos.filter(
-			(r) => !r.deployedSha && !r.lastRun?.ok && !r.deployConfigured,
-		).length,
-		none = scopedRepos.filter((r) => r.deployConfigured === false).length;
-	document.getElementById('deployStats').innerHTML =
-		`<span class="stat-total">${live} live</span><span class="stat-sub">· ${unknown} unknown</span><span class="stat-sub">· ${none} none</span>`;
-	const ex = focused ? scopedRepos[0] : S.overview.repos[0];
-	document.getElementById('deployMeta').textContent = ex
-		? `${ex.repo.split('/')[1]}: ${ex.deployedSha ? ex.deployedSha + ' ✓' : 'unknown — last run Oct 21'}`
-		: '';
+	// segmented priority bar as inline svg (widths are attributes, fills map
+	// to badge vars in queue.css so palettes + dark mode follow for free)
+	const segs = [
+		['p1', pCounts.P1],
+		['p2', pCounts.P2],
+		['p3', pCounts.P3],
+		['none', pCounts.none],
+	];
+	const segTotal = segs.reduce((a, [, n]) => a + n, 0) || 1;
+	let segX = 0;
+	document.getElementById('stripPrioBar').innerHTML = segs
+		.map(([k, n], i) => {
+			const w =
+				i === segs.length - 1
+					? 48 - segX
+					: Math.round((n / segTotal) * 48);
+			const rect = `<rect class="queue-bar__seg queue-bar__seg--${k}" x="${segX}" width="${Math.max(w, n > 0 ? 2 : 0)}" height="6"/>`;
+			segX += w;
+			return rect;
+		})
+		.join('');
+	const prioLabel = `P1×${pCounts.P1} P2×${pCounts.P2} P3×${pCounts.P3}`;
+	document
+		.getElementById('stripPrioBar')
+		.setAttribute('aria-label', `${qScoped.length} bugs: ${prioLabel}`);
+	document.getElementById('stripPrioText').textContent = prioLabel;
+	document.getElementById('stripPrioText').title = prioLabel;
+	document.getElementById('stripCi').innerHTML =
+		`<span class="strip-ci-item strip-ci-item--pass"><span class="ci-dot ci-dot--pass"></span>${ciCounts.pass}</span>` +
+		`<span class="strip-ci-item strip-ci-item--pending"><span class="ci-dot ci-dot--pending"></span>${ciCounts.pending}</span>` +
+		`<span class="strip-ci-item strip-ci-item--fail"><span class="ci-dot ci-dot--fail"></span>${ciCounts.fail}</span>`;
+	document
+		.getElementById('stripCi')
+		.setAttribute(
+			'aria-label',
+			`CI: ${ciCounts.pass} passing, ${ciCounts.pending} pending, ${ciCounts.fail} failing`,
+		);
 	const next = topBug();
+	const nextBody = document.getElementById('stripNextBody');
 	if (next) {
 		const shortRepo = next.repo.split('/')[1];
-		document.getElementById('nextUp').innerHTML =
-			`<span class="next-up-prio">${esc(next.priority || 'P?')} · ${esc(shortRepo)}</span><span class="next-up-title">${esc(next.title.slice(0, 32))}</span>`;
-		document.getElementById('nextUpMeta').textContent =
-			`fix/${next.id.slice(0, 6)} → worktree ready`;
+		nextBody.innerHTML = `<span class="strip-next-prio">${esc(next.priority || 'P?')}</span><span class="strip-next-repo">${esc(shortRepo)}</span><span class="strip-next-title">${esc(next.title)}</span>`;
 	} else if (focused) {
-		document.getElementById('nextUp').innerHTML =
-			`<span class="next-up-empty">No pending bugs in ${esc(shortName)}</span><button class="btn btn--clear-focus" id="clearFocusBtn">Clear focus</button>`;
-		document.getElementById('nextUpMeta').textContent = '';
+		nextBody.innerHTML = `<span class="strip-next-empty">No pending bugs in ${esc(shortName)}</span><button class="btn btn--slim" id="clearFocusBtn">Clear focus</button>`;
 		document
 			.getElementById('clearFocusBtn')
 			?.addEventListener('click', (e) => {
@@ -101,13 +119,9 @@ export function updateChrome() {
 				setGlobalRepo(null);
 			});
 	} else {
-		document.getElementById('nextUp').innerHTML =
-			`<span class="next-up-empty">No pending bugs</span>`;
-		document.getElementById('nextUpMeta').textContent = '';
+		nextBody.innerHTML = `<span class="strip-next-empty">No pending bugs</span>`;
 	}
-	document.getElementById('refreshedAgo').textContent = S.lastGeneratedAt
-		? `refreshed ${Math.max(0, Math.round((Date.now() - new Date(S.lastGeneratedAt)) / 1000))}s ago`
-		: '';
+	updateRefreshRing();
 	document.getElementById('footerLeft').textContent = focused
 		? `${qScoped.length} of ${S.overview.queue.length} bugs · focused on ${shortName}`
 		: S.overview.queue.filter((b) => b.priority === 'P3').length
@@ -125,7 +139,13 @@ export function updateChrome() {
 		document.getElementById('navPRs').classList.add('active');
 	// show/hide chrome
 	const isQueue = S.view === 'queue';
-	document.getElementById('navStats').classList.toggle('is-hidden', !isQueue);
+	const navStatsEverywhere = S.configData?.ui?.showNavStats !== false;
+	const navStatsEl = document.getElementById('navStats');
+	navStatsEl.classList.toggle(
+		'is-hidden',
+		isQueue ? false : !navStatsEverywhere,
+	);
+	navStatsEl.classList.toggle('is-nonqueue', !isQueue);
 	document
 		.getElementById('queueControls')
 		.classList.toggle('is-hidden', !isQueue);

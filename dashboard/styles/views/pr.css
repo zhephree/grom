@@ -2,7 +2,7 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 12px 14px;
+	padding: 14px 24px;
 	background: var(--list-background);
 	cursor: pointer;
 }
@@ -31,12 +31,9 @@
 }
 .pr-num {
 	font-size: 12px;
-	flex-shrink: 0;
+	width: 64px;
+	flex: none;
 	color: var(--text-primary);
-}
-.pr-num.is-conflict {
-	color: var(--red-800);
-	font-weight: 700;
 }
 .pr-main {
 	flex: 1;
@@ -54,8 +51,16 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.pr-title.is-conflict {
-	color: var(--red-800);
+.pr-repo {
+	font-family: JetBrains Mono;
+	font-size: 12px;
+	width: 140px;
+	flex: none;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-primary);
 }
 .pr-sub {
 	font-size: 11px;
@@ -120,13 +125,10 @@
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
+	padding: 16px;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-}
-.rail-step.is-disabled {
-	opacity: 0.75;
 }
 .rail-step.is-warn {
 	background: var(--amber-50);
@@ -160,6 +162,151 @@
 	align-items: center;
 	gap: 10px;
 }
+/* fixed right action slot: badge + Review button pinned flush right
+   regardless of branch-name length; children never shrink. */
+.pr-action-slot {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 12px;
+	width: 120px;
+	flex: none;
+}
+.pr-action-slot > * {
+	flex-shrink: 0;
+}
+/* queue-style sortable column header — buttons reuse shared .col-head */
+.pr-table-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 24px 6px;
+	background: var(--surface-muted-background);
+	border-bottom: 1px solid var(--border-default);
+	position: sticky;
+	top: var(--header-height);
+	z-index: 5;
+}
+.col-check {
+	width: 20px;
+	flex: none;
+}
+.col-num {
+	width: 64px;
+	flex: none;
+}
+.col-repo {
+	width: 140px;
+	flex: none;
+}
+.col-main {
+	flex: 1;
+	min-width: 0;
+}
+.col-status {
+	width: 132px;
+	flex: none;
+}
+.col-age {
+	width: 84px;
+	flex: none;
+	text-align: right;
+}
+.col-action {
+	width: 120px;
+	flex: none;
+}
+.pr-status {
+	width: 132px;
+	flex: none;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+.pr-age {
+	width: 84px;
+	flex: none;
+	text-align: right;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	align-items: flex-end;
+	flex-shrink: 0;
+}
+.pr-age .d {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--text-primary);
+}
+.pr-age .d2 {
+	font-family: Space Grotesk;
+	font-size: 10px;
+	font-weight: 500;
+	color: var(--text-faint);
+}
+.pr-empty {
+	font-size: 11px;
+	color: var(--text-muted);
+}
+
+/* hover-reveal: same pattern as queue rows — actions appear on intent. */
+.pr-row .pr-action-slot > :not(.is-off):not(:disabled):not(.is-busy),
+.pr-row .bulk-check {
+	opacity: 0.45;
+	transition: opacity 120ms ease;
+}
+.pr-row:hover .pr-action-slot > :not(.is-off):not(:disabled):not(.is-busy),
+.pr-row:focus-within
+	.pr-action-slot
+	> :not(.is-off):not(:disabled):not(.is-busy),
+.pr-row:hover .bulk-check,
+.pr-row:focus-within .bulk-check {
+	opacity: 1;
+}
+
+/* Phase 2 — PR rows stack like queue cards below the tablet gate. */
+@media (max-width: 640px) {
+	.list-head {
+		flex-wrap: wrap;
+		row-gap: 8px;
+	}
+	.pr-table-head {
+		display: none;
+	}
+	.pr-row {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		padding: 12px 16px;
+	}
+	.pr-main {
+		flex: 1 1 100%;
+		order: -1;
+	}
+	.col-repo,
+	.pr-repo,
+	.col-status,
+	.pr-status,
+	.col-age,
+	.pr-age,
+	.col-action,
+	.pr-action-slot {
+		width: auto;
+	}
+	.pr-age {
+		align-items: flex-start;
+		text-align: left;
+	}
+	.pr-action-slot {
+		justify-content: flex-start;
+	}
+	.pr-title {
+		white-space: normal;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+}
 .list-toolbar-right {
 	margin-left: auto;
 	display: flex;
@@ -178,7 +325,7 @@
 .list-card {
 	border: 1px solid var(--border-default);
 	border-radius: var(--card-border-radius);
-	overflow: hidden;
+	overflow: clip;
 	background: var(--surface-background);
 }
 .list-head {
@@ -211,7 +358,7 @@
 	background: var(--surface-background);
 	display: flex;
 	align-items: center;
-	gap: 10px;
+	gap: 8px;
 	flex-wrap: wrap;
 }
 .bulk-bar.is-active {
@@ -353,13 +500,6 @@
 	background: var(--red-600);
 	box-shadow: 0 0 0 3px var(--red-100);
 }
-.pr-num.is-warn {
-	color: var(--amber-800);
-	font-weight: 700;
-}
-.pr-title.is-warn {
-	color: var(--amber-800);
-}
 .ci-dot--on-dark {
 	background: var(--white);
 }
@@ -376,8 +516,8 @@
 	background: var(--gray-400);
 }
 .bulk-check {
-	width: 16px;
-	height: 16px;
+	width: 20px;
+	height: 20px;
 	flex-shrink: 0;
 }
 .bulk-check--warn {
@@ -393,11 +533,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-.pr-date {
-	font-family: Space Grotesk;
-	font-weight: 500;
-	color: var(--text-faint);
 }
 .btn--review-pr {
 	padding: 6px 12px;
@@ -416,7 +551,7 @@
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
+	padding: 16px;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -502,15 +637,6 @@
 .check-logs a {
 	color: var(--red-600);
 }
-.mini-card {
-	background: var(--surface-background);
-	border: 1px solid var(--border-default);
-	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
 .mini-card-note {
 	font-family: Space Grotesk;
 	font-size: 11px;
@@ -551,7 +677,15 @@
 }
 .step-num--off {
 	background: var(--surface-raised-background);
-	color: var(--text-faint);
+	color: var(--text-muted);
+}
+/* disabled rail buttons use the same solid treatment as .merge-btn.is-blocked */
+.btn--rail:disabled {
+	background: var(--surface-raised-background);
+	color: var(--text-muted);
+	border-color: var(--border-default);
+	box-shadow: none;
+	transform: none;
 }
 .conflict-main {
 	flex: 1;
@@ -682,6 +816,9 @@
 }
 .rail-step-main {
 	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 .rail-step-title {
 	font-size: 13px;
@@ -690,6 +827,9 @@
 .rail-step-sub {
 	font-size: 11px;
 	color: var(--text-muted);
+}
+.rail-step-sub--light {
+	color: var(--white-fade-55);
 }
 .rail-step-cmd {
 	font-size: 10px;
@@ -701,9 +841,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-}
-.rail-step.is-disabled {
-	opacity: 0.62;
 }
 .step-num--dark {
 	background: var(--black);
@@ -728,7 +865,7 @@
 	color: var(--text-faint);
 }
 .modal-check.is-dim {
-	opacity: 0.62;
+	color: var(--text-muted);
 }
 
 .rail-step--dark {
@@ -864,9 +1001,17 @@ the white-button hover (light bg, dark text) in both themes. */
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
 }
-.diff-head.is-spaced {
+/* diff lives in a card like Description/Conversation — the card carries the
+   spacing, so the head is just a header (same pattern as .x-pr-29) */
+.diff-card {
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--box-border-radius, 12px);
+	margin: 0 20px;
+	overflow: hidden;
+}
+.diff-card.is-spaced {
 	margin-top: 16px;
-	border-top: 1px solid var(--border-default);
 }
 .diff-wrap-toggle {
 	display: flex;
@@ -1036,8 +1181,8 @@ the white-button hover (light bg, dark text) in both themes. */
 	color: var(--text-faint);
 }
 .btn--only {
-	padding: 1px 5px;
-	font-size: 10px;
+	padding: 4px 8px;
+	font-size: 11px;
 }
 .prio-tag--sm {
 	padding: 2px 6px;
@@ -1107,21 +1252,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	padding: 40px;
 	text-align: center;
 }
-.x-pr-14 {
-	align-items: center;
-	background: var(--surface-background);
-	border-bottom: 1px solid var(--border-default);
-	display: flex;
-	gap: 10px;
-	padding: 10px 28px;
-}
-.x-pr-15 {
-	color: var(--gray-300);
-}
-.x-pr-16 {
-	font-size: 13px;
-	font-weight: 700;
-}
 .x-pr-17 {
 	margin-left: auto;
 }
@@ -1184,13 +1314,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 600;
-	text-decoration: none;
-}
-.x-pr-26 {
-	color: var(--link-color);
-	font-family: Space Grotesk;
-	font-size: 11px;
-	font-weight: 500;
 	text-decoration: none;
 }
 .x-pr-27 {
@@ -1302,15 +1425,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-family: Space Grotesk;
 	font-size: 10px;
 	text-align: center;
-}
-.x-pr-44 {
-	display: flex;
-	gap: 8px;
-	margin-top: 6px;
-}
-.x-pr-45 {
-	flex: 1;
-	justify-content: center;
 }
 .x-pr-46 {
 	background: var(--amber-50);
@@ -1659,18 +1773,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	background: var(--amber-300);
 }
 
-/* PR lifecycle card — sits between merge (step 1) and deploy (step 2) */
-.lifecycle-card {
-	border-style: dashed;
-}
-.lifecycle-card.is-disabled {
-	opacity: 0.62;
-}
-.lifecycle-card .rail-btn-row {
-	display: flex;
-	gap: 8px;
-	margin-top: 8px;
-}
 .btn--destructive {
 	background: var(--button-danger-background);
 	color: var(--button-danger-text);
@@ -1735,7 +1837,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
+	padding: 16px;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -1761,13 +1863,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-}
-
-.risk-source {
-	font-family: Space Grotesk;
-	font-size: 10px;
-	font-weight: 500;
-	color: var(--text-faint);
 }
 
 .risk-factors {
@@ -1824,4 +1919,95 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-comment-body {
 	font-size: 12px;
 	color: var(--text-secondary);
+}
+
+/* PR calm pass — info cards go quiet (stepper + alert states keep weight) */
+.risk-card--low,
+.risk-card--medium,
+.risk-card--high {
+	background: transparent;
+	border-color: transparent;
+}
+.check-card:not(.is-fail):not(.is-pending) {
+	background: transparent;
+	border-color: transparent;
+}
+.mini-card {
+	background: transparent;
+	border-color: transparent;
+}
+
+/* secondary labels whisper: Description stays uppercase, rail + timeline drop to sentence case */
+.risk-card-head .filter-label,
+.mini-card .filter-label,
+.pr-timeline-head .filter-label {
+	text-transform: none;
+	letter-spacing: 0;
+	font-weight: 500;
+}
+.pr-timeline-head .x-pr-30 {
+	color: var(--text-muted);
+}
+
+/* PR action toolbar under the title — mirrors the bug toolbar */
+.x-pr-44 {
+	align-items: center;
+	background: var(--surface-background);
+	border-bottom: 1px solid var(--border-default);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 8px 24px;
+}
+.x-pr-44 .x-pr-17 {
+	margin-left: 0;
+}
+.x-pr-44 .merge-btn {
+	width: auto;
+}
+.x-pr-45 {
+	color: var(--text-muted);
+	font-family: Space Grotesk;
+	font-size: 11px;
+	margin-left: auto;
+}
+
+/* status hover detail — floating card for signals behind the worst-of pill */
+.pr-status[data-di] {
+	cursor: help;
+}
+.status-pop {
+	position: fixed;
+	z-index: 90;
+	display: none;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--box-border-radius, 12px);
+	box-shadow: 0 8px 28px var(--overlay-shadow);
+	padding: 10px 12px;
+	min-width: 220px;
+	max-width: 320px;
+}
+.status-pop.is-open {
+	display: block;
+}
+.status-pop-row {
+	display: flex;
+	gap: 8px;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--text-primary);
+}
+.status-pop-row + .status-pop-row {
+	margin-top: 4px;
+}
+.status-pop-label {
+	flex: none;
+	width: 44px;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	padding-top: 2px;
 }

@@ -30,6 +30,8 @@ export const S = {
 	configTab: 'overview',
 	agentPresetsCache: { presets: {}, placeholders: [] },
 	lastGeneratedAt: null,
+	lastRefreshAt: null,
+	refreshFailed: false,
 	autofixRunning: new Set(),
 	_autofixPrevRunning: new Set(),
 	bugPollGen: 0,

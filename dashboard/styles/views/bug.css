@@ -17,9 +17,6 @@
 	position: sticky;
 	top: var(--header-height);
 	align-self: flex-start;
-	max-height: calc(100vh - var(--header-height));
-	min-height: calc(100vh - var(--header-height));
-	overflow: auto;
 }
 .autofix-banner {
 	display: flex;
@@ -52,13 +49,13 @@
 
 /* generated fallbacks — exact declarations moved from inline style="" */
 .x-bug-01 {
-	padding: 10px 28px;
+	padding: 8px 24px;
 }
 .x-bug-02 {
-	padding: 0 28px 20px;
+	padding: 0 24px 24px;
 }
 .x-bug-03 {
-	padding: 0 28px;
+	padding: 0 24px;
 }
 .x-bug-04 {
 	background: var(--red-50);
@@ -71,10 +68,9 @@
 	align-items: center;
 	box-sizing: border-box;
 	display: flex;
-	flex-wrap: wrap;
 	gap: 8px;
 	max-width: 100%;
-	padding: 10px 28px;
+	padding: 8px 24px;
 }
 .x-bug-06 {
 	align-items: center;
@@ -104,14 +100,6 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.x-bug-09 {
-	color: var(--link-color);
-	flex-shrink: 0;
-	font-family: Space Grotesk;
-	font-size: 11px;
-	font-weight: 500;
-	text-decoration: none;
-}
 .x-bug-10 {
 	align-items: flex-start;
 	background: var(--surface-background);
@@ -120,7 +108,7 @@
 	display: flex;
 	gap: 16px;
 	max-width: 100%;
-	padding: 14px 28px;
+	padding: 16px 24px;
 }
 .x-bug-11 {
 	display: flex;
@@ -151,7 +139,7 @@
 	font-size: 22px;
 	font-weight: 700;
 	letter-spacing: -0.03em;
-	line-height: 26px;
+	line-height: 28px;
 	min-width: 0;
 	overflow-wrap: anywhere;
 	word-break: break-word;
@@ -170,15 +158,12 @@
 	flex-shrink: 0;
 }
 .x-bug-17 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	min-width: 0;
 	overflow-wrap: anywhere;
 	word-break: break-word;
-}
-.x-bug-18 {
-	flex-shrink: 0;
 }
 .x-bug-23 {
 	align-items: center;
@@ -187,19 +172,16 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	padding: 10px 28px;
+	padding: 8px 24px;
 }
 .x-bug-24 {
 	padding: 6px 12px;
 }
 .x-bug-25 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	margin-left: auto;
-}
-.x-bug-26 {
-	padding: 6px 10px;
 }
 .x-bug-27 {
 	background: var(--surface-muted-background);
@@ -274,13 +256,13 @@
 	display: flex;
 	gap: 24px;
 	max-width: 100%;
-	padding: 16px 28px 32px;
+	padding: 16px 24px 32px;
 }
 .x-bug-37 {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
-	gap: 14px;
+	gap: 16px;
 	min-width: 0;
 }
 .x-bug-38 {
@@ -290,7 +272,7 @@
 	box-sizing: border-box;
 	max-width: 100%;
 	min-width: 0;
-	padding: 20px 22px;
+	padding: 24px;
 }
 .x-bug-39 {
 	align-items: center;
@@ -309,19 +291,6 @@
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
-.x-bug-41 {
-	color: var(--gray-300);
-	flex-shrink: 0;
-	font-family: Space Grotesk;
-	font-size: 11px;
-}
-.x-bug-42 {
-	color: var(--text-faint);
-	font-family: Space Grotesk;
-	font-size: 11px;
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
 .x-bug-43 {
 	color: var(--link-color);
 	flex-shrink: 0;
@@ -335,60 +304,9 @@
 	min-width: 0;
 }
 .x-bug-45 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 13px;
-}
-.x-bug-46 {
-	align-items: center;
-	background: var(--surface-background);
-	border-radius: 12px;
-	border: 1px solid var(--border-default);
-	box-sizing: border-box;
-	display: flex;
-	gap: 10px;
-	max-width: 100%;
-	min-width: 0;
-	padding: 12px 14px;
-}
-.x-bug-47 {
-	align-items: center;
-	background: var(--surface-raised-background);
-	border-radius: 999px;
-	border: 1px solid var(--border-default);
-	display: flex;
-	flex-shrink: 0;
-	font-size: 11px;
-	height: 26px;
-	justify-content: center;
-	width: 26px;
-}
-.x-bug-48 {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	gap: 2px;
-	min-width: 0;
-}
-.x-bug-49 {
-	color: var(--text-primary);
-	font-family: Space Grotesk;
-	font-size: 12px;
-	font-weight: 600;
-}
-.x-bug-50 {
-	color: var(--text-muted);
-	font-family: JetBrains Mono;
-	font-size: 11px;
-	min-width: 0;
-	overflow-wrap: anywhere;
-	word-break: break-all;
-}
-.x-bug-51 {
-	color: var(--text-faint);
-	flex-shrink: 0;
-	font-family: Space Grotesk;
-	font-size: 11px;
 }
 .x-bug-52 {
 	box-sizing: border-box;
@@ -400,18 +318,32 @@
 	display: flex;
 	flex-direction: column;
 	flex-shrink: 0;
-	gap: 14px;
+	gap: 16px;
 	min-width: 0;
-	width: 240px;
+	width: min(240px, 100%);
+}
+
+/* Phase 2 — rail stacks below the content column under the tablet gate. */
+@media (max-width: 640px) {
+	.x-bug-36 {
+		flex-direction: column;
+	}
+	.x-bug-53 {
+		width: 100%;
+	}
+	.bug-detail-rail {
+		position: static;
+		max-height: none;
+		min-height: 0;
+	}
 }
 .x-bug-54 {
-	background: var(--surface-background);
-	border-radius: 12px;
-	border: 1px solid var(--border-default);
+	background: transparent;
+	border: none;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 14px 16px;
+	padding: 24px 0 0;
 }
 .x-bug-55 {
 	color: var(--text-faint);
@@ -424,7 +356,7 @@
 .x-bug-56 {
 	display: flex;
 	flex-direction: column;
-	gap: 1px;
+	gap: 8px;
 }
 .x-bug-57 {
 	align-items: center;
@@ -434,8 +366,10 @@
 .x-bug-58 {
 	border-radius: 999px;
 	border: 1px solid var(--border-default);
+	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
+	font: inherit;
 	font-size: 10px;
 	padding: 2px 6px;
 }
@@ -448,23 +382,16 @@
 .prop-labels {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px;
+	gap: 8px;
 	min-width: 0;
 }
-.x-bug-60 {
-	color: var(--text-primary);
-	font-family: Space Grotesk;
-	font-size: 11px;
-	font-weight: 500;
-}
 .x-bug-61 {
-	background: var(--surface-background);
-	border-radius: 12px;
-	border: 1px solid var(--border-default);
+	background: transparent;
+	border: none;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	padding: 12px 14px;
+	padding: 0;
 }
 .x-bug-62 {
 	background: var(--green-50);
@@ -486,18 +413,13 @@
 	font-size: 11px;
 	line-height: 16px;
 }
-.x-bug-65 {
-	color: var(--text-primary);
-	font-family: JetBrains Mono;
-	font-size: 11px;
-}
 .x-bug-66 {
 	background: var(--surface-background);
 	border-radius: 12px;
 	border: 1px solid var(--border-default);
 	bottom: 24px;
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
-	margin: 16px 28px 32px;
+	margin: 16px 24px 32px;
 	overflow: hidden;
 	position: sticky;
 	z-index: 5;
@@ -552,6 +474,7 @@
 	cursor: pointer;
 	display: flex;
 	flex-shrink: 0;
+	font: inherit;
 	font-size: 12px;
 	height: 20px;
 	justify-content: center;
@@ -563,7 +486,7 @@
 	white-space: pre-wrap;
 }
 .x-bug-74 {
-	color: var(--text-faint);
+	color: var(--text-muted);
 	font-family: JetBrains Mono;
 	font-size: 11px;
 	line-height: 16px;
@@ -787,4 +710,30 @@
 	height: auto;
 	border-radius: 6px;
 	border: 1px solid var(--border-default);
+}
+
+/* bug-detail polish: truncated ID, subtle worktree, retry row */
+.bug-id-trunc {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
+}
+.x-bug-03b {
+	padding: 0 24px 24px;
+}
+
+/* secondary labels whisper: Description/Autofix stay uppercase, everything
+   else drops to sentence case so the page has two label volumes, not one */
+.bug-timeline-head .filter-label,
+.bug-timeline-head .meta,
+.x-bug-53 .filter-label,
+.x-bug-53 .x-bug-55 {
+	text-transform: none;
+	letter-spacing: 0;
+	font-weight: 500;
+}
+.bug-timeline-head .meta,
+.x-bug-53 .filter-label {
+	color: var(--text-muted);
 }

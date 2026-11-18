@@ -258,15 +258,15 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	if (needsRepoPicker) {
 		const repos = (S.overview?.repos || []).map((r) => r.repo).sort();
 		const repoOpts = repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
-		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createPrRepo" class="filter-select"><option value="">Select repo…</option>${repoOpts}</select>`;
+		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createPrRepo" class="filter-select" aria-label="Repository"><option value="">Select repo…</option>${repoOpts}</select>`;
 	}
 	const box = document.getElementById('modalBox');
 	const headerTitle = needsRepoPicker ? 'New PR' : `New PR in ${repo}`;
 	const headerSub = `provider: ${scm}`;
 	box.innerHTML =
 		`<div class="modal-pad create-pr-modal__form">${modalHeaderHtml(headerTitle, headerSub)}${data.warning ? `<div class="meta"><span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span></div>` : ''}` +
-		`<div class="modal-stack">${repoPickerHtml}<label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select">${headOpts}</select>` +
-		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select">${baseOpts}</select>` +
+		`<div class="modal-stack">${repoPickerHtml}<label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select" aria-label="Head (source)">${headOpts}</select>` +
+		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select" aria-label="Base (target)">${baseOpts}</select>` +
 		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
 		`<div class="pr-gen-row"><label class="filter-label">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn">✨ Generate</button></div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">` +
 		`<label class="filter-label">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text" placeholder="Description (markdown)"></textarea>` +

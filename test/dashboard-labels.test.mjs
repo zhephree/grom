@@ -131,8 +131,10 @@ describe('GROM-5 surfaces labels in both views', () => {
 		assert.match(BUG_JS, /labelsHtml\(bug\.labels\)/);
 	});
 
-	it('bug detail shows an em dash placeholder when there are no labels', () => {
-		assert.match(BUG_JS, /labelsHtml\(bug\.labels\) \|\| '<span class="x-bug-59">—<\/span>'/);
+	it('bug detail hides the Labels row when there are no labels', () => {
+		assert.match(BUG_JS, /const labelsHtmlOut = labelsHtml\(bug\.labels\)/);
+		assert.match(BUG_JS, /labelsHtmlOut \? `[^`]*prop-labels[^`]*` : ''/);
+		assert.doesNotMatch(BUG_JS, /x-bug-59">—/);
 	});
 
 	it('bug detail CSS wraps pills inside the narrow rail', () => {

@@ -22,6 +22,7 @@ import { renderConfig } from './config.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
 import { load } from './overview-store.js';
 import { refreshAutofixRunning } from './autofix.js';
+import { markRefreshFailed, updateRefreshRing } from './refresh-ring.js';
 import {
 	noteRendered,
 	hideStaleBanner,
@@ -93,6 +94,8 @@ function renderInner() {
 	S._lastRenderPR = S.selectedPR;
 	S._lastRenderBug = S.selectedBugId;
 	S._lastRenderRepo = S.selectedRepo;
+	// per-view styling hook (e.g. bug view slims the global topbar)
+	document.body.dataset.view = S.view;
 	// GROM-19: filter disclosure is queue-only and must not survive navigation
 	if (navChanged)
 		document.getElementById('filterPanel')?.classList.remove('is-visible');
@@ -141,7 +144,7 @@ function renderInner() {
 		return;
 	}
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail">Loading…</div>';
+		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
 		return;
 	}
 	if (S.view === 'queue') renderQueue();
@@ -168,6 +171,7 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 	const prev = btn.textContent;
 	btn.textContent = '⟳ Refreshing…';
 	btn.disabled = true;
+	btn.classList.add('is-refreshing');
 	try {
 		await load();
 		showToast(
@@ -178,9 +182,12 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 						(S.overview.diagnostics.gaps.length === 1 ? '' : 's')
 					: (S.overview?.repos?.length || 0) + ' repos'),
 		);
+	} catch {
+		markRefreshFailed();
 	} finally {
 		btn.textContent = prev;
 		btn.disabled = false;
+		btn.classList.remove('is-refreshing');
 	}
 });
 document.getElementById('gromNextBtn').addEventListener('click', async () => {
@@ -234,8 +241,8 @@ document.getElementById('brandLink')?.addEventListener('click', (e) => {
 document.getElementById('globalRepoSelect').addEventListener('change', (e) => {
 	setGlobalRepo(e.target.value || null);
 });
-// stat cards navigation
-document.getElementById('pendingCard').addEventListener('click', () => {
+// queue strip navigation
+document.getElementById('stripMetrics').addEventListener('click', () => {
 	S.view = 'queue';
 	pushUrl();
 	render();
@@ -244,23 +251,21 @@ document.getElementById('pendingCard').addEventListener('click', () => {
 		behavior: 'smooth',
 	});
 });
-document.getElementById('prsCard').addEventListener('click', () => {
-	S.view = 'prs';
-	pushUrl();
-	render();
-});
-document.getElementById('nextUpCard').addEventListener('click', () => {
+const openStripNext = () => {
 	const b = topBug();
 	if (b) {
 		S.selectedBugId = b.id;
 		S.view = 'bug';
-		pushUrl();
-		render();
 	} else {
 		S.view = 'queue';
-		pushUrl();
-		render();
 	}
+	pushUrl();
+	render();
+};
+document.getElementById('stripNext').addEventListener('click', openStripNext);
+document.getElementById('stripNextOpen').addEventListener('click', (e) => {
+	e.stopPropagation();
+	openStripNext();
 });
 // --- filters & sorting ---
 document.getElementById('modal').addEventListener('click', (e) => {
@@ -317,10 +322,11 @@ setInterval(() => {
 	refreshTasks();
 }, 5000);
 setInterval(() => {
-	if (S.lastGeneratedAt)
-		document.getElementById('refreshedAgo').textContent =
-			`refreshed ${Math.round((Date.now() - new Date(S.lastGeneratedAt)) / 1000)}s ago`;
+	updateRefreshRing();
 }, 1000);
+document.addEventListener('visibilitychange', () => {
+	if (!document.hidden) updateRefreshRing();
+});
 
 // delegated nav for data-nav / data-nav-bug links (replaces inline onclick=, GH #115)
 document.addEventListener('click', (e) => {

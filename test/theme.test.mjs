@@ -73,3 +73,44 @@ describe('ui.theme', () => {
     } finally { t.restore(); }
   });
 });
+
+describe('ui.showNavStats', () => {
+  it('defaults to true on fresh config', () => {
+    const t = withTmpConfig();
+    try {
+      ensureDefaultConfig();
+      assert.equal(loadConfig().ui.showNavStats, true);
+    } finally { t.restore(); }
+  });
+
+  it('validates boolean', () => {
+    assert.deepEqual(validateConfig({ scanRoots: [], ui: { showNavStats: true } }), []);
+    assert.deepEqual(validateConfig({ scanRoots: [], ui: { showNavStats: false } }), []);
+    assert.ok(validateConfig({ scanRoots: [], ui: { showNavStats: 'yes' } }).some(e => e.includes('ui.showNavStats')));
+  });
+
+  it('migrates old configs missing the key', () => {
+    const t = withTmpConfig();
+    try {
+      ensureDefaultConfig();
+      const cfg = loadConfig();
+      delete cfg.ui.showNavStats;
+      saveConfig(cfg);
+      const migrated = ensureDefaultConfig();
+      assert.equal(migrated.ui.showNavStats, true);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME, 'grom/config.json'), 'utf8')).ui.showNavStats, true);
+    } finally { t.restore(); }
+  });
+
+  it('persists false through save/load', () => {
+    const t = withTmpConfig();
+    try {
+      ensureDefaultConfig();
+      const cfg = loadConfig();
+      cfg.ui.showNavStats = false;
+      assert.deepEqual(validateConfig(cfg), []);
+      saveConfig(cfg);
+      assert.equal(loadConfig().ui.showNavStats, false);
+    } finally { t.restore(); }
+  });
+});

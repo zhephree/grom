@@ -148,6 +148,20 @@
 	color: var(--white);
 }
 
+/* dark mode: pastel fills glow against dark surfaces — switch to
+   translucent fills with light text (same approach as .label-pill) */
+:root[data-theme='dark'] .pill--risk-low {
+	background: color-mix(in srgb, var(--green-600) 22%, transparent);
+	border-color: color-mix(in srgb, var(--green-600) 55%, transparent);
+	color: var(--green-100);
+}
+
+:root[data-theme='dark'] .pill--risk-medium {
+	background: color-mix(in srgb, var(--amber-600) 22%, transparent);
+	border-color: color-mix(in srgb, var(--amber-600) 55%, transparent);
+	color: var(--amber-100);
+}
+
 /* issue labels (bug detail Properties + queue rows) — GROM-28: per-name hue
    via inline style="--label-h:<0-359>" (labelHue in dashboard/js/utils.js);
    the palette tuning stays here so dark mode stays legible. The +N overflow

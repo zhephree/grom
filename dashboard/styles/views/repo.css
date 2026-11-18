@@ -102,15 +102,51 @@
 .repo-path {
 	font-size: 11px;
 	color: var(--text-muted);
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .repo-meta {
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 500;
 	color: var(--text-muted);
+	flex-shrink: 0;
+}
+.repo-row .mini-pill {
+	flex-shrink: 0;
 }
 .btn--open {
 	padding: 6px 12px;
+	flex-shrink: 0;
+}
+
+/* hover-reveal: same pattern as queue rows. */
+.repo-row .btn--open {
+	opacity: 0.45;
+	transition: opacity 120ms ease;
+}
+.repo-row:hover .btn--open,
+.repo-row:focus-within .btn--open {
+	opacity: 1;
+}
+
+/* Phase 2 — repo rows collapse to name-over-meta below the tablet gate;
+   the absolute path truncates instead of forcing scroll. */
+@media (max-width: 640px) {
+	.repo-row {
+		flex-wrap: wrap;
+		row-gap: 8px;
+		padding: 12px 16px;
+	}
+	.repo-name {
+		flex: 1 1 100%;
+	}
+	.repo-path {
+		flex: 1 1 120px;
+	}
 }
 .notice {
 	border: 1px solid var(--border-default);
@@ -289,8 +325,22 @@ label.switch.is-disabled {
 }
 
 .repo-missing {
-	padding: 40px;
-	text-align: center;
+	padding: 40px 16px;
+	max-width: 600px;
+	margin: 0 auto;
+}
+.empty-title {
+	font-family: Space Grotesk;
+	font-size: 20px;
+	line-height: 24px;
+	font-weight: 700;
+	color: var(--text-primary);
+	margin: 0 0 8px;
+}
+.empty-sub {
+	font-size: 13px;
+	color: var(--text-muted);
+	margin: 0 0 16px;
 }
 .detail-head {
 	display: flex;

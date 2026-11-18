@@ -40,13 +40,51 @@
 }
 
 .btn--tiny {
-	padding: 2px 6px;
-	font-size: 10px;
+	padding: 4px 10px;
+	font-size: 11px;
 }
 
 .btn--slim {
 	padding: 6px 14px;
 	font-size: 12px;
+}
+
+/* feel — one vertical rhythm for every button-like control.
+   .btn sets this already; standalone variants never did, so text
+   rode high or loose depending on padding. transition matches the
+   dimensional system (120ms color-only, no motion). */
+.btn-review,
+.btn--review,
+.btn--review-pr,
+.btn--open-strong,
+.btn--open,
+.btn--promote,
+.btn--promoted,
+.btn--pr,
+.btn--mini,
+.btn--tiny,
+.btn--slim,
+.btn--copy,
+.btn--diag,
+.btn--add,
+.btn--tab,
+.btn--filter,
+.btn--clear,
+.btn--bulk-clear,
+.btn--bulk-merge,
+.btn--deploy,
+.btn--pg,
+.btn--only {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	white-space: nowrap;
+	transition:
+		background 120ms ease,
+		border-color 120ms ease,
+		color 120ms ease,
+		box-shadow 120ms ease;
 }
 
 .btn--review {
@@ -82,4 +120,65 @@
 	cursor: pointer;
 	white-space: nowrap;
 	line-height: 14px;
+}
+
+/* countdown ring — replaces the ticking refreshed-ago text.
+   --refresh-p (0→1) is set from js/refresh-ring.js; the ::after overlay
+   paints a conic sweep around the perimeter without shifting layout. */
+@property --refresh-p {
+	syntax: '<number>';
+	inherits: true;
+	initial-value: 0;
+}
+.btn--countdown {
+	--refresh-p: 0;
+	position: relative;
+}
+/* compositor-driven sweep — perfectly smooth wall-clock time, immune to
+   JS timer jitter. 60s must match REFRESH_INTERVAL_MS in js/refresh-ring.js.
+   is-ticking is toggled from resetRefreshClock(); the 1s JS ticker only
+   refreshes the tooltip, with inline --refresh-p as fallback underneath. */
+@keyframes refresh-sweep {
+	from {
+		--refresh-p: 0;
+	}
+	to {
+		--refresh-p: 1;
+	}
+}
+.btn--countdown.is-ticking::after {
+	animation: refresh-sweep 60s linear forwards;
+}
+.btn--countdown::after {
+	content: '';
+	position: absolute;
+	inset: -1px;
+	border-radius: inherit;
+	padding: 2px;
+	background: conic-gradient(
+		var(--refresh-ring-color) calc(var(--refresh-p) * 1turn),
+		transparent 0
+	);
+	-webkit-mask:
+		linear-gradient(white 0 0) content-box,
+		linear-gradient(white 0 0);
+	-webkit-mask-composite: xor;
+	mask-composite: exclude;
+	pointer-events: none;
+}
+@supports not (background: conic-gradient(red, blue)) {
+	.btn--countdown::after {
+		display: none;
+	}
+}
+.btn--countdown.is-failed::after {
+	opacity: 0.55;
+}
+.btn--countdown:disabled {
+	cursor: wait;
+}
+@media (prefers-reduced-motion: reduce) {
+	.btn--countdown.is-ticking::after {
+		animation: none;
+	}
 }
