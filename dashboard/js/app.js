@@ -22,6 +22,7 @@ import { renderConfig } from './config.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
 import { load } from './overview-store.js';
 import { refreshAutofixRunning } from './autofix.js';
+import { markRefreshFailed, updateRefreshRing } from './refresh-ring.js';
 import {
 	noteRendered,
 	hideStaleBanner,
@@ -170,6 +171,7 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 	const prev = btn.textContent;
 	btn.textContent = '⟳ Refreshing…';
 	btn.disabled = true;
+	btn.classList.add('is-refreshing');
 	try {
 		await load();
 		showToast(
@@ -180,9 +182,12 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 						(S.overview.diagnostics.gaps.length === 1 ? '' : 's')
 					: (S.overview?.repos?.length || 0) + ' repos'),
 		);
+	} catch {
+		markRefreshFailed();
 	} finally {
 		btn.textContent = prev;
 		btn.disabled = false;
+		btn.classList.remove('is-refreshing');
 	}
 });
 document.getElementById('gromNextBtn').addEventListener('click', async () => {
@@ -317,10 +322,11 @@ setInterval(() => {
 	refreshTasks();
 }, 5000);
 setInterval(() => {
-	if (S.lastGeneratedAt)
-		document.getElementById('refreshedAgo').textContent =
-			`refreshed ${Math.round((Date.now() - new Date(S.lastGeneratedAt)) / 1000)}s ago`;
+	updateRefreshRing();
 }, 1000);
+document.addEventListener('visibilitychange', () => {
+	if (!document.hidden) updateRefreshRing();
+});
 
 // delegated nav for data-nav / data-nav-bug links (replaces inline onclick=, GH #115)
 document.addEventListener('click', (e) => {

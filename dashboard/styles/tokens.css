@@ -49,6 +49,7 @@
 	--violet-200: #ddd6fe;
 	--violet-400: #a78bfa;
 	--violet-600: #7c3aed;
+	--violet-700: #6e0ff6;
 	--violet-800: #4c1d95;
 	--violet-900: #3c1a7a;
 	--violet-950: #2e1065;
@@ -328,6 +329,8 @@
 	--config-rail-background: var(--gray-50);
 	--input-focus-ring: var(--dark-fade-08);
 	--focus-ring-color: var(--blue-600);
+	/* dedicated progress color — focus blue would read as keyboard focus */
+	--refresh-ring-color: var(--violet-700);
 	--diff-pane-border-color: var(--gray-200);
 	--diff-hunk-background: var(--blue-100);
 	--diff-hunk-text: var(--link-color);
@@ -509,6 +512,7 @@
 	--config-rail-background: var(--neutral-800);
 	--input-focus-ring: var(--white-fade-14);
 	--focus-ring-color: var(--blue-400);
+	--refresh-ring-color: var(--violet-400);
 	--diff-pane-border-color: var(--border-dark);
 	--diff-hunk-background: var(--selected-dark-background);
 	--diff-gutter-border: var(--border-dark);
@@ -643,6 +647,7 @@
 		--diff-del-marker: var(--red-400);
 		--diff-gutter-blank: var(--gray-500);
 		--focus-ring-color: var(--blue-400);
+		--refresh-ring-color: var(--violet-400);
 	}
 }
 @media (prefers-color-scheme: dark) {
@@ -750,6 +755,8 @@
 	--rail-background: var(--gray-50);
 	--modal-overlay-background: var(--overlay-dark);
 	--focus-ring-color: var(--blue-600);
+	/* dedicated progress color — focus blue would read as keyboard focus */
+	--refresh-ring-color: var(--violet-700);
 }
 
 /* dark hand-tuned surfaces — raw usages that bypass semantic tokens */

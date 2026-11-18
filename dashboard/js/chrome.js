@@ -5,6 +5,7 @@ import { getFilteredQueue } from './filters.js';
 import { isPrSettled } from './overview-store.js';
 import { renderHeaderSelector, topBug, setGlobalRepo } from './repo-focus.js';
 import { renderDiagnosticsBanner } from './diagnostics.js';
+import { updateRefreshRing } from './refresh-ring.js';
 
 export function updateChrome() {
 	if (!S.overview) return;
@@ -120,9 +121,7 @@ export function updateChrome() {
 	} else {
 		nextBody.innerHTML = `<span class="strip-next-empty">No pending bugs</span>`;
 	}
-	document.getElementById('refreshedAgo').textContent = S.lastGeneratedAt
-		? `refreshed ${Math.max(0, Math.round((Date.now() - new Date(S.lastGeneratedAt)) / 1000))}s ago`
-		: '';
+	updateRefreshRing();
 	document.getElementById('footerLeft').textContent = focused
 		? `${qScoped.length} of ${S.overview.queue.length} bugs · focused on ${shortName}`
 		: S.overview.queue.filter((b) => b.priority === 'P3').length
