@@ -1,6 +1,6 @@
 ---
 name: grom
-description: Use the grom CLI during bug triage — list, inspect, comment on, create, promote, close and reopen bugs across the grom|detail|github|forgejo|scan sources, including local grom issues and scan findings. Load when the user asks to triage bugs, check the queue, or file/close issues with grom.
+description: Use the grom MCP first (fallback to CLI) during bug triage — list, inspect, comment on, create, promote, close and reopen bugs across the grom|detail|github|forgejo|scan sources, including local grom issues and scan findings. Load when the user asks to triage bugs, check the queue, or file/close issues with grom.
 ---
 
 # grom — bug triage
@@ -15,6 +15,19 @@ dashboard (`grom serve`) or `grom --help`.
 - Config exists: `grom init` writes `~/.config/grom/config.json`. Run
   `grom doctor --json` if anything looks off — it diagnoses config, tokens and
   local repo discovery.
+
+## Tooling: try the MCP first, CLI as fallback
+
+- If the `grom` MCP server is connected (tools under `tools.grom.*` via
+  `execute`: `queue_overview`, `list_bugs`, `get_bug`, `list_bug_comments`,
+  `create_bug`, `update_bug`, `comment_bug`, `close_bug`, `reopen_bug` plus
+  the PR equivalents), prefer it over the CLI — same provider seams, no shell
+  quoting, no `--yes`/`--json` flags.
+- If the MCP server is missing/disabled, or the operation isn't exposed there
+  (bulk ops, `promote`, scan run/promote/dismiss, `--delete-branch`,
+  merge/deploy/push), continue with the CLI commands below.
+- Never treat a missing MCP tool as a missing feature — always try the CLI
+  fallback before saying it can't be done.
 
 ## Core concepts
 
