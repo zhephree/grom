@@ -70,14 +70,14 @@ describe('merge when checks pass (auto-merge)', () => {
 		assert.match(src, /cancelAutoMergeBtn/);
 	});
 
-	it('auto-merge UI is github-gated (server merge route is github-only)', () => {
+	it('auto-merge UI is offered on github/gitlab/forgejo, not bitbucket', () => {
 		const src = fs.readFileSync(
 			new URL('../dashboard/js/pr-detail.js', import.meta.url),
 			'utf8',
 		);
-		assert.match(src, /_isGithub = _scmForHeader === 'github'/);
-		assert.match(src, /Auto-merge is GitHub-only/);
-		assert.match(src, /_scm === 'github' && !ciOk/);
+		assert.match(src, /_supportsAuto = \['github', 'gitlab', 'forgejo'\]/);
+		assert.match(src, /Auto-merge isn't supported on/);
+		assert.match(src, /_supportsAuto &&/);
 	});
 
 	it('merge request forwards the auto flag to /api/merge', () => {
@@ -211,7 +211,7 @@ describe('auto-merge cancel endpoint', () => {
 		assert.equal(r.json.ok, true);
 	});
 
-	it('cancel on non-github repo is rejected as GitHub-only', async () => {
+	it('cancel on bitbucket is rejected as unsupported (never silently queued)', async () => {
 		const cfgPath = path.join(
 			process.env.XDG_CONFIG_HOME,
 			'grom/config.json',
@@ -221,6 +221,6 @@ describe('auto-merge cancel endpoint', () => {
 		fs.writeFileSync(cfgPath, JSON.stringify(cfg));
 		const r = await post('/api/prs/bb/repo/7/auto-merge', {});
 		assert.equal(r.status, 400);
-		assert.equal(r.json.code, 'GITHUB_ONLY');
+		assert.equal(r.json.code, 'AUTO_MERGE_UNSUPPORTED');
 	});
 });
