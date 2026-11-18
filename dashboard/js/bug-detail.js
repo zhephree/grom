@@ -32,6 +32,8 @@ import {
 	load,
 	pruneBugFromOverview,
 	patchIssueInOverview,
+	markBugClosed,
+	unmarkBugClosed,
 } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks } from './tasks.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
@@ -565,6 +567,11 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 				const _mBg = document.getElementById('modal');
 				_mBg.classList.remove('is-drawer');
 				_mBg.classList.remove('open');
+				try {
+					pruneBugFromOverview(bugId);
+					markBugClosed(bugId);
+					updateChrome();
+				} catch {}
 				trackBackgroundTask(j.taskId, 'bug-close', 'Closing ' + bugId);
 				return;
 			}
@@ -574,6 +581,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 				j.forgejoResult?.alreadyClosed;
 			try {
 				pruneBugFromOverview(bugId);
+				markBugClosed(bugId);
 				updateChrome();
 			} catch {}
 			if (window._bugCommentsCache)
@@ -664,6 +672,9 @@ export function openBugReopenModal(bugId, repo) {
 				const _mBg2 = document.getElementById('modal');
 				_mBg2.classList.remove('is-drawer');
 				_mBg2.classList.remove('open');
+				try {
+					unmarkBugClosed(bugId);
+				} catch {}
 				trackBackgroundTask(
 					j.taskId,
 					'bug-reopen',
@@ -673,6 +684,9 @@ export function openBugReopenModal(bugId, repo) {
 			}
 			if (window._bugCommentsCache)
 				delete window._bugCommentsCache[bugId];
+			try {
+				unmarkBugClosed(bugId);
+			} catch {}
 			showToast(
 				j.alreadyOpen ? 'Already open — refreshed' : 'Reopened ✓',
 				2500,

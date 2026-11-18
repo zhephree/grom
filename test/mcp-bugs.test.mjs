@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { listBugs, getBug, createBug, updateBug, commentBug, closeBug, reopenBug, listBugComments } from '../lib/mcp/handlers/bugs.mjs';
 
 const config = { repos: {}, defaults: { bugs: 'github', scm: 'github' } };
@@ -36,6 +39,20 @@ describe('mcp bugs validation', () => {
 		const err = await getBug({ repo: 'zhephree/grom', id: 'grom-999999' }, { config: detailConfig }).catch((e) => e);
 		assert.ok(err && err.code, 'expected an error');
 		assert.ok(!/Invalid bug ID format/.test(String(err.message || '')));
+	});
+
+	it('create in detail-primary repo falls back to grom with warning', async () => {
+		// detail-cli has no `bugs create` — handler must loop around to a
+		// local grom-N (with warning), not throw PROVIDER_ERROR.
+		const detailConfig = { repos: {}, defaults: { bugs: 'detail', scm: 'github' } };
+		const dataHome = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-mcp-fallback-'));
+		try {
+			const out = await createBug({ repo: 'acme/repo', title: 'fallback probe' }, { config: detailConfig, dataHome });
+			assert.ok(String(out.bug?.id || '').startsWith('grom-'), `expected grom- id, got ${out.bug?.id}`);
+			assert.ok(/tracked locally/.test(String(out.warning || '')), `expected fallback warning, got ${out.warning}`);
+		} finally {
+			try { fs.rmSync(dataHome, { recursive: true, force: true }); } catch {}
+		}
 	});
 
 	it('close/reopen force deleteBranch:false', async () => {

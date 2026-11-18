@@ -40,6 +40,8 @@ import { updateChrome, showToast } from './chrome.js';
 import {
 	load,
 	markPrSettled,
+	markBugClosed,
+	isBugClosed,
 	prunePrFromOverview,
 	pruneBugFromOverview,
 	isPrSettled,
@@ -437,7 +439,12 @@ export async function renderPR() {
 			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
 		// no linked bug, no close step — the card would be permanently disabled
 		if (_linkedBug || _linkedIssues.length) {
+		const _bugClosed = _linkedBug ? isBugClosed(_linkedBug) : false;
+		if (_bugClosed) {
+		h += `<div class="rail-step is-disabled"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title is-muted">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · Closed ✓</div><button class="btn merge-btn is-blocked" id="railClose" disabled>Closed ✓</button></div></div>`;
+		} else {
 		h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug ? _linkedBug : 'Closes ' + _linkedIssues.map((n) => '#' + n).join(' '))}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
+		}
 		}
 		h += `</div></div>`;
 		$app.innerHTML = h;
@@ -2244,26 +2251,37 @@ export function openCloseModal(bugId, repo) {
 		alert('No linked bug id on this PR — cannot close.');
 		return;
 	}
-	const _scmClose = (() => {
-		try {
-			const _r = S.overview?.repos.find((x) => x.repo === repo);
-			return (_r?.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
-		} catch { return 'github'; }
+	const _bugSrcClose = (() => {
+		const id = String(bugId || '');
+		if (id.startsWith('grom-')) return 'grom';
+		if (id.startsWith('gh-')) return 'github';
+		if (id.startsWith('forgejo-')) return 'forgejo';
+		if (id.startsWith('scan-')) return 'scan';
+		return 'detail';
 	})();
+	let _closeCmdClose = `detail bugs close ${bugId} --state resolved`;
+	if (_bugSrcClose === 'grom') _closeCmdClose = `grom bug close ${bugId} --repo ${repo} --where grom --state resolved`;
+	else if (_bugSrcClose === 'github') _closeCmdClose = `gh issue close ${String(bugId).replace(/^gh-/, '')} --repo ${repo}`;
+	else if (_bugSrcClose === 'forgejo') _closeCmdClose = `forgejo issue close ${String(bugId).replace(/^forgejo-/, '')} --repo ${repo}`;
+	else if (_bugSrcClose === 'scan') _closeCmdClose = `grom scan dismiss ${bugId} --repo ${repo}`;
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Close trackers for ${esc(bugId)}?`, `provider: ${_scmClose}`)}<div class="meta">Runs <span class="mono">detail bugs close ${esc(bugId)} --state resolved</span> and <span class="mono">gh issue close</span> for linked issues.</div><div class="x-repo-11"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close now</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Close trackers for ${esc(bugId)}?`, `provider: ${_bugSrcClose}`)}<div class="pr-action-stack"><div class="meta">Runs <span class="mono">${esc(_closeCmdClose)}</span>${_bugSrcClose === 'detail' ? ' and <span class="mono">gh issue close</span> for linked issues' : ''}.</div><label class="modal-check"><input type="checkbox" id="cBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close Issue</button></div></div>`;
 	const _modalClose = document.getElementById('modal');
 	_modalClose.classList.add('is-drawer');
 	_modalClose.classList.add('open');
-	document.getElementById('cCancel').onclick = () => {
+	const closeThisModal = () => {
 		closeDrawer({ clear: true });
 		const _m = document.getElementById('modal');
 		_m.classList.remove('is-drawer');
 		_m.classList.remove('open');
 	};
+	document.getElementById('cCancel').onclick = () => {
+		closeThisModal();
+	};
 	document.getElementById('cDo').onclick = async () => {
 		const btn = document.getElementById('cDo');
 		const cancelBtn = document.getElementById('cCancel');
+		const bg = !!document.getElementById('cBg')?.checked;
 		openDrawer(`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`);
 		btn.disabled = true;
 		btn.innerHTML = `<span class="spinner x-pr-05"></span> Closing…`;
@@ -2272,12 +2290,24 @@ export function openCloseModal(bugId, repo) {
 			const r = await fetch('/api/close', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(repo ? { bugId, repo } : { bugId }),
+				body: JSON.stringify({ ...(repo ? { bugId, repo } : { bugId }), ...(bg ? { background: true } : {}) }),
 			});
 			const j = await r.json();
+			if (!r.ok && !j.background) throw new Error(j.error || 'close failed');
+			if (j.background && j.taskId) {
+				closeThisModal();
+				try {
+					pruneBugFromOverview(bugId);
+					markBugClosed(bugId);
+					updateChrome();
+				} catch {}
+				trackBackgroundTask(j.taskId, 'bug-close', 'Closing ' + bugId);
+				return;
+			}
 			if (j.error) throw new Error(j.error);
 			try {
 				pruneBugFromOverview(bugId);
+				markBugClosed(bugId);
 				updateChrome();
 			} catch {}
 			openDrawer(
@@ -2293,10 +2323,23 @@ export function openCloseModal(bugId, repo) {
 				railBtn.classList.remove('is-ready');
 				railBtn.classList.add('is-blocked');
 			}
+			if (cancelBtn) {
+				cancelBtn.disabled = false;
+				cancelBtn.textContent = 'Close';
+				cancelBtn.onclick = () => {
+					closeThisModal();
+				};
+			}
+			setTimeout(async () => {
+				closeThisModal();
+				try {
+					await load();
+				} catch {}
+			}, 600);
 		} catch (e) {
 			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });
 			btn.disabled = false;
-			btn.innerHTML = `Close now`;
+			btn.innerHTML = `Close Issue`;
 			if (cancelBtn) cancelBtn.disabled = false;
 		}
 	};

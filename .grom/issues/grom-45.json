@@ -1,0 +1,17 @@
+{
+  "id": "grom-45",
+  "repo": "zhephree/grom",
+  "title": "PR view: Close-linked-issue modal is slow and can't be dismissed",
+  "body": "Closing a linked bug via the Close button on a PR takes a long time once you click Close in the modal. Once it completes, there's no way to close the modal. The Close button label is also confusing vs closing the modal itself - should say Close Issue.",
+  "labels": [],
+  "priority": "none",
+  "assignee": null,
+  "milestone": null,
+  "prompt": null,
+  "contextBundle": null,
+  "attachments": [],
+  "status": "open",
+  "comments": [],
+  "createdAt": "2026-11-18T16:51:15.290Z",
+  "updatedAt": "2026-11-18T16:51:15.290Z"
+}

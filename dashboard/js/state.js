@@ -47,6 +47,7 @@ export const S = {
 	bulkSelectedBugs: new Set(),
 	bulkBugging: false,
 	_settledPrs: new Map(),
+	_closedBugs: new Map(),
 	_prMergeFailures: new Map(),
 	_prsAutofixFetching: false,
 	tasksCache: [],
