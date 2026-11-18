@@ -22,7 +22,7 @@ describe('issues sync', () => {
 		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-sync-'));
 		const checkout = path.join(tmp, 'repo');
 		fs.mkdirSync(checkout, { recursive: true });
-		const config = { repos: { 'acme/app': { path: checkout } }, defaults: {} };
+		const config = { repos: { 'acme/app': { path: checkout, issueSync: { mode: 'in-repo' } } }, defaults: {} };
 		const ok = mirrorToInRepo('acme/app', config, { id: 'grom-1', title: 't', updatedAt: '2026-01-01', createdAt: '2026-01-01' });
 		assert.equal(ok, true);
 		assert.ok(fs.existsSync(path.join(checkout, '.grom/issues/grom-1.json')));
@@ -33,8 +33,16 @@ describe('issues sync', () => {
 		assert.ok(getSyncClonePath('acme/grom-issues', tmp).includes('acme__grom-issues'));
 	});
 
-	it('in-repo union via GromBugs', async () => {
-		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-union-'));
+	it('local mode never writes into the checkout', () => {
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-sync-local-'));
+		const checkout = path.join(tmp, 'repo');
+		fs.mkdirSync(checkout, { recursive: true });
+		const config = { repos: { 'acme/app': { path: checkout } }, defaults: {} };
+		assert.equal(mirrorToInRepo('acme/app', config, { id: 'grom-1', title: 't' }), false);
+		assert.ok(!fs.existsSync(path.join(checkout, '.grom/issues/grom-1.json')));
+	});
+
+	it('in-repo union via GromBugs', async () => {		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-union-'));
 		const checkout = path.join(tmp, 'co');
 		fs.mkdirSync(path.join(checkout, '.grom/issues'), { recursive: true });
 		fs.writeFileSync(path.join(checkout, '.grom/issues/grom-9.json'), JSON.stringify({ id: 'grom-9', title: 'teammate', status: 'open', createdAt: '2026-01-01', updatedAt: '2026-01-02' }));

@@ -30,6 +30,39 @@ export function pruneBugFromOverview(bugId) {
 	}
 	return changed;
 }
+export function persistClosedBugs() {
+	// refresh-safe: a reload right after a close must not resurrect the
+	// card while the server still reports the bug as open.
+	try {
+		const obj = {};
+		for (const [k, ts] of S._closedBugs) {
+			if (Date.now() - ts < 5 * 60 * 1000) obj[k] = ts;
+		}
+		const trimmed = {};
+		for (const k of Object.keys(obj).slice(-100)) trimmed[k] = obj[k];
+		localStorage.setItem('grom:closedBugs', JSON.stringify(trimmed));
+	} catch {}
+}
+export function markBugClosed(bugId) {
+	if (bugId) {
+		S._closedBugs.set(bugId, Date.now());
+		persistClosedBugs();
+	}
+}
+export function unmarkBugClosed(bugId) {
+	if (bugId && S._closedBugs.delete(bugId)) persistClosedBugs();
+}
+export function isBugClosed(bugId) {
+	if (!bugId) return false;
+	const ts = S._closedBugs.get(bugId);
+	if (!ts) return false;
+	if (Date.now() - ts > 5 * 60 * 1000) {
+		S._closedBugs.delete(bugId);
+		persistClosedBugs();
+		return false;
+	}
+	return true;
+}
 // PRs we know are gone (merged/closed) but `gh pr list` (search-backed) may
 // still report as OPEN for a while — the post-action load() would otherwise
 // resurrect them into the list. Suppressed until the server confirms non-OPEN
@@ -427,6 +460,16 @@ try {
 		for (const [k, ts] of Object.entries(obj)) {
 			if (typeof ts === 'number' && Date.now() - ts < 5 * 60 * 1000)
 				S._settledPrs.set(k, ts);
+		}
+	}
+} catch {}
+try {
+	const raw = localStorage.getItem('grom:closedBugs');
+	if (raw) {
+		const obj = JSON.parse(raw);
+		for (const [k, ts] of Object.entries(obj)) {
+			if (typeof ts === 'number' && Date.now() - ts < 5 * 60 * 1000)
+				S._closedBugs.set(k, ts);
 		}
 	}
 } catch {}
