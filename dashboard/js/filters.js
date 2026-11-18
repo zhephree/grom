@@ -1,7 +1,8 @@
 // filters.js — queue + PR filter state, filtering, panel sync (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
 import { prLinkedIssueIdsOf, labelKeys, esc } from './utils.js';
-import { isPrSettled } from './overview-store.js';
+import { isPrSettled, getPrMergeFailure } from './overview-store.js';
+import { isPrAutofixing } from './autofix.js';
 import { render } from './app.js';
 import { replaceUrl } from './router.js';
 import { setGlobalRepo } from './repo-focus.js';
@@ -110,6 +111,110 @@ export const QUEUE_SORT_VALUES = new Set([
 	'title_asc',
 	'title_desc',
 ]);
+
+export const PR_SORT_VALUES = new Set([
+	'updated_desc',
+	'updated_asc',
+	'repo',
+	'repo_desc',
+	'number_desc',
+	'number_asc',
+	'ci',
+	'mergeable',
+	'risk_asc',
+	'risk_desc',
+	'title',
+	'title_desc',
+	'status_asc',
+	'status_desc',
+]);
+
+// worst-of rank mirroring the row status pill (low = needs attention first)
+export function prStatusRank(pr) {
+	if (isPrAutofixing(pr)) return 0;
+	if (pr.isDraft) return 1;
+	if (String(pr.mergeable || '').toUpperCase() === 'CONFLICTING') return 2;
+	try {
+		if (getPrMergeFailure(pr.repo, pr.number)) return 3;
+	} catch {}
+	if (pr.ci === 'fail') return 4;
+	const risk = String(pr.risk || '').toLowerCase();
+	const headName = pr.headRefName || pr.branch || '';
+	const isScan =
+		String(headName).includes('scan-') || !!pr.riskSource || !!pr.risk;
+	if ((risk === 'medium' || risk === 'high') && isScan) return 5;
+	if (pr.ci === 'pass' || pr.ci === 'pending') return 6;
+	if (risk === 'low' && isScan) return 7;
+	return 8;
+}
+
+export function nextPrSort(col) {
+	const cur = S.prFilterState.sort;
+	if (col === 'number')
+		return cur === 'number_desc' ? 'number_asc' : 'number_desc';
+	if (col === 'repo') return cur === 'repo' ? 'repo_desc' : 'repo';
+	if (col === 'title') return cur === 'title' ? 'title_desc' : 'title';
+	if (col === 'status')
+		return cur === 'status_asc' ? 'status_desc' : 'status_asc';
+	if (col === 'updated')
+		return cur === 'updated_desc' ? 'updated_asc' : 'updated_desc';
+	return 'updated_desc';
+}
+
+export function setPrSort(next) {
+	if (!PR_SORT_VALUES.has(next)) next = 'updated_desc';
+	if (S.prFilterState.sort === next) return false;
+	S.prFilterState.sort = next;
+	replaceUrl();
+	render();
+	syncPrSortHeaders();
+	syncPRFilterPanel();
+	return true;
+}
+
+export function syncPrSortHeaders() {
+	const head = document.querySelector('.pr-table-head');
+	if (!head) return;
+	const cur = S.prFilterState.sort;
+	const map = {
+		number_asc: 'number',
+		number_desc: 'number',
+		repo: 'repo',
+		repo_desc: 'repo',
+		title: 'title',
+		title_desc: 'title',
+		status_asc: 'status',
+		status_desc: 'status',
+		updated_asc: 'updated',
+		updated_desc: 'updated',
+	};
+	const activeCol = map[cur] || null;
+	const ascSet = new Set([
+		'number_asc',
+		'repo',
+		'title',
+		'status_asc',
+		'updated_asc',
+	]);
+	head.querySelectorAll('[data-sort-col]').forEach((btn) => {
+		const col = btn.dataset.sortCol;
+		const isActive = col === activeCol;
+		btn.classList.toggle('is-active', isActive);
+		btn.setAttribute(
+			'aria-sort',
+			isActive ? (ascSet.has(cur) ? 'ascending' : 'descending') : 'none',
+		);
+		const arrow = btn.querySelector('.sort-arrow');
+		if (arrow)
+			arrow.textContent = !isActive
+				? ''
+				: ascSet.has(cur)
+					? ' \u25B2'
+					: ' \u25BC';
+	});
+	const sel = document.getElementById('prSort');
+	if (sel) sel.value = cur;
+}
 
 export function nextQueueSort(col) {
 	const cur = S.filterState.sort;
@@ -497,6 +602,20 @@ export function getFilteredPRs() {
 		);
 	} else if (S.prFilterState.sort === 'title')
 		all.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+	else if (S.prFilterState.sort === 'title_desc')
+		all.sort((a, b) => (b.title || '').localeCompare(a.title || ''));
+	else if (S.prFilterState.sort === 'status_asc')
+		all.sort(
+			(a, b) =>
+				prStatusRank(a) - prStatusRank(b) ||
+				new Date(b.updatedAt) - new Date(a.updatedAt),
+		);
+	else if (S.prFilterState.sort === 'status_desc')
+		all.sort(
+			(a, b) =>
+				prStatusRank(b) - prStatusRank(a) ||
+				new Date(b.updatedAt) - new Date(a.updatedAt),
+		);
 	else if (S.prFilterState.sort === 'mergeable') {
 		const order = { MERGEABLE: 0, UNKNOWN: 1, CONFLICTING: 2 };
 		all.sort(

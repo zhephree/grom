@@ -158,6 +158,9 @@
 	padding: 8px 28px;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
+	position: sticky;
+	top: var(--header-height);
+	z-index: 5;
 }
 .table-head > div {
 	font-family: Space Grotesk;

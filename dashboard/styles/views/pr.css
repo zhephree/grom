@@ -175,24 +175,17 @@
 .pr-action-slot > * {
 	flex-shrink: 0;
 }
-/* queue-style column header — static labels (sorting stays in the Sort select) */
+/* queue-style sortable column header — buttons reuse shared .col-head */
 .pr-table-head {
 	display: flex;
 	align-items: center;
 	gap: 12px;
 	padding: 10px 24px 6px;
+	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
-}
-.pr-table-head > span {
-	font-family: Space Grotesk;
-	font-size: 10px;
-	font-weight: 600;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	color: var(--text-faint);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	position: sticky;
+	top: var(--header-height);
+	z-index: 5;
 }
 .col-check {
 	width: 20px;
@@ -332,7 +325,7 @@
 .list-card {
 	border: 1px solid var(--border-default);
 	border-radius: var(--card-border-radius);
-	overflow: hidden;
+	overflow: clip;
 	background: var(--surface-background);
 }
 .list-head {

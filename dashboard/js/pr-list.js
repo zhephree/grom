@@ -1,8 +1,14 @@
 // pr-list.js — PR list view + bulk merge/close modals (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
 import { esc, ciDot, fmtAge, fmtDate } from './utils.js';
-import { getFilteredPRs, syncPRFilterPanel } from './filters.js';
-import { replaceUrl, pushUrl } from './router.js';
+import {
+	getFilteredPRs,
+	syncPRFilterPanel,
+	setPrSort,
+	syncPrSortHeaders,
+	nextPrSort,
+} from './filters.js';
+import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import {
@@ -55,8 +61,7 @@ function showStatusPop(cell) {
 	const h = pop.offsetHeight;
 	const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
 	let top = r.bottom + 6;
-	if (top + h > window.innerHeight - 8)
-		top = Math.max(8, r.top - h - 6);
+	if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
 	pop.style.left = `${left}px`;
 	pop.style.top = `${top}px`;
 	pop.style.visibility = '';
@@ -318,9 +323,12 @@ export function openBulkMergeModal() {
 				bulkMinKey = null;
 				renderTaskBar();
 			}
-			openDrawer(`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`, {
-				log: true,
-			});
+			openDrawer(
+				`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`,
+				{
+					log: true,
+				},
+			);
 			btn.disabled = false;
 			btn.textContent = `Retry`;
 			S.bulkMerging = false;
@@ -547,9 +555,12 @@ export function openBulkCloseModal() {
 				bulkCloseMinKey = null;
 				renderTaskBar();
 			}
-			openDrawer(`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`, {
-				log: true,
-			});
+			openDrawer(
+				`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`,
+				{
+					log: true,
+				},
+			);
 			btn.disabled = false;
 			btn.textContent = `Retry`;
 			S.bulkClosing = false;
@@ -603,7 +614,7 @@ export function renderPRsList() {
 	if (S.globalRepo != null) h += `<div id="createPrSlot"></div>`;
 	h += '<div class="list-card">';
 	h +=
-		'<div class="list-head"><span class="filter-label">Open PRs</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option></select></div></div>';
+		'<div class="list-head"><span class="filter-label">Open PRs</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option><option value="title_desc">Title Z→A</option><option value="status_asc">Status: worst first</option><option value="status_desc">Status: clean first</option></select></div></div>';
 	// bulk action bar
 	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
 	h +=
@@ -747,7 +758,8 @@ export function renderPRsList() {
 			'<div class="empty-note">No PRs match filters — <button class="btn btn--clear" id="prFilterClear2">Clear filters</button></div>';
 	} else {
 		window._prStatusDetails = [];
-		h += '<div class="pr-table-head"><span class="col-check"></span><span class="col-num">#</span><span class="col-repo">Repo</span><span class="col-main">PR · branch</span><span class="col-status">Status</span><span class="col-age">Age</span><span class="col-action"></span></div>';
+		h +=
+			'<div class="pr-table-head"><span class="col-check"></span><button type="button" class="col-head col-num" data-sort-col="number" aria-sort="none" title="Sort by PR number">#<span class="sort-arrow"></span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><button type="button" class="col-head col-main" data-sort-col="title" aria-sort="none" title="Sort by title">PR · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none" title="Sort by status">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="updated" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><span class="col-action"></span></div>';
 		for (const pr of all) {
 			const sel = S.bulkSelected.has(bulkKey(pr));
 			const isConflict =
@@ -786,24 +798,25 @@ export function renderPRsList() {
 					? `<span class="pill pill--risk pill--risk-${riskVal}" title="${esc(riskTip || `risk: ${riskVal}`)}">risk:${esc(riskVal)}</span>`
 					: '';
 			// single status cluster, worst-of: state > failed CI > notable risk > passing CI > low risk
-			const statusPill =
-				isAutofix
-					? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
-					: isDraft
-						? `<span class="pill pill--warn pill--strong">◐ draft</span>`
-						: isConflict
-							? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
-							: mergeFail
-								? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
-								: pr.ci === 'fail'
-									? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
-									: (riskVal === 'medium' || riskVal === 'high') && isScanPr
-										? riskPill
-										: pr.ci === 'pass' || pr.ci === 'pending'
-											? ciPill
-											: riskVal === 'low' && isScanPr
-												? riskPill
-												: `<span class="pr-empty">—</span>`;
+			const statusPill = isAutofix
+				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
+				: isDraft
+					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
+					: isConflict
+						? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
+						: mergeFail
+							? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
+							: pr.ci === 'fail'
+								? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
+								: (riskVal === 'medium' ||
+											riskVal === 'high') &&
+									  isScanPr
+									? riskPill
+									: pr.ci === 'pass' || pr.ci === 'pending'
+										? ciPill
+										: riskVal === 'low' && isScanPr
+											? riskPill
+											: `<span class="pr-empty">—</span>`;
 			// hover detail: every signal behind the worst-of pill, revealed on hover/focus
 			let statusDetail = '';
 			let statusDetailCount = 0;
@@ -818,7 +831,11 @@ export function renderPRsList() {
 			if (isConflict)
 				dRow('State', `Conflicting with ${pr.baseRefName || 'main'}`);
 			if (mergeFail)
-				dRow('State', `Merge failed — ${mergeFail.error || 'Merge failed'}`, true);
+				dRow(
+					'State',
+					`Merge failed — ${mergeFail.error || 'Merge failed'}`,
+					true,
+				);
 			if (pr.ci === 'fail') dRow('CI', 'Checks failing');
 			else if (pr.ci === 'pass' || pr.ci === 'pending')
 				dRow('CI', `Checks ${pr.ci}`);
@@ -837,7 +854,8 @@ export function renderPRsList() {
 			const ageDate = pr.updatedAt ? fmtDate(pr.updatedAt) : '';
 			const bugFrag =
 				pr.linkedBugId || pr.detailBugId
-					? ' · ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8))
+					? ' · ' +
+						esc((pr.linkedBugId || pr.detailBugId).slice(0, 8))
 					: '';
 
 			h +=
@@ -863,11 +881,16 @@ export function renderPRsList() {
 	if (sortEl) {
 		sortEl.value = S.prFilterState.sort;
 		sortEl.addEventListener('change', (e) => {
-			S.prFilterState.sort = e.target.value;
-			replaceUrl();
-			render();
+			setPrSort(e.target.value);
 		});
 	}
+	document.querySelector('.pr-table-head')?.addEventListener('click', (e) => {
+		const btn = e.target.closest('[data-sort-col]');
+		if (!btn) return;
+		e.preventDefault();
+		setPrSort(nextPrSort(btn.dataset.sortCol));
+	});
+	syncPrSortHeaders();
 	document.getElementById('prFilterBtn')?.addEventListener('click', () => {
 		S.prFilterPanelOpen = !S.prFilterPanelOpen;
 		const p = document.getElementById('prFilterPanel');
