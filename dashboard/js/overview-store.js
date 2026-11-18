@@ -1,6 +1,6 @@
 // overview-store.js — overview cache, settled-PR suppression, load() (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc } from './utils.js';
+import { esc, normStatus } from './utils.js';
 import { fetchOverview } from './api.js';
 import { validateGlobalRepo } from './repo-focus.js';
 import { render } from './app.js';
@@ -153,7 +153,7 @@ export function seedCreatedIssue(repo, issue) {
 		created_at: issue.createdAt || new Date(ts).toISOString(),
 		url: issue.url || '',
 		filePath: '',
-		status: issue.status || 'open',
+		status: normStatus(issue.status || 'open'),
 		labels,
 		source: 'grom',
 		raw: issue,

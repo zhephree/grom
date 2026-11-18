@@ -1,6 +1,6 @@
 // filters.js — queue + PR filter state, filtering, panel sync (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
-import { prLinkedIssueIdsOf, labelKeys, esc } from './utils.js';
+import { prLinkedIssueIdsOf, labelKeys, esc, normStatus, statusRank } from './utils.js';
 import { isPrSettled, getPrMergeFailure } from './overview-store.js';
 import { isPrAutofixing } from './autofix.js';
 import { render } from './app.js';
@@ -25,6 +25,13 @@ export function getFilteredQueue() {
 	// source (GH #117: secondary SCM issues carry source github/forgejo)
 	if (S.filterState.sources?.size)
 		q = q.filter((b) => S.filterState.sources.has(inferBugSource(b)));
+	// status (GROM-42: empty set = no filter; scan actives pass on raw too)
+	if (S.filterState.statuses?.size)
+		q = q.filter((b) =>
+			S.filterState.statuses.has(
+				normStatus(b.status || b.state || 'open'),
+			),
+		);
 	// labels (GROM-26: empty set = no filter; a bug passes on any selected label)
 	if (S.filterState.labels?.size)
 		q = q.filter((b) =>
@@ -77,6 +84,18 @@ export function getFilteredQueue() {
 				(b.title || '').localeCompare(a.title || '') ||
 				(a.createdAt || 0) - (b.createdAt || 0),
 		);
+	else if (S.filterState.sort === 'status_asc')
+		q.sort(
+			(a, b) =>
+				statusRank(a.status || a.state) - statusRank(b.status || b.state) ||
+				(a.createdAt || 0) - (b.createdAt || 0),
+		);
+	else if (S.filterState.sort === 'status_desc')
+		q.sort(
+			(a, b) =>
+				statusRank(b.status || b.state) - statusRank(a.status || a.state) ||
+				(b.createdAt || 0) - (a.createdAt || 0),
+		);
 	else if (S.filterState.sort === 'priority_desc') {
 		const order = { P1: 0, P2: 1, P3: 2, none: 3 };
 		q.sort((a, b) => {
@@ -110,6 +129,8 @@ export const QUEUE_SORT_VALUES = new Set([
 	'repo_desc',
 	'title_asc',
 	'title_desc',
+	'status_asc',
+	'status_desc',
 ]);
 
 export const PR_SORT_VALUES = new Set([
@@ -224,6 +245,8 @@ export function nextQueueSort(col) {
 	if (col === 'repo') return cur === 'repo' ? 'repo_desc' : 'repo';
 	if (col === 'title')
 		return cur === 'title_asc' ? 'title_desc' : 'title_asc';
+	if (col === 'status')
+		return cur === 'status_asc' ? 'status_desc' : 'status_asc';
 	return 'priority';
 }
 
@@ -251,14 +274,16 @@ export function syncQueueSortHeaders() {
 		repo_desc: 'repo',
 		title_asc: 'title',
 		title_desc: 'title',
+		status_asc: 'status',
+		status_desc: 'status',
 	};
 	const activeCol = map[cur] || 'priority';
 	const dirFor = (v) => {
 		if (v === 'priority') return 'ascending';
 		if (v === 'priority_desc') return 'descending';
-		if (v === 'age_asc' || v === 'title_asc' || v === 'repo')
+		if (v === 'age_asc' || v === 'title_asc' || v === 'repo' || v === 'status_asc')
 			return 'ascending';
-		if (v === 'age_desc' || v === 'title_desc' || v === 'repo_desc')
+		if (v === 'age_desc' || v === 'title_desc' || v === 'repo_desc' || v === 'status_desc')
 			return 'descending';
 		return 'none';
 	};
@@ -274,7 +299,8 @@ export function syncQueueSortHeaders() {
 				cur === 'priority' ||
 				cur === 'age_asc' ||
 				cur === 'title_asc' ||
-				cur === 'repo'
+				cur === 'repo' ||
+				cur === 'status_asc'
 			)
 				arrow.textContent = ' \u25B2';
 			else arrow.textContent = ' \u25BC';
@@ -291,6 +317,8 @@ export function syncQueueSortHeaders() {
 			repo_desc: 'Repo Z\u2192A',
 			title_asc: 'Title A\u2192Z',
 			title_desc: 'Title Z\u2192A',
+			status_asc: 'Status open \u2192 dismissed',
+			status_desc: 'Status dismissed \u2192 open',
 		};
 		pill.textContent = labels[cur] || labels.priority;
 		pill.setAttribute(
@@ -791,6 +819,16 @@ document.querySelectorAll('[data-filter-prio]').forEach((cb) => {
 		syncFilterPanel();
 	});
 });
+document.querySelectorAll('[data-filter-status]').forEach((cb) => {
+	cb.addEventListener('change', () => {
+		const s = cb.dataset.filterStatus;
+		if (!S.filterState.statuses) S.filterState.statuses = new Set();
+		if (cb.checked) S.filterState.statuses.add(s);
+		else S.filterState.statuses.delete(s);
+		render();
+		syncFilterPanel();
+	});
+});
 document.getElementById('filterSecOnly')?.addEventListener('change', (e) => {
 	S.filterState.secOnly = e.target.checked;
 	if (e.target.checked) {
@@ -838,6 +876,14 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	S.filterState = {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
 		sources: new Set(['detail', 'github', 'forgejo', 'scan', 'grom']),
+		statuses: new Set([
+			'open',
+			'in_progress',
+			'blocked',
+			'in_review',
+			'resolved',
+			'dismissed',
+		]),
 		labels: new Set(),
 		secOnly: false,
 		excludeSec: false,
@@ -847,6 +893,9 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	};
 	document
 		.querySelectorAll('[data-filter-prio]')
+		.forEach((cb) => (cb.checked = true));
+	document
+		.querySelectorAll('[data-filter-status]')
 		.forEach((cb) => (cb.checked = true));
 	document
 		.querySelectorAll('[data-filter-source]')

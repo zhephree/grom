@@ -1,0 +1,72 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// GROM-42 provider status paths. gh/forgejo/detail shell out, so updateBug
+// is exercised through opts.dryRun (cmd preview) — no CLI or network.
+describe('provider status updates', () => {
+	it('github updateBug dryRun: label surgery for active, close for terminal', async () => {
+		const { GithubBugs } = await import('../lib/bugs/github.mjs');
+		const p = new GithubBugs({ repo: 'o/r' });
+		const active = await p.updateBug('o/r', 'gh-7', { status: 'in_progress' }, { dryRun: true });
+		assert.equal(active.dryRun, true);
+		assert.equal(active.status, 'in_progress');
+		assert.match(active.cmd, /issue edit 7/);
+		assert.match(active.cmd, /--add-label status:in_progress/);
+		assert.match(active.cmd, /--remove-label status:blocked/);
+		assert.match(active.cmd, /--remove-label status:in_review/);
+		const terminal = await p.updateBug('o/r', 'gh-7', { status: 'dismissed' }, { dryRun: true });
+		assert.match(terminal.cmd, /issue close 7/);
+		assert.equal(terminal.status, 'dismissed');
+		await assert.rejects(p.updateBug('o/r', 'gh-7', { status: 'nope' }, { dryRun: true }), e => e.code === 'BAD_STATUS');
+		await assert.rejects(p.updateBug('o/r', 'gh-7', { status: 'open', labels: ['x'] }, { dryRun: true }), e => e.code === 'NOT_IMPLEMENTED');
+		const titleOnly = await p.updateBug('o/r', 'gh-7', { title: 'new' }, { dryRun: true });
+		assert.match(titleOnly.cmd, /--title new/);
+	});
+
+	it('forgejo updateBug dryRun previews status label, detail too', async () => {
+		const { ForgejoBugs } = await import('../lib/bugs/forgejo.mjs');
+		const f = new ForgejoBugs({ repo: 'o/r' });
+		const active = await f.updateBug('o/r', 'forgejo-3', { status: 'blocked' }, { dryRun: true });
+		assert.equal(active.dryRun, true);
+		assert.equal(active.status, 'blocked');
+		assert.equal(active.label, 'status:blocked');
+		const terminal = await f.updateBug('o/r', 'forgejo-3', { status: 'resolved' }, { dryRun: true });
+		assert.equal(terminal.status, 'resolved');
+		await assert.rejects(f.updateBug('o/r', 'forgejo-3', { status: 'bogus' }, { dryRun: true }), e => e.code === 'BAD_STATUS');
+
+		const { DetailBugs } = await import('../lib/bugs/detail.mjs');
+		const d = new DetailBugs({ repo: 'o/r' });
+		const dst = await d.updateBug('o/r', 'bug_abc', { status: 'in_review' }, { dryRun: true });
+		assert.equal(dst.status, 'in_review');
+		await assert.rejects(d.updateBug('o/r', 'bug_abc', { title: 'x' }, { dryRun: true }), e => e.code === 'NOT_IMPLEMENTED');
+	});
+
+	it('grom listBugs shows actives, hides terminals; detail overlay fallback path', async () => {
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-status-prov-'));
+		const { GromBugs } = await import('../lib/bugs/grom.mjs');
+		const p = new GromBugs({ config: {}, repo: 'acme/app' });
+		const mk = (status) => p.createBug('acme/app', { title: `t-${status}`, status }, { dataHome: tmp });
+		for (const s of ['open', 'in_progress', 'blocked', 'in_review', 'resolved', 'dismissed']) await mk(s);
+		const bugs = await p.listBugs('acme/app', { dataHome: tmp });
+		const got = new Set(bugs.map(b => b.status));
+		assert.deepEqual([...got].sort(), ['blocked', 'in_progress', 'in_review', 'open']);
+		// updateBug delegates to the store, terminal included
+		const upd = await p.updateBug('acme/app', 'grom-1', { status: 'dismissed' }, { dataHome: tmp });
+		assert.equal(upd.status, 'dismissed');
+		const bugs2 = await p.listBugs('acme/app', { dataHome: tmp });
+		assert.ok(!bugs2.some(b => b.id === 'grom-1'));
+
+		// detail: active non-open writes overlay without a CLI, getBug merges it
+		const { DetailBugs } = await import('../lib/bugs/detail.mjs');
+		const { readOverlay } = await import('../lib/issues/overlay.mjs');
+		const d = new DetailBugs({ repo: 'acme/app' });
+		d.getBug = async () => ({ id: 'bug_x', repo: 'acme/app', status: 'pending', title: 't' });
+		const out = await d.updateBug('acme/app', 'bug_x', { status: 'in_progress' }, { dataHome: tmp });
+		assert.equal(out.status, 'in_progress');
+		assert.equal(out._overlayFallback, true);
+		assert.equal(readOverlay('acme/app', 'bug_x', { dataHome: tmp }).status, 'in_progress');
+	});
+});

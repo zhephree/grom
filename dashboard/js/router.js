@@ -10,6 +10,8 @@ const QUEUE_SORTS = new Set([
 	'repo_desc',
 	'title_asc',
 	'title_desc',
+	'status_asc',
+	'status_desc',
 ]);
 
 export function queueSortToQuery() {

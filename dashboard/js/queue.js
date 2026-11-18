@@ -1,6 +1,6 @@
 // queue.js — queue view + bug bulk bar/modal (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, fmtAge, fmtDate, ciDot, labelsHtml, normBugId } from './utils.js';
+import { esc, fmtAge, fmtDate, ciDot, labelsHtml, normBugId, statusBadge } from './utils.js';
 import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
@@ -927,6 +927,7 @@ export function renderQueue() {
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${b.isSecurityVulnerability ? '<span class="badge sec">SEC</span>' : ''}${autofixHtml}</div></div>
       <div class="row-id" title="${esc(b.id)}">${esc(bugId)}</div>
       <div class="row-bug"><div class="t">${esc(b.title)}</div>${b.filePath || scanMeta ? `<div class="m">${esc((b.filePath || '') + scanMeta)}</div>` : ''}${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
+      <div class="row-status">${statusBadge(b.status || b.state || 'open')}</div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>
       <div class="row-action row-action--queue">${hasPR ? `<button class="btn btn--pr" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}">PR #${hit.pr.number} →</button>` : scanActions}<button class="btn-review${isAutofix ? ' is-busy' : ''}" data-bug-open="${esc(b.id)}" ${isAutofix ? 'disabled title="autofix running — check jobs/logs"' : ''}>${hit ? `View bug →` : `Open →`}</button></div>
     </div>`;

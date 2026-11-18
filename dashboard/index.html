@@ -117,6 +117,15 @@
     <label class="filter-check"><input type="checkbox" data-filter-source="grom" checked> grom</label>
   </div>
   <div class="filter-col">
+    <span class="filter-label">Status</span>
+    <label class="filter-check"><input type="checkbox" data-filter-status="open" checked> Open</label>
+    <label class="filter-check"><input type="checkbox" data-filter-status="in_progress" checked> In Progress</label>
+    <label class="filter-check"><input type="checkbox" data-filter-status="blocked" checked> Blocked</label>
+    <label class="filter-check"><input type="checkbox" data-filter-status="in_review" checked> In Review</label>
+    <label class="filter-check"><input type="checkbox" data-filter-status="resolved" checked> Resolved</label>
+    <label class="filter-check"><input type="checkbox" data-filter-status="dismissed" checked> Dismissed</label>
+  </div>
+  <div class="filter-col">
     <span class="filter-label">Security</span>
     <label class="filter-check"><input type="checkbox" id="filterSecOnly"> Only security</label>
     <label class="filter-check"><input type="checkbox" id="filterExcludeSec"> Exclude security</label>
@@ -143,6 +152,8 @@
       <option value="repo_desc">Repo Z→A</option>
       <option value="title_asc">Title A→Z</option>
       <option value="title_desc">Title Z→A</option>
+      <option value="status_asc">Status open → dismissed</option>
+      <option value="status_desc">Status dismissed → open</option>
     </select>
   </div>
   <div class="filter-actions">
@@ -151,7 +162,7 @@
   </div>
 </div>
 <div class="bulk-bar-wrap is-hidden" id="bugBulkBarWrap"></div>
-<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>
+<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none" title="Sort by status">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>
 
 <div id="app"></div>
 
