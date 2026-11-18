@@ -3,8 +3,8 @@
     "~/projects",
     "~/code"
   ],
-  "ui": {"theme": "system", "priorityScheme": "classic"},
-  "_comment_ui": "light|dark|system — system follows OS (prefers-color-scheme); priorityScheme classic|violet|ocean|ember",
+  "ui": {"theme": "system", "priorityScheme": "classic", "showNavStats": true},
+  "_comment_ui": "light|dark|system — system follows OS (prefers-color-scheme); priorityScheme classic|violet|ocean|ember; showNavStats keeps the queue strip visible on every page (desktop)",
   "hosts": {
     "gitlab.myco.com": "gitlab",
     "ghe.myco.com": "github",

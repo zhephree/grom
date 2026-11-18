@@ -139,7 +139,13 @@ export function updateChrome() {
 		document.getElementById('navPRs').classList.add('active');
 	// show/hide chrome
 	const isQueue = S.view === 'queue';
-	document.getElementById('navStats').classList.toggle('is-hidden', !isQueue);
+	const navStatsEverywhere = S.configData?.ui?.showNavStats !== false;
+	const navStatsEl = document.getElementById('navStats');
+	navStatsEl.classList.toggle(
+		'is-hidden',
+		isQueue ? false : !navStatsEverywhere,
+	);
+	navStatsEl.classList.toggle('is-nonqueue', !isQueue);
 	document
 		.getElementById('queueControls')
 		.classList.toggle('is-hidden', !isQueue);

@@ -878,8 +878,9 @@ export function cfgAppearanceHtml() {
 		})
 		.join('');
 	const paletteFollow = paletteSource === 'local';
+	const showNavStats = S.configData?.ui?.showNavStats !== false;
 	return (
-		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · palette · shared defaults</div></div>` +
+		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · palette · queue stats · shared defaults</div></div>` +
 		`<div class="config-card theme-card"><h4>Theme</h4><div class="theme-seg" role="tablist" aria-label="Theme">${opts}</div>` +
 		`<div class="meta theme-caption" id="theme-caption">${esc(themeCaption())}</div>` +
 		`<div class="meta">Unset means following the OS (Settings → Appearance). Picking a theme saves it as the shared default.</div>` +
@@ -894,6 +895,8 @@ export function cfgAppearanceHtml() {
 		(paletteFollow
 			? `<div><button class="btn" id="palette-follow">Follow config</button></div>`
 			: '') +
+		`</div>` +
+		`<div class="config-card theme-card"><h4>Queue stats</h4><label class="switch"><input type="checkbox" id="cfg-show-navstats" ${showNavStats ? 'checked' : ''} aria-label="Show queue stats on every page"><span class="switch-slider"></span></label><div class="meta theme-caption">Show the queue summary strip on every page (desktop). Off keeps it on Queue only.</div>` +
 		`</div>`
 	);
 }
@@ -1253,6 +1256,18 @@ export function wireConfigSection() {
 		markConfigDirty();
 		renderConfigSection();
 	});
+	document
+		.getElementById('cfg-show-navstats')
+		?.addEventListener('change', (e) => {
+			S.configData.ui = S.configData.ui || {
+				theme: 'system',
+				priorityScheme: 'classic',
+				showNavStats: true,
+			};
+			S.configData.ui.showNavStats = e.target.checked;
+			updateChrome();
+			markConfigDirty();
+		});
 	document
 		.getElementById('cfg-agent-preset')
 		?.addEventListener('change', (e) => {
@@ -2179,13 +2194,27 @@ export async function saveConfigGlobal(opts = {}) {
 				if (base[repo]) delete base[repo].notify;
 			}
 		}
-		const ui = { ...(S.configData.ui || { theme: 'system' }) };
+		const ui = {
+			...(S.configData.ui || {
+				theme: 'system',
+				priorityScheme: 'classic',
+				showNavStats: true,
+			}),
+		};
 		if (
 			ui.theme == null ||
 			ui.theme === '' ||
 			!['light', 'dark', 'system'].includes(ui.theme)
 		)
 			ui.theme = 'system';
+		if (
+			ui.priorityScheme == null ||
+			ui.priorityScheme === '' ||
+			!['classic', 'violet', 'ocean', 'ember'].includes(ui.priorityScheme)
+		)
+			ui.priorityScheme = 'classic';
+		if (ui.showNavStats == null) ui.showNavStats = true;
+		else ui.showNavStats = !!ui.showNavStats;
 		payload = {
 			scanRoots,
 			hosts,

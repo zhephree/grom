@@ -809,6 +809,9 @@
 /* strip wraps to two lines under the tablet gate: metrics row, then
    full-width next up — no snap carousel needed now deploy is gone. */
 @media (max-width: 640px) {
+	#navStats.is-nonqueue {
+		display: none;
+	}
 	.queue-strip {
 		flex-wrap: wrap;
 		row-gap: 4px;
