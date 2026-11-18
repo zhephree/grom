@@ -29,7 +29,7 @@ import {
 	staleRefresh,
 	staleDismiss,
 } from './stale-banner.js';
-import { closeDrawer } from './modal-drawer.js';
+import { closeDrawer, isCreateFormDirty } from './modal-drawer.js';
 import {
 	setupDockObservers,
 	teardownDockForViewSwitch,
@@ -271,6 +271,12 @@ document.getElementById('stripNextOpen').addEventListener('click', (e) => {
 // --- filters & sorting ---
 document.getElementById('modal').addEventListener('click', (e) => {
 	if (e.target.id === 'modal') {
+		// New PR / new issue drafts: a stray backdrop click must not wipe
+		// typed work — only dismiss when every field is still empty.
+		if (isCreateFormDirty()) {
+			showToast('Draft kept — use Cancel to discard it', 2500);
+			return;
+		}
 		closeDrawer({ clear: true });
 		e.currentTarget.classList.remove('is-drawer');
 		e.currentTarget.classList.remove('open');
@@ -283,6 +289,11 @@ window.addEventListener('keydown', (e) => {
 		} catch {}
 		const m = document.getElementById('modal');
 		if (m && m.classList.contains('open')) {
+			// Same guard as backdrop: Escape must not eat a draft either.
+			if (isCreateFormDirty()) {
+				showToast('Draft kept — use Cancel to discard it', 2500);
+				return;
+			}
 			closeDrawer({ clear: true });
 			m.classList.remove('is-drawer');
 			m.classList.remove('open');

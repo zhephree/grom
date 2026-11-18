@@ -2,6 +2,12 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-18 — backdrop click / Escape on new PR / new issue modals wiped typed drafts
+
+The global `#modal` backdrop-click and Escape handlers in `dashboard/js/app.js` closed any modal unconditionally, so a stray click outside the new PR or new issue modal discarded whatever the user had typed.
+
+Fixed: `isCreateFormDirty()` in `dashboard/js/modal-drawer.js` reports whether any create-form field (both modals' title/body, issue labels/priority/assignee/milestone/prompt/files, staged attachments) is non-empty. Both implicit-dismiss paths now keep the modal open with a "Draft kept — use Cancel to discard it" toast when dirty; empty modals still dismiss as before and Cancel stays the explicit discard path. Regression test in `test/dashboard-create-dirty.test.mjs`.
+
 ## 2026-11-18 — status route used repo primary, so union bugs reset on refresh (GROM-42)
 
 `POST /api/bugs/:id/status` resolved the provider from the repo's primary `bugs` source. On a detail-primary repo (the default), setting a `grom-*` id's status went to `DetailBugs.updateBug`, which wrote an overlay the grom store never reads. The response was 200 with the new status so the UI patched optimistically — then the next overview rebuild read the untouched store and the pill flipped back to open.

@@ -73,6 +73,30 @@ export function isDrawerOpen() {
 	return !!(drawer && drawer.classList.contains('is-open'));
 }
 
+// New PR / new issue modals hold user-typed drafts — backdrop click and
+// Escape must not silently discard them. Implicit dismiss is allowed only
+// while every field is still empty; Cancel stays the explicit discard path.
+// (Head/base selects always carry a value, so only typed fields count.)
+export function isCreateFormDirty() {
+	const val = (id) => document.getElementById(id)?.value;
+	const textIds = [
+		'createPrTitle',
+		'createPrBody',
+		'createIssueTitle',
+		'createIssueBody',
+		'createIssueLabels',
+		'createIssuePriority',
+		'createIssueAssignee',
+		'createIssueMilestone',
+		'createIssuePrompt',
+		'createIssueFiles',
+	];
+	if (textIds.some((id) => String(val(id) ?? '').trim() !== '')) return true;
+	if (Array.isArray(window._gromStaged) && window._gromStaged.length)
+		return true;
+	return false;
+}
+
 export function modalHeaderHtml(title, provider) {
 	const pill = provider ? `<span class="modal-provider-pill">${esc(provider)}</span>` : '';
 	if (!pill) return `<h3 class="modal-title">${esc(title)}</h3>`;
