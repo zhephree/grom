@@ -30,6 +30,7 @@ describe('deploy modal survives self-restart aborts', () => {
 		assert.ok(MODAL.includes('/api/health'), 'expected health polling for the restarted server');
 		assert.ok(MODAL.includes('freshDeployEvidence()'), 'expected lastRun/deployedSha confirmation before claiming success');
 		assert.ok(MODAL.includes('RESTART_MARKERS'), 'expected restart-output check before trusting a restart cycle');
+		assert.ok(MODAL.includes('pull ok - restarting'), 'expected the delayed-restart marker in the match set');
 	});
 
 	it('verified success reuses one success path and leaves Closed ✓ alone', () => {

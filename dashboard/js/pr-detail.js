@@ -2139,7 +2139,7 @@ export function openDeployModal(repo) {
 		let gotServerError = null;
 		const deployStartedAt = Date.now();
 		const preDeploySha = S.overview?.repos.find((x) => x.repo === repo)?.deployedSha || null;
-		const RESTART_MARKERS = /stopping old server|restarted on|listening on|serve restart/i;
+		const RESTART_MARKERS = /pull ok - restarting|stopping old server|restarted on|listening on|serve restart/i;
 		const isTransportAbort = (err) => {
 			if (gotServerError) return false;
 			const m = String(err?.message || '');
@@ -2217,8 +2217,10 @@ export function openDeployModal(repo) {
 			if (freshDeployEvidence()) return;
 			// server went down mid-deploy and came back: with `cmd && restart`
 			// chains the kill only runs after the pull succeeded, and a live
-			// server means the restart completed — trust it only when the
-			// pre-abort output shows the restart happening.
+			// server means the restart completed — trust it when the
+			// pre-abort output shows the pull verified and restart happening
+			// (the delayed-restart cmd echoes "pull ok - restarting…" into
+			// the stream for exactly this check).
 			if (RESTART_MARKERS.test(all)) return;
 			throw new Error('server restarted during deploy but no deploy evidence found — verify the deploy manually.');
 		};
