@@ -17,6 +17,8 @@
     "token": null
   },
   "notify": "auto",
+  "mcp": {"enabled": true},
+  "_comment_mcp": "mcp.enabled (default true) gates POST /api/mcp — disable to turn the MCP server off",
   "defaults": {
     "bugs": "github",
     "scm": "github",
