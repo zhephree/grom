@@ -1,0 +1,575 @@
+// command-palette.js — global command palette overlay: Cmd/Ctrl+K, client-side fuzzy nav + actions (GROM-43).
+import { S } from './state.js';
+import { esc } from './utils.js';
+import { pushUrl } from './router.js';
+import { render } from './app.js';
+import { topBug, setGlobalRepo } from './repo-focus.js';
+import { updateChrome, showToast } from './chrome.js';
+import { load } from './overview-store.js';
+import { THEME_KEY, applyTheme, resolveTheme } from './theme.js';
+import { PALETTE_KEY, applyPalette, resolvePalette } from './palette.js';
+import { markConfigDirty, renderConfigSection } from './config.js';
+import {
+	getSources,
+	pushMRU,
+	highlightMatch,
+} from './command-palette-search.js';
+
+let open = false;
+let query = '';
+let flat = [];
+let activeIdx = 0;
+let prevFocus = null;
+
+function ensureUi() {
+	if (!S.configData || typeof S.configData !== 'object') S.configData = {};
+	if (!S.configData.ui || typeof S.configData.ui !== 'object')
+		S.configData.ui = {
+			theme: 'system',
+			priorityScheme: 'classic',
+			showNavStats: true,
+		};
+	return S.configData.ui;
+}
+
+function refreshAppearancePane() {
+	if (S.view !== 'config') return;
+	if (!document.getElementById('configPane')) return;
+	try {
+		renderConfigSection();
+	} catch {}
+}
+
+function setTheme(v) {
+	const ui = ensureUi();
+	ui.theme = v;
+	try {
+		localStorage.setItem(THEME_KEY, 'system');
+	} catch {}
+	applyTheme(resolveTheme());
+	markConfigDirty();
+	refreshAppearancePane();
+}
+
+function setPalette(v) {
+	const ui = ensureUi();
+	ui.priorityScheme = v;
+	try {
+		localStorage.setItem(PALETTE_KEY, v);
+	} catch {}
+	applyPalette(v);
+	markConfigDirty();
+	refreshAppearancePane();
+}
+
+function followPalette() {
+	ensureUi();
+	try {
+		localStorage.removeItem(PALETTE_KEY);
+	} catch {}
+	applyPalette(resolvePalette());
+	markConfigDirty();
+	refreshAppearancePane();
+}
+
+function toggleNavStats() {
+	const ui = ensureUi();
+	ui.showNavStats = !(ui.showNavStats !== false);
+	updateChrome();
+	markConfigDirty();
+}
+
+function goConfig(section) {
+	S.view = 'config';
+	S.configSection = section;
+	S.configRepo = null;
+	S.configTab = 'overview';
+	pushUrl();
+	render();
+}
+
+function goBug(b) {
+	S.selectedBugId = b.id;
+	S.view = 'bug';
+	pushUrl();
+	render();
+}
+
+function goPr(repo, number) {
+	S.selectedRepo = repo;
+	S.selectedPR = String(number);
+	S.view = 'pr';
+	pushUrl();
+	render();
+}
+
+function goRepo(repo) {
+	S.selectedRepo = repo;
+	S.selectedPR = null;
+	S.selectedBugId = null;
+	S.view = 'repo';
+	pushUrl();
+	render();
+}
+
+async function openNewPR() {
+	const mod = await import('./branches.js');
+	const repo = S.globalRepo;
+	if (repo) {
+		try {
+			const data = await mod.ensureBranches(repo);
+			mod.openCreatePrModal(repo, data, null);
+		} catch (err) {
+			showToast(err && err.message ? err.message : String(err));
+		}
+	} else mod.openCreatePrModal(null, null, null);
+}
+
+async function openNewIssue() {
+	const mod = await import('./queue.js');
+	const repo = S.globalRepo;
+	if (repo) {
+		let tracker = 'tracker';
+		try {
+			const r = await fetch('/api/config');
+			const j = await r.json();
+			tracker =
+				j.config?.repos?.[repo]?.bugs ||
+				j.config?.defaults?.bugs ||
+				'github';
+		} catch {}
+		mod.openCreateIssueModal(repo, tracker);
+	} else mod.openCreateIssueModal(null, null);
+}
+
+function getStaticCommands() {
+	return [
+		{
+			id: 'go-queue',
+			title: 'Go to Queue',
+			hint: 'G',
+			run: () => {
+				S.view = 'queue';
+				pushUrl();
+				render();
+			},
+		},
+		{
+			id: 'go-prs',
+			title: 'Go to PRs',
+			hint: 'G',
+			run: () => {
+				S.view = 'prs';
+				pushUrl();
+				render();
+			},
+		},
+		{
+			id: 'go-repos',
+			title: 'Go to Repos',
+			hint: 'G',
+			run: () => {
+				S.view = 'repos';
+				pushUrl();
+				render();
+			},
+		},
+		{
+			id: 'go-tasks',
+			title: 'Go to Tasks',
+			hint: 'G',
+			run: () => {
+				S.view = 'tasks';
+				pushUrl();
+				render();
+			},
+		},
+		{
+			id: 'go-config-appearance',
+			title: 'Go to Config → Appearance',
+			hint: 'G',
+			run: () => goConfig('appearance'),
+		},
+		{
+			id: 'go-config-discovery',
+			title: 'Go to Config → Discovery',
+			hint: 'G',
+			run: () => goConfig('discovery'),
+		},
+		{
+			id: 'go-config-automation',
+			title: 'Go to Config → Automation',
+			hint: 'G',
+			run: () => goConfig('automation'),
+		},
+		{
+			id: 'go-config-scanning',
+			title: 'Go to Config → Scanning',
+			hint: 'G',
+			run: () => goConfig('scanning'),
+		},
+		{
+			id: 'go-config-notifications',
+			title: 'Go to Config → Notifications',
+			hint: 'G',
+			run: () => goConfig('notifications'),
+		},
+		{
+			id: 'go-config-network',
+			title: 'Go to Config → Network',
+			hint: 'G',
+			run: () => goConfig('network'),
+		},
+		{
+			id: 'go-config-repos',
+			title: 'Go to Config → Repos',
+			hint: 'G',
+			run: () => goConfig('repos'),
+		},
+		{
+			id: 'grom-next',
+			title: 'Open next bug',
+			hint: '↵',
+			run: () => {
+				const b = topBug();
+				if (b) goBug(b);
+				else
+					showToast(
+						S.globalRepo
+							? 'No pending bugs in ' + S.globalRepo
+							: 'No pending bugs',
+					);
+			},
+		},
+		{
+			id: 'refresh',
+			title: 'Refresh now',
+			hint: 'R',
+			run: async () => {
+				await load();
+				showToast('Refreshed');
+			},
+		},
+		{ id: 'new-pr', title: 'New PR…', hint: 'N', run: openNewPR },
+		{ id: 'new-issue', title: 'New issue…', hint: 'N', run: openNewIssue },
+		{
+			id: 'focus-clear',
+			title: 'Clear repo focus',
+			hint: '',
+			run: () => setGlobalRepo(null),
+		},
+		{
+			id: 'theme-dark',
+			title: 'Set theme: Dark',
+			hint: 'T',
+			run: () => setTheme('dark'),
+		},
+		{
+			id: 'theme-light',
+			title: 'Set theme: Light',
+			hint: 'T',
+			run: () => setTheme('light'),
+		},
+		{
+			id: 'theme-system',
+			title: 'Set theme: Follow system',
+			hint: 'T',
+			run: () => setTheme('system'),
+		},
+		{
+			id: 'palette-classic',
+			title: 'Set priority palette: Classic',
+			hint: 'P',
+			run: () => setPalette('classic'),
+		},
+		{
+			id: 'palette-violet',
+			title: 'Set priority palette: Violet',
+			hint: 'P',
+			run: () => setPalette('violet'),
+		},
+		{
+			id: 'palette-ocean',
+			title: 'Set priority palette: Ocean',
+			hint: 'P',
+			run: () => setPalette('ocean'),
+		},
+		{
+			id: 'palette-ember',
+			title: 'Set priority palette: Ember',
+			hint: 'P',
+			run: () => setPalette('ember'),
+		},
+		{
+			id: 'palette-follow',
+			title: 'Priority palette: Follow config',
+			hint: 'P',
+			run: followPalette,
+		},
+		{
+			id: 'toggle-navstats',
+			title: 'Toggle queue stats strip',
+			hint: '',
+			run: toggleNavStats,
+		},
+	];
+}
+
+function runs() {
+	return { goBug, goPr, goRepo, focusRepo: (repo) => setGlobalRepo(repo) };
+}
+
+function rowHtml(e, pos) {
+	const sel = pos === activeIdx ? ' is-selected' : '';
+	return (
+		'<button role="option" id="cmd-item-' +
+		pos +
+		'" aria-selected="' +
+		(pos === activeIdx) +
+		'" data-cmd-pos="' +
+		pos +
+		'" class="cmd-palette__item' +
+		sel +
+		'"><span class="cmd-palette__item-main">' +
+		highlightMatch(e.title, query) +
+		'</span>' +
+		(e.sub
+			? '<span class="cmd-palette__item-sub">' + esc(e.sub) + '</span>'
+			: '') +
+		(e.hint
+			? '<span class="cmd-palette__item-hint">' + esc(e.hint) + '</span>'
+			: '') +
+		'</button>'
+	);
+}
+
+function renderList() {
+	const list = document.getElementById('cmdPaletteList');
+	const input = document.getElementById('cmdPaletteInput');
+	if (!list) return;
+	flat = [];
+	let h = '';
+	for (const g of getSources(query, getStaticCommands(), runs())) {
+		if (g.loading && !g.items.length) {
+			h +=
+				'<div class="cmd-palette__group-label">' +
+				esc(g.label) +
+				'</div><div class="cmd-palette__loading">Loading…</div>';
+			continue;
+		}
+		if (!g.items.length) continue;
+		h += '<div class="cmd-palette__group-label">' + esc(g.label) + '</div>';
+		for (const e of g.items) {
+			h += rowHtml(e, flat.length);
+			flat.push(e);
+		}
+	}
+	if (!flat.length) h += '<div class="cmd-palette__empty">No results</div>';
+	list.innerHTML = h;
+	if (activeIdx >= flat.length) activeIdx = Math.max(flat.length - 1, 0);
+	updateSelection();
+	if (input)
+		input.setAttribute(
+			'aria-activedescendant',
+			flat.length ? 'cmd-item-' + activeIdx : '',
+		);
+}
+
+function updateSelection() {
+	const list = document.getElementById('cmdPaletteList');
+	if (!list) return;
+	list.querySelectorAll('[data-cmd-pos]').forEach((el) => {
+		const on = Number(el.dataset.cmdPos) === activeIdx;
+		el.classList.toggle('is-selected', on);
+		el.setAttribute('aria-selected', on ? 'true' : 'false');
+	});
+	const active = list.querySelector('[data-cmd-pos="' + activeIdx + '"]');
+	if (active && active.scrollIntoView) {
+		try {
+			active.scrollIntoView({ block: 'nearest' });
+		} catch {}
+	}
+	const input = document.getElementById('cmdPaletteInput');
+	if (input)
+		input.setAttribute(
+			'aria-activedescendant',
+			flat.length ? 'cmd-item-' + activeIdx : '',
+		);
+}
+
+function runEntry(e) {
+	if (!e) return;
+	pushMRU(e.id);
+	closePalette();
+	try {
+		const r = e.run();
+		if (r && typeof r.catch === 'function')
+			r.catch((err) =>
+				showToast(err && err.message ? err.message : String(err)),
+			);
+	} catch (err) {
+		showToast(err && err.message ? err.message : String(err));
+	}
+}
+
+function onInputKey(e) {
+	if (e.key === 'ArrowDown') {
+		e.preventDefault();
+		if (flat.length) activeIdx = (activeIdx + 1) % flat.length;
+		updateSelection();
+	} else if (e.key === 'ArrowUp') {
+		e.preventDefault();
+		if (flat.length)
+			activeIdx = (activeIdx - 1 + flat.length) % flat.length;
+		updateSelection();
+	} else if (e.key === 'Home') {
+		e.preventDefault();
+		activeIdx = 0;
+		updateSelection();
+	} else if (e.key === 'End') {
+		e.preventDefault();
+		activeIdx = Math.max(flat.length - 1, 0);
+		updateSelection();
+	} else if (e.key === 'Enter') {
+		e.preventDefault();
+		runEntry(flat[activeIdx] || flat[0]);
+	} else if (e.key === 'Escape') {
+		e.preventDefault();
+		e.stopPropagation();
+		closePalette();
+	}
+}
+
+function ensureDom() {
+	let root = document.getElementById('cmdPalette');
+	if (root) return root;
+	root = document.createElement('div');
+	root.id = 'cmdPalette';
+	root.className = 'cmd-palette';
+	root.innerHTML =
+		'<div class="cmd-palette__backdrop" data-cmd-close></div>' +
+		'<div class="cmd-palette__card" role="dialog" aria-modal="true" aria-label="Command palette">' +
+		'<input id="cmdPaletteInput" class="cmd-palette__input" type="text" placeholder="Type a command or search…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdPaletteList" aria-label="Command palette">' +
+		'<div id="cmdPaletteList" class="cmd-palette__list" role="listbox" aria-label="Results"></div>' +
+		'</div>';
+	document.body.appendChild(root);
+	const input = root.querySelector('#cmdPaletteInput');
+	input.addEventListener('input', () => {
+		query = input.value;
+		activeIdx = 0;
+		renderList();
+	});
+	input.addEventListener('keydown', onInputKey);
+	root.querySelector('[data-cmd-close]').addEventListener(
+		'click',
+		closePalette,
+	);
+	const list = root.querySelector('#cmdPaletteList');
+	list.addEventListener('click', (e) => {
+		const btn =
+			e.target && e.target.closest
+				? e.target.closest('[data-cmd-pos]')
+				: null;
+		if (!btn) return;
+		runEntry(flat[Number(btn.dataset.cmdPos)]);
+	});
+	list.addEventListener('mousedown', (e) => {
+		const btn =
+			e.target && e.target.closest
+				? e.target.closest('[data-cmd-pos]')
+				: null;
+		if (btn) e.preventDefault();
+	});
+	return root;
+}
+
+export function openPalette() {
+	const root = ensureDom();
+	if (open) return;
+	try {
+		prevFocus = document.activeElement;
+	} catch {
+		prevFocus = null;
+	}
+	open = true;
+	query = '';
+	activeIdx = 0;
+	root.classList.add('is-open');
+	renderList();
+	const input = document.getElementById('cmdPaletteInput');
+	if (input) {
+		input.value = '';
+		try {
+			input.focus();
+		} catch {}
+	}
+}
+
+export function closePalette() {
+	if (!open) return;
+	open = false;
+	query = '';
+	flat = [];
+	activeIdx = 0;
+	const root = document.getElementById('cmdPalette');
+	if (root) root.classList.remove('is-open');
+	if (prevFocus && document.contains(prevFocus)) {
+		try {
+			prevFocus.focus();
+		} catch {}
+	}
+	prevFocus = null;
+}
+
+export function togglePalette() {
+	if (open) closePalette();
+	else openPalette();
+}
+
+export function isPaletteOpen() {
+	return open;
+}
+
+window.addEventListener(
+	'keydown',
+	(e) => {
+		const k = e.key && e.key.toLowerCase ? e.key.toLowerCase() : '';
+		// primary: Cmd/Ctrl+K everywhere. alias: Ctrl+Shift+P (VS Code muscle
+		// memory) for Windows/Linux where Ctrl+K may be claimed by the browser.
+		if ((e.metaKey || e.ctrlKey) && k === 'k') {
+			e.preventDefault();
+			togglePalette();
+			return;
+		}
+		if (e.ctrlKey && e.shiftKey && !e.metaKey && k === 'p') {
+			e.preventDefault();
+			togglePalette();
+			return;
+		}
+		if (e.key === 'Escape' && open) {
+			e.preventDefault();
+			e.stopPropagation();
+			closePalette();
+		}
+	},
+	true,
+);
+
+const cmdBtn = document.getElementById('cmdPaletteBtn');
+if (cmdBtn) {
+	cmdBtn.addEventListener('click', togglePalette);
+	try {
+		const mac =
+			/mac/i.test(navigator.platform || '') ||
+			/mac/i.test(navigator.userAgent || '');
+		cmdBtn.title = mac
+			? 'Command palette (\u2318K)'
+			: 'Command palette (Ctrl+K)';
+		cmdBtn.setAttribute(
+			'aria-label',
+			mac
+				? 'Open command palette (Cmd+K)'
+				: 'Open command palette (Ctrl+K)',
+		);
+	} catch {}
+}

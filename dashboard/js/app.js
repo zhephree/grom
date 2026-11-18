@@ -37,6 +37,7 @@ import {
 import { clearTaskBarExit } from './tasks.js';
 import { initGlobalNew } from './global-new.js';
 import './palette.js';
+import { isPaletteOpen } from './command-palette.js';
 
 export function render() {
 	renderInner();
@@ -277,6 +278,9 @@ document.getElementById('modal').addEventListener('click', (e) => {
 });
 window.addEventListener('keydown', (e) => {
 	if (e.key === 'Escape') {
+		try {
+			if (isPaletteOpen()) return;
+		} catch {}
 		const m = document.getElementById('modal');
 		if (m && m.classList.contains('open')) {
 			closeDrawer({ clear: true });
