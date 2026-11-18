@@ -914,9 +914,17 @@ the white-button hover (light bg, dark text) in both themes. */
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
 }
-.diff-head.is-spaced {
+/* diff lives in a card like Description/Conversation — the card carries the
+   spacing, so the head is just a header (same pattern as .x-pr-29) */
+.diff-card {
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--box-border-radius, 12px);
+	margin: 0 20px;
+	overflow: hidden;
+}
+.diff-card.is-spaced {
 	margin-top: 16px;
-	border-top: 1px solid var(--border-default);
 }
 .diff-wrap-toggle {
 	display: flex;
