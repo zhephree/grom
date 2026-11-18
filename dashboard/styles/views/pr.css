@@ -120,13 +120,10 @@
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
+	padding: 16px;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-}
-.rail-step.is-disabled {
-	opacity: 0.75;
 }
 .rail-step.is-warn {
 	background: var(--amber-50);
@@ -466,7 +463,7 @@
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
+	padding: 16px;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -552,15 +549,6 @@
 .check-logs a {
 	color: var(--red-600);
 }
-.mini-card {
-	background: var(--surface-background);
-	border: 1px solid var(--border-default);
-	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
 .mini-card-note {
 	font-family: Space Grotesk;
 	font-size: 11px;
@@ -601,7 +589,15 @@
 }
 .step-num--off {
 	background: var(--surface-raised-background);
-	color: var(--text-faint);
+	color: var(--text-muted);
+}
+/* disabled rail buttons use the same solid treatment as .merge-btn.is-blocked */
+.btn--rail:disabled {
+	background: var(--surface-raised-background);
+	color: var(--text-muted);
+	border-color: var(--border-default);
+	box-shadow: none;
+	transform: none;
 }
 .conflict-main {
 	flex: 1;
@@ -732,6 +728,9 @@
 }
 .rail-step-main {
 	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 .rail-step-title {
 	font-size: 13px;
@@ -740,6 +739,9 @@
 .rail-step-sub {
 	font-size: 11px;
 	color: var(--text-muted);
+}
+.rail-step-sub--light {
+	color: var(--white-fade-55);
 }
 .rail-step-cmd {
 	font-size: 10px;
@@ -751,9 +753,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-}
-.rail-step.is-disabled {
-	opacity: 0.62;
 }
 .step-num--dark {
 	background: var(--black);
@@ -778,7 +777,7 @@
 	color: var(--text-faint);
 }
 .modal-check.is-dim {
-	opacity: 0.62;
+	color: var(--text-muted);
 }
 
 .rail-step--dark {
@@ -1750,7 +1749,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
-	padding: 12px 14px;
+	padding: 16px;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -1776,13 +1775,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-}
-
-.risk-source {
-	font-family: Space Grotesk;
-	font-size: 10px;
-	font-weight: 500;
-	color: var(--text-faint);
 }
 
 .risk-factors {

@@ -286,7 +286,7 @@ export async function renderPR() {
 					Array.isArray(pr.riskFactors) && pr.riskFactors.length
 						? `<div class="risk-factors">${pr.riskFactors.map((f) => `<span class="risk-factor">${esc(f)}</span>`).join('')}</div>`
 						: '';
-				h += `<div class="${_riskCls}"><div class="risk-card-head"><span class="filter-label">Risk assessment</span><span class="pill pill--risk pill--risk-${_risk}">${esc(_riskLabel)}</span></div>${_riskReason ? `<div class="mini-card-note">${esc(_riskReason)}</div>` : ''}${_riskSource ? `<div class="risk-source">${esc(_riskSource)}</div>` : ''}${_factors}</div>`;
+				h += `<div class="${_riskCls}"><div class="risk-card-head"><span class="filter-label">Risk assessment</span><span class="pill pill--risk pill--risk-${_risk}">${esc(_riskLabel)}</span></div>${_riskReason ? `<div class="mini-card-note">${esc(_riskReason)}${_riskSource ? ` · ${esc(_riskSource)}` : ''}</div>` : ''}${_factors}</div>`;
 			}
 		}
 		// Checks + Deploy moved to rail (diff-first, per mockup — no deploy command here, modal only)
@@ -400,7 +400,9 @@ export async function renderPR() {
 			}
 			h += `</div>`;
 		}
-		h += `<div class="mini-card"><div class="filter-label">Deploy</div><div class="mini-card-note">${repoState.deployedSha ? esc(repoState.deployedSha) + ' ✓' : 'unknown — last run Oct 21'}</div></div>`;
+		const _deployShaNote = repoState.deployedSha
+			? esc(repoState.deployedSha) + ' ✓'
+			: 'unknown — last run Oct 21';
 		if (!isMerged && pr.mergeable === 'CONFLICTING') {
 			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err">0</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body"></div><div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn">Autofix conflict</button></div></div></div>`;
 		}
@@ -427,13 +429,16 @@ export async function renderPR() {
 			} catch {}
 			// unified disabled: same card/bubble/button treatment for 1/2/3
 			const isDisabled = !canMerge;
-			h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div><div class="rail-step-ci${isDisabled ? ' is-faint' : ''}">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : ciDisplay + ' · ' + esc(pr.mergeable || 'unknown')}</div><div class="mono rail-step-cmd"${canMerge ? ` title="gh pr merge ${pr.number} --squash"` : ''}>${canMerge ? 'squash merge · ready' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label></div>`;
+			h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div>${canMerge ? '' : `<div class="rail-step-ci is-faint">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div>`}<div class="mono rail-step-cmd"${canMerge ? ` title="gh pr merge ${pr.number} --squash"` : ''}>${canMerge ? 'squash merge · ready' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label></div>`;
 		}
 		const deployEnabled = isMerged;
-		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${deployEnabled ? ' step-num--light' : ' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? 'streams stdout/stderr live · failure stops the chain' : 'Available after merge'}</div></div></div>`;
+		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${deployEnabled ? ' step-num--light' : ' step-num--off'}">2</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? 'streams stdout/stderr live · failure stops the chain' : 'Available after merge'}</div></div></div>`;
 		const closeEnabled =
 			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
-		h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub">${esc(_linkedBug ? `close ${_linkedBug} --state resolved` : 'no linked bug on this PR')}${_linkedIssues.length ? ` · Closes ${_linkedIssues.map((n) => '#' + n).join(' ')}` : ''}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
+		// no linked bug, no close step — the card would be permanently disabled
+		if (_linkedBug || _linkedIssues.length) {
+		h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug ? _linkedBug : 'Closes ' + _linkedIssues.map((n) => '#' + n).join(' '))}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
+		}
 		h += `</div></div>`;
 		$app.innerHTML = h;
 		scheduleDockUpdate();
@@ -2287,8 +2292,6 @@ export function openCloseModal(bugId, repo) {
 				railBtn.textContent = 'Closed ✓';
 				railBtn.classList.remove('is-ready');
 				railBtn.classList.add('is-blocked');
-				const card = railBtn.closest('.rail-step');
-				if (card) card.classList.add('is-dim');
 			}
 		} catch (e) {
 			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });

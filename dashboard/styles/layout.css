@@ -247,8 +247,8 @@
 	background: var(--rail-background);
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
-	padding: 16px 18px;
+	gap: 16px;
+	padding: 16px;
 	position: sticky;
 	top: var(--header-height);
 	align-self: flex-start;
