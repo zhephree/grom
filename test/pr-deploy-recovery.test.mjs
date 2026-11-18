@@ -37,4 +37,11 @@ describe('deploy modal survives self-restart aborts', () => {
 		assert.ok(MODAL.includes("closeBtn2.textContent !== 'Closed ✓'"), 'expected deploy success to respect an already-closed card');
 		assert.ok(MODAL.includes("cancelBtn.textContent = 'Close'"), 'expected an explicit dismiss after success');
 	});
+
+	it('success reconverges the rail via overview reload', () => {
+		assert.ok(MODAL.includes('const showDeploySuccess = (reload = true)'), 'expected reloadable success renderer');
+		assert.ok(MODAL.includes('showDeploySuccess(false)'), 'expected verify path to skip the second reload (already loaded)');
+		const reloads = MODAL.match(/load\(\)\.catch\(\(\) => \{\}\)/g) || [];
+		assert.ok(reloads.length >= 1, 'expected success to trigger an overview reload for the deploy card');
+	});
 });

@@ -2155,7 +2155,7 @@ export function openDeployModal(repo) {
 			if (cur?.deployedSha && cur.deployedSha !== preDeploySha) return true;
 			return false;
 		};
-		const showDeploySuccess = () => {
+		const showDeploySuccess = (reload = true) => {
 			btn.innerHTML = `Deployed ✓`;
 			openDrawer(
 				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
@@ -2180,6 +2180,11 @@ export function openDeployModal(repo) {
 					_m.classList.remove('is-drawer');
 					_m.classList.remove('open');
 				};
+			}
+			// reconverge rail step 2 (deploy note) and step 3 with the fresh
+			// overview — otherwise the cards keep their pre-deploy snapshot.
+			if (reload) {
+				try { load().catch(() => {}); } catch {}
 			}
 		};
 		const verifyDeployRecovery = async () => {
@@ -2236,21 +2241,8 @@ export function openDeployModal(repo) {
 						live.innerHTML = ansiToHtml(
 							all || JSON.stringify(j, null, 2),
 						);
-					openDrawer(
-						`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
-							ansiToHtml(all || JSON.stringify(j, null, 2)),
-						{ log: true },
-					);
-					btn.innerHTML = `Deployed ✓`;
-					const closeBtn = document.getElementById('railClose');
-					if (closeBtn) {
-						closeBtn.disabled = false;
-						closeBtn.textContent = 'Close now';
-						closeBtn.classList.remove('is-blocked');
-						closeBtn.classList.add('is-ready');
-						const card = closeBtn.closest('.rail-step');
-						if (card) card.classList.remove('is-disabled');
-					}
+					if (!all) all = JSON.stringify(j, null, 2);
+					showDeploySuccess();
 				} else {
 					throw new Error(j.error || JSON.stringify(j));
 				}
@@ -2308,7 +2300,7 @@ export function openDeployModal(repo) {
 			if (isTransportAbort(e)) {
 				try {
 					await verifyDeployRecovery();
-					showDeploySuccess();
+					showDeploySuccess(false);
 					return;
 				} catch (ve) {
 					e = ve;
