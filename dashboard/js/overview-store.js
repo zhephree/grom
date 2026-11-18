@@ -9,6 +9,7 @@ import { refreshAutofixRunning } from './autofix.js';
 import { refreshTasks } from './tasks.js';
 import { maybeShowStaleBanner, hideStaleBanner } from './stale-banner.js';
 import { resetRefreshClock, markRefreshFailed } from './refresh-ring.js';
+import { dispatchSound } from './sound.js';
 
 export function pruneBugFromOverview(bugId) {
 	if (!S.overview || !bugId) return false;
@@ -47,6 +48,9 @@ export function markBugClosed(bugId) {
 	if (bugId) {
 		S._closedBugs.set(bugId, Date.now());
 		persistClosedBugs();
+		try {
+			dispatchSound('success');
+		} catch {}
 	}
 }
 export function unmarkBugClosed(bugId) {
@@ -81,6 +85,9 @@ export function markDeployed(repo, prNum) {
 	if (!repo || prNum == null) return;
 	S._deployedPrs.set(`${repo}:${prNum}`, Date.now());
 	persistDeployedPrs();
+	try {
+		dispatchSound('success', repo);
+	} catch {}
 }
 export function isDeployed(repo, prNum) {
 	if (!repo || prNum == null) return false;
@@ -108,6 +115,9 @@ export function markPrSettled(repo, prNum) {
 	if (repo && prNum != null) {
 		S._settledPrs.set(`${repo}:${prNum}`, Date.now());
 		persistSettledPrs();
+		try {
+			dispatchSound('success', repo);
+		} catch {}
 	}
 }
 export function isPrSettled(repo, prNum) {
@@ -168,6 +178,9 @@ export function seedCreatedPr(repo, created, meta) {
 		ci: 'pending',
 		statusCheckRollup: [],
 	});
+	try {
+		dispatchSound('success', repo);
+	} catch {}
 	return true;
 }
 export function seedCreatedIssue(repo, issue) {
@@ -233,6 +246,9 @@ export function seedCreatedIssue(repo, issue) {
 			return a.isSecurityVulnerability ? -1 : 1;
 		return (a.createdAt || 0) - (b.createdAt || 0);
 	});
+	try {
+		dispatchSound('success', repo);
+	} catch {}
 	return true;
 }
 
@@ -345,6 +361,9 @@ export function recordPrMergeFailure(
 		at: Date.now(),
 	});
 	persistPrMergeFailures();
+	try {
+		dispatchSound('error', repo);
+	} catch {}
 }
 export function getPrMergeFailure(repo, prNum) {
 	const k = `${repo}:${prNum}`;

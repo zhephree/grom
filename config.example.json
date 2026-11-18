@@ -3,8 +3,8 @@
     "~/projects",
     "~/code"
   ],
-  "ui": {"theme": "system", "priorityScheme": "classic", "showNavStats": true},
-  "_comment_ui": "light|dark|system — system follows OS (prefers-color-scheme); priorityScheme classic|violet|ocean|ember; showNavStats keeps the queue strip visible on every page (desktop)",
+  "ui": {"theme": "system", "priorityScheme": "classic", "showNavStats": true, "sounds": {"enabled": false, "volume": 0.5, "pack": "subtle", "success": true, "error": true, "arrival": true, "task": true}},
+  "_comment_ui": "light|dark|system — system follows OS (prefers-color-scheme); priorityScheme classic|violet|ocean|ember; showNavStats keeps the queue strip visible on every page (desktop); sounds {enabled,volume 0-1,pack subtle|playful,success,error,arrival,task} — subtle in-browser alerts, repos[repo].sounds overrides per repo",
   "hosts": {
     "gitlab.myco.com": "gitlab",
     "ghe.myco.com": "github",

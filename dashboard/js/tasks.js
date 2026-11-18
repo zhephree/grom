@@ -12,6 +12,7 @@ import {
 	load,
 } from './overview-store.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+import { dispatchSound } from './sound.js';
 
 export function taskTypeLabel(t) {
 	const m = {
@@ -121,6 +122,14 @@ export async function refreshTasks() {
 				const p = taskProgress(t);
 				const frac = p.total > 1 ? ` (${p.succeeded}/${p.total})` : '';
 				showToast(`${taskTypeLabel(t)} ${t.status}${frac}`);
+				try {
+					if (t.status === 'failed') dispatchSound('error', t.repo);
+					else if (
+						t.status === 'done' &&
+						(t.type === 'scan' || t.type === 'autofix' || t.type === 'watch')
+					)
+						dispatchSound('task', t.repo);
+				} catch {}
 			}
 			// background merges/closes/deploys land here with no modal to
 			// prune from — settle succeeded items immediately so the list

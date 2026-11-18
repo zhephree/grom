@@ -16,6 +16,13 @@ import {
 	applyPalette,
 	PALETTE_KEY,
 } from './palette.js';
+import {
+	SOUND_KEY,
+	DEFAULT_SOUNDS,
+	resolveSoundPrefs,
+	playKind,
+	dispatchSound,
+} from './sound.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
@@ -860,6 +867,36 @@ export function updateNotifyFields() {
 	annotateFieldKeys();
 }
 
+export function cfgSoundsHtml() {
+	const p = resolveSoundPrefs(null);
+	const kinds = [
+		['success', 'Successes', 'merges, closes, creates, deploys'],
+		['error', 'Failures', 'merge failures, task errors'],
+		['arrival', 'Arrivals', 'new-version banner appears'],
+		['task', 'Tasks done', 'autofix and background tasks finish'],
+	];
+	const kindRows = kinds
+		.map(
+			([k, name, desc]) =>
+				`<li class="sounds-row"><label class="switch"><input type="checkbox" id="cfg-sounds-${k}" ${p[k] ? 'checked' : ''} aria-label="Play sound for ${k}"><span class="switch-slider"></span></label><span class="sounds-row__text"><span class="sounds-row__name">${esc(name)}</span><span class="sounds-row__desc">${esc(desc)}</span></span><button class="btn btn--slim" data-sounds-preview="${k}" type="button">Preview</button></li>`,
+		)
+		.join('');
+	const packSeg = ['subtle', 'playful']
+		.map(
+			(v) =>
+				`<button class="theme-opt${p.pack === v ? ' active' : ''}" data-sounds-pack="${v}" role="tab" aria-selected="${p.pack === v}">${v === 'subtle' ? 'Subtle' : 'Playful'}</button>`,
+		)
+		.join('');
+	return (
+		`<div class="config-card theme-card sounds-card"><div class="sounds-head"><h4>Sounds</h4><label class="switch"><input type="checkbox" id="cfg-sounds-enabled" ${p.enabled ? 'checked' : ''} aria-label="Enable UI sounds"><span class="switch-slider"></span></label></div><div class="meta theme-caption" id="sounds-caption">${p.enabled ? 'On — subtle synthesized alerts (no audio files)' : 'Off — enable for subtle synthesized alerts'}</div>` +
+		`<div class="theme-seg" role="tablist" aria-label="Sound pack">${packSeg}</div>` +
+		`<div>${cfgLabel('Volume')}<input id="cfg-sounds-volume" class="sounds-volume" type="range" min="0" max="1" step="0.05" value="${esc(String(p.volume))}" aria-label="Sound volume"></div>` +
+		`<div class="meta">Saves as the shared default and this browser override. Silent when the tab is hidden; reduced-motion stays silent unless enabled here.</div>` +
+		`</div>` +
+		`<div class="config-card theme-card sounds-card"><h4>Sound events</h4><ul class="sounds-list">${kindRows}</ul></div>`
+	);
+}
+
 export function cfgAppearanceHtml() {
 	const resolved = resolveTheme();
 	const source = resolveSource();
@@ -883,7 +920,7 @@ export function cfgAppearanceHtml() {
 	const paletteFollow = paletteSource === 'local';
 	const showNavStats = S.configData?.ui?.showNavStats !== false;
 	return (
-		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · palette · queue stats · shared defaults</div></div>` +
+		`<div class="config-section-head"><h2>Appearance</h2><div class="meta">Theme · palette · sounds · queue stats · shared defaults</div></div>` +
 		`<div class="config-card theme-card"><h4>Theme</h4><div class="theme-seg" role="tablist" aria-label="Theme">${opts}</div>` +
 		`<div class="meta theme-caption" id="theme-caption">${esc(themeCaption())}</div>` +
 		`<div class="meta">Unset means following the OS (Settings → Appearance). Picking a theme saves it as the shared default.</div>` +
@@ -899,6 +936,7 @@ export function cfgAppearanceHtml() {
 			? `<div><button class="btn" id="palette-follow">Follow config</button></div>`
 			: '') +
 		`</div>` +
+		cfgSoundsHtml() +
 		`<div class="config-card theme-card"><h4>Queue stats</h4><label class="switch"><input type="checkbox" id="cfg-show-navstats" ${showNavStats ? 'checked' : ''} aria-label="Show queue stats on every page"><span class="switch-slider"></span></label><div class="meta theme-caption">Show the queue summary strip on every page (desktop). Off keeps it on Queue only.</div>` +
 		`</div>`
 	);
@@ -998,8 +1036,11 @@ export function cfgRepoDetailHtml(repo) {
 				? ''
 				: _mCfg.strategy;
 	const _mBlock = _mCfg.blockOnChangesRequested;
+	const sndV = v.sounds || {};
+	const sndEnabledSel = sndV.enabled == null ? '' : String(sndV.enabled);
+	const sndPackSel = sndV.pack || '';
 	return `<div class="x-config-63"><button class="btn x-config-64" id="cfg-back-repos">← Repos</button><span class="mono x-config-65">${esc(repo)}</span><button class="btn btn--review x-config-64" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t === 'overview' ? ' active' : ''}" data-config-tab="overview" role="tab" aria-selected="${t === 'overview'}" tabindex="0">Overview</div><div class="config-tab${t === 'deploy' ? ' active' : ''}" data-config-tab="deploy" role="tab" aria-selected="${t === 'deploy'}" tabindex="0">Deploy</div><div class="config-tab${t === 'automation' ? ' active' : ''}" data-config-tab="automation" role="tab" aria-selected="${t === 'automation'}" tabindex="0">Automation</div><div class="config-tab${t === 'scan' ? ' active' : ''}" data-config-tab="scan" role="tab" aria-selected="${t === 'scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t === 'overview' ? '' : ' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path || '')}" class="config-input"><div class="x-config-23"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!_mStrat ? 'selected' : ''}>squash (default)</option><option value="squash" ${_mStrat === 'squash' ? 'selected' : ''}>squash</option><option value="merge" ${_mStrat === 'merge' ? 'selected' : ''}>merge</option><option value="rebase" ${_mStrat === 'rebase' ? 'selected' : ''}>rebase</option></select></div><div>${cfgLabel('merge gate')}<label class="modal-check"><input type="checkbox" data-f="mergeBlock" ${_mBlock ? 'checked' : ''}> block on changes-requested</label></div></div></div><div class="config-card"><div class="x-config-69"><div>${cfgLabel('bugs source')}<select data-f="bugs" class="config-input${bugsVal ? '' : ' input--inherit'}"><option value="" ${!bugsVal ? 'selected' : ''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal === 'github' ? 'selected' : ''}>github</option><option value="detail" ${bugsVal === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${bugsVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('scm')}<select data-f="scm" class="config-input${scmVal ? '' : ' input--inherit'}"><option value="" ${!scmVal ? 'selected' : ''}>default (${esc(dScm)})</option><option value="github" ${scmVal === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${scmVal === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${scmVal === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${scmVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div>${cfgLabel('include SCM issues')}<select data-f="includeScmIssues" class="config-input"><option value="" ${scmIssuesVal === '' ? 'selected' : ''}>inherit (global ${dIncludeScmRepo ? 'on' : 'off'})</option><option value="true" ${scmIssuesVal === 'true' ? 'selected' : ''}>on — pulls orphan github/forgejo issues</option><option value="false" ${scmIssuesVal === 'false' ? 'selected' : ''}>off</option></select></div><div>${cfgLabel('include grom issues')}<select data-f="includeGromIssues" class="config-input"><option value="" ${gromIssuesVal === '' ? 'selected' : ''}>inherit (global ${dIncludeGromRepo ? 'on' : 'off'})</option><option value="true" ${gromIssuesVal === 'true' ? 'selected' : ''}>on — unions local grom issues</option><option value="false" ${gromIssuesVal === 'false' ? 'selected' : ''}>off</option></select></div><div class="x-config-23"><div>${cfgLabel('issueSync mode')}<select data-f="issueSyncMode" class="config-input"><option value="" ${!syncModeVal ? 'selected' : ''}>inherit (global ${esc(dSyncMode)})</option><option value="local" ${syncModeVal === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${syncModeVal === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${syncModeVal === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('sync repo')}<input data-f="issueSyncRepo" value="${esc(syncRepoVal)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('interval (min)')}<input data-f="issueSyncInterval" value="${esc(String(syncIntVal))}" type="number" min="5" class="config-input"></div></div></div><div class="config-card"><div class="x-repo-13">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="x-repo-13">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input x-config-22">${esc(v.notify ? (typeof v.notify === 'string' ? v.notify : JSON.stringify(v.notify, null, 2)) : '')}</textarea><div class="meta x-config-25">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
-</div></div><div class="config-overview-col"><div class="config-card config-card--link" data-goto-tab="automation" role="link" tabindex="0"><h4>Automation</h4>${cfgLabel('autofix model')}<div class="config-input${v.autofixModel ? '' : ' input--inherit'}">${v.autofixModel ? esc(v.autofixModel) : 'inherit (global ' + esc(dflts.autofixModel || 'agent default') + ')'}</div>${cfgLabel('autofix timeout')}<div class="config-input${v.autofixTimeout ? '' : ' input--inherit'}">${v.autofixTimeout ? esc(v.autofixTimeout) : 'inherit (global ' + esc(dflts.autofixTimeout || '15m') + ')'}</div><div class="meta">${autoN === 1 && v.autofixModel ? 'only this field is overridden' : autoN ? 'overridden fields show values — rest inherits the hub' : 'inherits Automation hub'}</div></div><div class="config-card config-card--link input--inherit" data-goto-tab="scan" role="link" tabindex="0"><h4>Scan</h4><div class="meta">${scanN ? scanN + ' override' + (scanN === 1 ? '' : 's') + ' — see Scan tab' : 'inherit'}</div></div></div></div></div><div data-config-tabpane="deploy"${t === 'deploy' ? '' : ' class="is-hidden"'}><div class="config-card config-card--divided"><div class="x-config-23"><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type === 'none' ? 'selected' : ''}>none</option><option value="ssh-pull" ${type === 'ssh-pull' ? 'selected' : ''}>ssh-pull</option><option value="docker" ${type === 'docker' ? 'selected' : ''}>docker</option><option value="script" ${type === 'script' ? 'selected' : ''}>script</option></select></div></div><div class="x-config-67" data-deploy-fields><div class="x-config-21"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host || '')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir || '')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post || '')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd || '')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe || '')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="x-config-68">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div></div></div><div data-config-tabpane="automation"${t === 'automation' ? '' : ' class="is-hidden"'}><div class="config-card"><div class="x-repo-13">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel || '')}" placeholder="inherit (global ${esc(dflts.autofixModel || 'agent default')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout || '')}" placeholder="inherit (global ${esc(dflts.autofixTimeout || '15m')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div></div></div><div data-config-tabpane="scan"${t === 'scan' ? '' : ' class="is-hidden"'}><div class="x-config-71"><h4 class="x-config-72">Scan override for this repo</h4>
+</div></div><div class="config-overview-col"><div class="config-card config-card--link" data-goto-tab="automation" role="link" tabindex="0"><h4>Automation</h4>${cfgLabel('autofix model')}<div class="config-input${v.autofixModel ? '' : ' input--inherit'}">${v.autofixModel ? esc(v.autofixModel) : 'inherit (global ' + esc(dflts.autofixModel || 'agent default') + ')'}</div>${cfgLabel('autofix timeout')}<div class="config-input${v.autofixTimeout ? '' : ' input--inherit'}">${v.autofixTimeout ? esc(v.autofixTimeout) : 'inherit (global ' + esc(dflts.autofixTimeout || '15m') + ')'}</div><div class="meta">${autoN === 1 && v.autofixModel ? 'only this field is overridden' : autoN ? 'overridden fields show values — rest inherits the hub' : 'inherits Automation hub'}</div></div><div class="config-card config-card--link input--inherit" data-goto-tab="scan" role="link" tabindex="0"><h4>Scan</h4><div class="meta">${scanN ? scanN + ' override' + (scanN === 1 ? '' : 's') + ' — see Scan tab' : 'inherit'}</div></div><div class="config-card"><h4>Sounds</h4><div class="x-config-23"><div>${cfgLabel('repo sounds')}<select data-f="sounds.enabled" class="config-input"><option value="" ${sndEnabledSel === '' ? 'selected' : ''}>inherit</option><option value="true" ${sndEnabledSel === 'true' ? 'selected' : ''}>on for this repo</option><option value="false" ${sndEnabledSel === 'false' ? 'selected' : ''}>muted for this repo</option></select></div><div>${cfgLabel('pack')}<select data-f="sounds.pack" class="config-input"><option value="" ${!sndPackSel ? 'selected' : ''}>inherit</option><option value="subtle" ${sndPackSel === 'subtle' ? 'selected' : ''}>subtle</option><option value="playful" ${sndPackSel === 'playful' ? 'selected' : ''}>playful</option></select></div></div><div class="meta">Per-repo override — empty inherits the shared Sounds default.</div></div></div></div></div><div data-config-tabpane="deploy"${t === 'deploy' ? '' : ' class="is-hidden"'}><div class="config-card config-card--divided"><div class="x-config-23"><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type === 'none' ? 'selected' : ''}>none</option><option value="ssh-pull" ${type === 'ssh-pull' ? 'selected' : ''}>ssh-pull</option><option value="docker" ${type === 'docker' ? 'selected' : ''}>docker</option><option value="script" ${type === 'script' ? 'selected' : ''}>script</option></select></div></div><div class="x-config-67" data-deploy-fields><div class="x-config-21"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host || '')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir || '')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post || '')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd || '')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe || '')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="x-config-68">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div></div></div><div data-config-tabpane="automation"${t === 'automation' ? '' : ' class="is-hidden"'}><div class="config-card"><div class="x-repo-13">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel || '')}" placeholder="inherit (global ${esc(dflts.autofixModel || 'agent default')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="x-repo-13">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout || '')}" placeholder="inherit (global ${esc(dflts.autofixTimeout || '15m')})" class="config-input input--inherit"><div class="meta x-config-25">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div></div></div><div data-config-tabpane="scan"${t === 'scan' ? '' : ' class="is-hidden"'}><div class="x-config-71"><h4 class="x-config-72">Scan override for this repo</h4>
 <div class="x-config-21"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel == '' ? 'selected' : ''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel === 'true' ? 'selected' : ''}>enabled</option><option value="false" ${scanEnabledSel === 'false' ? 'selected' : ''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel == '' ? 'selected' : ''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel === 'true' ? 'selected' : ''}>keep in queue</option><option value="false" ${scanKeepSel === 'false' ? 'selected' : ''}>hide after promote</option></select></div></div>
 <div class="x-config-23"><div>${cfgLabel('verifier model')}<input data-f="scan.verifierModel" placeholder="inherit (global ${esc(S.configData.scan?.verifierModel || 'off')})" value="${esc(scanV?.verifierModel || '')}" class="config-input"></div><div>${cfgLabel('verifier batch')}<select data-f="scan.verifierBatch" class="config-input"><option value="" ${scanV?.verifierBatch == null ? 'selected' : ''}>inherit (global ${S.configData.scan?.verifierBatch !== false ? 'batch 5' : 'per-candidate'})</option><option value="true" ${String(scanV?.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(scanV?.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div>
 <div class="x-config-23"><div>${cfgLabel('limits: max PRs/day')}<input data-f="scan.limits.maxPRsPerDay" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerDay || 3))})" value="${esc(scanV?.limits?.maxPRsPerDay != null ? String(scanV.limits.maxPRsPerDay) : '')}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input data-f="scan.limits.maxPRsPerTick" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerTick || 2))})" value="${esc(scanV?.limits?.maxPRsPerTick != null ? String(scanV.limits.maxPRsPerTick) : '')}" class="config-input"></div></div>
@@ -1271,6 +1312,77 @@ export function wireConfigSection() {
 			updateChrome();
 			markConfigDirty();
 		});
+	function writeSounds(next) {
+		S.configData.ui = S.configData.ui || {
+			theme: 'system',
+			priorityScheme: 'classic',
+			showNavStats: true,
+		};
+		S.configData.ui.sounds = {
+			...(S.configData.ui.sounds || { ...DEFAULT_SOUNDS }),
+			...next,
+		};
+		try {
+			const cur = JSON.parse(localStorage.getItem(SOUND_KEY) || '{}');
+			localStorage.setItem(
+				SOUND_KEY,
+				JSON.stringify({ ...cur, ...next }),
+			);
+		} catch {}
+		markConfigDirty();
+	}
+	document
+		.getElementById('cfg-sounds-enabled')
+		?.addEventListener('change', (e) => {
+			writeSounds({ enabled: e.target.checked });
+			renderConfigSection();
+		});
+	document
+		.getElementById('cfg-sounds-volume')
+		?.addEventListener('input', (e) => {
+			const v = parseFloat(e.target.value);
+			if (Number.isFinite(v))
+				writeSounds({ volume: Math.min(1, Math.max(0, v)) });
+		});
+	document
+		.getElementById('cfg-sounds-volume')
+		?.addEventListener('change', () => renderConfigSection());
+	for (const k of ['success', 'error', 'arrival', 'task']) {
+		document
+			.getElementById(`cfg-sounds-${k}`)
+			?.addEventListener('change', (e) => {
+				writeSounds({ [k]: e.target.checked });
+			});
+	}
+	pane.querySelectorAll('[data-sounds-pack]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const v = btn.dataset.soundsPack;
+			if (v !== 'subtle' && v !== 'playful') return;
+			writeSounds({ pack: v });
+			renderConfigSection();
+		});
+	});
+	pane.querySelectorAll('[data-sounds-preview]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			try {
+				playKind(btn.dataset.soundsPreview);
+			} catch {}
+		});
+	});
+	try {
+		if (!window._gromSoundsListener) {
+			window._gromSoundsListener = true;
+			document.addEventListener('grom:sounds-changed', () => {
+				if (S.view !== 'config') return;
+				if (S.configDirty) return;
+				if (!S.configData || !document.getElementById('configPane'))
+					return;
+				try {
+					renderConfigSection();
+				} catch {}
+			});
+		}
+	} catch {}
 	document
 		.getElementById('cfg-agent-preset')
 		?.addEventListener('change', (e) => {
@@ -2235,6 +2347,25 @@ export async function saveConfigGlobal(opts = {}) {
 				}
 			} else {
 				if (base[repo]) delete base[repo].notify;
+			}
+		}
+		if (card) {
+			const repo = card.dataset.repo;
+			const sndEnabled =
+				card.querySelector('[data-f="sounds.enabled"]')?.value ?? '';
+			const sndPack =
+				card.querySelector('[data-f="sounds.pack"]')?.value.trim() ??
+				'';
+			if (sndEnabled !== '' || sndPack !== '') {
+				const next = {};
+				if (sndEnabled === 'true') next.enabled = true;
+				else if (sndEnabled === 'false') next.enabled = false;
+				if (sndPack === 'subtle' || sndPack === 'playful')
+					next.pack = sndPack;
+				if (Object.keys(next).length) base[repo].sounds = next;
+				else if (base[repo]) delete base[repo].sounds;
+			} else if (base[repo] && base[repo].sounds) {
+				delete base[repo].sounds;
 			}
 		}
 		const ui = {

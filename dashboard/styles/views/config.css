@@ -937,6 +937,59 @@ details.config-card > summary:hover {
 	font-weight: 500;
 	color: var(--text-muted);
 }
+.sounds-card {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+.sounds-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.sounds-head h4 {
+	margin: 0;
+}
+.sounds-head .switch {
+	margin-left: auto;
+}
+.sounds-volume {
+	width: 100%;
+	accent-color: var(--switch-track-active-background);
+}
+.sounds-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+.sounds-row {
+	display: grid;
+	grid-template-columns: auto 1fr auto;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--border-default);
+}
+.sounds-row:last-child {
+	border-bottom: none;
+}
+.sounds-row__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.sounds-row__name {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+.sounds-row__desc {
+	font-size: 11px;
+	color: var(--text-muted);
+}
 .field-key {
 	display: none;
 }
