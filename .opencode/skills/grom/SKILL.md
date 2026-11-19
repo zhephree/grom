@@ -16,18 +16,31 @@ dashboard (`grom serve`) or `grom --help`.
   `grom doctor --json` if anything looks off — it diagnoses config, tokens and
   local repo discovery.
 
-## Tooling: try the MCP first, CLI as fallback
+## Tooling policy (binding): MCP first, every time
 
-- If the `grom` MCP server is connected (tools under `tools.grom.*` via
-  `execute`: `queue_overview`, `list_bugs`, `get_bug`, `list_bug_comments`,
-  `create_bug`, `update_bug`, `comment_bug`, `close_bug`, `reopen_bug` plus
-  the PR equivalents), prefer it over the CLI — same provider seams, no shell
-  quoting, no `--yes`/`--json` flags.
-- If the MCP server is missing/disabled, or the operation isn't exposed there
-  (bulk ops, `promote`, scan run/promote/dismiss, `--delete-branch`,
-  merge/deploy/push), continue with the CLI commands below.
+- Every grom task starts with a real MCP call (tools under `tools.grom.*`
+  via `execute`). Not a glance at this file, not a CLI probe to "check" —
+  an actual call. The one exception is proving the MCP unreachable, and that
+  proof is a failed call, not an assumption.
+- NEVER inspect bug state any other way first: no `grom bug ...` shell-out,
+  no `cat`/`grep`/`rg` over `~/.local/share/grom/issues/`,
+  `~/.cache/grom/`, or the overlays dir. Raw store files bypass the
+  label/overlay resolution the providers apply on read, so they lie about
+  status — the MCP (or, failing that, the CLI) is the only true read.
+- CLI is fallback only: the MCP server is missing/disabled, or the operation
+  isn't exposed there (bulk ops, `promote`, scan run/promote/dismiss,
+  `--delete-branch`, merge/deploy/push). Each step below leads with its MCP
+  call; the `sh` blocks are the fallback, not the default.
 - Never treat a missing MCP tool as a missing feature — always try the CLI
   fallback before saying it can't be done.
+
+MCP call pattern (via `execute` — same shape for every tool):
+
+```js
+await tools.grom.list_bugs({ repo: "owner/repo" })
+await tools.grom.get_bug({ repo: "owner/repo", id: "gh-42" })
+await tools.grom.update_bug({ repo: "owner/repo", id: "gh-42", status: "in_progress" })
+```
 
 ## Core concepts
 
@@ -67,7 +80,19 @@ that.
 
 ## Triage workflow
 
+**Claim the bug when you start work.** The moment you begin work on any bug
+(any source except `scan` — findings have no status; promote one first),
+mark it `in_progress` so the queue shows it's taken. MCP: `update_bug` with
+`{repo, id, status: "in_progress"}`. The CLI has no `bug update --status`,
+so use the MCP for this (or `POST /api/bugs/:id/status` against a running
+`grom serve`). Claim first, then work — don't wait until the fix is ready.
+
 ### 1. List the queue
+
+MCP: `await tools.grom.list_bugs({ repo: "owner/repo" })` — or
+`await tools.grom.queue_overview({})` for every tracked repo.
+
+CLI fallback:
 
 ```sh
 grom bug list --json                      # current repo, primary source
@@ -83,6 +108,12 @@ Prefer `--json` when parsing.
 
 ### 2. Inspect a bug
 
+MCP: `await tools.grom.get_bug({ repo: "owner/repo", id: "<id>" })`, then
+`await tools.grom.list_bug_comments({ repo: "owner/repo", id: "<id>" })`
+(capped at 100).
+
+CLI fallback:
+
 ```sh
 grom bug show <id> --json                 # bare id works: grom bug show gh-42
 grom bug show <id> --repo owner/repo --json
@@ -93,6 +124,10 @@ Detail reports (root cause, suggested fix) may need the detail CLI directly:
 `detail bugs show <bug_id> --format json` (load the `detail-bugs` skill).
 
 ### 3. File a new bug
+
+MCP: `await tools.grom.create_bug({ repo: "owner/repo", title: "...", body: "..." })`.
+
+CLI fallback:
 
 ```sh
 grom bug create owner/repo --title "..." --body "..." --label bug --json
@@ -106,16 +141,25 @@ grom bug create --title "..." --where grom --also-create-on-tracker   # dual-wri
 
 ### 4. Update or comment
 
+MCP: `await tools.grom.update_bug({ repo: "owner/repo", id: "<id>", status: "in_progress" })`
+(title/body/status; every source except scan) or
+`await tools.grom.comment_bug({ repo: "owner/repo", id: "<id>", body: "..." })`.
+
+CLI fallback:
+
 ```sh
 grom bug update <id> --body "..." --where grom      # update: grom issues only
 grom bug comment <id> --body "triaging — checking repro" --json
 ```
 
 `comment` works on every source except scan (findings have no conversation).
-`update` (retitle/relabel) only implements for `grom` — other sources return
-`NOT_IMPLEMENTED`.
+Status changes work on every source except scan — but only via MCP
+`update_bug`; the CLI `bug update` has no `--status` flag (it covers
+title/body/labels).
 
 ### 5. Promote a local issue to the tracker
+
+No MCP equivalent — CLI only:
 
 ```sh
 grom bug promote owner/repo grom-3 --json           # --yes to confirm, or --json
@@ -126,6 +170,13 @@ Only ever goes `grom → tracker`. Errors if the repo's tracker is itself grom
 or the issue was already promoted.
 
 ### 6. Close or reopen
+
+MCP: `await tools.grom.close_bug({ repo: "owner/repo", id: "<id>", state: "resolved", comment: "..." })`
+or `await tools.grom.reopen_bug({ repo: "owner/repo", id: "<id>", comment: "..." })`.
+Branch cleanup (`--delete-branch`) is CLI-only — close via MCP, then delete
+the branch via CLI if needed.
+
+CLI fallback:
 
 ```sh
 grom bug close <id> --dry-run                       # preview linked issues/commands
@@ -144,6 +195,8 @@ grom bug bulk-close <id...> --repo owner/repo --yes # max 50 ids
 - `grom close <id>` is an alias for `bug close`.
 
 ### 7. Scan findings
+
+No MCP equivalent — CLI only:
 
 ```sh
 grom scan                                    # run a scan
