@@ -67,9 +67,11 @@ describe('dead-code python', () => {
 });
 
 describe('dead-code css', () => {
-  it('flags unused selector low, keeps referenced one', async () => {
+  it('flags unused selectors + unlinked sheets, keeps linked, skips minified', async () => {
     const dir = await initRepo({
       'style.css': '.used { color: red; }\n.oldClass { color: blue; }\n',
+      'lonely.css': '.x { color: red; }\n',
+      'app.min.css': '.a{color:red}\n',
       'index.html': '<html><link rel="stylesheet" href="style.css"><div class="used">hi</div></html>',
     });
     try {
@@ -80,32 +82,7 @@ describe('dead-code css', () => {
       assert.equal(out.find(c => c.summary.includes('.oldClass')).confidence, 'low');
       // linked stylesheet is not dead
       assert.ok(!summaries.some(s => s.includes('Unused stylesheet')), JSON.stringify(summaries));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('flags unlinked stylesheet', async () => {
-    const dir = await initRepo({
-      'lonely.css': '.x { color: red; }\n',
-      'index.html': '<html><body>hi</body></html>',
-    });
-    try {
-      const out = await findUnusedExports(dir, []);
-      const summaries = byFile(out, 'lonely.css');
-      assert.ok(summaries.some(s => s.includes('Unused stylesheet')), JSON.stringify(summaries));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('skips minified css', async () => {
-    const dir = await initRepo({
-      'app.min.css': '.a{color:red}\n',
-      'index.html': '<html><body>hi</body></html>',
-    });
-    try {
-      const out = await findUnusedExports(dir, []);
+      assert.ok(byFile(out, 'lonely.css').some(s => s.includes('Unused stylesheet')), JSON.stringify(out));
       assert.ok(!out.some(c => c.file === 'app.min.css'), JSON.stringify(out));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -114,32 +91,17 @@ describe('dead-code css', () => {
 });
 
 describe('dead-code js regression', () => {
-  it('still flags unused js export', async () => {
+  it('flags unused exports while static and dynamic imports count as refs', async () => {
     const dir = await initRepo({
       'a.js': 'export function goneFn() { return 2; }\nexport function liveFn() { return 1; }\n',
-      'b.js': 'import { liveFn } from "./a.js";\nliveFn();\n',
-    });
-    try {
-      const out = await findUnusedExports(dir, []);
-      const summaries = byFile(out, 'a.js');
-      assert.ok(summaries.some(s => s.includes('goneFn')), JSON.stringify(summaries));
-      assert.ok(!summaries.some(s => s.includes('liveFn')), JSON.stringify(summaries));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('static default import alongside unrelated dynamic import is a real ref', async () => {
-    const dir = await initRepo({
-      'a.js': 'export function liveFn() { return 1; }\nexport function goneFn() { return 2; }\n',
       'b.js': 'import liveFn from "./a.js";\nliveFn();\nasync function lazy() { const m = await import("./other.js"); return m; }\nlazy();\n',
       'other.js': 'export const x = 1;\n',
     });
     try {
       const out = await findUnusedExports(dir, []);
       const summaries = byFile(out, 'a.js');
-      assert.ok(!summaries.some(s => s.includes('liveFn')), `liveFn false positive: ${JSON.stringify(summaries)}`);
       assert.ok(summaries.some(s => s.includes('goneFn')), JSON.stringify(summaries));
+      assert.ok(!summaries.some(s => s.includes('liveFn')), `liveFn false positive: ${JSON.stringify(summaries)}`);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -197,31 +159,19 @@ describe('dead-code $-prefixed identifiers', () => {
 });
 
 describe('dead-code extensionless entry scripts', () => {
-	it('scans shebang entry files so their imports are not flagged dead', async () => {
+	it('scans shebang files as sources but ignores non-scripts like Makefiles', async () => {
     // bin/grom has no extension, so it used to fall out of the JS file set
     // entirely and every symbol it imported looked unreferenced.
     const dir = await initRepo({
       'bin/grom': '#!/usr/bin/env node\nimport { cmdUsed } from "../lib/cmd.mjs";\ncmdUsed();\n',
       'lib/cmd.mjs': 'export async function cmdUsed() {}\nexport async function cmdDead() {}\n',
+      'Makefile': 'build:\n\techo hi\n',
     });
     try {
       const out = await findUnusedExports(dir, []);
       const summaries = byFile(out, 'lib/cmd.mjs');
       assert.ok(!summaries.some(s => s.includes('cmdUsed')), `cmdUsed false positive: ${JSON.stringify(summaries)}`);
       assert.ok(summaries.some(s => s.includes('cmdDead')), JSON.stringify(summaries));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('does not treat extensionless non-scripts as sources', async () => {
-    const dir = await initRepo({
-      'Makefile': 'build:\n\techo hi\n',
-      'a.js': 'export function goneFn() { return 1; }\n',
-    });
-    try {
-      const out = await findUnusedExports(dir, []);
-      assert.ok(out.some(c => c.summary.includes('goneFn')), JSON.stringify(out));
       assert.ok(!out.some(c => c.file === 'Makefile'), JSON.stringify(out));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
