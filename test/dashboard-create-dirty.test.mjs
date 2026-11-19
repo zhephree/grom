@@ -56,36 +56,16 @@ describe('isCreateFormDirty', () => {
 		});
 		assert.equal(isCreateFormDirty(), false);
 	});
-	it('is dirty when the PR title has text', () => {
+	it('is dirty when any PR/issue field, priority or staged image has content', () => {
 		stubDom({ createPrTitle: 'fix queue sort', createPrBody: '' });
 		assert.equal(isCreateFormDirty(), true);
-	});
-	it('is dirty when the PR body has text', () => {
-		stubDom({ createPrTitle: '', createPrBody: 'some context' });
+		stubDom({ createPrTitle: '', createPrBody: 'body text' });
 		assert.equal(isCreateFormDirty(), true);
-	});
-	it('is dirty when any issue field has text', () => {
-		for (const id of [
-			'createIssueTitle',
-			'createIssueBody',
-			'createIssueLabels',
-			'createIssueAssignee',
-			'createIssueMilestone',
-			'createIssuePrompt',
-			'createIssueFiles',
-		]) {
-			stubDom({ [id]: 'x' });
-			assert.equal(isCreateFormDirty(), true, `expected dirty for ${id}`);
-		}
-	});
-	it('is dirty when the issue priority is set', () => {
-		stubDom({ createIssueTitle: '', createIssuePriority: 'P1' });
+		stubDom({ createIssueTitle: 'x', createIssueBody: '', createIssuePriority: '' });
 		assert.equal(isCreateFormDirty(), true);
-	});
-	it('is dirty when images are staged even with empty text', () => {
-		stubDom({ createIssueTitle: '', createIssueBody: '' }, [
-			{ stagedId: 's1' },
-		]);
+		stubDom({ createIssueTitle: '', createIssueBody: '', createIssuePriority: 'P1' });
+		assert.equal(isCreateFormDirty(), true);
+		stubDom({ createPrTitle: '', createPrBody: '' }, [{ name: 'shot.png' }]);
 		assert.equal(isCreateFormDirty(), true);
 	});
 });

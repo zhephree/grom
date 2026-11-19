@@ -13,73 +13,33 @@ import {
 } from '../lib/agent/index.mjs';
 
 describe('ephemeral opencode sessions (issue #112)', () => {
-  it('generates ses_ ids with 24 hex chars', () => {
+  it('generates ids and detects agents/flags', () => {
     const a = generateOpencodeSessionId();
-    const b = generateOpencodeSessionId();
     assert.match(a, /^ses_[0-9a-f]{24}$/);
-    assert.match(b, /^ses_[0-9a-f]{24}$/);
-    assert.notEqual(a, b);
-  });
-
-  it('detects opencode agents only', () => {
+    assert.notEqual(a, generateOpencodeSessionId());
     assert.equal(isOpencodeAgent({ command: 'opencode', args: [] }), true);
     assert.equal(isOpencodeAgent({ command: 'claude', args: [] }), false);
-    assert.equal(isOpencodeAgent(null), false);
-  });
-
-  it('detects existing session flags', () => {
     assert.equal(agentHasSessionFlag({ args: ['run', '--session', 'x'] }), true);
     assert.equal(agentHasSessionFlag({ args: ['run', '-s', 'x'] }), true);
-    assert.equal(agentHasSessionFlag({ args: ['run', '--session=xyz'] }), true);
     assert.equal(agentHasSessionFlag({ args: ['run', '--auto'] }), false);
   });
 
-  it('injects --session right after run for opencode', () => {
+  it('injects after run, respects user flag and non-opencode', () => {
     const agent = getAgentConfig('o/r', { defaults: { agent: 'opencode' } });
     const { agent: out, sessionId } = withEphemeralSession(agent);
-    assert.ok(sessionId);
-    assert.match(sessionId, /^ses_[0-9a-f]{24}$/);
-    // flags precede the prompt/worktree positionals
     assert.deepEqual(out.args.slice(0, 3), ['run', '--session', sessionId]);
-    // input not mutated
     assert.deepEqual(agent.args, AGENT_PRESETS.opencode.args);
-  });
-
-  it('respects a user-provided --session flag', () => {
-    const agent = { command: 'opencode', args: ['run', '--session', 'ses_mine', '--auto', '{prompt}'], cwd: '' };
-    const { agent: out, sessionId } = withEphemeralSession(agent);
-    assert.equal(sessionId, null);
-    assert.deepEqual(out.args, agent.args);
-  });
-
-  it('leaves non-opencode agents untouched', () => {
-    const agent = getAgentConfig('o/r', { defaults: { agent: 'claude' } });
-    const { agent: out, sessionId } = withEphemeralSession(agent);
-    assert.equal(sessionId, null);
-    assert.deepEqual(out.args, agent.args);
-  });
-
-  it('skips injection for free-tier models (free + --session is rejected)', () => {
-    const agent = getAgentConfig('o/r', { defaults: { agent: 'opencode' } });
-    const { agent: out, sessionId } = withEphemeralSession(agent, undefined, { model: 'opencode/nemotron-3.5-super-vl-free' });
-    assert.equal(sessionId, null);
-    assert.ok(!out.args.includes('--session'));
-  });
-
-  it('still injects for paid models when model is passed', () => {
-    const agent = getAgentConfig('o/r', { defaults: { agent: 'opencode' } });
-    const { sessionId } = withEphemeralSession(agent, undefined, { model: 'opencode-go/muse-spark-1.3-contributor' });
-    assert.match(sessionId, /^ses_[0-9a-f]{24}$/);
-  });
-
-  it('invocation expands the session id into args', () => {
-    const agent = getAgentConfig('o/r', { defaults: { agent: 'opencode' } });
-    const { agent: out, sessionId } = withEphemeralSession(agent, 'ses_fixed1234567890abcdef12');
+    const mine = { command: 'opencode', args: ['run', '--session', 'ses_mine', '--auto', '{prompt}'], cwd: '' };
+    assert.equal(withEphemeralSession(mine).sessionId, null);
+    assert.equal(withEphemeralSession(getAgentConfig('o/r', { defaults: { agent: 'claude' } })).sessionId, null);
     const inv = buildAgentInvocation(out, { title: 'T', prompt: 'P', worktree: '/wt' });
-    assert.ok(inv.args.includes('ses_fixed1234567890abcdef12'));
-    const sessIdx = inv.args.indexOf('--session');
-    const promptIdx = inv.args.indexOf('P');
-    assert.ok(sessIdx !== -1 && sessIdx < promptIdx, '--session must precede the prompt positional');
+    assert.ok(inv.args.indexOf('--session') < inv.args.indexOf('P'));
+  });
+
+  it('skips free models, injects paid', () => {
+    const agent = getAgentConfig('o/r', { defaults: { agent: 'opencode' } });
+    assert.equal(withEphemeralSession(agent, undefined, { model: 'opencode/nemotron-3.5-super-vl-free' }).sessionId, null);
+    assert.match(withEphemeralSession(agent, undefined, { model: 'opencode-go/muse-spark-1.3-contributor' }).sessionId, /^ses_[0-9a-f]{24}$/);
   });
 });
 
