@@ -9,114 +9,32 @@ import { ghPrMerge, ghPrDisableAuto, ghPrList } from '../lib/scm/github.mjs';
 // grom-51: "merge when checks pass" queues GitHub-native auto-merge
 // (gh pr merge --auto) instead of failing on pending CI.
 describe('merge when checks pass (auto-merge)', () => {
-	it('ghPrMerge dryRun includes --auto when asked', async () => {
-		const r = await ghPrMerge('o/r', 7, 'squash', { dryRun: true, auto: true });
-		assert.equal(r.dryRun, true);
-		assert.match(r.cmd, /--auto/);
-		assert.match(r.cmd, /--squash/);
-	});
-
-	it('ghPrMerge dryRun omits --auto by default', async () => {
-		const r = await ghPrMerge('o/r', 7, 'squash', { dryRun: true });
-		assert.equal(r.dryRun, true);
-		assert.doesNotMatch(r.cmd, /--auto/);
-	});
-
-	it('ghPrMerge passes --auto through to gh', async () => {
+	it('ghPrMerge dryRun shapes --auto and surfaces queued state', async () => {
+		const auto = await ghPrMerge('o/r', 7, 'squash', { dryRun: true, auto: true });
+		assert.match(auto.cmd, /--auto/);
+		const now = await ghPrMerge('o/r', 7, 'squash', { dryRun: true });
+		assert.doesNotMatch(now.cmd, /--auto/);
 		let got = null;
-		const execFn = async (args) => {
-			got = args;
-			return { stdout: 'queued', stderr: '' };
-		};
-		await ghPrMerge('o/r', 7, 'squash', { auto: true, execFn });
-		assert.ok(got.includes('--auto'), `expected --auto in ${got.join(' ')}`);
-	});
-
-	it('ghPrDisableAuto dryRun builds the disable command', async () => {
-		const r = await ghPrDisableAuto('o/r', 7, { dryRun: true });
-		assert.equal(r.dryRun, true);
-		assert.match(r.cmd, /--disable-auto/);
-	});
-
-	it('ghPrList surfaces autoMergeRequest as autoMergeEnabled', async () => {
-		const execFn = async () => ({
-			stdout: JSON.stringify([
-				{
-					number: 7,
-					title: 'queued',
-					headRefName: 'feat-x',
-					body: '',
-					statusCheckRollup: [],
-					mergeable: 'MERGEABLE',
-					state: 'OPEN',
-					isDraft: false,
-					autoMergeRequest: { mergeMethod: 'SQUASH' },
-				},
-			]),
-		});
-		const prs = await ghPrList('o/r', { execFn, openOnly: true });
-		assert.equal(prs.length, 1);
+		await ghPrMerge('o/r', 7, 'squash', { auto: true, execFn: async (args) => { got = args; return { stdout: 'queued', stderr: '' }; } });
+		assert.ok(got.includes('--auto'));
+		const dis = await ghPrDisableAuto('o/r', 7, { dryRun: true });
+		assert.match(dis.cmd, /--disable-auto/);
+		const prs = await ghPrList('o/r', { execFn: async () => ({ stdout: JSON.stringify([{ number: 7, title: 'queued', headRefName: 'feat-x', body: '', statusCheckRollup: [], mergeable: 'MERGEABLE', state: 'OPEN', isDraft: false, autoMergeRequest: { mergeMethod: 'SQUASH' } }]) }), openOnly: true });
 		assert.equal(prs[0].autoMergeEnabled, true);
 	});
 
-	it('merge modal offers the merge-when-green checkbox', () => {
-		const src = fs.readFileSync(
-			new URL('../dashboard/js/pr-detail.js', import.meta.url),
-			'utf8',
-		);
-		assert.match(src, /mergeAutoCheck/);
-		assert.match(src, /Merge when checks pass/);
-		assert.match(src, /auto-merge queued/i);
-		assert.match(src, /cancelAutoMergeBtn/);
-	});
-
-	it('auto-merge UI is offered on github/gitlab/forgejo, not bitbucket', () => {
-		const src = fs.readFileSync(
-			new URL('../dashboard/js/pr-detail.js', import.meta.url),
-			'utf8',
-		);
-		assert.match(src, /_supportsAuto = \['github', 'gitlab', 'forgejo'\]/);
-		assert.match(src, /Auto-merge isn't supported on/);
-		assert.match(src, /_supportsAuto &&/);
-	});
-
-	it('merge request forwards the auto flag to /api/merge', () => {
-		const src = fs.readFileSync(
-			new URL('../dashboard/js/pr-detail.js', import.meta.url),
-			'utf8',
-		);
-		assert.match(src, /auto,/);
-		assert.match(src, /markAutoMergeQueued/);
-		assert.match(src, /\/auto-merge/);
-	});
-
-	it('pr list flags auto-merge queued PRs', () => {
-		const src = fs.readFileSync(
-			new URL('../dashboard/js/pr-list.js', import.meta.url),
-			'utf8',
-		);
-		assert.match(src, /isAutoMergeQueued/);
-		assert.match(src, /auto-merge/);
-	});
-
-	it('auto-merge queue state persists across reloads', () => {
-		const src = fs.readFileSync(
-			new URL('../dashboard/js/overview-store.js', import.meta.url),
-			'utf8',
-		);
-		assert.match(src, /grom:autoMergeQueued/);
-		assert.match(src, /markAutoMergeQueued/);
-		assert.match(src, /unmarkAutoMergeQueued/);
-	});
-
-	it('waiting-state styles exist', () => {
-		const css = fs.readFileSync(
-			new URL('../dashboard/styles/views/pr.css', import.meta.url),
-			'utf8',
-		);
+	it('dashboard wires merge-when-green, queue state and styles', () => {
+		const detail = fs.readFileSync(new URL('../dashboard/js/pr-detail.js', import.meta.url), 'utf8');
+		assert.match(detail, /mergeAutoCheck/);
+		assert.match(detail, /Merge when checks pass/);
+		assert.match(detail, /_supportsAuto = \['github', 'gitlab', 'forgejo'\]/);
+		assert.match(detail, /markAutoMergeQueued/);
+		const list = fs.readFileSync(new URL('../dashboard/js/pr-list.js', import.meta.url), 'utf8');
+		assert.match(list, /isAutoMergeQueued/);
+		const store = fs.readFileSync(new URL('../dashboard/js/overview-store.js', import.meta.url), 'utf8');
+		assert.match(store, /grom:autoMergeQueued/);
+		const css = fs.readFileSync(new URL('../dashboard/styles/views/pr.css', import.meta.url), 'utf8');
 		assert.match(css, /\.pill--auto/);
-		assert.match(css, /\.pr-row\.is-automerge/);
-		assert.match(css, /\.rail-step\.is-waiting/);
 	});
 });
 

@@ -11,3 +11,4 @@ jobs:
         with:
           node-version: '20'
       - run: npm test
+      - run: test $(cat test/*.test.mjs | wc -l) -le 15000 || (echo "test LOC grew past budget — justify or collapse" && exit 1)

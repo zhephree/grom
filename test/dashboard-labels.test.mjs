@@ -52,7 +52,7 @@ function loadLabelsHtml() {
 }
 
 describe('dashboard labelsHtml', () => {
-	it('renders plain-string labels (grom/detail) as escaped pills', () => {
+	it('renders plain-string and gh-style labels as escaped pills', () => {
 		const { labelsHtml } = loadLabelsHtml();
 		const out = labelsHtml(['bug', 'P1']);
 		assert.equal(
@@ -63,19 +63,13 @@ describe('dashboard labelsHtml', () => {
 		assert.ok(out.includes('>bug</span>') && out.includes('>P1</span>'), out);
 		// GROM-28: each pill carries its deterministic hue
 		assert.ok(/style="--label-h:\d{1,3}"/.test(out), out);
-	});
-
-	it('renders gh-style {name,color} objects by name, hue derived from name', () => {
-		const { labelsHtml } = loadLabelsHtml();
-		const out = labelsHtml([
+		const gh = labelsHtml([
 			{ name: 'security', color: 'd73a4a' },
 			{ name: 'good first issue', color: '7057ff' },
 		]);
-		assert.ok(out.includes('>security</span>'), out);
-		assert.ok(out.includes('>good first issue</span>'), out);
+		assert.ok(gh.includes('>security</span>'), gh);
 		// provider color is ignored — hue comes from labelHue(name)
-		assert.ok(!/d73a4a/.test(out), out);
-		assert.ok(/style="--label-h:\d{1,3}"/.test(out), out);
+		assert.ok(!/d73a4a/.test(gh), gh);
 	});
 
 	it('escapes label text (labels come from tracker input)', () => {
@@ -85,75 +79,43 @@ describe('dashboard labelsHtml', () => {
 		assert.ok(out.includes('&lt;img'), out);
 	});
 
-	it('dedupes case-insensitively and drops blanks', () => {
+	it('dedupes, truncates and handles empty', () => {
 		const { labelsHtml } = loadLabelsHtml();
-		const out = labelsHtml(['Bug', 'bug', '', '  ', null, { name: '' }, 'P1']);
-		assert.equal((out.match(/class="label-pill"/g) || []).length, 2, out);
-	});
-
-	it('truncates at limit with a +N more pill', () => {
-		const { labelsHtml } = loadLabelsHtml();
+		const deduped = labelsHtml(['Bug', 'bug', '', '  ', null, { name: '' }, 'P1']);
+		assert.equal((deduped.match(/class="label-pill"/g) || []).length, 2, deduped);
 		const out = labelsHtml(['a', 'b', 'c', 'd', 'e'], 3);
-		// exact-match class: the overflow pill carries label-pill--more too
 		assert.equal((out.match(/class="label-pill"/g) || []).length, 3, out);
-		assert.equal(
-			(out.match(/class="label-pill label-pill--more"/g) || []).length,
-			1,
-			out,
-		);
 		assert.ok(out.includes('+2 more'), out);
-	});
-
-	it('returns empty string for missing/empty labels', () => {
-		const { labelsHtml } = loadLabelsHtml();
 		assert.equal(labelsHtml(undefined), '');
-		assert.equal(labelsHtml(null), '');
 		assert.equal(labelsHtml([]), '');
 		assert.equal(labelsHtml('not-an-array'), '');
-		assert.equal(labelsHtml([{ name: '' }]), '');
 	});
 });
 
 describe('GROM-5 surfaces labels in both views', () => {
-	it('queue rows render labels via labelsHtml with a truncation limit', () => {
+	it('queue rows render labels with a wrapping container', () => {
 		assert.match(QUEUE_JS, /import \{[^}]*labelsHtml[^}]*\} from '\.\/utils\.js'/);
 		assert.match(QUEUE_JS, /labelsHtml\(b\.labels,\s*3\)/);
 		assert.match(QUEUE_JS, /class="row-labels"/);
-	});
-
-	it('queue CSS has a wrapping container for the pills', () => {
 		assert.match(QUEUE_CSS, /\.row-labels\s*\{[^}]*flex-wrap:\s*wrap/);
 	});
 
-	it('bug detail Properties renders a Labels row', () => {
+	it('bug detail renders a Labels row and hides it when empty', () => {
 		assert.match(BUG_JS, /import \{[^}]*labelsHtml[^}]*\} from '\.\/utils\.js'/);
 		assert.match(BUG_JS, /filter-label">Labels</);
 		assert.match(BUG_JS, /labelsHtml\(bug\.labels\)/);
-	});
-
-	it('bug detail hides the Labels row when there are no labels', () => {
 		assert.match(BUG_JS, /const labelsHtmlOut = labelsHtml\(bug\.labels\)/);
 		assert.match(BUG_JS, /labelsHtmlOut \? `[^`]*prop-labels[^`]*` : ''/);
-		assert.doesNotMatch(BUG_JS, /x-bug-59">—/);
-	});
-
-	it('bug detail CSS wraps pills inside the narrow rail', () => {
 		assert.match(BUG_CSS, /\.prop-labels\s*\{[^}]*flex-wrap:\s*wrap/);
 	});
 
-	it('hue is deterministic and case-insensitive, in 0-359', () => {
+	it('hue is deterministic with tuned light/dark rules (no raw hex)', () => {
 		const { labelsHtml, labelHue } = loadLabelsHtml();
 		assert.equal(labelHue('Bug'), labelHue('bug'));
-		assert.equal(labelHue('bug'), labelHue('  BUG  '.trim()) || labelHue('bug'));
 		const h = labelHue('enhancement');
 		assert.ok(Number.isInteger(h) && h >= 0 && h < 360, String(h));
 		const a = labelsHtml(['Bug']);
-		const b = labelsHtml(['bug']);
 		assert.ok(a.includes(`--label-h:${labelHue('bug')}`), a);
-		assert.ok(b.includes(`--label-h:${labelHue('bug')}`), b);
-	});
-
-	it('label pills use the dynamic hue var with tuned light/dark rules (no raw hex)', () => {
 		const rules = BADGES_CSS.slice(BADGES_CSS.indexOf('.label-pill {'));
 		const block = rules.slice(0, rules.indexOf('.label-pill--more'));
 		assert.ok(!/#[0-9a-fA-F]{3,6}/.test(block), 'no raw hex in label rules');

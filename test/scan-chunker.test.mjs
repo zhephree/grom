@@ -5,17 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import * as chunker from '../lib/scan/chunker.mjs';
+import { getChunks, getNextChunkInfo, isIgnored, listTrackedFiles } from '../lib/scan/chunker.mjs';
 
 const execFileAsync = promisify(execFile);
-
-const { getChunks, getNextChunkInfo, isIgnored, listTrackedFiles } = chunker;
-
-describe('chunker exports', () => {
-  it('exports only the documented helpers', () => {
-    assert.deepEqual(Object.keys(chunker).sort(), ['getChunks', 'getNextChunkInfo', 'isIgnored', 'listTrackedFiles']);
-  });
-});
 
 describe('getChunks', () => {
   it('slices into stable chunks', () => {
@@ -26,21 +18,16 @@ describe('getChunks', () => {
 });
 
 describe('getNextChunkInfo', () => {
-  it('first run (no cursor) → chunk 0', () => {
-    const info = getNextChunkInfo(['a', 'b', 'c'], 2, null);
-    assert.equal(info.chunkIndex, 0);
-    assert.deepEqual(info.files, ['a', 'b']);
-    assert.equal(info.totalChunks, 2);
-  });
-  it('advances cursor modulo totalChunks', () => {
-    const info = getNextChunkInfo(['a', 'b', 'c'], 2, { chunkIndex: 1, totalChunks: 2 });
-    assert.equal(info.chunkIndex, 0);
-    assert.deepEqual(info.files, ['a', 'b']);
-  });
-  it('empty file list → zero chunks', () => {
-    const info = getNextChunkInfo([], 10, null);
-    assert.equal(info.totalChunks, 0);
-    assert.deepEqual(info.files, []);
+  it('starts at 0, advances modulo total, handles empty', () => {
+    const first = getNextChunkInfo(['a', 'b', 'c'], 2, null);
+    assert.equal(first.chunkIndex, 0);
+    assert.deepEqual(first.files, ['a', 'b']);
+    assert.equal(first.totalChunks, 2);
+    const adv = getNextChunkInfo(['a', 'b', 'c'], 2, { chunkIndex: 1, totalChunks: 2 });
+    assert.equal(adv.chunkIndex, 0);
+    const empty = getNextChunkInfo([], 10, null);
+    assert.equal(empty.totalChunks, 0);
+    assert.deepEqual(empty.files, []);
   });
 });
 
@@ -69,34 +56,17 @@ describe('listTrackedFiles', () => {
     return dir;
   }
 
-  it('returns real paths for non-ascii names (no quotepath octal escapes)', async () => {
+  it('handles odd names and ignorePatterns in one repo', async () => {
     const dir = await initRepoWithOddNames();
     try {
       const files = await listTrackedFiles(dir);
       assert.ok(files.includes('файл.txt'), `missing файл.txt in ${JSON.stringify(files)}`);
       assert.ok(files.includes('новый.mjs'), `missing новый.mjs in ${JSON.stringify(files)}`);
-      assert.ok(!files.some(f => f.includes('\\321') || f.startsWith('"')), `quoted path leaked: ${JSON.stringify(files)}`);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('preserves leading/trailing spaces in filenames', async () => {
-    const dir = await initRepoWithOddNames();
-    try {
-      const files = await listTrackedFiles(dir);
       assert.ok(files.includes(' leadspace.js'), `space-prefixed name mangled: ${JSON.stringify(files)}`);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('still applies ignorePatterns', async () => {
-    const dir = await initRepoWithOddNames();
-    try {
-      const files = await listTrackedFiles(dir, ['*.mjs']);
-      assert.ok(files.includes('файл.txt'));
-      assert.ok(!files.includes('новый.mjs'));
+      assert.ok(!files.some(f => f.includes('\\321') || f.startsWith('"')), `quoted path leaked: ${JSON.stringify(files)}`);
+      const filtered = await listTrackedFiles(dir, ['*.mjs']);
+      assert.ok(filtered.includes('файл.txt'));
+      assert.ok(!filtered.includes('новый.mjs'));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

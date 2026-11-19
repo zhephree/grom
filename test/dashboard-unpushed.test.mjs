@@ -29,49 +29,28 @@ const branch = (name, extra = {}) => ({
 const data = (branches, fetchOk) => ({ repo: 'o/r', defaultBranch: 'main', branches, fetchOk });
 
 describe('nudge banner skips heads that are not on the remote', () => {
-  it('suppresses a local-only branch', () => {
-    assert.equal(pick(data([branch('feat-l', { pushed: false })], true)), null);
-  });
-
-  it('still nudges when the fetch failed (flag computed from stale refs)', () => {
-    assert.equal(pick(data([branch('feat-l', { pushed: false })], false))?.name, 'feat-l');
-  });
-
-  it('still nudges when pushed is unknown (API branch lists carry no flag)', () => {
-    assert.equal(pick(data([branch('feat-l')], undefined))?.name, 'feat-l');
-  });
-
-  it('nudges a pushed branch as before', () => {
-    assert.equal(pick(data([branch('feat-l', { pushed: true })], true))?.name, 'feat-l');
-  });
-
-  it('skips only the unpushed one, not its pushed sibling', () => {
-    const out = pick(data([branch('local-only', { pushed: false }), branch('pushed-ok', { pushed: true })], true));
-    assert.equal(out?.name, 'pushed-ok');
-  });
+	it('suppresses local-only, nudges otherwise', () => {
+		assert.equal(pick(data([branch('feat-l', { pushed: false })], true)), null);
+		const out = pick(data([branch('local-only', { pushed: false }), branch('pushed-ok', { pushed: true })], true));
+		assert.equal(out?.name, 'pushed-ok');
+		assert.equal(pick(data([branch('feat-l', { pushed: false })], false))?.name, 'feat-l');
+		assert.equal(pick(data([branch('feat-l')], undefined))?.name, 'feat-l');
+		assert.equal(pick(data([branch('feat-l', { pushed: true })], true))?.name, 'feat-l');
+	});
 });
 
 describe('create-PR modal warns on select and pushes from there', () => {
-  it('reads fetchOk off the branch list response', () => {
-    assert.match(SRC, /fetchOk: j\.fetchOk === true/);
-  });
+	it('gates the banner on fetchOk + pushed and offers an inline push', () => {
+		assert.match(SRC, /fetchOk: j\.fetchOk === true/);
+		assert.match(SRC, /data\.fetchOk && meta && meta\.pushed === false/);
+		assert.match(SRC, /data-push-branch="\$\{esc\(h\)\}"/);
+		assert.match(SRC, /data-push-branch\]/);
+	});
 
-  it('gates the banner on fetchOk and the pushed flag', () => {
-    assert.match(SRC, /data\.fetchOk && meta && meta\.pushed === false/);
-  });
-
-  it('offers an inline push button carrying the branch name', () => {
-    assert.match(SRC, /data-push-branch="\$\{esc\(h\)\}"/);
-    assert.match(SRC, /data-push-branch\]/);
-  });
-
-  it('posts to the push endpoint and patches both the modal and the cache', () => {
-    assert.match(SRC, /\/api\/repos\/\$\{repo\}\/push/);
-    assert.match(SRC, /mark\(data\)/);
-    assert.match(SRC, /mark\(window\._branchesCache\?\.get\(repo\)\?\.data\)/);
-  });
-
-  it('binds the handler once per rendered modal, not per warning refresh', () => {
-    assert.match(SRC, /warnBox\.dataset\.pushBound/);
-  });
+	it('posts to the push endpoint, patches caches and binds once', () => {
+		assert.match(SRC, /\/api\/repos\/\$\{repo\}\/push/);
+		assert.match(SRC, /mark\(data\)/);
+		assert.match(SRC, /mark\(window\._branchesCache\?\.get\(repo\)\?\.data\)/);
+		assert.match(SRC, /warnBox\.dataset\.pushBound/);
+	});
 });

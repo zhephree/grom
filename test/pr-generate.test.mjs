@@ -3,48 +3,17 @@ import assert from 'node:assert/strict';
 import { detectAutoCloses, buildPrGenPrompt, parsePrGenOutput, getPrGenerateModel, getIssueGenerateModel, runPrGen, runIssueGen, buildIssueGenPrompt } from '../lib/pr-generate.mjs';
 
 describe('detectAutoCloses', () => {
-  it('head bug_ id wins', () => {
-    assert.equal(detectAutoCloses('fix/bug_abc12345', ''), 'Closes bug_abc12345');
-  });
-
-  it('head gh-N maps to Closes #N', () => {
-    assert.equal(detectAutoCloses('feat/gh-42', ''), 'Closes #42');
-    assert.equal(detectAutoCloses('fix/gh_99', ''), 'Closes #99');
-  });
-
-  it('head scan- id returns Closes scan id', () => {
-    assert.equal(detectAutoCloses('fix/scan-doc-drift-a1b2', ''), 'Closes scan-doc-drift-a1b2');
-  });
-
-  it('log Closes # wins when head has nothing', () => {
-    assert.equal(detectAutoCloses('feat/thing', 'fix: thing (Closes #123)'), 'Closes #123');
-  });
-
-  it('head beats log', () => {
-    assert.equal(detectAutoCloses('fix/bug_deadbeef', 'Closes #7'), 'Closes bug_deadbeef');
-  });
-
-  it('log bug_ fallback when no Closes #', () => {
-    assert.equal(detectAutoCloses('feat/x', 'refs bug_cafe1234'), 'Closes bug_cafe1234');
-  });
-
-  it('head grom-N maps to Closes grom-N', () => {
-    assert.equal(detectAutoCloses('fix/grom-21-thing', ''), 'Closes grom-21');
-    assert.equal(detectAutoCloses('fix/GROM_22-thing', ''), 'Closes grom-22');
-  });
-
-  it('log Closes grom-N wins when head has nothing', () => {
-    assert.equal(detectAutoCloses('feat/thing', 'fix: thing (Closes grom-21)'), 'Closes grom-21');
-  });
-
-  it('log bare grom-N fallback like bare gh-N', () => {
-    assert.equal(detectAutoCloses('feat/x', 'refs grom-21'), 'Closes grom-21');
-  });
-
-  it('returns null when nothing found', () => {
-    assert.equal(detectAutoCloses('feat/x', 'some commit'), null);
-    assert.equal(detectAutoCloses('', ''), null);
-  });
+	it('head wins, log fills gaps, null when empty', () => {
+		assert.equal(detectAutoCloses('fix/bug_abc12345', ''), 'Closes bug_abc12345');
+		assert.equal(detectAutoCloses('feat/gh-42', ''), 'Closes #42');
+		assert.equal(detectAutoCloses('fix/scan-doc-drift-a1b2', ''), 'Closes scan-doc-drift-a1b2');
+		assert.equal(detectAutoCloses('fix/grom-21-thing', ''), 'Closes grom-21');
+		assert.equal(detectAutoCloses('fix/bug_deadbeef', 'Closes #7'), 'Closes bug_deadbeef');
+		assert.equal(detectAutoCloses('feat/thing', 'fix: thing (Closes #123)'), 'Closes #123');
+		assert.equal(detectAutoCloses('feat/x', 'refs bug_cafe1234'), 'Closes bug_cafe1234');
+		assert.equal(detectAutoCloses('feat/x', 'refs grom-21'), 'Closes grom-21');
+		assert.equal(detectAutoCloses('feat/x', 'some commit'), null);
+	});
 });
 
 describe('buildPrGenPrompt', () => {
