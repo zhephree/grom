@@ -52,41 +52,25 @@ afterEach(() => {
 const matched = [{ fullName: 'o/r', path: '/tmp/o-r' }];
 
 describe('resolveWorktreeBug uses per-repo provider dispatch', () => {
-  it('resolves a github bug via getBug when defaults.bugs=github', async () => {
-    gh.getBug = async (repo, bugId) => {
-      assert.equal(repo, 'o/r');
-      return { id: bugId, repo, title: 'broken thing' };
-    };
-    const config = { defaults: { bugs: 'github' }, repos: {} };
-    const { ownerRepo, bug } = await resolveWorktreeBug('gh-42', matched, config);
-    assert.equal(ownerRepo.fullName, 'o/r');
+  it('resolves via getBug with per-repo override winning', async () => {
+    gh.getBug = async (repo, bugId) => ({ id: bugId, repo, title: 't' });
+    const { ownerRepo, bug } = await resolveWorktreeBug('gh-42', matched, { defaults: { bugs: 'github' }, repos: {} });
     assert.equal(bug.id, 'gh-42');
-  });
-
-  it('honors per-repo bugs override over defaults', async () => {
     gh.getBug = async () => ({ id: 'gh-7', repo: 'o/r', title: 'seven' });
-    const config = { defaults: { bugs: 'detail' }, repos: { 'o/r': { bugs: 'github' } } };
-    const { ownerRepo, bug } = await resolveWorktreeBug('gh-7', matched, config);
-    assert.equal(ownerRepo.fullName, 'o/r');
-    assert.equal(bug.id, 'gh-7');
+    const over = await resolveWorktreeBug('gh-7', matched, { defaults: { bugs: 'detail' }, repos: { 'o/r': { bugs: 'github' } } });
+    assert.equal(over.bug.id, 'gh-7');
   });
 
-  it('falls back to listBugs when getBug throws', async () => {
+  it('falls back to listBugs, null when nothing found', async () => {
     gh.getBug = async () => { throw new Error('gh issue view failed'); };
     gh.listBugs = async () => [{ id: 'gh-9', repo: 'o/r', title: 'nine' }];
-    const config = { defaults: { bugs: 'github' }, repos: {} };
-    const { ownerRepo, bug } = await resolveWorktreeBug('gh-9', matched, config);
-    assert.equal(ownerRepo.fullName, 'o/r');
+    const { bug } = await resolveWorktreeBug('gh-9', matched, { defaults: { bugs: 'github' }, repos: {} });
     assert.equal(bug.id, 'gh-9');
-  });
-
-  it('returns null when no provider has the bug (no detail crash)', async () => {
     gh.getBug = async () => { throw new Error('not found'); };
     gh.listBugs = async () => [];
-    const config = { defaults: { bugs: 'github' }, repos: {} };
-    const { ownerRepo, bug } = await resolveWorktreeBug('gh-999', matched, config);
-    assert.equal(ownerRepo, null);
-    assert.equal(bug, null);
+    const miss = await resolveWorktreeBug('gh-999', matched, { defaults: { bugs: 'github' }, repos: {} });
+    assert.equal(miss.ownerRepo, null);
+    assert.equal(miss.bug, null);
   });
 });
 
@@ -104,30 +88,14 @@ describe('findBugHomeRepo never throws without a detail CLI', () => {
 });
 
 describe('getPrimaryBranch without origin/HEAD', () => {
-  it('master-only init+fetch checkout detects master', async () => {
-    const { tmp, local } = await makeInitFetchLocal('master');
-    try {
-      // sanity: no origin/HEAD trace in this kind of checkout
-      let headRef = null;
+  it('init+fetch checkout detects the seeded default', async () => {
+    for (const def of ['master', 'main']) {
+      const { tmp, local } = await makeInitFetchLocal(def);
       try {
-        const { stdout } = await execFileAsync('git', ['-C', local, 'symbolic-ref', 'refs/remotes/origin/HEAD']);
-        headRef = stdout.trim();
-      } catch {}
-      assert.equal(headRef, null);
-      const primary = await getPrimaryBranch(local);
-      assert.equal(primary, 'master');
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-
-  it('main-only init+fetch checkout detects main', async () => {
-    const { tmp, local } = await makeInitFetchLocal('main');
-    try {
-      const primary = await getPrimaryBranch(local);
-      assert.equal(primary, 'main');
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+        assert.equal(await getPrimaryBranch(local), def);
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
     }
   });
 

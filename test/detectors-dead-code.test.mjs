@@ -29,31 +29,19 @@ function byFile(list, file) {
 }
 
 describe('dead-code php', () => {
-  it('flags unused function but not used one', async () => {
+  it('flags unused function/class/interface, keeps used', async () => {
     const dir = await initRepo({
-      'api.php': '<?php\nfunction used_func() { return 1; }\nfunction dead_func() { return 2; }\nused_func();\n',
+      'api.php': '<?php\nfunction used_func() { return 1; }\nfunction dead_func() { return 2; }\nused_func();\nclass UsedClass {}\nclass DeadClass {}\ninterface DeadIface {}\n$x = new UsedClass();\n',
     });
     try {
       const out = await findUnusedExports(dir, []);
       const summaries = byFile(out, 'api.php');
-      assert.ok(summaries.some(s => s.includes('dead_func')), `dead_func missing in ${JSON.stringify(summaries)}`);
-      assert.ok(!summaries.some(s => s.includes('used_func')), `used_func false positive in ${JSON.stringify(summaries)}`);
-      assert.equal(out.find(c => c.summary.includes('dead_func')).confidence, 'high');
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('flags unused class/interface', async () => {
-    const dir = await initRepo({
-      'api.php': '<?php\nclass UsedClass {}\nclass DeadClass {}\ninterface DeadIface {}\n$x = new UsedClass();\n',
-    });
-    try {
-      const out = await findUnusedExports(dir, []);
-      const summaries = byFile(out, 'api.php');
+      assert.ok(summaries.some(s => s.includes('dead_func')), JSON.stringify(summaries));
       assert.ok(summaries.some(s => s.includes('DeadClass')), JSON.stringify(summaries));
       assert.ok(summaries.some(s => s.includes('DeadIface')), JSON.stringify(summaries));
+      assert.ok(!summaries.some(s => s.includes('used_func')), JSON.stringify(summaries));
       assert.ok(!summaries.some(s => s.includes('UsedClass')), JSON.stringify(summaries));
+      assert.equal(out.find(c => c.summary.includes('dead_func')).confidence, 'high');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
