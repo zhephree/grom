@@ -79,121 +79,46 @@ describe('doc-drift php/python symbols', () => {
 });
 
 describe('doc-drift prose/shell fences', () => {
-  it('does not flag dictionary definition "grom (n.)" as a call', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# grom\n\n```\ngrom (n.)\n1. a young rider learning the break.\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.ok(!out.some(c => c.summary.includes("'grom()'")), JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+  it('does not flag prose, shell, paths or class-noun text', async () => {
+    for (const md of [
+      '# grom\n\n```\ngrom (n.)\n1. a young rider learning the break.\n```\n',
+      '# tool\n\n```sh\nnpm link\n# or: npm install -g grom  (once published)\n```\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n',
+      '# tool\n\n```\ncaches via state.mjs (providers are per-repo classes: Bugs.forRepo)\nconfig lives at ~/.cache/grom/overview.json\n```\n',
+      '# tool\n\n```\ncaches via state.mjs (providers are per-repo class instances: Bugs.forRepo)\n```\n',
+    ]) {
+      const dir = await initRepo({ 'lib/foo.mjs': 'export function realFn() {}\n', 'README.md': md });
+      try {
+        assert.deepEqual(await findDriftCandidates(dir, []), [], md);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     }
   });
 
-  it('does not flag shell fences (prose parens and file paths)', async () => {
+  it('still flags genuinely missing js and css symbols', async () => {
     const dir = await initRepo({
       'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# tool\n\n```sh\nnpm link\n# or: npm install -g grom  (once published)\n```\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.deepEqual(out, [], JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('still flags a genuinely missing symbol in a js fence', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# tool\n\n```js\nnoSuchFnXyz();\n```\n',
+      'style.css': '.real-class { color: red; }\n',
+      'README.md': '# tool\n\n```js\nnoSuchFnXyz();\n```\n\n```css\n.no-such-class-xyz { color: blue; }\n```\n',
     });
     try {
       const out = await findDriftCandidates(dir, []);
       assert.ok(out.some(c => c.summary.includes('noSuchFnXyz')), JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('does not flag file paths in fences as selectors', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# tool\n\n```\ncaches via state.mjs (providers are per-repo classes: Bugs.forRepo)\nconfig lives at ~/.cache/grom/overview.json\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.deepEqual(out, [], JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('still flags a missing selector in a css fence', async () => {
-    const dir = await initRepo({
-      'style.css': '.real-class { color: red; }\n',
-      'README.md': '# style\n\n```css\n.no-such-class-xyz { color: blue; }\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
       assert.ok(out.some(c => c.summary.includes('no-such-class-xyz')), JSON.stringify(out));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it('does not flag English "class <noun>" prose as a declaration', async () => {
+  it('skips sh-fence config/json noise but flags js drift (8e7ce7/0991f8/ce2af1)', async () => {
     const dir = await initRepo({
       'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# tool\n\n```\ncaches via state.mjs (providers are per-repo class instances: Bugs.forRepo)\n```\n',
+      'AGENTS.md': '# grom\n\n```sh\ngrom status --json\ngrom repos --json\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzPinned();\n```\n',
     });
     try {
       const out = await findDriftCandidates(dir, []);
-      assert.deepEqual(out, [], JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('skips config path in sh fence but still flags js drift (scan-doc-drift-8e7ce7)', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# tool\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor8e7ce7();\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.ok(!out.some((c) => c.summary.includes("'config()'")), JSON.stringify(out));
-      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor8e7ce7')), JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('skips --json flags and json paths in sh fence in AGENTS.md (scan-doc-drift-0991f8)', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'AGENTS.md': '# grom\n\n```sh\ngrom status --json\ngrom repos --json\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor0991f8();\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.ok(!out.some((c) => c.summary.includes("'json()'")), JSON.stringify(out));
-      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor0991f8')), JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('skips json extension in sh fence but still flags js drift (scan-doc-drift-ce2af1)', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# tool\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzForCe2af1();\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.ok(!out.some((c) => c.summary.includes("'json()'")), JSON.stringify(out));
-      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzForCe2af1')), JSON.stringify(out));
+      assert.ok(!out.some(c => c.summary.includes('json()') || c.summary.includes('config()')), JSON.stringify(out));
+      assert.ok(out.some(c => c.summary.includes('noSuchFnXyzPinned')), JSON.stringify(out));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

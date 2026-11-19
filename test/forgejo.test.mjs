@@ -8,123 +8,58 @@ import { getScmProvider } from '../lib/scm/base.mjs';
 import { getBugSource } from '../lib/bugs/base.mjs';
 
 describe('forgejo host mapping', () => {
-  it('getScmForHost maps forgejo', () => {
-    const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
-    assert.equal(getScmForHost('git.myco.com', cfg), 'forgejo');
-  });
-
-  it('getScmForHost normalizes gitea alias', () => {
-    const cfg = { hosts: { 'gitea.example.com': 'gitea' }, defaults: { scm: 'github' } };
-    assert.equal(getScmForHost('gitea.example.com', cfg), 'forgejo');
-  });
-
-  it('getScmForHost case-insensitive', () => {
-    const cfg = { hosts: { 'GIT.MYCO.COM': 'ForgeJo' }, defaults: { scm: 'github' } };
-    assert.equal(getScmForHost('git.myco.com', cfg), 'forgejo');
-  });
-
-  it('getScmProvider returns forgejo', () => {
-    const p = getScmProvider('forgejo');
-    assert.equal(p.name, 'forgejo');
-    assert.ok(typeof p.listPRs === 'function');
-  });
-
-  it('getScmProvider gitea alias', () => {
-    const p = getScmProvider('gitea');
-    assert.equal(p.name, 'forgejo');
-  });
-
-  it('getBugSource returns forgejo', () => {
-    const p = getBugSource('forgejo');
-    assert.equal(p.name, 'forgejo');
-  });
-
-  it('getBugSource gitea alias', () => {
-    const p = getBugSource('gitea');
-    assert.equal(p.name, 'forgejo');
-  });
+	it('maps forgejo + gitea alias, case-insensitive, on providers', () => {
+		const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
+		assert.equal(getScmForHost('git.myco.com', cfg), 'forgejo');
+		assert.equal(getScmForHost('gitea.example.com', { hosts: { 'gitea.example.com': 'gitea' }, defaults: { scm: 'github' } }), 'forgejo');
+		assert.equal(getScmForHost('git.myco.com', { hosts: { 'GIT.MYCO.COM': 'ForgeJo' }, defaults: { scm: 'github' } }), 'forgejo');
+		assert.equal(getScmProvider('forgejo').name, 'forgejo');
+		assert.equal(getScmProvider('gitea').name, 'forgejo');
+		assert.equal(getBugSource('forgejo').name, 'forgejo');
+		assert.equal(getBugSource('gitea').name, 'forgejo');
+	});
 });
 
 describe('parseRemote with forgejo N-part', () => {
-  it('keeps 3-part for forgejo', () => {
-    const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
-    const r = parseRemote('git@git.myco.com:group/subgroup/repo.git', cfg);
-    assert.ok(r);
-    assert.equal(r.host, 'git.myco.com');
-    assert.equal(r.fullName, 'group/subgroup/repo');
-  });
-
-  it('keeps 2-part for forgejo', () => {
-    const cfg = { hosts: { 'codeberg.org': 'forgejo' }, defaults: { scm: 'github' } };
-    const r = parseRemote('https://codeberg.org/owner/repo.git', cfg);
-    assert.ok(r);
-    assert.equal(r.fullName, 'owner/repo');
-  });
-
-  it('forgejo https with subgroup', () => {
-    const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
-    const r = parseRemote('https://git.myco.com/team/group/project', cfg);
-    assert.ok(r);
-    assert.equal(r.fullName, 'team/group/project');
-  });
-
-  it('github still rejects 3-part', () => {
-    const cfg = { hosts: {}, defaults: { scm: 'github' } };
-    const r = parseRemote('git@github.com:org/team/repo.git', cfg);
-    assert.equal(r, null);
-  });
+	it('keeps 2- and 3-part names, github still rejects 3-part', () => {
+		const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: { scm: 'github' } };
+		assert.equal(parseRemote('git@git.myco.com:group/subgroup/repo.git', cfg).fullName, 'group/subgroup/repo');
+		assert.equal(parseRemote('https://codeberg.org/owner/repo.git', { hosts: { 'codeberg.org': 'forgejo' }, defaults: { scm: 'github' } }).fullName, 'owner/repo');
+		assert.equal(parseRemote('https://git.myco.com/team/group/project', cfg).fullName, 'team/group/project');
+		assert.equal(parseRemote('git@github.com:org/team/repo.git', { hosts: {}, defaults: { scm: 'github' } }), null);
+	});
 });
 
 describe('forgejo providers mocked fetch', () => {
-  it('listPRs shape with mocked fetch', async () => {
-    const origFetch = global.fetch;
-    const fakePrs = [{ number: 1, title: 'hello', head: { ref: 'feat/x' }, base: { ref: 'trunk' }, body: 'bug_abc', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/1' }];
-    global.fetch = async () => ({ ok: true, json: async () => fakePrs });
-    const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
-    const prs = await forgejoProvider.listPRs('o/r');
-    assert.equal(prs.length, 1);
-    assert.equal(prs[0].number, 1);
-    assert.equal(prs[0].branch, 'feat/x');
-    assert.equal(prs[0].headRefName, 'feat/x');
-    assert.equal(prs[0].baseRefName, 'trunk');
-    global.fetch = origFetch;
-  });
+	it('listPRs/getPR read nested and flat refs', async () => {
+		const origFetch = global.fetch;
+		try {
+			global.fetch = async () => ({ ok: true, json: async () => [{ number: 1, title: 'hello', head: { ref: 'feat/x' }, base: { ref: 'trunk' }, body: 'bug_abc', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/1' }] });
+			const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
+			const prs = await forgejoProvider.listPRs('o/r');
+			assert.equal(prs[0].headRefName, 'feat/x');
+			global.fetch = async () => ({ ok: true, json: async () => [{ number: 2, title: 'legacy', head_branch: 'feat/legacy', base_branch: 'main', body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/2' }] });
+			assert.equal((await forgejoProvider.listPRs('o/r'))[0].baseRefName, 'main');
+			global.fetch = async () => ({ ok: true, json: async () => ({ number: 3, title: 'view', head: { ref: 'fix/bug_abc123' }, base: { ref: 'trunk' }, body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/3' }) });
+			assert.equal((await forgejoProvider.getPR('o/r', 3)).headRefName, 'fix/bug_abc123');
+		} finally {
+			global.fetch = origFetch;
+		}
+	});
 
-  it('listPRs falls back to flat fields', async () => {
-    const origFetch = global.fetch;
-    const fakePrs = [{ number: 2, title: 'legacy', head_branch: 'feat/legacy', base_branch: 'main', body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/2' }];
-    global.fetch = async () => ({ ok: true, json: async () => fakePrs });
-    const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
-    const prs = await forgejoProvider.listPRs('o/r');
-    assert.equal(prs[0].headRefName, 'feat/legacy');
-    assert.equal(prs[0].baseRefName, 'main');
-    assert.equal(prs[0].branch, 'feat/legacy');
-    global.fetch = origFetch;
-  });
-
-  it('getPR reads nested head/base refs', async () => {
-    const origFetch = global.fetch;
-    const fakePr = { number: 3, title: 'view', head: { ref: 'fix/bug_abc123' }, base: { ref: 'trunk' }, body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/3' };
-    global.fetch = async () => ({ ok: true, json: async () => fakePr });
-    const { forgejoProvider } = await import('../lib/scm/forgejo.mjs');
-    const pr = await forgejoProvider.getPR('o/r', 3);
-    assert.equal(pr.headRefName, 'fix/bug_abc123');
-    assert.equal(pr.baseRefName, 'trunk');
-    global.fetch = origFetch;
-  });
-
-  it('listBugs shape with mocked fetch', async () => {
-    const origFetch = global.fetch;
-    const fakeIssues = [{ number: 42, title: 'oops', body: 'body', labels: [{ name: 'p0' }, { name: 'security' }], html_url: 'https://codeberg.org/o/r/issues/42', created_at: '2024-01-01T00:00:00Z' }];
-    global.fetch = async () => ({ ok: true, json: async () => fakeIssues });
-    const { forgejoProvider } = await import('../lib/bugs/forgejo.mjs');
-    const bugs = await forgejoProvider.listBugs('o/r');
-    assert.equal(bugs.length, 1);
-    assert.equal(bugs[0].id, 'forgejo-42');
-    assert.equal(bugs[0].priority, 'P1');
-    assert.equal(bugs[0].isSecurityVulnerability, true);
-    global.fetch = origFetch;
-  });
+	it('listBugs maps labels to priority/security', async () => {
+		const origFetch = global.fetch;
+		try {
+			global.fetch = async () => ({ ok: true, json: async () => [{ number: 42, title: 'oops', body: 'body', labels: [{ name: 'p0' }, { name: 'security' }], html_url: 'https://codeberg.org/o/r/issues/42', created_at: '2024-01-01T00:00:00Z' }] });
+			const { forgejoProvider } = await import('../lib/bugs/forgejo.mjs');
+			const bugs = await forgejoProvider.listBugs('o/r');
+			assert.equal(bugs[0].id, 'forgejo-42');
+			assert.equal(bugs[0].priority, 'P1');
+			assert.equal(bugs[0].isSecurityVulnerability, true);
+		} finally {
+			global.fetch = origFetch;
+		}
+	});
 });
 
 describe('forgejo close routing (regression: forgejo ids must not fall through to detail)', () => {
@@ -145,20 +80,14 @@ describe('forgejo close routing (regression: forgejo ids must not fall through t
 
   const forgejoConfig = { scanRoots: [], repos: {}, defaults: { bugs: 'forgejo', scm: 'forgejo' } };
 
-  it('dry-run reports forgejo source, not detail', async () => {
+  it('dry-run reports forgejo source, prefix wins over github defaults', async () => {
     const { closeBugAndIssues } = await import('../lib/close.mjs');
     const res = await closeBugAndIssues('forgejo-42', 'resolved', { dryRun: true, config: forgejoConfig });
     assert.equal(res.source, 'forgejo');
-    assert.equal(res.commands.length, 1);
     assert.ok(res.commands[0].includes('/api/v1/repos/REPO/issues/42'), `unexpected command: ${res.commands[0]}`);
     assert.ok(!res.commands[0].includes('detail bugs close'), `must not route to detail CLI: ${res.commands[0]}`);
-  });
-
-  it('forgejo- prefix wins even when defaults are github', async () => {
-    const { closeBugAndIssues } = await import('../lib/close.mjs');
-    const cfg = { scanRoots: [], repos: {}, defaults: { bugs: 'github', scm: 'github' } };
-    const res = await closeBugAndIssues('forgejo-42', 'resolved', { dryRun: true, config: cfg });
-    assert.equal(res.source, 'forgejo');
+    const gh = await closeBugAndIssues('forgejo-42', 'resolved', { dryRun: true, config: { scanRoots: [], repos: {}, defaults: { bugs: 'github', scm: 'github' } } });
+    assert.equal(gh.source, 'forgejo');
   });
 
   it('real close PATCHes state=closed via the forgejo api', async () => {

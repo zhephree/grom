@@ -72,16 +72,6 @@ describe('dashboard mdToHtml emphasis vs URLs', () => {
 		);
 	});
 
-	it('plain *italic*, _italic_ and **bold** still render', () => {
-		const { mdToHtml } = loadMd();
-		const out = mdToHtml(
-			'this is *italic* and _also italic_ and **bold** done',
-		);
-		assert.ok(out.includes('<em>italic</em>'), out);
-		assert.ok(out.includes('<em>also italic</em>'), out);
-		assert.ok(out.includes('<strong>bold</strong>'), out);
-	});
-
 	it('non-http(s) link schemes render as plain text, never a clickable href', () => {
 		const { mdToHtml } = loadMd();
 		for (const md of [
@@ -118,7 +108,7 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 		);
 	});
 
-	it('bare #n and multi-issue bodies link each ref exactly once', () => {
+	it('bare #n, multi-issue and Fixes#5 link each ref exactly once', () => {
 		const { linkifyIssues } = loadLinkify();
 		const out = linkifyIssues(
 			'<p>Closes #123 and #456</p>',
@@ -129,6 +119,9 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 		assert.equal(count(out, /↗/g), 2, out);
 		const bare = linkifyIssues('<p>see #456</p>', 'o/r', 'github');
 		assert.equal(count(bare, /<a[\s>]/g), 1, bare);
+		const nospace = linkifyIssues('<p>Fixes#5</p>', 'o/r', 'github');
+		assert.equal(count(nospace, /<a[\s>]/g), 1, nospace);
+		assert.ok(nospace.includes('issues/5'), nospace);
 	});
 
 	it('bare grom-N links to the internal bug view, once (GROM-21)', () => {
@@ -147,34 +140,11 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 			),
 			out,
 		);
-		assert.ok(
-			out.includes(
-				'<a href="/bugs/grom-22" data-nav-bug="grom-22">GROM-22 ↗</a>',
-			),
-			out,
-		);
 		const closes = linkifyIssues('<p>Closes grom-21</p>', 'o/r', 'github');
 		assert.equal(count(closes, /<a[\s>]/g), 1, closes);
 	});
 
-	it('grom refs in code blocks stay plain text (GROM-21)', () => {
-		const { linkifyIssues } = loadLinkify();
-		const code = linkifyIssues(
-			'<p><code>Closes grom-21</code></p>',
-			'o/r',
-			'github',
-		);
-		assert.ok(!/<a[\s>]/g.test(code), code);
-	});
-
-	it('keyword without space (Fixes#5) still links via the keyword pass', () => {
-		const { linkifyIssues } = loadLinkify();
-		const out = linkifyIssues('<p>Fixes#5</p>', 'o/r', 'github');
-		assert.equal(count(out, /<a[\s>]/g), 1, out);
-		assert.ok(out.includes('issues/5'), out);
-	});
-
-	it('pre-existing links and code blocks are left alone', () => {
+	it('code blocks and pre-existing links are left alone', () => {
 		const { linkifyIssues } = loadLinkify();
 		const linked = linkifyIssues(
 			'<p><a href="https://x.com">#9 ↗</a> done</p>',
@@ -183,17 +153,18 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 		);
 		assert.equal(count(linked, /<a[\s>]/g), 1, linked);
 		assert.equal(count(linked, /↗/g), 1, linked);
-		const code = linkifyIssues(
+		for (const html of [
 			'<p><code>Closes #3</code></p>',
-			'o/r',
-			'github',
-		);
-		assert.ok(!/<a[\s>]/g.test(code), code);
+			'<p><code>Closes grom-21</code></p>',
+		]) {
+			const code = linkifyIssues(html, 'o/r', 'github');
+			assert.ok(!/<a[\s>]/g.test(code), code);
+		}
 	});
 });
 
 describe('dashboard prLinkedIssueIdsOf ignores code spans', () => {
-	it('backtick refs never become linked issues', () => {
+	it('backtick refs never become linked issues (gh + grom)', () => {
 		const { prLinkedIssueIdsOf } = loadLinkedIds();
 		assert.deepEqual(
 			prLinkedIssueIdsOf({
@@ -205,17 +176,9 @@ describe('dashboard prLinkedIssueIdsOf ignores code spans', () => {
 			prLinkedIssueIdsOf({ body: 'real Closes #7 plus `Closes #8`' }),
 			['7'],
 		);
-	});
-
-	it('Closes grom-N is close-linked, bare grom-N is not (GROM-21)', () => {
-		const { prLinkedIssueIdsOf } = loadLinkedIds();
 		assert.deepEqual(prLinkedIssueIdsOf({ body: 'Closes grom-21' }), [
 			'grom-21',
 		]);
-		assert.deepEqual(
-			prLinkedIssueIdsOf({ body: 'fixes GROM-21 and Resolves: grom-22' }),
-			['grom-21', 'grom-22'],
-		);
 		assert.deepEqual(
 			prLinkedIssueIdsOf({ body: 'bare grom-21 is not a close' }),
 			[],

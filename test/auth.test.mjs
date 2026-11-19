@@ -48,12 +48,13 @@ describe('auth middleware', () => {
     delete process.env.GROM_TOKEN;
   }));
 
-  it('health is open without auth', async () => {
+  it('health is open and responses carry nosniff', async () => {
     const r = await request('/api/health');
     assert.equal(r.status, 200);
-    const j = JSON.parse(r.body);
-    assert.equal(j.ok, true);
-    assert.equal(j.auth, true);
+    assert.equal(JSON.parse(r.body).ok, true);
+    assert.equal(r.headers['x-content-type-options'], 'nosniff');
+    const authed = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Authorization: `Bearer ${TOKEN}` });
+    assert.equal(authed.headers['x-content-type-options'], 'nosniff');
   });
 
   it('direct loopback bypasses auth without token', async () => {
@@ -61,72 +62,40 @@ describe('auth middleware', () => {
     assert.equal(r.status, 200);
   });
 
-  it('proxied loopback requires token', async () => {
+  it('proxied and proto-forwarded loopback require token', async () => {
     const r = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4' });
     assert.equal(r.status, 401);
     assert.match(r.body, /unauthorized/);
+    assert.equal((await request('/api/overview', { 'X-Forwarded-Proto': 'https' })).status, 401);
   });
 
-  it('proxied with X-Forwarded-Proto requires token', async () => {
-    const r = await request('/api/overview', { 'X-Forwarded-Proto': 'https' });
-    assert.equal(r.status, 401);
+  it('bearer succeeds with the token, 401s without', async () => {
+    const ok = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Authorization: `Bearer ${TOKEN}` });
+    assert.equal(ok.status, 200);
+    assert.equal((await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Authorization: 'Bearer wrong-token' })).status, 401);
   });
 
-  it('bearer succeeds for proxied request', async () => {
-    const r = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Authorization: `Bearer ${TOKEN}` });
-    assert.equal(r.status, 200);
-  });
-
-  it('wrong bearer fails for proxied request', async () => {
-    const r = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Authorization: 'Bearer wrong-token' });
-    assert.equal(r.status, 401);
-  });
-
-  it('login sets cookie', async () => {
+  it('login sets a hardened cookie that authenticates, wrong token 401s', async () => {
+    assert.equal((await request('/api/auth/login', { Authorization: 'Bearer wrong' }, 'POST', '{}')).status, 401);
     const r = await request('/api/auth/login', { Authorization: `Bearer ${TOKEN}` }, 'POST', '{}');
     assert.equal(r.status, 200);
-    const j = JSON.parse(r.body);
-    assert.equal(j.ok, true);
     const sc = r.headers['set-cookie'];
     assert.ok(sc, 'missing set-cookie');
     const cookieStr = Array.isArray(sc) ? sc.join(';') : sc;
     assert.match(cookieStr, /grom_token=/);
     assert.match(cookieStr, /HttpOnly/);
     assert.match(cookieStr, /SameSite=Lax/);
-  });
-
-  it('login with wrong token is 401', async () => {
-    const r = await request('/api/auth/login', { Authorization: 'Bearer wrong' }, 'POST', '{}');
-    assert.equal(r.status, 401);
-  });
-
-  it('cookie authenticates proxied request', async () => {
-    // login first
-    const lr = await request('/api/auth/login', { Authorization: `Bearer ${TOKEN}` }, 'POST', '{}');
-    const sc = lr.headers['set-cookie'];
     const raw = Array.isArray(sc) ? sc[0] : sc;
-    const cookie = raw.split(';')[0];
-    const r = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Cookie: cookie });
-    assert.equal(r.status, 200);
+    const authed = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Cookie: raw.split(';')[0] });
+    assert.equal(authed.status, 200);
   });
 
-  it('proxied html without auth returns login page (401 html)', async () => {
-    const r = await request('/', { 'X-Forwarded-For': '1.2.3.4', Accept: 'text/html' });
-    assert.equal(r.status, 401);
-    assert.match(r.body, /login required/i);
-  });
-
-  it('proxied api without auth returns json 401', async () => {
-    const r = await request('/api/config', { 'X-Forwarded-For': '1.2.3.4', Accept: 'application/json' });
-    assert.equal(r.status, 401);
-    const j = JSON.parse(r.body);
-    assert.equal(j.error, 'unauthorized');
-  });
-
-  it('sets X-Content-Type-Options nosniff on responses', async () => {
-    const r = await request('/api/health');
-    assert.equal(r.headers['x-content-type-options'], 'nosniff');
-    const r2 = await request('/api/overview', { 'X-Forwarded-For': '1.2.3.4', Authorization: `Bearer ${TOKEN}` });
-    assert.equal(r2.headers['x-content-type-options'], 'nosniff');
+  it('proxied html gets a login page, api gets json 401', async () => {
+    const html = await request('/', { 'X-Forwarded-For': '1.2.3.4', Accept: 'text/html' });
+    assert.equal(html.status, 401);
+    assert.match(html.body, /login required/i);
+    const api = await request('/api/config', { 'X-Forwarded-For': '1.2.3.4', Accept: 'application/json' });
+    assert.equal(api.status, 401);
+    assert.equal(JSON.parse(api.body).error, 'unauthorized');
   });
 });

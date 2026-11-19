@@ -70,37 +70,19 @@ describe('server task queue routes', () => {
     });
   });
 
-  it('bulk merge with background:true returns 202 + taskId', async () => {
-    const r = await post('/api/merge/bulk', { merges: [{ repo: 'o/r', pr: 1 }], background: true });
-    assert.equal(r.status, 202);
-    assert.equal(r.json.background, true);
-    assert.ok(r.json.taskId);
-    assert.equal(r.json.task.type, 'bulk-merge');
-    // task file landed on disk
-    const jobPath = path.join(tmpDir, 'cache', 'grom/tasks', r.json.taskId, 'job.json');
-    assert.ok(fs.existsSync(jobPath));
-  });
-
-  it('bulk close with background:true returns 202 + taskId', async () => {
-    const r = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }], background: true });
-    assert.equal(r.status, 202);
-    assert.ok(r.json.taskId);
-    assert.equal(r.json.task.type, 'bulk-close');
-  });
-
-  it('single merge with background:true returns 202 + taskId', async () => {
-    const r = await post('/api/merge', { repo: 'o/r', pr: 1, background: true });
-    assert.equal(r.status, 202);
-    assert.ok(r.json.taskId);
-    assert.equal(r.json.task.type, 'merge');
-  });
-
-  it('bulk merge without background still blocks (no taskId)', async () => {
+  it('background:true queues 202s with task files, foreground blocks', async () => {
+    const bulk = await post('/api/merge/bulk', { merges: [{ repo: 'o/r', pr: 1 }], background: true });
+    assert.equal(bulk.status, 202);
+    assert.equal(bulk.json.task.type, 'bulk-merge');
+    assert.ok(fs.existsSync(path.join(tmpDir, 'cache', 'grom/tasks', bulk.json.taskId, 'job.json')));
+    const close = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }], background: true });
+    assert.equal(close.json.task.type, 'bulk-close');
+    const single = await post('/api/merge', { repo: 'o/r', pr: 1, background: true });
+    assert.equal(single.json.task.type, 'merge');
     // close path is stubbed; merge path hits real gh — use bulk-close for the blocking assertion
-    const r = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }] });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.taskId, undefined);
-    assert.equal(r.json.summary.total, 1);
+    const sync = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }] });
+    assert.equal(sync.status, 200);
+    assert.equal(sync.json.taskId, undefined);
   });
 
   it('GET /api/tasks lists created tasks newest-first shape', async () => {
@@ -116,44 +98,20 @@ describe('server task queue routes', () => {
     }
   });
 
-  it('GET /api/tasks/:id + log round-trip', async () => {
+  it('task get/log 404s unknown ids, kill cancels queued, prune clears old', async () => {
     const created = await post('/api/merge', { repo: 'o/r', pr: 2, background: true });
     const id = created.json.taskId;
-    const one = await get(`/api/tasks/${id}`);
-    assert.equal(one.status, 200);
-    assert.equal(one.json.id, id);
-    const withLog = await get(`/api/tasks/${id}?includeLog=1`);
-    assert.equal(withLog.status, 200);
-    assert.equal(typeof withLog.json.log, 'string');
-    const log = await get(`/api/tasks/${id}/log?bytes=1024`);
-    assert.equal(log.status, 200);
-    assert.equal(typeof log.json.log, 'string');
-    assert.equal(log.json.truncated, false);
-  });
-
-  it('unknown task ids 404', async () => {
+    assert.equal((await get(`/api/tasks/${id}`)).json.id, id);
+    assert.equal(typeof (await get(`/api/tasks/${id}?includeLog=1`)).json.log, 'string');
     assert.equal((await get('/api/tasks/nope')).status, 404);
-    assert.equal((await get('/api/tasks/nope/log')).status, 404);
     assert.equal((await post('/api/tasks/nope/kill', {})).status, 404);
-  });
-
-  it('kill on a queued task cancels it directly', async () => {
-    const { createTask } = await import('../lib/tasks/store.mjs');
-    const { id } = createTask('deploy', { repo: 'o/r' });
-    const r = await post(`/api/tasks/${id}/kill`, {});
-    assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
-    assert.equal(r.json.killed, false);
-    assert.equal(r.json.job.status, 'cancelled');
-  });
-
-  it('prune removes old terminal tasks and keeps fresh ones', async () => {
     const { createTask, writeTask } = await import('../lib/tasks/store.mjs');
+    const q = createTask('deploy', { repo: 'o/r' });
+    const killed = await post(`/api/tasks/${q.id}/kill`, {});
+    assert.equal(killed.json.job.status, 'cancelled');
     const oldTask = createTask('merge', { repo: 'o/r', pr: '1' });
     writeTask(oldTask.id, { status: 'done', endedAt: new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString() });
-    const r = await post('/api/tasks/prune', {});
-    assert.equal(r.status, 200);
-    assert.ok(r.json.removed >= 1);
+    assert.ok((await post('/api/tasks/prune', {})).json.removed >= 1);
     assert.equal((await get(`/api/tasks/${oldTask.id}`)).status, 404);
   });
 

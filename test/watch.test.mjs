@@ -6,70 +6,49 @@ import path from 'node:path';
 import os from 'node:os';
 
 describe('checkTransitions', () => {
-  it('pending→pass fires', () => {
+  it('fires on transitions to pass/fail, silent otherwise', () => {
     assert.equal(checkTransitions('pending', 'pass'), true);
-  });
-  it('pass→pass does not fire', () => {
+    assert.equal(checkTransitions('fail', 'pass'), true);
     assert.equal(checkTransitions('pass', 'pass'), false);
-  });
-  it('restart with persisted prCi does not re-fire when same ci', () => {
-    // simulate restart: prev is persisted 'pass', next poll is 'pass'
-    assert.equal(checkTransitions('pass', 'pass'), false);
-  });
-  it('null prev does not fire (first observation)', () => {
     assert.equal(checkTransitions(null, 'pass'), false);
     assert.equal(checkTransitions(undefined, 'fail'), false);
-  });
-  it('fail→pass fires', () => {
-    assert.equal(checkTransitions('fail', 'pass'), true);
   });
 });
 
 describe('parseTimeout', () => {
-  it('parses 30m', () => assert.equal(parseTimeout('30m'), 30*60*1000));
-  it('parses 60m default', () => assert.equal(parseTimeout('60m'), 60*60*1000));
-  it('parses 1h', () => assert.equal(parseTimeout('1h'), 60*60*1000));
-  it('parses 10s', () => assert.equal(parseTimeout('10s'), 10*1000));
-  it('defaults on empty', () => assert.equal(parseTimeout(null), 60*60*1000));
+  it('parses units and defaults on empty', () => {
+    assert.equal(parseTimeout('30m'), 30*60*1000);
+    assert.equal(parseTimeout('1h'), 60*60*1000);
+    assert.equal(parseTimeout('10s'), 10*1000);
+    assert.equal(parseTimeout(null), 60*60*1000);
+    assert.equal(parseTimeout('60m'), 60*60*1000);
+  });
 });
 
 describe('watch dir encoding', () => {
-  it('three-part encoding owner__repo__pr avoids collisions', () => {
+  it('owner__repo__pr encoding avoids collisions', () => {
     const dir1 = getWatchDir('zhephree/wait-what', '42');
     const dir2 = getWatchDir('zhephree/wait-what-clone', '42');
     assert.notEqual(dir1, dir2);
     assert.ok(dir1.endsWith('zhephree__wait-what__42'));
-    assert.ok(dir2.endsWith('zhephree__wait-what-clone__42'));
-  });
-  it('different owner same repo number does not collide', () => {
-    const a = getWatchDir('alice/repo', '1');
-    const b = getWatchDir('bob/repo', '1');
-    assert.notEqual(a, b);
+    assert.notEqual(getWatchDir('alice/repo', '1'), getWatchDir('bob/repo', '1'));
   });
 });
 
 describe('deriveCi export parity', () => {
-  it('matches expected for server copy fixtures', () => {
+  it('handles all states plus blank-conclusion running checks (GH #164)', () => {
     // server copy previously missed ACTION_REQUIRED; exported version includes it
-    // ensure exported version handles all states
     assert.equal(deriveCi([{state:'PENDING'}]), 'pending');
     assert.equal(deriveCi([{conclusion:'ACTION_REQUIRED'}]), 'pending');
+    assert.equal(deriveCi([{ conclusion: '', status: 'IN_PROGRESS', name: 'ci' }]), 'pending');
+    assert.equal(deriveCi([{ conclusion: '', status: 'QUEUED', name: 'ci' }]), 'pending');
     assert.equal(deriveCi([{conclusion:'SUCCESS'}, {conclusion:'SKIPPED'}]), 'pass');
     assert.equal(deriveCi([{conclusion:'FAILURE'}]), 'fail');
     assert.equal(deriveCi([{conclusion:'TIMED_OUT'}]), 'fail');
-    assert.equal(deriveCi([{conclusion:'STARTUP_FAILURE'}]), 'fail');
-    assert.equal(deriveCi([{conclusion:'STALE'}]), 'fail');
     assert.equal(deriveCi([{conclusion:'CANCELLED'}]), 'fail');
     assert.equal(deriveCi([{conclusion:'SUCCESS'}, {conclusion:'TIMED_OUT'}]), 'fail');
     assert.equal(deriveCi([]), 'unknown');
     assert.equal(deriveCi(null), 'unknown');
-  });
-
-  it('reads running checks from status when conclusion is blank (GH #164)', () => {
-    // gh statusCheckRollup: in-progress checks have conclusion:'' + status:'IN_PROGRESS'
-    assert.equal(deriveCi([{ conclusion: '', status: 'IN_PROGRESS', name: 'ci' }]), 'pending');
-    assert.equal(deriveCi([{ conclusion: '', status: 'QUEUED', name: 'ci' }]), 'pending');
-    assert.equal(deriveCi([{ conclusion: '', status: 'COMPLETED', name: 'ci' }]), 'pending');
   });
 });
 

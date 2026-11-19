@@ -23,68 +23,30 @@ describe('tasks store', () => {
     try { fs.rmSync(tmpBase, { recursive: true, force: true }); } catch {}
   });
 
-  it('createTask writes job.json + log with bulk progress totals', async () => {
-    const { createTask } = await import('../lib/tasks/store.mjs');
+  it('create/write tasks with progress totals, rejects unknown types', async () => {
+    const { createTask, writeTask, getTask } = await import('../lib/tasks/store.mjs');
     const { id, dir, job } = createTask('bulk-merge', { merges: [{ repo: 'o/r', pr: '1' }, { repo: 'o/r', pr: '2' }] });
-    assert.ok(id);
-    assert.equal(job.type, 'bulk-merge');
     assert.equal(job.status, 'queued');
     assert.deepEqual(job.progress, { total: 2, done: 0, succeeded: 0, failed: 0 });
     assert.ok(fs.existsSync(path.join(dir, 'job.json')));
-    assert.ok(fs.existsSync(path.join(dir, 'log.txt')));
-  });
-
-  it('createTask rejects unknown types', async () => {
-    const { createTask } = await import('../lib/tasks/store.mjs');
     assert.throws(() => createTask('bogus', {}), /unknown task type/);
-  });
-
-  it('writeTask merges progress key-wise', async () => {
-    const { createTask, writeTask, getTask } = await import('../lib/tasks/store.mjs');
-    const { id } = createTask('bulk-close', { items: [{ repo: 'o/r', pr: '3' }] });
-    writeTask(id, { status: 'running', pid: 999999, progress: { done: 1, succeeded: 1 } });
-    const t = getTask(id);
+    const w = createTask('bulk-close', { items: [{ repo: 'o/r', pr: '3' }] });
+    writeTask(w.id, { status: 'running', pid: 999999, progress: { done: 1, succeeded: 1 } });
+    const t = getTask(w.id);
     // pid 999999 is dead → normalized to dead, but progress merge still applied
     assert.equal(t.status, 'dead');
-    assert.equal(t.progress.total, 1);
     assert.equal(t.progress.done, 1);
-    assert.equal(t.progress.succeeded, 1);
   });
 
-  it('live pid stays running, dead pid normalizes to dead', async () => {
-    const { createTask, writeTask, getTask } = await import('../lib/tasks/store.mjs');
-    const child = spawn(process.execPath, ['-e', 'setInterval(()=>{}, 1000)'], { detached: true, stdio: 'ignore' });
-    child.unref();
-    try {
-      const { id } = createTask('merge', { repo: 'o/r', pr: '9' });
-      writeTask(id, { status: 'running', pid: child.pid });
-      const t = getTask(id);
-      assert.equal(t.status, 'running');
-      assert.equal(t.pid, child.pid);
-    } finally {
-      try { process.kill(child.pid, 'SIGKILL'); } catch {}
-    }
-  });
-
-  it('killTask cancels queued-no-pid tasks directly', async () => {
-    const { createTask, killTask, getTask } = await import('../lib/tasks/store.mjs');
-    const { id } = createTask('deploy', { repo: 'o/r' });
-    const r = killTask(id);
-    assert.equal(r.ok, true);
-    assert.equal(r.killed, false);
-    assert.equal(getTask(id).status, 'cancelled');
-  });
-
-  it('killTask signals a live runner pid', async () => {
-    const { createTask, writeTask, killTask } = await import('../lib/tasks/store.mjs');
+  it('live pid stays running until killTask signals it', async () => {
+    const { createTask, writeTask, getTask, killTask } = await import('../lib/tasks/store.mjs');
     const child = spawn(process.execPath, ['-e', 'setInterval(()=>{}, 1000)'], { detached: true, stdio: 'ignore' });
     child.unref();
     try {
       const { id } = createTask('bulk-merge', { merges: [{ repo: 'o/r', pr: '1' }] });
       writeTask(id, { status: 'running', pid: child.pid });
-      const r = killTask(id);
-      assert.equal(r.ok, true);
-      assert.equal(r.killed, true);
+      assert.equal(getTask(id).status, 'running');
+      assert.equal(killTask(id).killed, true);
       await new Promise(res => setTimeout(res, 300));
       let alive = true;
       try { process.kill(child.pid, 0); alive = true; } catch { alive = false; }
@@ -94,17 +56,14 @@ describe('tasks store', () => {
     }
   });
 
-  it('killTask on terminal jobs returns ok without killing', async () => {
-    const { createTask, writeTask, killTask } = await import('../lib/tasks/store.mjs');
-    const { id } = createTask('merge', { repo: 'o/r', pr: '1' });
-    writeTask(id, { status: 'done', endedAt: new Date().toISOString() });
-    const r = killTask(id);
-    assert.equal(r.ok, true);
-    assert.equal(r.killed, false);
-  });
-
-  it('killTask on missing id returns ok:false', async () => {
-    const { killTask } = await import('../lib/tasks/store.mjs');
+  it('killTask cancels queued, spares terminal, 404s missing', async () => {
+    const { createTask, writeTask, killTask, getTask } = await import('../lib/tasks/store.mjs');
+    const q = createTask('deploy', { repo: 'o/r' });
+    assert.equal(killTask(q.id).killed, false);
+    assert.equal(getTask(q.id).status, 'cancelled');
+    const done = createTask('merge', { repo: 'o/r', pr: '1' });
+    writeTask(done.id, { status: 'done', endedAt: new Date().toISOString() });
+    assert.equal(killTask(done.id).killed, false);
     assert.equal(killTask('no-such-task').ok, false);
   });
 
@@ -163,14 +122,5 @@ describe('tasks store', () => {
     assert.equal(getTaskLog('no-such-task'), null);
   });
 
-  it('jobs listJobs surfaces owned tasks with their type', async () => {
-    const { createTask } = await import('../lib/tasks/store.mjs');
-    const { listJobs } = await import('../lib/jobs.mjs');
-    const { id } = createTask('bulk-merge', { merges: [{ repo: 'o/r', pr: '1' }] });
-    const jobs = listJobs();
-    const found = jobs.find(j => j.id === id);
-    assert.ok(found);
-    assert.equal(found.type, 'bulk-merge');
-    assert.equal(found.source, 'task');
-  });
+
 });

@@ -88,101 +88,69 @@ describe('server bug bulk + reopen routes', () => {
     });
   });
 
-  it('bulk-close fans out sequentially with per-item results + summary', async () => {
+  it('bulk-close fans out with results, summary and alreadyClosed', async () => {
     const r = await post('/api/bugs/bulk-close', {
       items: [{ bugId: 'gh-1', repo: 'o/gh' }, { bugId: 'gh-2', repo: 'o/gh' }],
       closeState: 'dismissed',
     });
     assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
     assert.equal(r.json.results.length, 2);
-    assert.equal(r.json.results[0].ok, true);
-    assert.equal(r.json.results[1].ok, true);
     assert.equal(r.json.results[1].alreadyClosed, true);
     assert.deepEqual(r.json.summary, { total: 2, succeeded: 2, failed: 0 });
   });
 
-  it('bulk-close caps at 50', async () => {
+  it('bulk-close caps at 50 and rejects empty', async () => {
     const items = Array.from({ length: 51 }, (_, i) => ({ bugId: `gh-${i}`, repo: 'o/gh' }));
-    const r = await post('/api/bugs/bulk-close', { items });
-    assert.equal(r.status, 400);
-    assert.match(r.json.error, /max 50/);
+    const capped = await post('/api/bugs/bulk-close', { items });
+    assert.equal(capped.status, 400);
+    assert.match(capped.json.error, /max 50/);
+    assert.equal((await post('/api/bugs/bulk-close', { items: [] })).status, 400);
   });
 
-  it('bulk-close without items 400s', async () => {
-    const r = await post('/api/bugs/bulk-close', { items: [] });
-    assert.equal(r.status, 400);
-  });
-
-  it('bulk-close rejects mixed sources with MIXED_SOURCES', async () => {
-    const r = await post('/api/bugs/bulk-close', {
+  it('bulk-close enforces single source, grom detail ids allowed', async () => {
+    const mixed = await post('/api/bugs/bulk-close', {
       items: [{ bugId: 'gh-1', repo: 'o/gh' }, { bugId: 'grom-1', repo: 'o/gh' }],
     });
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'MIXED_SOURCES');
-    assert.match(r.json.error, /mixed bug sources/);
-  });
-
-  it('bulk-close allows single source grom', async () => {
-    const r = await post('/api/bugs/bulk-close', {
+    assert.equal(mixed.status, 400);
+    assert.equal(mixed.json.code, 'MIXED_SOURCES');
+    const det = await post('/api/bugs/bulk-close', {
       items: [{ bugId: 'bug_aaa', repo: 'o/det' }, { bugId: 'bug_bbb', repo: 'o/det' }],
     });
-    assert.equal(r.status, 200);
+    assert.equal(det.status, 200);
   });
 
-  it('bulk-reopen reopens each item', async () => {
+  it('bulk-reopen reopens, caps and rejects mixed', async () => {
     const r = await post('/api/bugs/bulk-reopen', {
       items: [{ bugId: 'gh-1', repo: 'o/gh' }],
       comment: 'repro confirmed',
     });
     assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
     assert.deepEqual(r.json.summary, { total: 1, succeeded: 1, failed: 0 });
-  });
-
-  it('bulk-reopen caps at 50', async () => {
     const items = Array.from({ length: 51 }, (_, i) => ({ bugId: `gh-${i}`, repo: 'o/gh' }));
-    const r = await post('/api/bugs/bulk-reopen', { items });
-    assert.equal(r.status, 400);
-  });
-
-  it('bulk-reopen rejects mixed sources with MIXED_SOURCES', async () => {
-    const r = await post('/api/bugs/bulk-reopen', {
+    assert.equal((await post('/api/bugs/bulk-reopen', { items })).status, 400);
+    const mixed = await post('/api/bugs/bulk-reopen', {
       items: [{ bugId: 'gh-1', repo: 'o/gh' }, { bugId: 'grom-1', repo: 'o/gh' }],
     });
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'MIXED_SOURCES');
+    assert.equal(mixed.json.code, 'MIXED_SOURCES');
   });
 
-  it('single reopen reopens the bug', async () => {
-    const r = await post('/api/bugs/gh-1/reopen', { repo: 'o/gh', comment: 'repro' });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
-    assert.equal(r.json.source, 'github');
+  it('single reopen works for github and detail', async () => {
+    const gh = await post('/api/bugs/gh-1/reopen', { repo: 'o/gh', comment: 'repro' });
+    assert.equal(gh.status, 200);
+    assert.equal(gh.json.source, 'github');
+    const det = await post('/api/bugs/bug_xyz/reopen', { repo: 'o/det' });
+    assert.equal(det.json.source, 'detail');
   });
 
-  it('single reopen on a detail bug works', async () => {
-    const r = await post('/api/bugs/bug_xyz/reopen', { repo: 'o/det' });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
-    assert.equal(r.json.source, 'detail');
-  });
-
-  it('extended /api/close accepts comment + background 202', async () => {
+  it('background close and bulk-close return 202 with taskId', async () => {
     const r = await post('/api/close', { bugId: 'gh-1', closeState: 'resolved', repo: 'o/gh', comment: 'dup', background: true });
     assert.equal(r.status, 202);
-    assert.equal(r.json.background, true);
-    assert.ok(r.json.taskId);
     assert.equal(r.json.task.type, 'bug-close');
-  });
-
-  it('bulk-close background returns 202 + taskId', async () => {
-    const r = await post('/api/bugs/bulk-close', {
+    const bulk = await post('/api/bugs/bulk-close', {
       items: [{ bugId: 'gh-1', repo: 'o/gh' }],
       background: true,
     });
-    assert.equal(r.status, 202);
-    assert.equal(r.json.background, true);
-    assert.ok(r.json.taskId);
+    assert.equal(bulk.status, 202);
+    assert.ok(bulk.json.taskId);
   });
 });

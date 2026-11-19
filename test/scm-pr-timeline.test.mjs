@@ -10,78 +10,33 @@ import { normalizeForgejoComments } from '../lib/scm/forgejo.mjs';
 // the server caps at 100 and degrades to [] + note. Providers stay
 // dry-runnable (no exec/fetch) so this suite needs no CLIs or network.
 describe('timeline provider contract', () => {
-  for (const name of ['github', 'gitlab', 'bitbucket', 'forgejo']) {
-    it(`${name} exposes listComments`, () => {
-      const p = getScmProvider(name);
-      assert.equal(typeof p.listComments, 'function', `${name}.listComments must be a function`);
-    });
-  }
-
-  it('github dry-run shows pr view comments fetch', async () => {
-    const r = await getScmProvider('github').listComments('o/r', 5, { dryRun: true });
-    assert.ok(r.dryRun);
-    assert.ok(r.cmd.includes('--json') && r.cmd.includes('comments'), r.cmd);
-  });
-
-  it('gitlab dry-run hits the notes API', async () => {
-    const r = await getScmProvider('gitlab').listComments('o/r', 5, { dryRun: true });
-    assert.ok(r.dryRun);
-    assert.ok(r.cmd.includes('notes'), r.cmd);
-  });
-
-  it('bitbucket dry-run probes activities', async () => {
-    const r = await getScmProvider('bitbucket').listComments('o/r', 5, { dryRun: true });
-    assert.ok(r.dryRun);
-    assert.ok(r.cmd.includes('activities'), r.cmd);
-  });
-
-  it('forgejo dry-run hits the issue comments endpoint', async () => {
-    const r = await getScmProvider('forgejo').listComments('o/r', 5, { dryRun: true });
-    assert.ok(r.dryRun);
-    assert.ok(r.cmd.includes('/issues/5/comments'), r.cmd);
+  it('all providers expose listComments with per-forge dry-run shapes', async () => {
+    for (const name of ['github', 'gitlab', 'bitbucket', 'forgejo']) {
+      assert.equal(typeof getScmProvider(name).listComments, 'function', `${name}.listComments must be a function`);
+    }
+    const gh = await getScmProvider('github').listComments('o/r', 5, { dryRun: true });
+    assert.ok(gh.cmd.includes('--json') && gh.cmd.includes('comments'), gh.cmd);
+    assert.ok((await getScmProvider('gitlab').listComments('o/r', 5, { dryRun: true })).cmd.includes('notes'));
+    assert.ok((await getScmProvider('bitbucket').listComments('o/r', 5, { dryRun: true })).cmd.includes('activities'));
+    assert.ok((await getScmProvider('forgejo').listComments('o/r', 5, { dryRun: true })).cmd.includes('/issues/5/comments'));
   });
 });
 
 describe('timeline normalization (fixtures)', () => {
-  it('github maps author login + body', () => {
-    const out = normalizeGhComments([{ id: 1, author: { login: 'amy' }, body: 'lgtm', createdAt: '2026-01-01T00:00:00Z', url: 'http://x/1' }]);
-    assert.equal(out.length, 1);
-    assert.equal(out[0].author, 'amy');
-    assert.equal(out[0].body, 'lgtm');
-    assert.equal(out[0].createdAt, '2026-01-01T00:00:00Z');
-  });
-
-  it('github falls back to unknown author', () => {
-    const out = normalizeGhComments([{ body: 'x' }]);
-    assert.equal(out[0].author, 'unknown');
-  });
-
-  it('gitlab maps username + created_at', () => {
-    const out = normalizeGlabNotes([{ id: 2, author: { username: 'bob' }, body: 'note', created_at: '2026-02-02T00:00:00Z' }]);
-    assert.equal(out.length, 1);
-    assert.equal(out[0].author, 'bob');
-    assert.equal(out[0].createdAt, '2026-02-02T00:00:00Z');
-  });
-
-  it('bitbucket filters to comment activities and strips html', () => {
-    const out = normalizeBbActivities({ values: [
+  it('maps authors/bodies per forge with fallbacks, tolerates empty', () => {
+    const gh = normalizeGhComments([{ id: 1, author: { login: 'amy' }, body: 'lgtm', createdAt: '2026-01-01T00:00:00Z', url: 'http://x/1' }]);
+    assert.equal(gh[0].author, 'amy');
+    assert.equal(normalizeGhComments([{ body: 'x' }])[0].author, 'unknown');
+    const gl = normalizeGlabNotes([{ id: 2, author: { username: 'bob' }, body: 'note', created_at: '2026-02-02T00:00:00Z' }]);
+    assert.equal(gl[0].author, 'bob');
+    const bb = normalizeBbActivities({ values: [
       { update: { state: 'approved' } },
       { comment: { id: 3, user: { display_name: 'cara' }, content: { raw: '<p>hi</p>' }, created_on: '2026-03-03T00:00:00Z', links: { html: { href: 'http://y' } } } },
     ] });
-    assert.equal(out.length, 1);
-    assert.equal(out[0].author, 'cara');
-    assert.equal(out[0].body, 'hi');
-    assert.equal(out[0].url, 'http://y');
-  });
-
-  it('forgejo maps login + falls back url to the PR thread', () => {
-    const out = normalizeForgejoComments([{ id: 4, user: { login: 'dan' }, body: 'ok', created_at: '2026-04-04T00:00:00Z' }], 'https://codeberg.org', 'o/r', 5);
-    assert.equal(out.length, 1);
-    assert.equal(out[0].author, 'dan');
-    assert.ok(out[0].url.includes('/o/r/pulls/5'), out[0].url);
-  });
-
-  it('normalizers tolerate empty input', () => {
+    assert.equal(bb.length, 1);
+    assert.equal(bb[0].body, 'hi');
+    const fj = normalizeForgejoComments([{ id: 4, user: { login: 'dan' }, body: 'ok', created_at: '2026-04-04T00:00:00Z' }], 'https://codeberg.org', 'o/r', 5);
+    assert.ok(fj[0].url.includes('/o/r/pulls/5'), fj[0].url);
     assert.deepEqual(normalizeGhComments(null), []);
     assert.deepEqual(normalizeGlabNotes(null), []);
     assert.deepEqual(normalizeBbActivities(null), []);

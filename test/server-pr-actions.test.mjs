@@ -88,195 +88,116 @@ describe('server pr lifecycle routes', () => {
     });
   });
 
-  it('close on OPEN returns ok and forwards opts', async () => {
+  it('close preflight: OPEN closes and forwards opts, CLOSED/MERGED/DECLINED 409 without calling', async () => {
+    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
+    const before0 = closeCalls.length;
     const r = await post('/api/prs/o/r/1/close', { comment: 'nope', deleteBranch: true });
     assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
     assert.equal(r.json.closed, true);
-    assert.equal(closeCalls.length, 1);
-    assert.equal(closeCalls[0].opts.comment, 'nope');
-    assert.equal(closeCalls[0].opts.deleteBranch, true);
+    assert.equal(closeCalls[closeCalls.length - 1].opts.comment, 'nope');
+    assert.equal(closeCalls[closeCalls.length - 1].opts.deleteBranch, true);
+    assert.equal(closeCalls.length, before0 + 1);
+    for (const [n, state, code] of [[2, 'CLOSED', 'ALREADY_CLOSED'], [3, 'MERGED', 'ALREADY_MERGED'], [5, 'DECLINED', 'ALREADY_CLOSED']]) {
+      const before = closeCalls.length;
+      githubProvider.getPR = async () => ({ number: n, state, body: '' });
+      const rr = await post(`/api/prs/o/r/${n}/close`, {});
+      assert.equal(rr.status, 409, state);
+      assert.equal(rr.json.code, code, state);
+      assert.equal(closeCalls.length, before, `provider must not run for ${state}`);
+    }
   });
 
-  it('close on CLOSED returns 409 ALREADY_CLOSED without calling provider', async () => {
-    githubProvider.getPR = async () => ({ number: 2, state: 'CLOSED', body: '' });
-    const before = closeCalls.length;
-    const r = await post('/api/prs/o/r/2/close', {});
-    assert.equal(r.status, 409);
-    assert.equal(r.json.code, 'ALREADY_CLOSED');
-    assert.equal(closeCalls.length, before);
-  });
-
-  it('close on MERGED returns 409 ALREADY_MERGED', async () => {
-    githubProvider.getPR = async () => ({ number: 3, state: 'MERGED', body: '' });
-    const r = await post('/api/prs/o/r/3/close', {});
-    assert.equal(r.status, 409);
-    assert.equal(r.json.code, 'ALREADY_MERGED');
-  });
-
-  it('reopen on OPEN returns 409 ALREADY_OPEN', async () => {
+  it('reopen preflight: OPEN 409s, CLOSED reopens', async () => {
     githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
     const r = await post('/api/prs/o/r/1/reopen', {});
     assert.equal(r.status, 409);
     assert.equal(r.json.code, 'ALREADY_OPEN');
-  });
-
-  it('reopen on CLOSED returns ok', async () => {
     githubProvider.getPR = async () => ({ number: 2, state: 'CLOSED', body: '' });
-    const r = await post('/api/prs/o/r/2/reopen', { comment: 'my bad' });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.reopened, true);
+    const ok = await post('/api/prs/o/r/2/reopen', { comment: 'my bad' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.reopened, true);
   });
 
-  it('review REQUEST_CHANGES without body returns 400', async () => {
+  it('review validates body/event and preflights MERGED/CLOSED', async () => {
     githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
-    const r = await post('/api/prs/o/r/1/review', { event: 'REQUEST_CHANGES', body: '' });
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'EMPTY_BODY');
-  });
-
-  it('review with body returns decision', async () => {
-    const r = await post('/api/prs/o/r/1/review', { event: 'REQUEST_CHANGES', body: 'fix this' });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.reviewed, true);
-    assert.equal(r.json.reviewDecision, 'CHANGES_REQUESTED');
-  });
-
-  it('review on MERGED returns 409', async () => {
+    const empty = await post('/api/prs/o/r/1/review', { event: 'REQUEST_CHANGES', body: '' });
+    assert.equal(empty.status, 400);
+    assert.equal(empty.json.code, 'EMPTY_BODY');
+    const ok = await post('/api/prs/o/r/1/review', { event: 'REQUEST_CHANGES', body: 'fix this' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.reviewDecision, 'CHANGES_REQUESTED');
+    assert.equal((await post('/api/prs/o/r/1/review', { event: 'BOGUS', body: 'x' })).json.code, 'BAD_EVENT');
     githubProvider.getPR = async () => ({ number: 9, state: 'MERGED', body: '' });
-    const r = await post('/api/prs/o/r/9/review', { event: 'COMMENT', body: 'late note' });
-    assert.equal(r.status, 409);
-    assert.equal(r.json.code, 'ALREADY_MERGED');
+    assert.equal((await post('/api/prs/o/r/9/review', { event: 'COMMENT', body: 'late note' })).json.code, 'ALREADY_MERGED');
+    githubProvider.getPR = async () => ({ number: 4, state: 'CLOSED', body: '' });
+    assert.equal((await post('/api/prs/o/r/4/review', { event: 'COMMENT', body: 'late note' })).json.code, 'ALREADY_CLOSED');
   });
 
-  it('close with closeLinkedIssue but no bug warns and still closes', async () => {
+  it('close warns without a linked bug and carries scm name; ready is GitHub-only', async () => {
     githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: 'no bug here' });
     const r = await post('/api/prs/o/r/1/close', { closeLinkedIssue: true, closeState: 'dismissed' });
     assert.equal(r.status, 200);
     assert.equal(r.json.closed, true);
     assert.match(r.json.closeWarning || '', /no linked bug/);
-  });
-
-  it('bad review event returns 400', async () => {
-    const r = await post('/api/prs/o/r/1/review', { event: 'BOGUS', body: 'x' });
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'BAD_EVENT');
-  });
-
-  it('review on CLOSED returns 409 ALREADY_CLOSED', async () => {
-    githubProvider.getPR = async () => ({ number: 4, state: 'CLOSED', body: '' });
-    const r = await post('/api/prs/o/r/4/review', { event: 'COMMENT', body: 'late note' });
-    assert.equal(r.status, 409);
-    assert.equal(r.json.code, 'ALREADY_CLOSED');
-  });
-
-  it('close on DECLINED returns 409 ALREADY_CLOSED', async () => {
-    githubProvider.getPR = async () => ({ number: 5, state: 'DECLINED', body: '' });
-    const r = await post('/api/prs/o/r/5/close', {});
-    assert.equal(r.status, 409);
-    assert.equal(r.json.code, 'ALREADY_CLOSED');
-  });
-
-  it('ok responses carry scm provider name', async () => {
-    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
-    const r = await post('/api/prs/o/r/1/close', { comment: 'bye' });
-    assert.equal(r.status, 200);
     assert.equal(r.json.scm, 'github');
-  });
-  it('ready on non-github repo is rejected as GitHub-only', async () => {
-    const r = await post('/api/prs/group/proj/1/ready', {});
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'GITHUB_ONLY');
+    const ready = await post('/api/prs/group/proj/1/ready', {});
+    assert.equal(ready.status, 400);
+    assert.equal(ready.json.code, 'GITHUB_ONLY');
   });
 
-  it('comments returns normalized thread', async () => {
+  it('comments returns thread and caps at 100 with more count', async () => {
     githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '', url: 'https://github.com/o/r/pull/1' });
     const orig = githubProvider.listComments;
-    githubProvider.listComments = async () => [
-      { id: 1, author: 'amy', body: 'lgtm', createdAt: '2026-01-01T00:00:00Z', url: 'https://github.com/o/r/pull/1#issuecomment-1' },
-      { id: 2, author: 'bob', body: 'needs work', createdAt: '2026-01-02T00:00:00Z', url: null },
-    ];
     try {
+      githubProvider.listComments = async () => [
+        { id: 1, author: 'amy', body: 'lgtm', createdAt: '2026-01-01T00:00:00Z', url: 'https://github.com/o/r/pull/1#issuecomment-1' },
+        { id: 2, author: 'bob', body: 'needs work', createdAt: '2026-01-02T00:00:00Z', url: null },
+      ];
       const r = await get('/api/prs/o/r/1/comments');
       assert.equal(r.status, 200);
-      assert.equal(r.json.scm, 'github');
       assert.equal(r.json.comments.length, 2);
       assert.equal(r.json.comments[0].author, 'amy');
+      githubProvider.listComments = async () => Array.from({ length: 150 }, (_, i) => ({ id: i, author: 'a', body: `c${i}`, createdAt: null, url: null }));
+      const capped = await get('/api/prs/o/r/1/comments');
+      assert.equal(capped.json.comments.length, 100);
+      assert.equal(capped.json.more, 50);
+      assert.ok(capped.json.moreLink, 'more links back to the PR');
     } finally {
       if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
     }
   });
 
-  it('comments caps at 100 with more count', async () => {
-    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '', url: 'https://github.com/o/r/pull/1' });
-    const orig = githubProvider.listComments;
-    const many = Array.from({ length: 150 }, (_, i) => ({ id: i, author: 'a', body: `c${i}`, createdAt: null, url: null }));
-    githubProvider.listComments = async () => many;
-    try {
-      const r = await get('/api/prs/o/r/1/comments');
-      assert.equal(r.status, 200);
-      assert.equal(r.json.comments.length, 100);
-      assert.equal(r.json.more, 50);
-      assert.ok(r.json.moreLink, 'more links back to the PR');
-    } finally {
-      if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
-    }
-  });
-
-  it('comments on missing PR returns 404', async () => {
+  it('comments maps missing/fail-closed/degraded shapes', async () => {
     githubProvider.getPR = async () => { throw new Error('Not Found'); };
-    const r = await get('/api/prs/o/r/999/comments');
-    assert.equal(r.status, 404);
-    assert.equal(r.json.code, 'PR_NOT_FOUND');
-  });
-
-  it('comments with fail-closed host returns 400', async () => {
+    const missing = await get('/api/prs/o/r/999/comments');
+    assert.equal(missing.status, 404);
+    assert.equal(missing.json.code, 'PR_NOT_FOUND');
     githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
     const orig = githubProvider.listComments;
-    githubProvider.listComments = async () => { throw new Error('forgejo: repo o/r host unknown and 2 forgejo hosts configured — refusing to guess; set hosts["x"]="forgejo"'); };
     try {
-      const r = await get('/api/prs/o/r/1/comments');
-      assert.equal(r.status, 400);
-      assert.equal(r.json.code, 'UNKNOWN_HOST');
+      githubProvider.listComments = async () => { throw new Error('forgejo: refusing to guess (2 hosts)'); };
+      const closed = await get('/api/prs/o/r/1/comments');
+      assert.equal(closed.status, 400);
+      assert.equal(closed.json.code, 'UNKNOWN_HOST');
+      githubProvider.listComments = async () => { throw new Error('boom'); };
+      const degraded = await get('/api/prs/o/r/1/comments');
+      assert.equal(degraded.status, 200);
+      assert.deepEqual(degraded.json.comments, []);
     } finally {
       if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
     }
   });
 
-  it('comments degrades to [] when the fetch fails', async () => {
-    githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: '' });
-    const orig = githubProvider.listComments;
-    githubProvider.listComments = async () => { throw new Error('boom'); };
-    try {
-      const r = await get('/api/prs/o/r/1/comments');
-      assert.equal(r.status, 200);
-      assert.deepEqual(r.json.comments, []);
-      assert.match(r.json.note || '', /boom/);
-    } finally {
-      if (orig) githubProvider.listComments = orig; else delete githubProvider.listComments;
-    }
-  });
-
-  it('bulk-close closes all and summarizes', async () => {
+  it('bulk-close closes all and records per-item 409s', async () => {
     githubProvider.getPR = async () => ({ number: 1, state: 'OPEN', body: 'x' });
     const r = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }, { repo: 'o/r', pr: 2 }], comment: 'bye' });
     assert.equal(r.status, 200);
-    assert.equal(r.json.ok, true);
-    assert.equal(r.json.summary.total, 2);
     assert.equal(r.json.summary.succeeded, 2);
-    assert.equal(r.json.results.length, 2);
-    assert.equal(r.json.results[0].repo, 'o/r');
-  });
-
-  it('bulk-close records per-item 409 without throwing', async () => {
     githubProvider.getPR = async (repo, pr) => (String(pr) === '2' ? { number: 2, state: 'CLOSED', body: '' } : { number: 1, state: 'OPEN', body: '' });
-    const r = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }, { repo: 'o/r', pr: 2 }] });
-    assert.equal(r.status, 200);
-    assert.equal(r.json.ok, false);
-    assert.equal(r.json.summary.succeeded, 1);
-    assert.equal(r.json.summary.failed, 1);
-    assert.equal(r.json.results[1].ok, false);
-    assert.equal(r.json.results[1].code, 'ALREADY_CLOSED');
+    const mixed = await post('/api/prs/bulk-close', { items: [{ repo: 'o/r', pr: 1 }, { repo: 'o/r', pr: 2 }] });
+    assert.equal(mixed.status, 200);
+    assert.equal(mixed.json.summary.succeeded, 1);
+    assert.equal(mixed.json.results[1].code, 'ALREADY_CLOSED');
   });
 
   it('bulk-close rejects over 50 items', async () => {

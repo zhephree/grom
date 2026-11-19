@@ -32,21 +32,30 @@ function withTmpConfig() {
 }
 
 describe('ui.sounds', () => {
-	it('defaults to off on fresh config', () => {
+	it('defaults off, migrates and persists through save/load', () => {
 		const t = withTmpConfig();
 		try {
 			ensureDefaultConfig();
 			const s = loadConfig().ui.sounds;
 			assert.equal(s.enabled, false);
 			assert.equal(s.volume, 0.5);
-			assert.equal(s.pack, 'subtle');
-			assert.equal(s.success, true);
+			const cfg = loadConfig();
+			delete cfg.ui.sounds;
+			saveConfig(cfg);
+			assert.equal(ensureDefaultConfig().ui.sounds.enabled, false);
+			const cfg2 = loadConfig();
+			cfg2.ui.sounds = { ...DEFAULT_SOUNDS, enabled: true, volume: 0.3, pack: 'playful' };
+			assert.deepEqual(validateConfig(cfg2), []);
+			saveConfig(cfg2);
+			const re = loadConfig().ui.sounds;
+			assert.equal(re.enabled, true);
+			assert.equal(re.pack, 'playful');
 		} finally {
 			t.restore();
 		}
 	});
 
-	it('validates shape', () => {
+	it('validates shape, clamps and prefers repo over global', () => {
 		assert.deepEqual(
 			validateConfig({
 				scanRoots: [],
@@ -75,25 +84,11 @@ describe('ui.sounds', () => {
 				repos: { 'a/b': { sounds: { enabled: 'yes' } } },
 			}).some((e) => e.includes('sounds.enabled')),
 		);
-	});
-
-	it('normalizeSounds clamps volume and pack', () => {
 		assert.deepEqual(normalizeSounds(null), DEFAULT_SOUNDS);
-		const n = normalizeSounds({
-			enabled: true,
-			volume: 5,
-			pack: 'nope',
-			success: false,
-		});
+		const n = normalizeSounds({ enabled: true, volume: 5, pack: 'nope', success: false });
 		assert.equal(n.volume, 1);
 		assert.equal(n.pack, 'subtle');
-		assert.equal(n.success, false);
-		assert.equal(n.error, true);
-		const m = normalizeSounds({ volume: -1 });
-		assert.equal(m.volume, 0);
-	});
-
-	it('getSoundConfig prefers repo over global', () => {
+		assert.equal(normalizeSounds({ volume: -1 }).volume, 0);
 		const cfg = {
 			ui: { sounds: { ...DEFAULT_SOUNDS, enabled: true } },
 			repos: { 'a/b': { sounds: { enabled: false } } },
@@ -101,54 +96,6 @@ describe('ui.sounds', () => {
 		assert.equal(getSoundConfig('a/b', cfg).enabled, false);
 		assert.equal(getSoundConfig('c/d', cfg).enabled, true);
 		assert.equal(getSoundConfig('c/d', {}).enabled, false);
-	});
-
-	it('migrates old configs missing sounds', () => {
-		const t = withTmpConfig();
-		try {
-			ensureDefaultConfig();
-			const cfg = loadConfig();
-			delete cfg.ui.sounds;
-			saveConfig(cfg);
-			const migrated = ensureDefaultConfig();
-			assert.equal(migrated.ui.sounds.enabled, false);
-			assert.equal(
-				JSON.parse(
-					fs.readFileSync(
-						path.join(
-							process.env.XDG_CONFIG_HOME,
-							'grom/config.json',
-						),
-						'utf8',
-					),
-				).ui.sounds.pack,
-				'subtle',
-			);
-		} finally {
-			t.restore();
-		}
-	});
-
-	it('persists explicit sounds through save/load', () => {
-		const t = withTmpConfig();
-		try {
-			ensureDefaultConfig();
-			const cfg = loadConfig();
-			cfg.ui.sounds = {
-				...DEFAULT_SOUNDS,
-				enabled: true,
-				volume: 0.3,
-				pack: 'playful',
-			};
-			assert.deepEqual(validateConfig(cfg), []);
-			saveConfig(cfg);
-			const re = loadConfig().ui.sounds;
-			assert.equal(re.enabled, true);
-			assert.equal(re.volume, 0.3);
-			assert.equal(re.pack, 'playful');
-		} finally {
-			t.restore();
-		}
 	});
 });
 

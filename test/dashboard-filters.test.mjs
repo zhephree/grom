@@ -19,14 +19,11 @@ const chromeJS = fs.readFileSync(
 // replaces #app never clears it unless we do so explicitly.
 
 describe('dashboard queue filter disclosure closes on navigation (GROM-19)', () => {
-	it('app.js removes is-visible on navChanged', () => {
+	it('app.js and chrome.js clear is-visible off-queue', () => {
 		assert.match(
 			appJS,
 			/if\s*\(navChanged\)[\s\S]*?filterPanel[\s\S]*?remove\('is-visible'\)/,
 		);
-	});
-
-	it('chrome.js hides filterPanel when not on queue', () => {
 		assert.ok(chromeJS.includes('if (!isQueue)'));
 		assert.match(chromeJS, /filterPanel[\s\S]*?remove\('is-visible'\)/);
 	});
@@ -154,7 +151,7 @@ function loadLabelKeys() {
 
 // GROM-26: queue filters by label now that labels are surfaced on rows.
 describe('dashboard queue label filter (GROM-26)', () => {
-	it('labelKeys normalizes strings and {name} objects, dedupes case-insensitively', () => {
+	it('labelKeys normalizes and state starts unfiltered', () => {
 		const { labelKeys } = loadLabelKeys();
 		assert.deepEqual(labelKeys(['bug', 'UI', 'bug', ' ', null]), [
 			'bug',
@@ -165,27 +162,17 @@ describe('dashboard queue label filter (GROM-26)', () => {
 			['bug', 'ui'],
 		);
 		assert.deepEqual(labelKeys(null), []);
-		assert.deepEqual(labelKeys('bug'), []);
-	});
-
-	it('state starts with an empty labels set (no filter)', () => {
 		assert.match(STATE_JS, /filterState:\s*\{[^}]*labels:\s*new Set\(\)/s);
 	});
 
-	it('getFilteredQueue passes bugs on any selected label', () => {
+	it('getFilteredQueue honors labels and panel wires All/clear', () => {
 		assert.match(
 			FILTERS_JS,
 			/labelKeys\(b\.labels\)\.some\(\(k\) => S\.filterState\.labels\.has\(k\)\)/,
 		);
-	});
-
-	it('panel has a dynamic label list with an All reset', () => {
 		assert.ok(INDEX_HTML.includes('id="filterLabelList"'));
 		assert.ok(INDEX_HTML.includes('id="filterLabelAll"'));
 		assert.match(FILTERS_JS, /data-filter-label/);
-	});
-
-	it('clear resets the labels set and rechecks the boxes', () => {
 		assert.match(FILTERS_JS, /labels:\s*new Set\(\),/);
 		assert.match(FILTERS_JS, /querySelectorAll\('\[data-filter-label\]'\)/);
 	});

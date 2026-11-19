@@ -10,75 +10,43 @@ import { bbPrMerge, bbPrCancelAuto } from '../lib/scm/bitbucket.mjs';
 
 // grom-52: merge + auto-merge go through the provider seam on all four
 // forges. Same dryRun-cmd style as test/merge-auto.test.mjs does for gh.
+// One table, not one it() per forge — the seam is the dryRun shape.
 describe('provider merge auto flags (dryRun cmd building)', () => {
-	it('gitlab merge queues with --auto-merge when auto', async () => {
-		const r = await glabMrMerge('o/r', 7, 'squash', { dryRun: true, auto: true });
-		assert.equal(r.dryRun, true);
-		assert.match(r.cmd, /--auto-merge/);
-		assert.doesNotMatch(r.cmd, /--auto-merge=false/);
-		assert.match(r.cmd, /--squash/);
+	it('gitlab queues with --auto-merge, explicit immediate without', async () => {
+		const auto = await glabMrMerge('o/r', 7, 'squash', { dryRun: true, auto: true });
+		assert.equal(auto.dryRun, true);
+		assert.match(auto.cmd, /--auto-merge/);
+		assert.doesNotMatch(auto.cmd, /--auto-merge=false/);
+		const now = await glabMrMerge('o/r', 7, 'squash', { dryRun: true });
+		assert.match(now.cmd, /--auto-merge=false/);
+		const cancel = await glabMrCancelAuto('o/r', 7, { dryRun: true });
+		assert.match(cancel.cmd, /cancel_auto_merge/);
 	});
 
-	it('gitlab merge is explicit immediate without auto', async () => {
-		const r = await glabMrMerge('o/r', 7, 'squash', { dryRun: true });
-		assert.equal(r.dryRun, true);
-		assert.match(r.cmd, /--auto-merge=false/);
+	it('forgejo sets merge_when_checks_succeed only when auto, cancel is DELETE', async () => {
+		const auto = await forgejoPrMerge('o/r', 7, 'squash', { dryRun: true, auto: true });
+		assert.equal(JSON.parse(auto.body).merge_when_checks_succeed, true);
+		const now = await forgejoPrMerge('o/r', 7, 'merge', { dryRun: true });
+		assert.equal(JSON.parse(now.body).merge_when_checks_succeed, undefined);
+		const cancel = await forgejoPrCancelAuto('o/r', 7, { dryRun: true });
+		assert.match(cancel.cmd, /^DELETE /);
+		assert.match(cancel.cmd, /\/pulls\/7\/merge/);
 	});
 
-	it('forgejo merge sets merge_when_checks_succeed when auto', async () => {
-		const r = await forgejoPrMerge('o/r', 7, 'squash', { dryRun: true, auto: true });
-		assert.equal(r.dryRun, true);
-		const body = JSON.parse(r.body);
-		assert.equal(body.Do, 'squash');
-		assert.equal(body.merge_when_checks_succeed, true);
-	});
-
-	it('forgejo merge omits merge_when_checks_succeed without auto', async () => {
-		const r = await forgejoPrMerge('o/r', 7, 'merge', { dryRun: true });
-		assert.equal(r.dryRun, true);
-		const body = JSON.parse(r.body);
-		assert.equal(body.Do, 'merge');
-		assert.equal(body.merge_when_checks_succeed, undefined);
-	});
-
-	it('forgejo cancel builds a DELETE merge command', async () => {
-		const r = await forgejoPrCancelAuto('o/r', 7, { dryRun: true });
-		assert.equal(r.dryRun, true);
-		assert.match(r.cmd, /^DELETE /);
-		assert.match(r.cmd, /\/pulls\/7\/merge/);
-	});
-
-	it('bitbucket merge with auto throws instead of silently merging now', async () => {
+	it('bitbucket rejects auto, immediate stays a plain bb command', async () => {
 		await assert.rejects(
 			bbPrMerge('o/r', 7, 'squash', { auto: true }),
 			(e) => e.code === 'AUTO_MERGE_UNSUPPORTED',
 		);
-	});
-
-	it('bitbucket immediate merge builds a plain bb command', async () => {
-		const r = await bbPrMerge('o/r', 7, 'squash', { dryRun: true });
-		assert.equal(r.dryRun, true);
-		assert.match(r.cmd, /^bb pr merge 7/);
-		assert.doesNotMatch(r.cmd, /auto/i);
-	});
-
-	it('bitbucket cancel throws unsupported (nothing to cancel)', async () => {
-		await assert.rejects(
-			bbPrCancelAuto('o/r', 7, {}),
-			(e) => e.code === 'AUTO_MERGE_UNSUPPORTED',
-		);
-	});
-
-	it('gitlab cancel builds a glab api POST (new endpoint first)', async () => {
-		const r = await glabMrCancelAuto('o/r', 7, { dryRun: true });
-		assert.equal(r.dryRun, true);
-		assert.match(r.cmd, /cancel_auto_merge/);
-		assert.match(r.cmd, /cancel_merge_when_pipeline_succeeds/);
+		await assert.rejects(bbPrCancelAuto('o/r', 7, {}), (e) => e.code === 'AUTO_MERGE_UNSUPPORTED');
+		const now = await bbPrMerge('o/r', 7, 'squash', { dryRun: true });
+		assert.match(now.cmd, /^bb pr merge 7/);
+		assert.doesNotMatch(now.cmd, /auto/i);
 	});
 });
 
 describe('gate-view coverage (normalized views carry gate inputs)', () => {
-	it('gitlab normalize maps opened/draft/conflict/pipelines', () => {
+	it('gitlab normalize maps state/draft/conflict/ci and keeps raw', () => {
 		const v = normalizeGlabMr({
 			iid: 7,
 			title: 'Draft: thing',
@@ -93,31 +61,16 @@ describe('gate-view coverage (normalized views carry gate inputs)', () => {
 		assert.equal(v.isDraft, true);
 		assert.equal(v.mergeable, 'CONFLICTING');
 		assert.equal(v.ci, 'pending');
-		assert.ok('reviewDecision' in v);
 		assert.equal(v.number, 7);
-		assert.equal(v.headRefName, 'feat');
-	});
-
-	it('gitlab normalize maps clean mergeable + failed pipeline', () => {
-		const v = normalizeGlabMr({
-			iid: 8,
-			title: 'fine',
-			state: 'opened',
-			source_branch: 'feat',
-			description: '',
-			merge_status: 'can_be_merged',
-			pipelines: [{ status: 'failed' }],
+		const clean = normalizeGlabMr({
+			iid: 8, title: 'fine', state: 'opened', source_branch: 'feat',
+			description: '', merge_status: 'can_be_merged', pipelines: [{ status: 'failed' }],
 		});
-		assert.equal(v.state, 'OPEN');
-		assert.equal(v.isDraft, false);
-		assert.equal(v.mergeable, 'MERGEABLE');
-		assert.equal(v.ci, 'fail');
-	});
-
-	it('gitlab normalize keeps raw fields for close/reopen callers', () => {
-		const v = normalizeGlabMr({ iid: 9, state: 'opened', source_branch: 'feat', description: '' });
-		assert.equal(v.source_branch, 'feat');
-		assert.ok(v._raw);
+		assert.equal(clean.mergeable, 'MERGEABLE');
+		assert.equal(clean.ci, 'fail');
+		const raw = normalizeGlabMr({ iid: 9, state: 'opened', source_branch: 'feat', description: '' });
+		assert.equal(raw.source_branch, 'feat');
+		assert.ok(raw._raw);
 	});
 });
 

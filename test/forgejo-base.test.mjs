@@ -33,65 +33,32 @@ function multiHostConfig(extraRepos = {}) {
 }
 
 describe('resolveForgejoBase is per-repo, never host-blind', () => {
-  it('explicit opts.host wins over the first forgejo host in config', async () => {
-    const base = await resolveForgejoBase('o/r', { config: multiHostConfig(), host: 'git.myco.com' });
-    assert.equal(base, 'https://git.myco.com');
-  });
-
-  it('config.repos[repo].host wins over the first forgejo host', async () => {
-    const cfg = multiHostConfig({ 'o/r': { host: 'git.myco.com' } });
-    const base = await resolveForgejoBase('o/r', { config: cfg });
-    assert.equal(base, 'https://git.myco.com');
-  });
-
-  it('discovers the host from the checkout origin remote', async () => {
+  it('explicit, per-repo and origin-remote hosts win', async () => {
+    assert.equal(await resolveForgejoBase('o/r', { config: multiHostConfig(), host: 'git.myco.com' }), 'https://git.myco.com');
+    assert.equal(await resolveForgejoBase('o/r', { config: multiHostConfig({ 'o/r': { host: 'git.myco.com' } }) }), 'https://git.myco.com');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-forgejo-base-'));
     try {
       execFileSync('git', ['init', '-q', dir]);
       execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://git.myco.com/o/r.git']);
-      const cfg = multiHostConfig({ 'o/r': { path: dir } });
-      const base = await resolveForgejoBase('o/r', { config: cfg });
-      assert.equal(base, 'https://git.myco.com');
+      assert.equal(await resolveForgejoBase('o/r', { config: multiHostConfig({ 'o/r': { path: dir } }) }), 'https://git.myco.com');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  it('refuses to guess when several forgejo hosts exist and the repo host is unknown', async () => {
-    await assert.rejects(
-      () => resolveForgejoBase('o/r', { config: multiHostConfig() }),
-      /refusing to guess/
-    );
-  });
-
-  it('uses the single configured forgejo host when unambiguous', async () => {
-    const cfg = { hosts: { 'git.myco.com': 'forgejo' }, defaults: {}, repos: {} };
-    assert.equal(await resolveForgejoBase('o/r', { config: cfg }), 'https://git.myco.com');
-  });
-
-  it('keeps the codeberg default when no forgejo host is configured', async () => {
-    const cfg = { hosts: {}, defaults: {}, repos: {} };
-    assert.equal(await resolveForgejoBase('o/r', { config: cfg }), 'https://codeberg.org');
-  });
-
-  it('honours explicit FORGEJO_URL when no per-repo host is known', async () => {
-    process.env.FORGEJO_URL = 'https://forgejo.example.com/';
-    const cfg = { hosts: {}, defaults: {}, repos: {} };
-    assert.equal(await resolveForgejoBase('o/r', { config: cfg }), 'https://forgejo.example.com');
-  });
-
-  it('per-repo host beats FORGEJO_URL', async () => {
     process.env.FORGEJO_URL = 'https://other.example.com';
-    const base = await resolveForgejoBase('o/r', { config: multiHostConfig(), host: 'git.myco.com' });
-    assert.equal(base, 'https://git.myco.com');
+    assert.equal(await resolveForgejoBase('o/r', { config: multiHostConfig(), host: 'git.myco.com' }), 'https://git.myco.com');
   });
 
-  it('refuses a host configured for a different provider', async () => {
-    const cfg = { hosts: { 'github.com': 'github' }, defaults: {}, repos: {} };
-    await assert.rejects(
-      () => resolveForgejoBase('o/r', { config: cfg, host: 'github.com' }),
-      /not forgejo/
-    );
+  it('refuses to guess or cross providers', async () => {
+    await assert.rejects(() => resolveForgejoBase('o/r', { config: multiHostConfig() }), /refusing to guess/);
+    await assert.rejects(() => resolveForgejoBase('o/r', { config: { hosts: { 'github.com': 'github' }, defaults: {}, repos: {} }, host: 'github.com' }), /not forgejo/);
+  });
+
+  it('falls back to single host, env URL, then codeberg default', async () => {
+    assert.equal(await resolveForgejoBase('o/r', { config: { hosts: { 'git.myco.com': 'forgejo' }, defaults: {}, repos: {} } }), 'https://git.myco.com');
+    process.env.FORGEJO_URL = 'https://forgejo.example.com/';
+    assert.equal(await resolveForgejoBase('o/r', { config: { hosts: {}, defaults: {}, repos: {} } }), 'https://forgejo.example.com');
+    delete process.env.FORGEJO_URL;
+    assert.equal(await resolveForgejoBase('o/r', { config: { hosts: {}, defaults: {}, repos: {} } }), 'https://codeberg.org');
   });
 });
 

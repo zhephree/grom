@@ -36,33 +36,18 @@ const freshBranch = (name, extra = {}) => ({
 const baseData = (branches) => ({ repo: 'o/r', defaultBranch: 'main', branches });
 
 describe('dashboard nudge banner ignores merged branches (GH #128)', () => {
-  it('suppresses a branch whose PR merged (squash leaves the tip ahead)', () => {
-    const overview = { repos: [{ repo: 'o/r', openPRs: [{ headRefName: 'feat-x', state: 'MERGED' }] }] };
-    const data = baseData([freshBranch('feat-x')]);
-    assert.equal(pick(data, overview), null);
-  });
+	it('suppresses merged, open-PR and unknown-PR-state branches', () => {
+		const merged = { repos: [{ repo: 'o/r', openPRs: [{ headRefName: 'feat-x', state: 'MERGED' }] }] };
+		assert.equal(pick(baseData([freshBranch('feat-x')]), merged), null);
+		const open = { repos: [{ repo: 'o/r', openPRs: [] }] };
+		assert.equal(pick(baseData([freshBranch('feat-z', { hasOpenPr: true })]), open), null);
+		const unknown = { repos: [{ repo: 'o/r', openPRs: [] }] };
+		assert.equal(pick({ ...baseData([freshBranch('feat-y')]), prsIncomplete: true }, unknown), null);
+	});
 
-  it('still nudges a recent branch with no PR at all', () => {
-    const overview = { repos: [{ repo: 'o/r', openPRs: [] }] };
-    const data = baseData([freshBranch('feat-y')]);
-    assert.equal(pick(data, overview)?.name, 'feat-y');
-  });
-
-  it('still suppresses branches with an open PR', () => {
-    const overview = { repos: [{ repo: 'o/r', openPRs: [] }] };
-    const data = baseData([freshBranch('feat-z', { hasOpenPr: true })]);
-    assert.equal(pick(data, overview), null);
-  });
-
-  it('still suppresses the nudge when PR state is unknown', () => {
-    const overview = { repos: [{ repo: 'o/r', openPRs: [] }] };
-    const data = { ...baseData([freshBranch('feat-y')]), prsIncomplete: true };
-    assert.equal(pick(data, overview), null);
-  });
-
-  it('prefers an unmerged branch over a merged one', () => {
-    const overview = { repos: [{ repo: 'o/r', openPRs: [{ headRefName: 'feat-old', state: 'MERGED' }] }] };
-    const data = baseData([freshBranch('feat-old'), freshBranch('feat-new')]);
-    assert.equal(pick(data, overview)?.name, 'feat-new');
-  });
+	it('nudges unmerged branches and prefers them over merged ones', () => {
+		const overview = { repos: [{ repo: 'o/r', openPRs: [{ headRefName: 'feat-old', state: 'MERGED' }] }] };
+		assert.equal(pick(baseData([freshBranch('feat-y')]), { repos: [{ repo: 'o/r', openPRs: [] }] })?.name, 'feat-y');
+		assert.equal(pick(baseData([freshBranch('feat-old'), freshBranch('feat-new')]), overview)?.name, 'feat-new');
+	});
 });

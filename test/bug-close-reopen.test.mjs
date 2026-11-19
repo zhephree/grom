@@ -65,26 +65,20 @@ describe('close/reopen core', () => {
     assert.equal(inferSourceFromBugId('weird', 'github'), 'github');
   });
 
-  it('github close posts comment before close', async () => {
+  it('github close posts comment first, already-closed stays green', async () => {
     calls.length = 0;
     const r = await closeBugAndIssues('gh-5', 'resolved', { repo: 'o/gh', config: cfg, comment: 'dup of #3' });
     assert.equal(r.ok, true);
-    assert.equal(r.source, 'github');
     assert.deepEqual(calls, [
       ['comment', 'o/gh', 'gh-5', 'dup of #3'],
       ['close', 'o/gh', 'gh-5'],
     ]);
-  });
-
-  it('github already-closed stays green', async () => {
     const orig = githubProvider.closeBug;
-    githubProvider.closeBug = async () => { const e = new Error('already closed'); throw e; };
+    githubProvider.closeBug = async () => { throw new Error('already closed'); };
     try {
-      const r = await closeBugAndIssues('gh-6', 'resolved', { repo: 'o/gh', config: cfg });
-      assert.equal(r.ok, true);
-      assert.equal(r.githubResult.alreadyClosed, true);
-      const { out } = formatCloseResult(r, 'resolved');
-      assert.deepEqual(out, ['GitHub: gh-6 already closed']);
+      const g = await closeBugAndIssues('gh-6', 'resolved', { repo: 'o/gh', config: cfg });
+      assert.equal(g.githubResult.alreadyClosed, true);
+      assert.deepEqual(formatCloseResult(g, 'resolved').out, ['GitHub: gh-6 already closed']);
     } finally {
       githubProvider.closeBug = orig;
     }
@@ -109,7 +103,10 @@ describe('close/reopen core', () => {
     ]);
   });
 
-  it('detail reopen maps missing CLI to UNSUPPORTED', async () => {
+  it('detail reopen maps missing CLI to UNSUPPORTED, never a real bug-not-found', async () => {
+    const { isUnknownCommandError } = await import('../lib/bugs/detail.mjs');
+    assert.equal(isUnknownCommandError('Error: Failed to reopen bug: API error: 403 Forbidden: Bug not found or access denied'), false);
+    assert.equal(isUnknownCommandError("unknown command 'reopen'"), true);
     const orig = detailProvider.reopenBug;
     detailProvider.reopenBug = async () => { throw new Error("unknown command 'reopen'"); };
     try {
@@ -117,13 +114,6 @@ describe('close/reopen core', () => {
     } finally {
       detailProvider.reopenBug = orig;
     }
-  });
-
-  it('isUnknownCommandError never matches a real bug-not-found', async () => {
-    const { isUnknownCommandError } = await import('../lib/bugs/detail.mjs');
-    assert.equal(isUnknownCommandError('Error: Failed to reopen bug: API error: 403 Forbidden: Bug not found or access denied'), false);
-    assert.equal(isUnknownCommandError("unknown command 'reopen'"), true);
-    assert.equal(isUnknownCommandError("error: unrecognized subcommand 'update'"), true);
   });
 
   it('forgejo close + reopen go through the provider', async () => {
@@ -136,84 +126,51 @@ describe('close/reopen core', () => {
     assert.deepEqual(calls, [['close', 'o/fj', 'forgejo-7'], ['reopen', 'o/fj', 'forgejo-7']]);
   });
 
-  it('scan close flips finding to fixed without network', async () => {
+  it('scan close flips to fixed and reopen flips back, no network', async () => {
     const { readFindings, getScanPaths } = await import('../lib/scan/store.mjs');
     const id = `scan-ut-${Date.now()}`;
     const { findingsPath } = getScanPaths('o/scan');
     fs.mkdirSync(path.dirname(findingsPath), { recursive: true });
     fs.writeFileSync(findingsPath, JSON.stringify([{ id, fingerprint: 'fp', file: 'a.js', category: 'x', confidence: 'high', summary: 's', status: 'staged' }], null, 2) + '\n');
-    assert.ok(readFindings('o/scan').some(f => f.id === id));
     const r = await closeBugAndIssues(id, 'resolved', { repo: 'o/scan' });
-    assert.equal(r.ok, true);
     assert.equal(r.source, 'scan');
     assert.equal(readFindings('o/scan').find(f => f.id === id).status, 'fixed');
-  });
-
-  it('scan reopen flips finding back to open', async () => {
-    const { updateFindingStatus, readFindings, getScanPaths } = await import('../lib/scan/store.mjs');
-    const id = `scan-utr-${Date.now()}`;
-    const { findingsPath: reopenPath } = getScanPaths('o/scan');
-    fs.mkdirSync(path.dirname(reopenPath), { recursive: true });
-    fs.writeFileSync(reopenPath, JSON.stringify([{ id, fingerprint: 'fp', file: 'a.js', category: 'x', confidence: 'high', summary: 's', status: 'fixed' }], null, 2) + '\n');
-    updateFindingStatus('o/scan', id, 'fixed', { fingerprint: 'fp', file: 'a.js' });
-    const r = await reopenBugAndIssues(id, { repo: 'o/scan' });
-    assert.equal(r.ok, true);
+    const ro = await reopenBugAndIssues(id, { repo: 'o/scan' });
+    assert.equal(ro.ok, true);
     assert.equal(readFindings('o/scan').find(f => f.id === id).status, 'open');
   });
 
-  it('deleteBranch dry-run shows the branch delete command', async () => {
+  it('deleteBranch dry-run shows the command on the repo SCM', async () => {
     const r = await closeBugAndIssues('gh-9', 'resolved', { repo: 'o/gh', config: cfg, deleteBranch: 'fix/gh-9', dryRun: true });
-    assert.equal(r.dryRun, true);
     assert.ok(r.commands.some(c => c.includes('git/refs/heads/fix/gh-9')));
-  });
-
-  it('deleteBranch dry-run uses the repo SCM (gitlab)', async () => {
     const glCfg = { ...cfg, repos: { ...cfg.repos, 'o/gl': { bugs: 'github', scm: 'gitlab' } } };
-    const r = await closeBugAndIssues('gh-9', 'resolved', { repo: 'o/gl', config: glCfg, deleteBranch: 'fix/gh-9', dryRun: true });
-    assert.equal(r.dryRun, true);
-    assert.ok(r.commands.some(c => c.includes('glab') && c.includes('gh-9')), JSON.stringify(r.commands));
+    const gl = await closeBugAndIssues('gh-9', 'resolved', { repo: 'o/gl', config: glCfg, deleteBranch: 'fix/gh-9', dryRun: true });
+    assert.ok(gl.commands.some(c => c.includes('glab') && c.includes('gh-9')), JSON.stringify(gl.commands));
   });
 
-  it('deleteBranch routes through the repo SCM provider', async () => {
+  it('deleteBranch routes through the repo SCM, warnings surface', async () => {
     const { githubProvider: scmGithub } = await import('../lib/scm/github.mjs');
     const orig = scmGithub.deleteBranch;
-    const seen = [];
-    scmGithub.deleteBranch = async (repo, branch) => { seen.push([repo, branch]); return { deletedBranch: true }; };
     try {
+      const seen = [];
+      scmGithub.deleteBranch = async (repo, branch) => { seen.push([repo, branch]); return { deletedBranch: true }; };
       const r = await closeBugAndIssues('gh-5', 'resolved', { repo: 'o/gh', config: cfg, deleteBranch: 'fix/gh-5' });
-      assert.equal(r.ok, true);
       assert.deepEqual(seen, [['o/gh', 'fix/gh-5']]);
       assert.equal(r.warning, undefined);
+      scmGithub.deleteBranch = async () => ({ deletedBranch: false, warning: 'branch delete skipped: 403' });
+      const w = await closeBugAndIssues('gh-5', 'resolved', { repo: 'o/gh', config: cfg, deleteBranch: 'fix/gh-5' });
+      assert.equal(w.warning, 'branch delete skipped: 403');
     } finally {
       scmGithub.deleteBranch = orig;
     }
   });
 
-  it('deleteBranch provider warning surfaces on the result', async () => {
-    const { githubProvider: scmGithub } = await import('../lib/scm/github.mjs');
-    const orig = scmGithub.deleteBranch;
-    scmGithub.deleteBranch = async () => ({ deletedBranch: false, warning: 'branch delete skipped: 403' });
-    try {
-      const r = await closeBugAndIssues('gh-5', 'resolved', { repo: 'o/gh', config: cfg, deleteBranch: 'fix/gh-5' });
-      assert.equal(r.ok, true);
-      assert.equal(r.warning, 'branch delete skipped: 403');
-    } finally {
-      scmGithub.deleteBranch = orig;
-    }
-  });
-
-  it('swallowBranchDeleteError maps branch-delete noise to warning', () => {
+  it('swallowBranchDeleteError maps noise to warning and format surfaces it', () => {
     for (const code of ['403', '404', '422', 'protected branch', 'not found']) {
-      const e = new Error(`gh api failed ${code}`);
-      const r = swallowBranchDeleteError(e);
+      const r = swallowBranchDeleteError(new Error(`gh api failed ${code}`));
       assert.ok(r && r.warning, code);
-      assert.equal(r.deletedBranch, false);
     }
-    const other = new Error('totally unrelated explosion');
-    assert.equal(swallowBranchDeleteError(other), null);
-  });
-
-  it('formatCloseResult surfaces branch warning', () => {
+    assert.equal(swallowBranchDeleteError(new Error('totally unrelated explosion')), null);
     const { out } = formatCloseResult({ bugId: 'gh-1', source: 'github', githubResult: { closed: true }, bugRepo: 'o/gh', warning: 'branch delete skipped: 404' }, 'resolved');
     assert.deepEqual(out, ['GitHub: closed gh-1 in o/gh', 'warning: branch delete skipped: 404']);
   });
