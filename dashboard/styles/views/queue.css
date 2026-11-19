@@ -3,27 +3,29 @@
 	align-items: center;
 	gap: 12px;
 	padding: 14px 28px;
-	border-bottom: 1px solid var(--border-default);
 	background: var(--list-background);
 	cursor: pointer;
+}
+.bug-row + .bug-row {
+	border-top: 1px solid var(--border-default);
 }
 .bug-row:hover {
 	background: var(--surface-hover-background);
 }
 /* priority lives on the row edge, not in a badge — colors reuse the badge
    vars so every palette + dark mode follows for free. inset shadow, not
-   border, so P1 rows don't jog 3px against the rest. */
+   border, so thicker P1 rows don't jog against the rest. */
 .bug-row.is-p1 {
-	box-shadow: inset 3px 0 0 var(--badge-p1-background-color);
+	box-shadow: inset 6px 0 0 var(--badge-p1-background-color);
 }
 .bug-row.is-p2 {
-	box-shadow: inset 3px 0 0 var(--badge-p2-background-color);
+	box-shadow: inset 6px 0 0 var(--badge-p2-background-color);
 }
 .bug-row.is-p3 {
-	box-shadow: inset 3px 0 0 var(--badge-p3-background-color);
+	box-shadow: inset 6px 0 0 var(--badge-p3-background-color);
 }
 .bug-row.is-none {
-	box-shadow: inset 3px 0 0 var(--border-default);
+	box-shadow: inset 6px 0 0 var(--border-default);
 }
 .bug-row.sec {
 	background: var(--queue-sec-background);
@@ -562,23 +564,16 @@
 	font-size: 11px;
 }
 
-/* queue polish v1 (2026-11-17) — scoped overrides, pr.css stays source.
-   buttons untouched by design (not a touch app); checkbox hit grows via
-   wrapper padding so the 20px visual keeps list density. */
-#bugBulkBarWrap .bulk-bar {
-	padding: 16px;
-	gap: 8px;
-	align-items: center;
-	flex-wrap: nowrap;
+/* breathing room between the strip and the card. */
+.queue-wrap {
+	margin-top: 12px;
 }
-#bugBulkBarWrap .bulk-bar .bulk-select {
-	gap: 8px;
+/* queue bulk bar lives inside the card (like the PR list) — pr.css stays
+   source, this just aligns it to queue row padding. */
+.bulk-bar--queue {
+	padding: 8px 28px;
 }
-#bugBulkBarWrap .bulk-bar .bulk-actions {
-	margin-left: auto;
-	gap: 8px;
-}
-#bugBulkBarWrap .bulk-select input:focus-visible {
+.bulk-bar--queue .bulk-select input:focus-visible {
 	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 }
@@ -647,26 +642,9 @@
 		padding: 12px 16px;
 	}
 	.queue-controls,
-	.table-head {
+	.table-head,
+	.list-wrap .bulk-bar--queue {
 		padding-inline: 16px;
-	}
-	/* sticky bulk bar docks at viewport bottom; taskBar lift keeps it clear */
-	#bugBulkBarWrap .bulk-bar {
-		position: sticky;
-		bottom: 0;
-		z-index: 5;
-		border-top: 1px solid var(--border-default);
-		background: var(--surface-background);
-		padding: 16px;
-		gap: 8px;
-		flex-wrap: wrap;
-	}
-	#bugBulkBarWrap .bulk-bar.is-active {
-		padding-bottom: calc(16px + var(--task-lift, 0px));
-		background: var(--black);
-	}
-	:root[data-theme='dark'] #bugBulkBarWrap .bulk-bar.is-active {
-		background: var(--neutral-800);
 	}
 }
 /* queue strip (C1) — thin combined summary replacing the 4 stat cards.
