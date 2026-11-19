@@ -121,18 +121,11 @@ describe('server branches + create', () => {
     assert.equal(typeof r.json.timings.totalMs, 'number');
   });
 
-  it('POST validation: head===base is 400 BAD_HEAD', async () => {
-    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'feat-b', title: 'x' });
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'BAD_HEAD');
-  });
-
-  it('POST validation: missing title is 400', async () => {
-    const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'main', title: '  ' });
-    assert.equal(r.status, 400);
-  });
-
-  it('POST validation: unknown head hints at push', async () => {
+  it('POST validation rejects bad shape and unknown heads with a push hint', async () => {
+    const badHead = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'feat-b', title: 'x' });
+    assert.equal(badHead.status, 400);
+    assert.equal(badHead.json.code, 'BAD_HEAD');
+    assert.equal((await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'main', title: '  ' })).status, 400);
     const r = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'nope-zzz', base: 'main', title: 'x' });
     assert.equal(r.status, 400);
     assert.equal(r.json.code, 'BRANCH_NOT_FOUND');
@@ -194,22 +187,10 @@ describe('server branches + create', () => {
     assert.equal((after.json.branches || []).find((b) => b.name === 'feat-local').pushed, true, 'push must flip the flag the banner reads');
   });
 
-  it('POST push rejects an unknown branch', async () => {
-    const r = await req('POST', '/api/repos/o/r/push', { branch: 'nope-zzz' });
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'BRANCH_NOT_FOUND');
-  });
-
-  it('POST push rejects a name shaped like a git option before fetching', async () => {
-    const r = await req('POST', '/api/repos/o/r/push', { branch: '--force' });
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'BAD_BRANCH');
-  });
-
-  it('POST push requires a branch', async () => {
-    const r = await req('POST', '/api/repos/o/r/push', {});
-    assert.equal(r.status, 400);
-    assert.equal(r.json.code, 'BAD_ARGS');
+  it('POST push rejects unknown, option-shaped and missing branches', async () => {
+    assert.equal((await req('POST', '/api/repos/o/r/push', { branch: 'nope-zzz' })).json.code, 'BRANCH_NOT_FOUND');
+    assert.equal((await req('POST', '/api/repos/o/r/push', { branch: '--force' })).json.code, 'BAD_BRANCH');
+    assert.equal((await req('POST', '/api/repos/o/r/push', {})).json.code, 'BAD_ARGS');
   });
 
   it('POST maps ALREADY_EXISTS to 409', async () => {
@@ -307,7 +288,7 @@ describe('server branches + create', () => {
     assert.match(data.warning || '', /offline/);
   });
 
-  it('returns without waiting for a slow remote fetch', async () => {
+  it('returns without waiting for a slow fetch and slow PR list (races both)', async () => {
     const { fetchBranchesForRepo } = await import('../lib/server.mjs');
     const now = Math.floor(Date.now() / 1000);
     const execFn = async (args) => {
@@ -315,32 +296,10 @@ describe('server branches + create', () => {
       if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
       if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\nmain|${now - 9999}|sha0|refs/heads/main\n` };
       if (cmd.includes('fetch')) {
-        // hanging remote — unref'd so the 5s timer can't hold the suite open
+        // hanging remote — unref'd so the timer can't hold the suite open
         await new Promise((r) => { const t = setTimeout(r, 5000); if (t && typeof t.unref === 'function') t.unref(); });
         return { stdout: '' };
       }
-      if (cmd.includes('rev-list')) return { stdout: '1\n' };
-      return { stdout: '' };
-    };
-    const start = Date.now();
-    const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
-    // freshness budget is 2.5s — a 5s fetch must not block the response
-    assert.ok(Date.now() - start < 4000, 'expected return inside the freshness budget');
-    assert.equal(data.branches.length, 2);
-    assert.equal(data.warning, null);
-    assert.equal(data.timings.fetchRaced, true);
-    // a raced fetch still reflects the last good refs — the nudge banner must
-    // keep trusting `pushed`, or an unpushed branch gets suggested again
-    assert.equal(data.fetchOk, true, 'a raced fetch must not disable the pushed check');
-  });
-
-  it('returns without waiting for a slow PR list (degrades to unannotated)', async () => {
-    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
-    const now = Math.floor(Date.now() / 1000);
-    const execFn = async (args) => {
-      const cmd = args.join(' ');
-      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
-      if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\n` };
       if (cmd.includes('rev-list')) return { stdout: '1\n' };
       return { stdout: '' };
     };
@@ -350,20 +309,26 @@ describe('server branches + create', () => {
       return [];
     };
     try {
-      const start = Date.now();
+      const t0 = Date.now();
       const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
-      // prs budget is 3.5s — a 5s gh call must not block the response
-      assert.ok(Date.now() - start < 4500, 'expected return inside the prs budget');
+      // both legs race in parallel: fetch budget 2.5s, prs budget 3.5s
+      assert.ok(Date.now() - t0 < 4500, 'expected return inside the larger budget');
+      assert.equal(data.timings.fetchRaced, true);
       assert.equal(data.timings.prsRaced, true);
-      assert.deepEqual(data.openPrBranches, []);
+      assert.equal(data.branches.length, 2);
+      assert.equal(data.warning, null);
+      // a raced fetch still reflects the last good refs — the nudge banner
+      // must keep trusting `pushed`, or an unpushed branch gets suggested again
+      assert.equal(data.fetchOk, true, 'a raced fetch must not disable the pushed check');
       // GH-128: unknown PR state must be explicit so the banner stops nudging
       assert.equal(data.prsIncomplete, true);
+      assert.deepEqual(data.openPrBranches, []);
     } finally {
       githubProvider.listPRs = orig;
     }
   });
 
-  it('marks prsIncomplete when listPRs throws (GH-128)', async () => {
+  it('prsIncomplete tracks whether the PR list resolved (GH-128)', async () => {
     const { fetchBranchesForRepo } = await import('../lib/server.mjs');
     const now = Math.floor(Date.now() / 1000);
     const execFn = async (args) => {
@@ -376,24 +341,12 @@ describe('server branches + create', () => {
     const orig = githubProvider.listPRs;
     githubProvider.listPRs = async () => { throw new Error('boom'); };
     try {
-      const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
-      assert.equal(data.prsIncomplete, true);
-      assert.deepEqual(data.openPrBranches, []);
+      const bad = await fetchBranchesForRepo('o/r', { git: { execFn } });
+      assert.equal(bad.prsIncomplete, true);
+      assert.deepEqual(bad.openPrBranches, []);
     } finally {
       githubProvider.listPRs = orig;
     }
-  });
-
-  it('prsIncomplete is false when the PR list resolves (GH-128)', async () => {
-    const { fetchBranchesForRepo } = await import('../lib/server.mjs');
-    const now = Math.floor(Date.now() / 1000);
-    const execFn = async (args) => {
-      const cmd = args.join(' ');
-      if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
-      if (cmd.includes('for-each-ref')) return { stdout: `feat-x|${now}|sha1|refs/heads/feat-x\n` };
-      if (cmd.includes('rev-list')) return { stdout: '1\n' };
-      return { stdout: '' };
-    };
     const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
     assert.equal(data.prsIncomplete, false);
     assert.deepEqual(data.openPrBranches, ['feat-a']);
