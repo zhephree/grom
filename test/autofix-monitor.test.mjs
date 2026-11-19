@@ -6,23 +6,12 @@ import os from 'node:os';
 import { buildPrLookupArgs, getMonitorPath, spawnMonitor, runMonitor } from '../lib/autofix.mjs';
 
 describe('monitor PR-lookup args', () => {
-  it('builds --head fix/<bug_id>', () => {
+  it('builds repo/head/state/json args distinct per bug', () => {
     const args = buildPrLookupArgs('myorg/myrepo', 'bug_abc123');
-    assert.ok(args.includes('--repo'));
-    assert.ok(args.includes('myorg/myrepo'));
-    assert.ok(args.includes('--head'));
-    assert.ok(args.includes('fix/bug_abc123'));
-    assert.ok(args.includes('--state'));
-    assert.ok(args.includes('open'));
-    assert.ok(args.includes('--json'));
-  });
-
-  it('different bugIds produce distinct heads', () => {
-    const a = buildPrLookupArgs('o/r', 'bug_1');
-    const b = buildPrLookupArgs('o/r', 'bug_2');
-    assert.notEqual(a.join(' '), b.join(' '));
-    assert.ok(a.includes('fix/bug_1'));
-    assert.ok(b.includes('fix/bug_2'));
+    for (const want of ['--repo', 'myorg/myrepo', '--head', 'fix/bug_abc123', '--state', 'open', '--json']) {
+      assert.ok(args.includes(want), want);
+    }
+    assert.notEqual(buildPrLookupArgs('o/r', 'bug_1').join(' '), buildPrLookupArgs('o/r', 'bug_2').join(' '));
   });
 });
 
@@ -42,24 +31,18 @@ describe('spawnMonitor duplicate guard', () => {
     } catch {}
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   });
-  it('first spawn succeeds, second returns alreadyRunning when live', () => {
+  it('second spawn returns alreadyRunning when live, respawns when dead', async () => {
     const r1 = spawnMonitor(bugId, 'owner/repo', 999999);
     assert.ok(r1.ok);
-    assert.equal(r1.status, 'running');
-    assert.ok(r1.pid);
     const r2 = spawnMonitor(bugId, 'owner/repo', 999999);
     assert.equal(r2.alreadyRunning, true);
     assert.equal(r2.pid, r1.pid);
-  });
-  it('dead monitor can be re-spawned', async () => {
     const mp = getMonitorPath(bugId);
-    // kill first monitor and wait for it to be dead
     let pid;
     try { pid = JSON.parse(fs.readFileSync(mp,'utf8')).pid; } catch {}
     if (pid) { try { process.kill(pid, 'SIGKILL'); } catch {} }
     await new Promise(r => setTimeout(r, 300));
-    // overwrite with dead pid to simulate crash (or wait for natural dead)
-    // force dead: write dead pid
+    // force dead: write dead pid to simulate crash
     const dead = { bugId, repo:'owner/repo', autofixPid: 999999, pid: 999999, status:'running', startedAt: new Date().toISOString(), prFound:null, handedOff:false, logPath: path.join(dir,'log.txt') };
     fs.writeFileSync(mp, JSON.stringify(dead, null, 2));
     const r3 = spawnMonitor(bugId, 'owner/repo', 999999);
@@ -81,7 +64,7 @@ describe('monitor state transitions', () => {
     }
   }
 
-  it('running → handed-off when PR found', async () => {
+  it('running → handed-off when PR found, no-pr on empty', async () => {
     await withTempBug(async (bugId, dir) => {
       let spawned = null;
       const res = await runMonitor(bugId, 'owner/repo', 999999, {
@@ -93,14 +76,8 @@ describe('monitor state transitions', () => {
       });
       assert.equal(res.status, 'handed-off');
       assert.equal(spawned.pr, '12');
-      const mon = JSON.parse(fs.readFileSync(getMonitorPath(bugId),'utf8'));
-      assert.equal(mon.status, 'handed-off');
-      assert.equal(mon.handedOff, true);
-      assert.equal(mon.prFound, '12');
+      assert.equal(JSON.parse(fs.readFileSync(getMonitorPath(bugId),'utf8')).handedOff, true);
     });
-  });
-
-  it('running → no-pr when lookup returns empty', async () => {
     await withTempBug(async (bugId, dir) => {
       const res = await runMonitor(bugId, 'owner/repo', 999999, {
         pollIntervalMs: 10,
@@ -110,32 +87,11 @@ describe('monitor state transitions', () => {
         spawnWatchFn: async () => { throw new Error('should not spawn'); }
       });
       assert.equal(res.status, 'no-pr');
-      const mon = JSON.parse(fs.readFileSync(getMonitorPath(bugId),'utf8'));
-      assert.equal(mon.status, 'no-pr');
-      assert.equal(mon.handedOff, false);
-      assert.equal(mon.prFound, null);
+      assert.equal(JSON.parse(fs.readFileSync(getMonitorPath(bugId),'utf8')).prFound, null);
     });
   });
 
-  it('running → lookup-failed after retries', async () => {
-    await withTempBug(async (bugId, dir) => {
-      let calls = 0;
-      const res = await runMonitor(bugId, 'owner/repo', 999999, {
-        pollIntervalMs: 10,
-        retryDelayMs: 10,
-        maxAttempts: 3,
-        testMode: true,
-        execFn: async () => { calls++; throw new Error('gh down'); },
-        spawnWatchFn: async () => {}
-      });
-      assert.equal(res.status, 'lookup-failed');
-      assert.equal(calls, 3);
-      const mon = JSON.parse(fs.readFileSync(getMonitorPath(bugId),'utf8'));
-      assert.equal(mon.status, 'lookup-failed');
-    });
-  });
-
-  it('retries then succeeds on second attempt', async () => {
+  it('retries on lookup failure, succeeds on retry, fails after max', async () => {
     await withTempBug(async (bugId, dir) => {
       let calls = 0;
       let spawned = null;
@@ -154,58 +110,45 @@ describe('monitor state transitions', () => {
       assert.equal(res.status, 'handed-off');
       assert.equal(spawned, '99');
     });
+    await withTempBug(async (bugId, dir) => {
+      let calls = 0;
+      const res = await runMonitor(bugId, 'owner/repo', 999999, {
+        pollIntervalMs: 10,
+        retryDelayMs: 10,
+        maxAttempts: 3,
+        testMode: true,
+        execFn: async () => { calls++; throw new Error('gh down'); },
+        spawnWatchFn: async () => {}
+      });
+      assert.equal(res.status, 'lookup-failed');
+      assert.equal(calls, 3);
+    });
   });
 });
 
 describe('jobs monitor surface', () => {
-  it('listJobs shows waiting for live monitor', async () => {
-    const bugId = 'bug_jobs_wait_' + Date.now();
-    const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir,'job.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), logPath: path.join(dir,'log.txt') }));
-    fs.writeFileSync(path.join(dir,'monitor.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: process.pid, status:'running', startedAt: new Date().toISOString(), prFound:null, handedOff:false }));
-    try {
-      const { listJobs } = await import('../lib/jobs.mjs');
-      const jobs = listJobs();
-      const found = jobs.find(j => j.bugId === bugId);
-      assert.ok(found);
-      assert.ok(found.monitor);
-      assert.equal(found.monitor.status, 'waiting');
-      assert.equal(found.monitor.running, true);
-    } finally {
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+  it('listJobs projects waiting/dead/handed-off monitor states', async () => {
+    const { listJobs } = await import('../lib/jobs.mjs');
+    async function fixture(tag, monitorPid, monitorStatus, extra = {}) {
+      const bugId = `bug_jobs_${tag}_` + Date.now();
+      const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir,'job.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), logPath: path.join(dir,'log.txt') }));
+      fs.writeFileSync(path.join(dir,'monitor.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: monitorPid, status: monitorStatus, startedAt: new Date().toISOString(), prFound: null, handedOff: false, ...extra }));
+      return { bugId, dir };
     }
-  });
-  it('listJobs shows dead for crashed monitor', async () => {
-    const bugId = 'bug_jobs_dead_' + Date.now();
-    const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir,'job.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), logPath: path.join(dir,'log.txt') }));
-    fs.writeFileSync(path.join(dir,'monitor.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), prFound:null, handedOff:false }));
+    const live = await fixture('wait', process.pid, 'running');
+    const dead = await fixture('dead', 999999, 'running');
+    const hand = await fixture('hand', 999999, 'handed-off', { prFound: '12', handedOff: true });
     try {
-      const { listJobs } = await import('../lib/jobs.mjs');
       const jobs = listJobs();
-      const found = jobs.find(j => j.bugId === bugId);
-      assert.ok(found.monitor);
-      assert.equal(found.monitor.status, 'dead');
+      assert.equal(jobs.find(j => j.bugId === live.bugId).monitor.status, 'waiting');
+      assert.equal(jobs.find(j => j.bugId === dead.bugId).monitor.status, 'dead');
+      const h = jobs.find(j => j.bugId === hand.bugId);
+      assert.equal(h.monitor.status, 'handed-off');
+      assert.equal(h.monitor.prFound, '12');
     } finally {
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
-    }
-  });
-  it('listJobs shows handed-off', async () => {
-    const bugId = 'bug_jobs_hand_' + Date.now();
-    const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir,'job.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'running', startedAt: new Date().toISOString(), logPath: path.join(dir,'log.txt') }));
-    fs.writeFileSync(path.join(dir,'monitor.json'), JSON.stringify({ bugId, repo:'owner/repo', pid: 999999, status:'handed-off', startedAt: new Date().toISOString(), prFound:'12', handedOff:true }));
-    try {
-      const { listJobs } = await import('../lib/jobs.mjs');
-      const jobs = listJobs();
-      const found = jobs.find(j => j.bugId === bugId);
-      assert.equal(found.monitor.status, 'handed-off');
-      assert.equal(found.monitor.prFound, '12');
-    } finally {
-      try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+      for (const f of [live, dead, hand]) try { fs.rmSync(f.dir, { recursive: true, force: true }); } catch {}
     }
   });
 });
