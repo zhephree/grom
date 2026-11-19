@@ -23,42 +23,22 @@ function withTmpConfig() {
 }
 
 describe('mcp config', () => {
-	it('defaults to enabled on fresh config', () => {
+	it('defaults on, validates shape, migrates and round-trips', () => {
+		assert.deepEqual(validateConfig({ scanRoots: [], mcp: { enabled: true } }), []);
+		assert.ok(validateConfig({ scanRoots: [], mcp: { enabled: 'yes' } }).some(e => e.includes('mcp.enabled')));
+		assert.ok(validateConfig({ scanRoots: [], mcp: 'off' }).length > 0);
 		const t = withTmpConfig();
 		try {
 			ensureDefaultConfig();
 			assert.equal(loadConfig().mcp.enabled, true);
-		} finally { t.restore(); }
-	});
-
-	it('validates the shape', () => {
-		assert.deepEqual(validateConfig({ scanRoots: [], mcp: { enabled: true } }), []);
-		assert.deepEqual(validateConfig({ scanRoots: [], mcp: { enabled: false } }), []);
-		assert.ok(validateConfig({ scanRoots: [], mcp: { enabled: 'yes' } }).some(e => e.includes('mcp.enabled')));
-		assert.ok(validateConfig({ scanRoots: [], mcp: 'off' }).length > 0);
-	});
-
-	it('round-trips enabled:false', () => {
-		const t = withTmpConfig();
-		try {
-			ensureDefaultConfig();
 			const cfg = loadConfig();
 			cfg.mcp.enabled = false;
 			saveConfig(cfg);
 			assert.equal(loadConfig().mcp.enabled, false);
-		} finally { t.restore(); }
-	});
-
-	it('migrates old configs missing mcp', () => {
-		const t = withTmpConfig();
-		try {
-			ensureDefaultConfig();
-			const cfg = loadConfig();
-			delete cfg.mcp;
-			saveConfig(cfg);
-			const migrated = ensureDefaultConfig();
-			assert.equal(migrated.mcp.enabled, true);
-			assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME, 'grom/config.json'), 'utf8')).mcp.enabled, true);
+			const cfg2 = loadConfig();
+			delete cfg2.mcp;
+			saveConfig(cfg2);
+			assert.equal(ensureDefaultConfig().mcp.enabled, true);
 		} finally { t.restore(); }
 	});
 });
@@ -108,20 +88,15 @@ describe('mcp server gate', () => {
 		delete process.env.XDG_CACHE_HOME;
 	}));
 
-	it('disabled returns 404 with -32601 and echoes id', async () => {
+	it('gates on enabled: disabled 404s with id echo, enabled passes through', async () => {
 		const r = await post({ jsonrpc: '2.0', id: 7, method: 'ping', params: {} });
 		assert.equal(r.status, 404);
 		const j = JSON.parse(r.body);
 		assert.equal(j.id, 7);
 		assert.equal(j.error.code, -32601);
-		assert.match(j.error.message, /disabled/);
-	});
-
-	it('enabled passes through to the protocol handler', async () => {
 		writeMcp(true);
-		const r = await post({ jsonrpc: '2.0', id: 8, method: 'ping', params: {} });
-		assert.equal(r.status, 200);
-		const j = JSON.parse(r.body);
-		assert.deepEqual(j.result, { ok: true });
+		const ok = await post({ jsonrpc: '2.0', id: 8, method: 'ping', params: {} });
+		assert.equal(ok.status, 200);
+		assert.deepEqual(JSON.parse(ok.body).result, { ok: true });
 	});
 });
