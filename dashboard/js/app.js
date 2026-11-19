@@ -47,6 +47,13 @@ export function render() {
 }
 
 function renderInner() {
+	// queue filter panel lives inside the queue card while queue renders —
+	// park it back outside #app before any other view's innerHTML wipes it.
+	if (S.view !== 'queue') {
+		const panel = document.getElementById('filterPanel');
+		const appEl = document.getElementById('app');
+		if (panel && appEl && appEl.contains(panel)) appEl.before(panel);
+	}
 	// When navigating to a new S.view/PR/bug/repo, start at top — don't preserve scroll from previous page (e.g. scrolled PR list → PR detail should not stay scrolled).
 	const navChanged =
 		S.view !== S._lastRenderView ||

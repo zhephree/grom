@@ -610,12 +610,12 @@ export function renderPRsList() {
 		!allFilteredSelected &&
 		all.some((pr) => S.bulkSelected.has(bulkKey(pr)));
 	let h =
-		'<div class="list-toolbar"><button class="btn" id="backBtn">← Queue</button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span><button class="btn btn--filter" id="prFilterBtn">Filter</button></div></div>';
+		'<div class="list-toolbar"><button class="btn" id="backBtn">← Queue</button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span></div></div>';
 	h += '<div class="list-wrap">';
 	if (S.globalRepo != null) h += `<div id="createPrSlot"></div>`;
 	h += '<div class="list-card">';
 	h +=
-		'<div class="list-head"><span class="filter-label">Open PRs</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option><option value="title_desc">Title Z→A</option><option value="status_asc">Status: worst first</option><option value="status_desc">Status: clean first</option></select></div></div>';
+		'<div class="list-head"><span class="filter-label">Open PRs</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option><option value="title_desc">Title Z→A</option><option value="status_asc">Status: worst first</option><option value="status_desc">Status: clean first</option></select><button class="btn btn--filter" id="prFilterBtn">Filter</button></div></div>';
 	// bulk action bar
 	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
 	h +=
@@ -883,6 +883,10 @@ export function renderPRsList() {
 	}
 	h += '</div></div>';
 	$app.innerHTML = h;
+	// filter panel sits between title header and bulk bar, next to its button
+	const prPanel = document.getElementById('prFilterPanel');
+	const prBulk = $app.querySelector('.list-card > .bulk-bar');
+	if (prPanel && prBulk) prBulk.before(prPanel);
 	document.getElementById('backBtn').addEventListener('click', () => {
 		S.view = 'queue';
 		pushUrl();

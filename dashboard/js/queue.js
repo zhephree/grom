@@ -481,13 +481,8 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	};
 }
 
-export function renderBugBulkBar() {
-	const wrap = document.getElementById('bugBulkBarWrap');
-	if (!wrap) return;
-	if (S.view !== 'queue' || !S.overview) {
-		wrap.innerHTML = '';
-		return;
-	}
+export function bugBulkBarHtml() {
+	if (S.view !== 'queue' || !S.overview) return '';
 	const all = getFilteredQueue();
 	const selectedCount = S.bulkSelectedBugs.size;
 	const filteredSelectedCount = all.filter((b) =>
@@ -497,7 +492,7 @@ export function renderBugBulkBar() {
 		all.length > 0 && all.every((b) => S.bulkSelectedBugs.has(b.id));
 	const someFilteredSelected =
 		!allFilteredSelected && all.some((b) => S.bulkSelectedBugs.has(b.id));
-	let h = '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
+	let h = '<div class="bulk-bar bulk-bar--queue' + (selectedCount ? ' is-active' : '') + '">';
 	if (S.globalRepo)
 		h += `<button class="btn primary btn--new-issue" id="newIssueBtn">+ New issue</button>`;
 	h += `<label class="bulk-select"><input type="checkbox" id="bugBulkSelectAll" ${allFilteredSelected ? 'checked' : ''}> <span class="strong">Select all</span> <span class="bulk-meta">· ${all.length} filtered · ${filteredSelectedCount} / ${selectedCount} selected</span></label>`;
@@ -516,7 +511,10 @@ export function renderBugBulkBar() {
 			'<span class="bulk-hint">tick bugs to close or reopen several at once — no deploy gate for bugs</span>';
 	}
 	h += '</div>';
-	wrap.innerHTML = h;
+	return h;
+}
+
+export function bindBugBulkBar() {
 	const newBtn = document.getElementById('newIssueBtn');
 	if (newBtn)
 		newBtn.addEventListener('click', async () => {
@@ -533,7 +531,11 @@ export function renderBugBulkBar() {
 		});
 	const allCb = document.getElementById('bugBulkSelectAll');
 	if (allCb) {
-		allCb.indeterminate = someFilteredSelected;
+		const all = getFilteredQueue();
+		const allFilteredSelected =
+			all.length > 0 && all.every((b) => S.bulkSelectedBugs.has(b.id));
+		allCb.indeterminate =
+			!allFilteredSelected && all.some((b) => S.bulkSelectedBugs.has(b.id));
 		allCb.addEventListener('change', () => {
 			if (allCb.checked) {
 				for (const b of all) S.bulkSelectedBugs.add(b.id);
@@ -853,13 +855,21 @@ export function renderQueue() {
 			]
 		: null;
 	const prevScrollY = window.scrollY;
-	renderBugBulkBar();
+	const bulkBarHtml = bugBulkBarHtml();
+	// filter panel is a live node with module-load bindings — sync it while
+	// attached, detach around each innerHTML rebuild, then re-place per path.
+	const filterPanel = document.getElementById('filterPanel');
 	const q = getFilteredQueue();
 	if (!S.overview.queue.length) {
+		syncFilterPanel();
+		filterPanel?.remove();
 		$app.innerHTML = `<div class="queue-empty"><div class="empty-card">No pending bugs — all clear.</div></div>`;
+		if (filterPanel) $app.before(filterPanel);
 		return;
 	}
 	if (!q.length) {
+		syncFilterPanel();
+		filterPanel?.remove();
 		if (S.globalRepo != null) {
 			const repoHasBugs = S.overview.queue.some(
 				(b) => b.repo === S.globalRepo,
@@ -872,11 +882,11 @@ export function renderQueue() {
 					.getElementById('clearFocusQueueBtn')
 					?.addEventListener('click', () => setGlobalRepo(null));
 			}
-			syncFilterPanel();
+			if (filterPanel) $app.before(filterPanel);
 			return;
 		}
 		$app.innerHTML = `<div class="queue-empty"><div class="empty-card">No bugs match filters — <button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button></div></div>`;
-		syncFilterPanel();
+		if (filterPanel) $app.before(filterPanel);
 		return;
 	}
 	// index PRs by bugId for quick lookup
@@ -932,7 +942,18 @@ export function renderQueue() {
       <div class="row-action row-action--queue">${hasPR ? `<button class="btn btn--pr" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}">PR #${hit.pr.number} →</button>` : scanActions}<button class="btn-review${isAutofix ? ' is-busy' : ''}" data-bug-open="${esc(b.id)}" ${isAutofix ? 'disabled title="autofix running — check jobs/logs"' : ''}>${hit ? `View bug →` : `Open →`}</button></div>
     </div>`;
 	}
-	$app.innerHTML = html;
+	filterPanel?.remove();
+	$app.innerHTML =
+		'<div class="list-wrap queue-wrap"><div class="list-card">' +
+		'<div class="list-head"><span class="filter-label">Queue</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><span class="ctrl-pill" id="queueSortPill">P1 → P3 · oldest</span><button class="btn btn--filter" id="filterBtn">Filter</button></div></div>' +
+		bulkBarHtml +
+		'<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none" title="Sort by status">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>' +
+		html +
+		'</div></div>';
+	const headEl = document.getElementById('tableHead');
+	const bulkEl = $app.querySelector('.list-card > .bulk-bar--queue');
+	if (filterPanel) (bulkEl ?? headEl ?? $app).before(filterPanel);
+	bindBugBulkBar();
 	bindQueueEvents();
 	bindBugBulkEvents();
 	syncFilterPanel();
