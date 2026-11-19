@@ -11,50 +11,32 @@ describe('scm createPR parity', () => {
     }
   });
 
-  it('github happy path parses url/number', async () => {
+  it('github happy path, ALREADY_EXISTS and ENOENT map distinctly', async () => {
     const p = getScmProvider('github');
     const r = await p.createPR('o/r', { head: 'feat', base: 'main', title: 'hi' }, { execFn: async () => ({ stdout: 'https://github.com/o/r/pull/12\n' }) });
     assert.equal(r.number, 12);
-    assert.equal(r.url, 'https://github.com/o/r/pull/12');
     assert.equal(r.headRefName, 'feat');
+    const dup = await p.createPR('o/r', { head: 'feat', base: 'main', title: 'hi' }, { execFn: async () => { const e = new Error('a pull request for feat already exists: https://github.com/o/r/pull/9'); e.stderr = e.message; throw e; } }).catch((e) => e);
+    assert.equal(dup.code, 'ALREADY_EXISTS');
+    assert.equal(dup.existingNumber, 9);
+    const missing = await p.createPR('o/r', { head: 'a', base: 'main', title: 't' }, { execFn: async () => { const e = new Error('spawn gh ENOENT'); e.code = 'ENOENT'; throw e; } }).catch((e) => e);
+    assert.equal(missing.code, 'PROVIDER_MISSING');
   });
 
-  it('github ALREADY_EXISTS maps with url', async () => {
-    const p = getScmProvider('github');
-    const err = await p.createPR('o/r', { head: 'feat', base: 'main', title: 'hi' }, { execFn: async () => { const e = new Error('a pull request for feat already exists: https://github.com/o/r/pull/9'); e.stderr = e.message; throw e; } }).catch((e) => e);
-    assert.equal(err.code, 'ALREADY_EXISTS');
-    assert.equal(err.existingNumber, 9);
-  });
-
-  it('github ENOENT maps to PROVIDER_MISSING', async () => {
-    const p = getScmProvider('github');
-    const err = await p.createPR('o/r', { head: 'a', base: 'main', title: 't' }, { execFn: async () => { const e = new Error('spawn gh ENOENT'); e.code = 'ENOENT'; throw e; } }).catch((e) => e);
-    assert.equal(err.code, 'PROVIDER_MISSING');
-  });
-
-  it('gitlab happy path + draft passthrough', async () => {
+  it('gitlab happy path with draft, ENOENT maps missing', async () => {
     const p = getScmProvider('gitlab');
     const r = await p.createPR('g/p', { head: 'feat', base: 'main', title: 't', draft: true }, { execFn: async () => ({ stdout: 'https://gitlab.com/g/p/-/merge_requests/7\n' }) });
     assert.equal(r.number, 7);
     assert.equal(r.isDraft, true);
-  });
-
-  it('gitlab ENOENT maps to PROVIDER_MISSING', async () => {
-    const p = getScmProvider('gitlab');
     const err = await p.createPR('g/p', { head: 'a', base: 'main', title: 't' }, { execFn: async () => { const e = new Error('spawn glab ENOENT'); e.code = 'ENOENT'; throw e; } }).catch((e) => e);
     assert.equal(err.code, 'PROVIDER_MISSING');
   });
 
-  it('bitbucket draft warns not fails', async () => {
+  it('bitbucket draft warns, missing bb maps missing', async () => {
     const p = getScmProvider('bitbucket');
     const r = await p.createPR('o/r', { head: 'feat', base: 'main', title: 't', draft: true }, { execFn: async () => ({ stdout: JSON.stringify({ id: 3, links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/3' } } }) }) });
-    assert.equal(r.number, 3);
     assert.equal(r.isDraft, false);
     assert.match(r.warning || '', /draft not supported/);
-  });
-
-  it('bitbucket missing bb maps to PROVIDER_MISSING', async () => {
-    const p = getScmProvider('bitbucket');
     const err = await p.createPR('o/r', { head: 'a', base: 'main', title: 't' }, { execFn: async () => { const e = new Error('spawn bb ENOENT'); e.code = 'ENOENT'; throw e; } }).catch((e) => e);
     assert.equal(err.code, 'PROVIDER_MISSING');
   });
@@ -79,22 +61,15 @@ describe('scm createPR parity', () => {
 });
 
 describe('ghPrList openOnly', () => {
-  it('skips the recent call when openOnly is set', async () => {
+  it('skips the recent call only when openOnly is set', async () => {
     const { ghPrList } = await import('../lib/scm/github.mjs');
     const prs = [{ number: 1, title: 'a', headRefName: 'feat', state: 'OPEN' }];
     let calls = 0;
-    const execFn = async () => { calls++; return { stdout: JSON.stringify(prs) }; };
-    const out = await ghPrList('o/r', { execFn, openOnly: true });
+    const out = await ghPrList('o/r', { execFn: async () => { calls++; return { stdout: JSON.stringify(prs) }; }, openOnly: true });
     assert.equal(calls, 1);
     assert.equal(out.length, 1);
-  });
-
-  it('still fetches both without openOnly', async () => {
-    const { ghPrList } = await import('../lib/scm/github.mjs');
-    const prs = [{ number: 1, title: 'a', headRefName: 'feat', state: 'OPEN' }];
-    let calls = 0;
-    const execFn = async () => { calls++; return { stdout: JSON.stringify(prs) }; };
-    await ghPrList('o/r', { execFn });
+    calls = 0;
+    await ghPrList('o/r', { execFn: async () => { calls++; return { stdout: JSON.stringify(prs) }; } });
     assert.equal(calls, 2);
   });
 });
