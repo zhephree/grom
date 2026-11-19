@@ -147,13 +147,7 @@ export function updateChrome() {
 	);
 	navStatsEl.classList.toggle('is-nonqueue', !isQueue);
 	document
-		.getElementById('queueControls')
-		.classList.toggle('is-hidden', !isQueue);
-	document
 		.getElementById('tableHead')
-		.classList.toggle('is-hidden', !isQueue);
-	document
-		.getElementById('bugBulkBarWrap')
 		?.classList.toggle('is-hidden', !isQueue);
 	document
 		.getElementById('queueFooter')

@@ -306,7 +306,7 @@ export function syncQueueSortHeaders() {
 			else arrow.textContent = ' \u25BC';
 		}
 	});
-	const pill = document.querySelector('#queueControls .ctrl-pill');
+	const pill = document.getElementById('queueSortPill');
 	if (pill) {
 		const labels = {
 			priority: 'P1 \u2192 P3 \u00B7 oldest',
@@ -794,7 +794,8 @@ export function syncPRFilterPanel() {
 	const linkedSel = document.getElementById('prFilterLinked');
 	if (linkedSel) linkedSel.value = S.prFilterState.linked;
 }
-document.getElementById('filterBtn')?.addEventListener('click', () => {
+document.addEventListener('click', (e) => {
+	if (!e.target.closest('#filterBtn')) return;
 	const panel = document.getElementById('filterPanel');
 	const isHidden = !panel.classList.contains('is-visible');
 	panel.classList.toggle('is-visible', isHidden);
@@ -865,8 +866,8 @@ document.getElementById('filterSort')?.addEventListener('change', (e) => {
 	}
 });
 
-document.getElementById('tableHead')?.addEventListener('click', (e) => {
-	const btn = e.target.closest('[data-sort-col]');
+document.addEventListener('click', (e) => {
+	const btn = e.target.closest('#tableHead [data-sort-col]');
 	if (!btn) return;
 	e.preventDefault();
 	setQueueSort(nextQueueSort(btn.dataset.sortCol));
