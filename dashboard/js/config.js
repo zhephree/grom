@@ -633,23 +633,30 @@ export function cfgScanningHtml() {
 	};
 	const limits = scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 };
 	const cats = scan.categories || {};
+	const CAT_DEFAULTS = {
+		'doc-drift': { enabled: true, schedule: 'diff-and-full', action: 'pr', minConfidence: 'medium' },
+		'dead-code': { enabled: true, schedule: 'full-only', action: 'pr', minConfidence: 'high' },
+		'security': { enabled: true, schedule: 'diff-and-full', action: 'issue', minConfidence: 'high' },
+		'a11y': { enabled: true, schedule: 'full-only', action: 'issue', minConfidence: 'medium' },
+		'defects': { enabled: false, schedule: 'off', action: 'issue', minConfidence: 'high' },
+	};
 	function catRow(k, meta) {
-		const v = cats[k] || {
-			enabled: k === 'doc-drift',
-			schedule: k === 'doc-drift' ? 'diff-and-full' : 'full-only',
-			action: k === 'doc-drift' ? 'pr' : 'pr',
-		};
-		const action = v.action || (k === 'doc-drift' ? 'pr' : 'pr');
+		const d = CAT_DEFAULTS[k] || { enabled: false, schedule: 'off', action: 'issue' };
+		const v = cats[k] || d;
+		const action = v.action || d.action;
 		return `<tr><td class="config__table-cell"><span class="mono config__category-name">${esc(k)}</span><div class="meta config__category-desc">${esc(meta.desc)}</div></td><td class="config__table-cell--center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" aria-label="Enable scan category ${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="config__table-cell"><select data-scan-cat-schedule="${esc(k)}" class="config-input config__table-select"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="config__table-cell"><select data-scan-cat-action="${esc(k)}" class="config-input config__table-select"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
 	}
 	const catRows = [
 		['doc-drift', { label: 'Doc drift', desc: 'README vs code' }],
 		['dead-code', { label: 'Dead code', desc: 'Unused exports' }],
+		['security', { label: 'Security', desc: 'Vulns + secrets' }],
+		['a11y', { label: 'A11y', desc: 'Alt, labels, ARIA' }],
+		['defects', { label: 'Defects', desc: 'Logic bugs (LLM, opt-in)' }],
 	]
 		.map(([k, meta]) => catRow(k, meta))
 		.join('');
 	const extraCats = Object.keys(cats)
-		.filter((k) => !['doc-drift', 'dead-code'].includes(k))
+		.filter((k) => !['doc-drift', 'dead-code', 'security', 'a11y', 'defects'].includes(k))
 		.map((k) => {
 			const v = cats[k];
 			const action = v.action || 'issue';
@@ -659,7 +666,7 @@ export function cfgScanningHtml() {
 	function advRow(k, labelHtml) {
 		const v = cats[k] || {};
 		const minConf =
-			v.minConfidence || (k === 'doc-drift' ? 'medium' : 'high');
+			v.minConfidence || (CAT_DEFAULTS[k]?.minConfidence || 'medium');
 		const vModel = v.verifierModel || '';
 		const vBatch = v.verifierBatch !== false;
 		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell"><select data-scan-cat-minconf="${esc(k)}" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" class="config-input config__table-input"></td><td class="config__table-cell"><select data-scan-cat-vbatch="${esc(k)}" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
@@ -673,8 +680,20 @@ export function cfgScanningHtml() {
 			'dead-code',
 			`<span class="mono config__category-name">dead-code</span>`,
 		],
+		[
+			'security',
+			`<span class="mono config__category-name">security</span>`,
+		],
+		[
+			'a11y',
+			`<span class="mono config__category-name">a11y</span>`,
+		],
+		[
+			'defects',
+			`<span class="mono config__category-name">defects</span>`,
+		],
 		...Object.keys(cats)
-			.filter((k) => !['doc-drift', 'dead-code'].includes(k))
+			.filter((k) => !['doc-drift', 'dead-code', 'security', 'a11y', 'defects'].includes(k))
 			.map((k) => [
 				k,
 				`<span class="mono config__table-key">${esc(k)}</span>`,
@@ -1064,7 +1083,7 @@ export function cfgRepoDetailHtml(repo) {
 			'doc-drift',
 			'dead-code',
 			...Object.keys(globalCats).filter(
-				(k) => !['doc-drift', 'dead-code'].includes(k),
+				(k) => !['doc-drift', 'dead-code', 'security', 'a11y', 'defects'].includes(k),
 			),
 		];
 		// also include any per-repo custom categories

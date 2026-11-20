@@ -24,6 +24,19 @@ describe('dashboard bug view init order', () => {
   });
 });
 
+// Scan lifecycle (2026-11-20): staged findings showed "Lifecycle · Closed"
+// with a Reopen button, and reopen wrote status 'open' — a state the queue
+// never lists — so the bug vanished from the queue and direct URLs 404d.
+// Static pins: scan-closed must be the fixed/dismissed set, and reopen must
+// restore the queue-visible 'staged' state (covered live in
+// test/bug-close-reopen.test.mjs).
+describe('dashboard scan lifecycle states', () => {
+  it('staged scan findings are not closed', () => {
+    assert.match(JS, /\['fixed', 'dismissed', 'closed', 'resolved'\]\.includes\(_bugStatus\)/);
+    assert.ok(!JS.includes("_bugStatus !== 'open' && _bugStatus !== 'pending'"), 'old inverted scan check must stay gone');
+  });
+});
+
 // Split close button (2026-11-09 cleanup): one continuous outer ring like
 // every other .btn.primary, halves meeting at a single dimensional groove
 // (engraved rule + highlight) instead of overlapped double borders.

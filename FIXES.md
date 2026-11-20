@@ -2,6 +2,16 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-20 — scan reopen wrote status 'open', orphaning the finding from queue and direct URLs
+
+A staged `scan-a11y-*` finding showed "Lifecycle · Closed" with a Reopen button. Clicking Reopen made it vanish: gone from the queue, direct URL won't load.
+
+Two compounding causes. `dashboard/js/bug-detail.js` computed `_isClosedBug` for scan as `status !== 'open' && !== 'pending'`, so `staged` — the active queue state — rendered as closed. And `reopenBugAndIssues` in `lib/close.mjs` wrote status `'open'`, which isn't a scan state at all: `lib/overview.mjs` only queues `staged`/`promoted`, and bug-detail resolves from `pendingBugs`/`queue`, so an `'open'` finding is invisible everywhere. `test/bug-close-reopen.test.mjs` even asserted the buggy value.
+
+Fixed: reopen writes `'staged'`; scan-closed is now the `fixed/dismissed/closed/resolved` set; overview also accepts legacy `'open'` as staged so already-orphaned findings reappear until their next close/reopen normalizes them. Recovered the reporter's finding through the fixed reopen path (`staged`). Regression: reopen assertion flipped to `'staged'` plus a static pin in `test/dashboard-bug.test.mjs` that the scan-closed check stays the fixed/dismissed set. Full suite 522 pass / 0 fail.
+
+Also fixed while here (introduced by the GROM-35/36 branch, same inconsistency): `lib/cmd/scan.mjs` hardcoded `doc-drift`/`dead-code` as the detector list while `daemon.mjs` already routes `security`/`a11y` through detectors — `DETECTOR_CATEGORIES` is now exported from the daemon and shared. Left alone: dry-run messages reference `grom scan reopen`, which doesn't exist as a subcommand — worth either adding it or rewording, separate change.
+
 ## 2026-11-18 — single-PR endpoint imported deriveCi from a module that never exported it (found during grom-51)
 
 `GET /api/prs/:owner/:repo/:n` in `lib/server.mjs` destructured `deriveCi` from `./scm/base.mjs`, which only exports `prLinkedIssueIds`/`prLinkedBugId`/`isTransientMergeError` (the real `deriveCi` lives in `lib/scm/github.mjs` and as a method on `GithubScm`). The import threw on every request, the surrounding `try{}` swallowed it, and `v.ci` stayed whatever raw `gh pr view` returned — which has no `ci` field at all. So the live CI poll (`refreshCiState` in `dashboard/js/pr-detail.js`) compared `undefined` against its base and could miss transitions the overview already knew about.

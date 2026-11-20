@@ -824,12 +824,13 @@ export async function renderBug() {
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const _isAutofixing = S.autofixRunning.has(bug.id);
 	const _bugStatus = String(bug.status || bug.state || 'open').toLowerCase();
-	// Scan findings keep their own lifecycle (staged/promoted) — only real
-	// issue sources use the GROM-42 terminal set.
+	// Scan findings keep their own lifecycle (staged/promoted/pr-open are
+	// the active states) — only fixed/dismissed (and aliases) are closed.
+	// Only real issue sources use the GROM-42 terminal set.
 	const _isClosedBug =
 		bug.status != null &&
 		(isScanBug
-			? _bugStatus !== 'open' && _bugStatus !== 'pending'
+			? ['fixed', 'dismissed', 'closed', 'resolved'].includes(_bugStatus)
 			: isTerminalStatus(_bugStatus));
 	const _autoFixBtnHtml = _isAutofixing
 		? `<button class="btn af-btn is-busy" id="autoFixBtn" disabled title="Autofix is running"><span class="spinner"></span> Autofixing…</button>`
