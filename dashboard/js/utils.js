@@ -306,20 +306,37 @@ export function reviewBadgeHtml(decision) {
 }
 export function normalizeMergeConfigClient(v) {
 	if (v == null || v === '')
-		return { strategy: 'squash', blockOnChangesRequested: false };
+		return {
+			strategy: 'squash',
+			blockOnChangesRequested: false,
+			autoMergeRisk: 'off',
+		};
 	if (typeof v === 'string')
 		return {
 			strategy: ['squash', 'merge', 'rebase'].includes(v) ? v : 'squash',
 			blockOnChangesRequested: false,
+			autoMergeRisk: 'off',
 		};
-	if (typeof v === 'object')
+	if (typeof v === 'object') {
+		const rawRisk =
+			v.autoMergeRisk != null
+				? String(v.autoMergeRisk).trim().toLowerCase()
+				: 'off';
 		return {
 			strategy: ['squash', 'merge', 'rebase'].includes(v.strategy)
 				? v.strategy
 				: 'squash',
 			blockOnChangesRequested: !!v.blockOnChangesRequested,
+			autoMergeRisk: ['off', 'low', 'medium', 'high'].includes(rawRisk)
+				? rawRisk
+				: 'off',
 		};
-	return { strategy: 'squash', blockOnChangesRequested: false };
+	}
+	return {
+		strategy: 'squash',
+		blockOnChangesRequested: false,
+		autoMergeRisk: 'off',
+	};
 }
 export function getMergeCfg(repo) {
 	try {
@@ -328,7 +345,11 @@ export function getMergeCfg(repo) {
 		if (per != null && per !== '') return normalizeMergeConfigClient(per);
 		return normalizeMergeConfigClient(cfg.defaults?.merge);
 	} catch {
-		return { strategy: 'squash', blockOnChangesRequested: false };
+		return {
+			strategy: 'squash',
+			blockOnChangesRequested: false,
+			autoMergeRisk: 'off',
+		};
 	}
 }
 export function closeResultSummaryHtml(cr) {

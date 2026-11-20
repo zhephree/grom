@@ -29,13 +29,13 @@
     "prGenerateModel": null,
     "issueGenerateModel": null,
     "autofixTimeout": "15m",
-    "merge": {"blockOnChangesRequested": false},
+    "merge": {"blockOnChangesRequested": false, "autoMergeRisk": "off"},
     "includeScmIssues": false,
     "includeGromIssues": true,
     "issueSync": {"mode": "local", "repo": null, "intervalMinutes": 15}
   },
   "_comment_includeScmIssues": "defaults.includeScmIssues (default false) also pulls orphan SCM-host issues (github/forgejo) when bugs != scm — e.g. bugs=detail + scm=github surfaces user-filed GitHub issues; mirrors already linked from detail are suppressed",
-  "_comment_merge": "defaults.merge.blockOnChangesRequested (default false) optionally blocks merges on CHANGES_REQUESTED reviews; force/--force still overrides. repos[].merge accepts a strategy string (squash|merge|rebase) or {strategy, blockOnChangesRequested}",
+  "_comment_merge": "defaults.merge.blockOnChangesRequested (default false) optionally blocks merges on CHANGES_REQUESTED reviews; force/--force still overrides. defaults.merge.autoMergeRisk (default off) auto-merges scan PRs at/below threshold (low = low only, medium = low+medium, high = all; pending queues until green, bitbucket unsupported). repos[].merge accepts a strategy string (squash|merge|rebase) or {strategy, blockOnChangesRequested, autoMergeRisk}",
   "repos": {
     "myco/forgejo-app": {
       "path": "~/code/forgejo-app",
