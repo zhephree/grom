@@ -280,17 +280,17 @@ input.config-input {
 }
 
 /* generated fallbacks — exact declarations moved from inline style="" */
-.x-config-01 {
+.config__load-error {
 	background: var(--red-50);
 	border-radius: 8px;
 	border: 1px solid var(--red-200);
 	color: var(--banner-error-text-color);
 	padding: 10px;
 }
-.x-config-02 {
+.config__modal-title {
 	margin: 0 0 8px;
 }
-.x-config-03 {
+.config__validation-errors {
 	background: var(--red-50);
 	border-radius: 8px;
 	border: 1px solid var(--red-200);
@@ -298,7 +298,7 @@ input.config-input {
 	font-size: 12px;
 	padding: 10px;
 }
-.x-config-04 {
+.config__focus-banner {
 	background: var(--black);
 	border-radius: 8px;
 	border: 1px solid var(--black);
@@ -306,145 +306,145 @@ input.config-input {
 	font-size: 12px;
 	padding: 10px;
 }
-.x-config-05 {
+.config__focus-repo {
 	font-weight: 700;
 }
-.x-config-06 {
+.config__table-cell {
 	padding: var(--config-table-cell-padding);
 	line-height: 1.4;
 }
-.x-config-07 {
+.config__category-name {
 	font-size: 12px;
 	font-weight: 700;
 }
-.x-config-08 {
+.config__category-desc {
 	font-size: 10px;
 }
-.x-config-09 {
+.config__table-cell--center {
 	padding: var(--config-table-cell-padding);
 	text-align: center;
 	line-height: 1.4;
 }
-.x-config-10 {
+.config__table-select {
 	font-size: 11px;
 	margin: 0;
 	padding: 4px 8px;
 }
-.x-config-11 {
+.config__table-input {
 	font-size: 11px;
 	margin: 0;
 	padding: 4px 6px;
 }
-.x-config-12 {
+.config__table-key {
 	font-size: 12px;
 }
-.x-config-13 {
+.config__card-hint {
 	font-size: 11px;
 	margin-bottom: 6px;
 }
-.x-config-14 {
+.config__textarea--tall {
 	min-height: 70px;
 	resize: vertical;
 }
-.x-config-15 {
+.config__card--spaced {
 	margin-top: 20px;
 }
-.x-config-16 {
+.config__card-desc {
 	font-size: 11px;
 	margin-bottom: 10px;
 }
-.x-config-17 {
+.config__toggle-row {
 	align-items: center;
 	display: flex;
 	gap: 10px;
 	margin-bottom: 10px;
 }
-.x-config-18 {
+.config__toggle-label {
 	font-size: 13px;
 	font-weight: 600;
 }
-.x-config-19 {
+.config__toggle-note {
 	font-size: 11px;
 	margin-left: auto;
 }
-.x-config-20 {
+.config__inline-field {
 	display: inline-block;
 	margin: 0 0 0 6px;
 	width: 80px;
 }
-.x-config-21 {
+.config__grid--2col {
 	display: grid;
 	gap: var(--config-grid-gap);
 	grid-template-columns: 1fr 1fr;
 }
-.x-config-22 {
+.config__textarea--short {
 	min-height: 60px;
 }
-.x-config-23 {
+.config__grid--2col-spaced {
 	display: grid;
 	gap: var(--config-grid-gap);
 	grid-template-columns: 1fr 1fr;
 	margin-top: 8px;
 }
-.x-config-24 {
+.config__textarea--ignore {
 	min-height: 56px;
 }
-.x-config-25 {
+.config__field-note {
 	font-size: 10px;
 	margin-top: 4px;
 }
-.x-config-26 {
+.config__grid--2col-roomy {
 	display: grid;
 	gap: var(--config-grid-gap);
 	grid-template-columns: 1fr 1fr;
 	margin-top: 10px;
 }
-.x-config-27 {
+.config__section--spaced {
 	margin-top: 16px;
 }
-.x-config-28 {
+.config__table-title {
 	font-size: 12px;
 	margin: 0 0 6px;
 }
-.x-config-29 {
+.config__table {
 	border-collapse: collapse;
 	border-radius: 8px;
 	border: 1px solid var(--border-default);
 	overflow: hidden;
 	width: 100%;
 }
-.x-config-30 {
+.config__table-head-row {
 	background: var(--surface-muted-background);
 }
-.x-config-31 {
+.config__table-head {
 	font-size: 11px;
 	padding: var(--config-table-cell-padding);
 	text-align: left;
 	line-height: 1.4;
 }
-.x-config-32 {
+.config__table-head--center {
 	font-size: 11px;
 	padding: var(--config-table-cell-padding);
 	text-align: center;
 	line-height: 1.4;
 }
-.x-config-33 {
+.config__table-note {
 	font-size: 10px;
 	margin-top: 6px;
 }
-.x-config-34 {
+.config__hint {
 	font-size: 11px;
 	margin-top: 4px;
 }
-.x-config-35 {
+.config__token-input {
 	flex: 1;
 }
-.x-config-36 {
+.config__token-generate {
 	font-size: 11px;
 	padding: 6px 10px;
 	white-space: nowrap;
 }
-.x-config-37 {
+.config__token-clear {
 	align-items: center;
 	color: var(--text-muted);
 	display: flex;
@@ -452,18 +452,18 @@ input.config-input {
 	gap: 4px;
 	white-space: nowrap;
 }
-.x-config-38 {
+.config__token-set {
 	color: var(--green-600);
 }
-.x-config-39 {
+.config__placeholder-item {
 	display: inline-block;
 	margin-right: 14px;
 }
-.x-config-40 {
+.config__notify-desc {
 	font-size: 11px;
 	margin-bottom: 8px;
 }
-.x-config-41 {
+.config__code-note {
 	background: var(--surface-muted-background);
 	border-radius: 8px;
 	border: 1px solid var(--gray-100);
@@ -481,17 +481,17 @@ input.config-input {
 	min-height: 44px;
 }
 /* grid children must shrink or long model IDs push the page wider */
-.x-config-21 > div,
-.x-config-23 > div,
-.x-config-26 > div,
-.x-config-43 > div,
-.x-config-48 > div,
-.x-config-69 > div,
-.x-config-86 > div,
-.x-config-86 > .config-card {
+.config__grid--2col > div,
+.config__grid--2col-spaced > div,
+.config__grid--2col-roomy > div,
+.config__webhook-grid > div,
+.config__grid--1-2 > div,
+.config__repo-select-grid > div,
+.config__automation-grid > div,
+.config__automation-grid > .config-card {
 	min-width: 0;
 }
-.x-config-42 {
+.config__notify-current {
 	background: var(--surface-muted-background);
 	border-radius: 8px;
 	border: 1px solid var(--gray-100);
@@ -499,56 +499,56 @@ input.config-input {
 	font-size: 11px;
 	padding: 8px 10px;
 }
-.x-config-43 {
+.config__webhook-grid {
 	display: grid;
 	gap: 8px;
 	grid-template-columns: 1fr 1fr;
 	margin-top: 8px;
 }
-.x-config-44 {
+.config__raw-json {
 	min-height: 90px;
 }
-.x-config-45 {
+.config__sub-note {
 	font-size: 11px;
 	margin-top: 6px;
 }
-.x-config-46 {
+.config__inline-row {
 	align-items: center;
 	display: flex;
 	gap: 8px;
 	margin-top: 10px;
 }
-.x-config-47 {
+.config__input--active {
 	border-color: var(--black);
 	color: var(--black);
 }
-.x-config-48 {
+.config__grid--1-2 {
 	display: grid;
 	gap: 10px;
 	grid-template-columns: 1fr 2fr;
 }
-.x-config-49 {
+.config__textarea--args {
 	min-height: 60px;
 	resize: vertical;
 }
-.x-config-50 {
+.config__repos-empty {
 	color: var(--text-muted);
 	padding: 24px;
 	text-align: center;
 }
-.x-config-51 {
+.config__repo-input {
 	display: inline-block;
 	max-width: 280px;
 }
-.x-config-52 {
+.config__repo-add-btn {
 	margin-left: 8px;
 }
-.x-config-53 {
+.config__repos-no-match {
 	color: var(--text-muted);
 	padding: 20px;
 	text-align: center;
 }
-.x-config-54 {
+.config__pill--muted {
 	border-radius: 999px;
 	border: 1px solid var(--border-default);
 	color: var(--text-faint);
@@ -556,17 +556,17 @@ input.config-input {
 	font-size: 11px;
 	padding: 2px 7px;
 }
-.x-config-55 {
+.config__repo-name {
 	flex: 1;
 	font-size: 13px;
 	font-weight: 700;
 }
-.x-config-55--ellipsis {
+.config__repo-name--ellipsis {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.x-config-56 {
+.config__repo-path {
 	color: var(--text-muted);
 	font-size: 11px;
 	max-width: 200px;
@@ -574,17 +574,17 @@ input.config-input {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.x-config-57 {
+.config__focus-hint {
 	color: var(--text-muted);
 	font-size: 10px;
 	margin-top: 6px;
 }
-.x-config-58 {
+.config__repos-card {
 	overflow: hidden;
 	padding: 0;
 	gap: 0;
 }
-.x-config-59 {
+.config__repos-head {
 	align-items: center;
 	border-bottom: 1px solid var(--border-default);
 	display: flex;
@@ -592,36 +592,36 @@ input.config-input {
 	gap: 8px;
 	padding: 10px 12px;
 }
-.x-config-60 {
+.config__repos-count {
 	font-family: var(--font-sans);
 	font-size: 14px;
 	font-weight: 700;
 	color: var(--text-primary);
 }
-.x-config-61 {
+.config__repos-search {
 	margin: 0 0 0 auto;
 	max-width: 220px;
 }
-.x-config-62 {
+.config__repo-missing {
 	font-size: 12px;
 	margin-bottom: 8px;
 }
-.x-config-63 {
+.config__repo-detail-head {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
 	margin-bottom: 2px;
 }
-.x-config-64 {
+.config__repo-nav-btn {
 	font-size: 12px;
 	padding: 5px 11px;
 }
-.x-config-65 {
+.config__repo-detail-name {
 	font-size: 14px;
 	font-weight: 700;
 }
-.x-config-66 {
+.config__link-row {
 	align-items: center;
 	cursor: pointer;
 	display: flex;
@@ -630,18 +630,18 @@ input.config-input {
 	margin-left: auto;
 	user-select: none;
 }
-.x-config-67 {
+.config__deploy-fields {
 	display: grid;
 	gap: 8px;
 	margin-top: 8px;
 }
-.x-config-68 {
+.config__deploy-hint {
 	color: var(--text-faint);
 	font-family: Space Grotesk;
 	font-size: 10px;
 	margin-top: 4px;
 }
-.x-config-69 {
+.config__repo-select-grid {
 	border-top: 1px solid var(--gray-100);
 	display: grid;
 	gap: 10px;
@@ -649,13 +649,13 @@ input.config-input {
 	margin-top: 8px;
 	padding-top: 8px;
 }
-.x-config-70 {
+.config__field-error {
 	color: var(--red-600);
 	display: none;
 	font-size: 11px;
 	margin-top: 4px;
 }
-.x-config-71 {
+.config__scan-override {
 	background: var(--surface-muted-background);
 	border-radius: 8px;
 	border: 1px solid var(--border-default);
@@ -665,50 +665,50 @@ input.config-input {
 	flex-direction: column;
 	gap: var(--config-card-gap);
 }
-.x-config-71 > .x-config-72 {
+.config__scan-override > .config__scan-override-title {
 	margin-bottom: 0;
 }
-.x-config-71 > .x-config-23,
-.x-config-71 > .x-repo-13,
-.x-config-71 > .x-config-33 {
+.config__scan-override > .config__grid--2col-spaced,
+.config__scan-override > .repo__section--spaced,
+.config__scan-override > .config__table-note {
 	margin-top: 0;
 }
-.x-config-72 {
+.config__scan-override-title {
 	font-size: 12px;
 	margin: 0 0 8px;
 }
-.x-config-73 {
+.config__per-repo-head {
 	font-size: 10px;
 	padding: var(--config-table-cell-padding--compact);
 	text-align: left;
 	line-height: 1.4;
 }
-.x-config-74 {
+.config__per-repo-head--center {
 	font-size: 10px;
 	padding: var(--config-table-cell-padding--compact);
 	text-align: center;
 	line-height: 1.4;
 }
-.x-config-75 {
+.config__per-repo-cell {
 	padding: var(--config-table-cell-padding--compact);
 	line-height: 1.4;
 }
-.x-config-76 {
+.config__per-repo-cell--center {
 	padding: var(--config-table-cell-padding--compact);
 	text-align: center;
 	line-height: 1.4;
 }
-.x-config-77 {
+.config__per-repo-select {
 	font-size: 11px;
 	margin: 0;
 	padding: 3px 6px;
 }
-.x-config-78 {
+.config__save-out {
 	color: var(--text-muted);
 	font-size: 11px;
 	margin-top: 6px;
 }
-.x-config-79 {
+.config__raw-banner {
 	background: var(--amber-50);
 	border-radius: 8px;
 	border: 1px solid var(--amber-200);
@@ -718,22 +718,22 @@ input.config-input {
 	margin-bottom: 8px;
 	padding: 8px;
 }
-.x-config-80 {
+.config__raw-textarea {
 	min-height: 90px;
 	resize: vertical;
 }
-.x-config-81 {
+.config__save-label {
 	font-size: 12px;
 	font-weight: 600;
 }
-.x-config-82 {
+.config__save-discard {
 	background: transparent;
 	border-color: rgba(255, 255, 255, 0.35);
 	color: var(--white);
 	font-size: 12px;
 	padding: 5px 11px;
 }
-.x-config-83 {
+.config__save-confirm {
 	background: var(--white);
 	border-color: var(--white);
 	color: var(--black);
@@ -741,12 +741,12 @@ input.config-input {
 	margin-left: auto;
 	padding: 5px 12px;
 }
-.x-config-84 {
+.config__save-hint {
 	font-size: 11px;
 	margin-left: 8px;
 	opacity: 0.7;
 }
-.x-config-85 {
+.config__apply-note {
 	background: var(--red-50);
 	border-radius: 8px;
 	border: 1px solid var(--red-200);
@@ -768,7 +768,7 @@ input.config-input {
 .is-faded {
 	opacity: 0.4;
 }
-.x-config-86 {
+.config__automation-grid {
 	display: grid;
 	gap: var(--config-grid-gap);
 	grid-template-columns: 1fr 1fr;

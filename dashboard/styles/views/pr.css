@@ -1024,7 +1024,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	border-bottom: 1px solid var(--border-default);
 }
 /* diff lives in a card like Description/Conversation — the card carries the
-   spacing, so the head is just a header (same pattern as .x-pr-29) */
+   spacing, so the head is just a header (same pattern as .pr-detail__desc-head) */
 .diff-card {
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
@@ -1212,18 +1212,18 @@ the white-button hover (light bg, dark text) in both themes. */
 }
 
 /* generated fallbacks — exact declarations moved from inline style="" */
-.x-pr-01 {
+.pr__bulk-modal {
 	padding: 16px;
 }
-.x-pr-02 {
+.pr__bulk-title {
 	margin: 0 0 4px;
 }
-.x-pr-03 {
+.pr__bulk-meta {
 	color: var(--text-muted);
 	font-size: 11px;
 	margin-bottom: 8px;
 }
-.x-pr-04 {
+.pr__bulk-list {
 	border-radius: 8px;
 	border: 1px solid var(--border-default);
 	margin-bottom: 12px;
@@ -1231,72 +1231,72 @@ the white-button hover (light bg, dark text) in both themes. */
 	overflow: auto;
 	overflow: hidden;
 }
-.x-pr-05 {
+.pr__spinner--sm {
 	border-width: 2px;
 	height: 12px;
 	width: 12px;
 }
-.x-pr-06 {
+.pr__bulk-results {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 }
-.x-pr-07 {
+.pr__bulk-result--ok {
 	align-items: center;
 	color: var(--green-600);
 	display: flex;
 	gap: 8px;
 }
-.x-pr-08 {
+.pr__small-text {
 	font-size: 11px;
 }
-.x-pr-09 {
+.pr__bulk-result--err {
 	align-items: center;
 	color: var(--red-600);
 	display: flex;
 	gap: 8px;
 }
-.x-pr-10 {
+.pr__bulk-summary {
 	color: var(--text-muted);
 	font-size: 11px;
 	margin-top: 10px;
 }
-.x-pr-11 {
+.pr__error-text {
 	color: var(--red-600);
 }
-.x-pr-12 {
+.pr__filter-col {
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
 	min-width: 110px;
 }
-.x-pr-13 {
+.pr-detail__empty {
 	padding: 40px;
 	text-align: center;
 }
-.x-pr-17 {
+.pr-detail__toolbar-push {
 	margin-left: auto;
 }
-.x-pr-18 {
+.pr-detail__header {
 	background: var(--surface-background);
 	border-bottom: 1px solid var(--border-default);
 	display: flex;
 	gap: 16px;
 	padding: 20px 28px 18px;
 }
-.x-pr-19 {
+.pr-detail__header-main {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
 	gap: 10px;
 }
-.x-pr-20 {
+.pr-detail__header-meta {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
 }
-.x-pr-21 {
+.pr-detail__repo-pill {
 	align-items: center;
 	background: var(--button-primary-background-color);
 	border-radius: 999px;
@@ -1309,19 +1309,19 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 6px;
 	padding: 5px 12px;
 }
-.x-pr-22 {
+.pr-detail__repo-dot {
 	background: var(--button-primary-text-color);
 	border-radius: 999px;
 	height: 6px;
 	width: 6px;
 }
-.x-pr-23 {
+.pr-detail__branch-meta {
 	color: var(--text-muted);
 	font-family: JetBrains Mono;
 	font-size: 11px;
 	font-weight: 500;
 }
-.x-pr-24 {
+.pr-detail__linked-badge {
 	background: var(--surface-raised-background);
 	border-radius: 6px;
 	border: 1px solid var(--border-default);
@@ -1331,14 +1331,14 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-weight: 600;
 	padding: 2px 6px;
 }
-.x-pr-25 {
+.pr__link {
 	color: var(--link-color);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 600;
 	text-decoration: none;
 }
-.x-pr-27 {
+.pr-detail__title {
 	color: var(--text-primary);
 	font-family: Space Grotesk;
 	font-size: 20px;
@@ -1346,14 +1346,14 @@ the white-button hover (light bg, dark text) in both themes. */
 	letter-spacing: -0.03em;
 	line-height: 26px;
 }
-.x-pr-28 {
+.pr-detail__desc-card {
 	background: var(--surface-background);
 	border-radius: 12px;
 	border: 1px solid var(--border-default);
 	margin: 16px 20px 0;
 	overflow: hidden;
 }
-.x-pr-29 {
+.pr-detail__desc-head {
 	align-items: center;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
@@ -1361,31 +1361,31 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 10px;
 	padding: 10px 14px;
 }
-.x-pr-30 {
+.pr__muted-text {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 500;
 }
-.x-pr-31 {
+.pr-detail__desc-actions {
 	align-items: center;
 	display: flex;
 	gap: 6px;
 	margin-left: auto;
 }
-.x-pr-32 {
+.pr-detail__raw-link {
 	color: var(--link-color);
 	font-size: 11px;
 	font-weight: 500;
 }
-.x-pr-33 {
+.pr-detail__section-label {
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
-.x-pr-34 {
+.pr__pill--success {
 	background: var(--green-50);
 	border-radius: 999px;
 	border: 1px solid var(--green-200);
@@ -1394,7 +1394,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-size: 11px;
 	padding: 2px 7px;
 }
-.x-pr-35 {
+.pr__pill--danger {
 	background: var(--red-50);
 	border-radius: 999px;
 	border: 1px solid var(--red-200);
@@ -1403,10 +1403,10 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-size: 11px;
 	padding: 2px 7px;
 }
-.x-pr-36 {
+.pr-detail__diff-wrap {
 	padding: 0;
 }
-.x-pr-37 {
+.pr__loading-row {
 	align-items: center;
 	color: var(--text-faint);
 	display: flex;
@@ -1415,40 +1415,40 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 10px;
 	padding: 20px;
 }
-.x-pr-38 {
+.pr__spinner {
 	border-width: 2px;
 	height: 14px;
 	width: 14px;
 }
-.x-pr-39 {
+.pr-detail__check-link {
 	color: var(--link-color);
 	font-family: JetBrains Mono;
 	font-size: 11px;
 	font-weight: 500;
 	text-decoration: none;
 }
-.x-pr-40 {
+.pr__mono-text {
 	color: var(--text-primary);
 	font-family: JetBrains Mono;
 	font-size: 11px;
 	font-weight: 500;
 }
-.x-pr-41 {
+.pr-detail__more-row {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	text-align: center;
 }
-.x-pr-42 {
+.pr__more-link {
 	color: var(--link-color);
 }
-.x-pr-43 {
+.pr-detail__logs-wrap {
 	color: var(--banner-error-text-color);
 	font-family: Space Grotesk;
 	font-size: 10px;
 	text-align: center;
 }
-.x-pr-46 {
+.pr-detail__autofix-note {
 	background: var(--amber-50);
 	border-radius: 8px;
 	border: 1px solid var(--amber-200);
@@ -1456,14 +1456,14 @@ the white-button hover (light bg, dark text) in both themes. */
 	margin-top: 8px;
 	padding: 8px;
 }
-.x-pr-47 {
+.pr-detail__conflict-list {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 	margin-bottom: 2px;
 	min-width: 0;
 }
-.x-pr-48 {
+.pr-detail__conflict-title {
 	color: var(--banner-error-text-color);
 	font-family: Space Grotesk;
 	font-size: 10px;
@@ -1471,7 +1471,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
-.x-pr-49 {
+.pr-detail__conflict-file {
 	align-items: center;
 	background: var(--surface-background);
 	border-radius: 8px;
@@ -1482,18 +1482,18 @@ the white-button hover (light bg, dark text) in both themes. */
 	min-width: 0;
 	padding: 6px 8px;
 }
-.x-pr-50 {
+.pr-detail__conflict-file-main {
 	align-items: center;
 	display: flex;
 	flex: 1;
 	gap: 6px;
 	min-width: 0;
 }
-.x-pr-51 {
+.pr-detail__conflict-mark {
 	color: var(--red-600);
 	flex-shrink: 0;
 }
-.x-pr-52 {
+.pr-detail__conflict-path {
 	color: var(--text-primary);
 	flex: 1;
 	font-size: 12px;
@@ -1503,27 +1503,27 @@ the white-button hover (light bg, dark text) in both themes. */
 	white-space: normal;
 	word-break: normal;
 }
-.x-pr-53 {
+.pr-detail__conflict-view-btn {
 	background: var(--surface-background);
 	flex-shrink: 0;
 	font-size: 11px;
 	padding: 4px 8px;
 	white-space: nowrap;
 }
-.x-pr-54 {
+.pr-detail__conflict-hint {
 	color: var(--text-faint);
 	font-family: Space Grotesk;
 	font-size: 10px;
 	margin-bottom: 8px;
 }
-.x-pr-55 {
+.pr-detail__changed-list {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 	margin-bottom: 8px;
 	min-width: 0;
 }
-.x-pr-56 {
+.pr-detail__changed-file {
 	color: var(--text-primary);
 	font-size: 11px;
 	font-weight: 700;
@@ -1532,13 +1532,13 @@ the white-button hover (light bg, dark text) in both themes. */
 	white-space: normal;
 	word-break: normal;
 }
-.x-pr-57 {
+.pr-detail__changed-note {
 	color: var(--text-faint);
 	font-family: Space Grotesk;
 	font-size: 10px;
 	font-weight: 500;
 }
-.x-pr-58 {
+.pr-detail__preview-card {
 	border-radius: 8px;
 	border: 1px solid var(--border-default);
 	box-sizing: border-box;
@@ -1548,7 +1548,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	overflow: hidden;
 	width: 100%;
 }
-.x-pr-59 {
+.pr-detail__preview-head {
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
 	color: var(--text-faint);
@@ -1561,7 +1561,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	text-transform: uppercase;
 	word-break: normal;
 }
-.x-pr-60 {
+.pr-detail__preview-body {
 	background: var(--surface-background);
 	box-sizing: border-box;
 	max-height: 320px;
@@ -1572,13 +1572,13 @@ the white-button hover (light bg, dark text) in both themes. */
 	width: 100%;
 	word-break: normal;
 }
-.x-pr-61 {
+.pr-detail__conflict-modal {
 	display: flex;
 	flex-direction: column;
 	max-height: 85vh;
 	min-height: 320px;
 }
-.x-pr-62 {
+.pr-detail__conflict-modal-head {
 	align-items: center;
 	background: var(--surface-background);
 	border-bottom: 1px solid var(--border-default);
@@ -1586,28 +1586,28 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 12px;
 	padding: 14px 16px;
 }
-.x-pr-63 {
+.pr-detail__conflict-modal-title-wrap {
 	flex: 1;
 	min-width: 0;
 }
-.x-pr-64 {
+.pr-detail__conflict-modal-title {
 	color: var(--text-primary);
 	font-family: Space Grotesk;
 	font-size: 13px;
 	font-weight: 700;
 }
-.x-pr-65 {
+.pr-detail__conflict-modal-sub {
 	color: var(--text-muted);
 	font-size: 11px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.x-pr-66 {
+.pr-detail__conflict-close {
 	flex-shrink: 0;
 	padding: 6px 10px;
 }
-.x-pr-67 {
+.pr-detail__conflict-tabs {
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
 	display: flex;
@@ -1615,7 +1615,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 6px;
 	padding: 10px 16px;
 }
-.x-pr-68 {
+.pr-detail__conflict-file-label {
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
 	color: var(--text-muted);
@@ -1624,7 +1624,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-weight: 600;
 	padding: 8px 16px;
 }
-.x-pr-69 {
+.pr-detail__conflict-body {
 	background: var(--surface-background);
 	display: flex;
 	flex-direction: column;
@@ -1632,7 +1632,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	min-height: 200px;
 	overflow: auto;
 }
-.x-pr-70 {
+.pr-detail__conflict-pane-head {
 	align-items: center;
 	background: var(--red-50);
 	border-bottom: 1px solid var(--red-200);
@@ -1641,14 +1641,14 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 8px;
 	padding: 8px 12px;
 }
-.x-pr-71 {
+.pr-detail__conflict-dot {
 	background: var(--red-600);
 	border-radius: 999px;
 	flex-shrink: 0;
 	height: 6px;
 	width: 6px;
 }
-.x-pr-72 {
+.pr-detail__conflict-pane-file {
 	color: var(--banner-error-text-color);
 	flex: 1;
 	font-size: 11px;
@@ -1656,24 +1656,24 @@ the white-button hover (light bg, dark text) in both themes. */
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
-.x-pr-73 {
+.pr-detail__conflict-nav {
 	align-items: center;
 	display: flex;
 	flex-shrink: 0;
 	gap: 6px;
 }
-.x-pr-74 {
+.pr-detail__conflict-count {
 	color: var(--banner-error-text-color);
 	font-size: 11px;
 	font-weight: 700;
 }
-.x-pr-75 {
+.pr-detail__conflict-pos {
 	color: var(--text-muted);
 	font-size: 11px;
 	min-width: 42px;
 	text-align: center;
 }
-.x-pr-76 {
+.pr-detail__conflict-scroll {
 	background: var(--surface-background);
 	flex: 1;
 	max-height: 52vh;
@@ -1681,12 +1681,12 @@ the white-button hover (light bg, dark text) in both themes. */
 	overflow: auto;
 	padding: 0;
 }
-.x-pr-77 {
+.pr-detail__conflict-raw {
 	flex: 1;
 	overflow: auto;
 	padding: 0;
 }
-.x-pr-78 {
+.pr-detail__conflict-foot {
 	background: var(--surface-background);
 	border-top: 1px solid var(--border-default);
 	display: flex;
@@ -1695,32 +1695,32 @@ the white-button hover (light bg, dark text) in both themes. */
 	justify-content: flex-end;
 	padding: 12px 16px;
 }
-.x-pr-79 {
+.pr-detail__diff-error {
 	color: var(--banner-error-text-color);
 	padding: 20px;
 }
-.x-pr-80 {
+.pr-detail__diff-empty {
 	color: var(--text-faint);
 	padding: 20px;
 }
-.x-pr-81 {
+.pr-detail__diff-plain {
 	font-family: JetBrains Mono;
 	padding: 20px;
 	white-space: pre-wrap;
 }
-.x-pr-82 {
+.pr-detail__merge-branch-line {
 	color: var(--text-muted);
 	font-size: 11px;
 	margin-bottom: 4px;
 }
-.x-pr-83 {
+.pr__strong {
 	color: var(--text-primary);
 	font-weight: 700;
 }
-.x-pr-84 {
+.pr__chevron {
 	color: var(--text-faint);
 }
-.x-pr-85 {
+.pr-detail__merge-cmd {
 	background: var(--black);
 	border-radius: 8px;
 	color: var(--border-default);
@@ -1730,7 +1730,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	overflow: auto;
 	padding: 12px;
 }
-.x-pr-86 {
+.pr-detail__merge-check {
 	align-items: center;
 	cursor: pointer;
 	display: flex;
@@ -1738,12 +1738,12 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 6px;
 	margin: 8px 0;
 }
-.x-pr-87 {
+.pr-detail__merge-actions {
 	display: flex;
 	gap: 8px;
 	justify-content: flex-end;
 }
-.x-pr-89 {
+.pr-detail__merge-status-icon {
 	align-items: center;
 	background: var(--surface-background);
 	border-radius: 999px;
@@ -1754,24 +1754,24 @@ the white-button hover (light bg, dark text) in both themes. */
 	justify-content: center;
 	width: 26px;
 }
-.x-pr-90 {
+.pr__flex-fill {
 	flex: 1;
 }
-.x-pr-91 {
+.pr-detail__merge-status-title {
 	align-items: center;
 	display: flex;
 	font-size: 13px;
 	font-weight: 700;
 	gap: 8px;
 }
-.x-pr-92 {
+.pr-detail__merge-status-cmd {
 	color: var(--banner-warn-text-color);
 	font-size: 11px;
 }
-.x-pr-93 {
+.pr__spaced-block {
 	margin-top: 6px;
 }
-.x-pr-95 {
+.pr-detail__hint {
 	color: var(--text-faint);
 	font-size: 11px;
 }
@@ -1966,12 +1966,12 @@ the white-button hover (light bg, dark text) in both themes. */
 	letter-spacing: 0;
 	font-weight: 500;
 }
-.pr-timeline-head .x-pr-30 {
+.pr-timeline-head .pr__muted-text {
 	color: var(--text-muted);
 }
 
 /* PR action toolbar under the title — mirrors the bug toolbar */
-.x-pr-44 {
+.pr-detail__toolbar {
 	align-items: center;
 	background: var(--surface-background);
 	border-bottom: 1px solid var(--border-default);
@@ -1980,13 +1980,13 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 8px;
 	padding: 8px 24px;
 }
-.x-pr-44 .x-pr-17 {
+.pr-detail__toolbar .pr-detail__toolbar-push {
 	margin-left: 0;
 }
-.x-pr-44 .merge-btn {
+.pr-detail__toolbar .merge-btn {
 	width: auto;
 }
-.x-pr-45 {
+.pr-detail__toolbar-meta {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;

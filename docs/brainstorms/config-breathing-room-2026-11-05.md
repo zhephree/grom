@@ -20,7 +20,7 @@ config-wrap (flex: rail 220px | pane flex-1)
     ├─ config-card (per group)
     │  ├─ config-label (11px mono uppercase)
     │  ├─ config-input / select / textarea
-    │  └─ grids: x-config-21, x-config-23, config-cols-3, x-config-26
+    │  └─ grids: config__grid--2col, config__grid--2col-spaced, config-cols-3, config__grid--2col-roomy
     ├─ config-tabs / config-tab (repo detail)
     ├─ config-overview (two-col)
     ├─ config-advanced (details)
@@ -52,7 +52,7 @@ View files reference semantic vars only.
 | `.config-label` | `display:block` | `margin:0 0 6px; line-height:14px` |
 | `.config-input` | `padding:7px 9px; margin-top:4px` | `padding:9px 12px; margin-top:0` (parent gap handles) |
 | `textarea` | `min-height:56-90px` | keep, add `line-height:1.5` |
-| `x-config-21/23/26` grids | `gap:10px` | `gap:16px` |
+| `config__grid--2col/23/26` grids | `gap:10px` | `gap:16px` |
 | `config-cols-3` | `gap:10px` | `gap:16px` |
 | `config-advanced-body` | `10px 12px` | `16px 20px` |
 | `config-tabs` | `margin:10px 0 0` | `margin:16px 0 0; gap:4px` |
@@ -60,19 +60,19 @@ View files reference semantic vars only.
 | `config-overview` | `gap:16px; padding:16px 20px` | `gap:20px; padding:0` + cols `gap:16px` |
 | `config-repo-row` | `9px 10px` | `12px 14px` |
 | `config-rail-item` | `7px 10px` | `8px 12px` |
-| Scanning tables `x-config-06/31/32` | `6px 8px / 4px 6px` | `9px 12px / 8px 12px` + `line-height:1.4` (~38px rows) |
+| Scanning tables `config__table-cell/31/32` | `6px 8px / 4px 6px` | `9px 12px / 8px 12px` + `line-height:1.4` (~38px rows) |
 | `config-global-save` | `10px 14px` | `12px 16px; gap:16px` |
-| Spacers `x-config-15` | `12px` | `20px` |
-| Spacers `x-config-27` | `10px` | `16px` |
+| Spacers `config__card--spaced` | `12px` | `20px` |
+| Spacers `config__section--spaced` | `10px` | `16px` |
 
 Structural: use existing wrappers, add subtle card header divider, ensure `.meta + cfgLabel` combos get 4px top margin. No new DOM depth unless needed.
 
 ## Edge Cases
 
-- **Mobile `@980px`**: `utilities.css` stacks `config-wrap` column, rail horizontal scroller. Verify pane padding `24px 16px` at <980, `x-config-86` 1fr collapse still works.
+- **Mobile `@980px`**: `utilities.css` stacks `config-wrap` column, rail horizontal scroller. Verify pane padding `24px 16px` at <980, `config__automation-grid` 1fr collapse still works.
 - **Tab switching / dirty preservation**: `renderConfigSection()` preserves `detailsOpen`, `dirtySnapshot`, focus, `scrollY` — same IDs/`data-f` keys must remain.
 - **Sticky save bar**: increased pane `padding-bottom:32px` so bar doesn't overlap last card.
-- **Tables**: `x-config-29` has `border-radius:8px; overflow:hidden` — larger cell padding must not break `border-collapse`.
+- **Tables**: `config__table` has `border-radius:8px; overflow:hidden` — larger cell padding must not break `border-collapse`.
 - **No inline styles**: changes via classes/semantic vars only.
 
 ## Verification

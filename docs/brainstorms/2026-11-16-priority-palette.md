@@ -141,7 +141,7 @@ Must run before `<link rel="stylesheet" href="/styles/tokens.css">`.
 Import `palette.js` for side-effect. No shape change to `S` (palette is derived).
 
 ### Server — lib/server.mjs
-No new route. `GET /api/config` already returns `ui.priorityScheme`. `PUT /api/config` validation via `validateConfig()` surfaces errors in `x-config-03` banner.
+No new route. `GET /api/config` already returns `ui.priorityScheme`. `PUT /api/config` validation via `validateConfig()` surfaces errors in `config__validation-errors` banner.
 
 ---
 

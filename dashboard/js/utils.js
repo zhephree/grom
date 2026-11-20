@@ -636,7 +636,7 @@ export function ansiToHtml(str) {
 		if (cur.underline) styles.push('text-decoration:underline');
 		if (!styles.length) return '';
 		open = true;
-		return '<span class="x-pr-94" style="' + styles.join(';') + '">';
+		return '<span class="ansi-span" style="' + styles.join(';') + '">';
 	};
 	const closeTag = () => {
 		if (!open) return '';

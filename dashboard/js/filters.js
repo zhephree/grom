@@ -353,7 +353,7 @@ export function syncFilterPanel() {
 			for (const r of repos) {
 				const label = document.createElement('label');
 				label.className = 'filter-check';
-				label.innerHTML = `<input type="checkbox" data-filter-repo="${r}" checked> <span class="x-pr-90">${r.split('/')[1]}</span> <button class="btn x-queue-01" data-only-repo="${r}">only</button>`;
+				label.innerHTML = `<input type="checkbox" data-filter-repo="${r}" checked> <span class="pr__flex-fill">${r.split('/')[1]}</span> <button class="btn queue__only-btn" data-only-repo="${r}">only</button>`;
 				list.appendChild(label);
 			}
 			list.querySelectorAll('[data-filter-repo]').forEach((cb) => {
@@ -498,7 +498,7 @@ export function syncFilterPanel() {
 			)) {
 				const label = document.createElement('label');
 				label.className = 'filter-check';
-				label.innerHTML = `<input type="checkbox" data-filter-label="${esc(k)}" checked> <span class="x-pr-90">${esc(name)}</span>`;
+				label.innerHTML = `<input type="checkbox" data-filter-label="${esc(k)}" checked> <span class="pr__flex-fill">${esc(name)}</span>`;
 				llist.appendChild(label);
 			}
 			llist.dataset.labelsKey = lkey;

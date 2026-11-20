@@ -96,8 +96,8 @@ export function openBulkMergeModal() {
 		(pr) => String(pr.mergeable || '').toUpperCase() === 'CONFLICTING',
 	);
 	const box = document.getElementById('modalBox');
-	let h = `<div class="x-pr-01"><h3 class="x-pr-02">Merge ${selected.length} PRs?</h3><div class="mono x-pr-03">${mergeable.length} mergeable · ${conflicting.length} conflicting${conflicting.length ? ' (blocked unless force)' : ''}</div>`;
-	h += `<div class="x-pr-04">`;
+	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">Merge ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${mergeable.length} mergeable · ${conflicting.length} conflicting${conflicting.length ? ' (blocked unless force)' : ''}</div>`;
+	h += `<div class="pr__bulk-list">`;
 	for (const pr of selected) {
 		const isConflict =
 			String(pr.mergeable || '').toUpperCase() === 'CONFLICTING';
@@ -128,7 +128,8 @@ export function openBulkMergeModal() {
 		const btn = document.getElementById('bulkDo');
 		S.bulkMerging = true;
 		btn.disabled = true;
-		btn.innerHTML = '<span class="spinner x-pr-05"></span> Merging…';
+		btn.innerHTML =
+			'<span class="spinner pr__spinner--sm"></span> Merging…';
 		openDrawer(
 			`<div class="busy-row"><span class="spinner spinner--lg"></span><span>Merging ${selected.length} PRs…</span></div>`,
 		);
@@ -216,16 +217,16 @@ export function openBulkMergeModal() {
 						});
 				} catch {}
 			}
-			let html = `<div class="x-pr-06">`;
+			let html = `<div class="pr__bulk-results">`;
 			for (const rr of results) {
 				const ok = rr.ok;
 				const label = `${esc(rr.repo)}#${esc(String(rr.pr))}`;
 				if (ok)
-					html += `<div class="x-pr-07"><span>✓</span><span class="mono x-pr-08">${label}</span><span class="x-pr-08">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${label}</span><span class="x-pr-08">${esc(rr.error || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(rr.error || 'failed')}</span></div>`;
 			}
-			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
+			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });
 			// optimistic list update — remove merged PRs immediately and patch failed PRs' conflict/CI status so the list reflects reality before the next autorefresh
 			const succeededKeys = new Set(
@@ -325,7 +326,7 @@ export function openBulkMergeModal() {
 				renderTaskBar();
 			}
 			openDrawer(
-				`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`,
+				`<span class="pr__error-text">Failed: ${esc(e.message)}</span>`,
 				{
 					log: true,
 				},
@@ -370,8 +371,8 @@ export function openBulkCloseModal() {
 	);
 	const label = allBB ? 'Decline' : 'Close';
 	const box = document.getElementById('modalBox');
-	let h = `<div class="x-pr-01"><h3 class="x-pr-02">${label} ${selected.length} PRs?</h3><div class="mono x-pr-03">${selected.length} open · already-closed ones are skipped per item</div>`;
-	h += `<div class="x-pr-04">`;
+	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">${label} ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${selected.length} open · already-closed ones are skipped per item</div>`;
+	h += `<div class="pr__bulk-list">`;
 	for (const pr of selected) {
 		h += `<div class="pr-inline-head"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span></div>`;
 	}
@@ -399,7 +400,8 @@ export function openBulkCloseModal() {
 		const btn = document.getElementById('bulkCloseDo');
 		S.bulkClosing = true;
 		btn.disabled = true;
-		btn.innerHTML = '<span class="spinner x-pr-05"></span> Closing…';
+		btn.innerHTML =
+			'<span class="spinner pr__spinner--sm"></span> Closing…';
 		openDrawer(
 			`<div class="busy-row"><span class="spinner spinner--lg"></span><span>${label}ing ${selected.length} PRs…</span></div>`,
 		);
@@ -478,16 +480,16 @@ export function openBulkCloseModal() {
 			if (!r.ok && !j.results)
 				throw new Error(j.error || 'bulk close failed');
 			const results = j.results || [];
-			let html = `<div class="x-pr-06">`;
+			let html = `<div class="pr__bulk-results">`;
 			for (const rr of results) {
 				const ok = rr.ok;
 				const lbl = `${esc(rr.repo || '')}#${esc(String(rr.pr || ''))}`;
 				if (ok)
-					html += `<div class="x-pr-07"><span>✓</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${esc(rr.error || rr.code || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}
-			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
+			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });
 			const closedKeys = new Set(
 				results.filter((x) => x.ok).map((x) => `${x.repo}:${x.pr}`),
@@ -557,7 +559,7 @@ export function openBulkCloseModal() {
 				renderTaskBar();
 			}
 			openDrawer(
-				`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`,
+				`<span class="pr__error-text">Failed: ${esc(e.message)}</span>`,
 				{
 					log: true,
 				},
@@ -710,7 +712,7 @@ export function renderPRsList() {
 		'<div id="prFilterPanel" class="filter-panel filter-panel--inner' +
 		(S.prFilterPanelOpen ? ' is-visible' : '') +
 		'">';
-	h += '<div class="x-pr-12"><span class="filter-label">State</span>';
+	h += '<div class="pr__filter-col"><span class="filter-label">State</span>';
 	h +=
 		'<label class="filter-check"><input type="checkbox" data-pr-filter-state="OPEN" checked> open</label>';
 	h +=

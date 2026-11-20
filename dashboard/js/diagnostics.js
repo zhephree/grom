@@ -98,7 +98,7 @@ export function openAddRepoModal(prefillFullName) {
 	const suggestedPath = prefillFullName ? '' : '';
 	// we need config to know defaults.bugs/scm — fetch it
 	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Add repo</h3><div class="mono modal-sub">Pin a local checkout so it appears in the queue. Works for Detail gaps or any git checkout.</div><div class="modal-stack">
-    <label class="field-col"><span class="field-label">Local path *</span><input id="addRepoPath" class="config-input" placeholder="~/tools/grom" value="${esc(suggestedPath)}" autofocus><div id="addRepoPathHint" class="mono x-misc-03"></div></label>
+    <label class="field-col"><span class="field-label">Local path *</span><input id="addRepoPath" class="config-input" placeholder="~/tools/grom" value="${esc(suggestedPath)}" autofocus><div id="addRepoPathHint" class="mono shared__muted-note"></div></label>
     <div id="addRepoDetected" class="detect-box is-hidden"></div>
     <label class="field-col"><span class="field-label">Repo name *</span><input id="addRepoFullName" class="config-input" placeholder="owner/repo" value="${esc(prefillFullName || '')}"><div class="mono field-hint">owner/repo for github, or group/subgroup/repo for gitlab/forgejo</div></label>
     <div class="field-grid">
@@ -199,7 +199,7 @@ export function openAddRepoModal(prefillFullName) {
 		}
 		debounce = setTimeout(async () => {
 			detectedEl.classList.remove('is-hidden');
-			detectedEl.innerHTML = `<span class="spinner x-repo-01"></span> checking…`;
+			detectedEl.innerHTML = `<span class="spinner repo__spinner--sm"></span> checking…`;
 			try {
 				const r = await fetch('/api/repos/validate', {
 					method: 'POST',
@@ -209,11 +209,11 @@ export function openAddRepoModal(prefillFullName) {
 				const j = await r.json();
 				lastValidated = j;
 				if (j.ok) {
-					let html = `<div class="x-repo-02"><div><span class="x-repo-03">Detected:</span> <span class="mono">${esc(j.fullName || '—')}</span> <span class="x-repo-04">· ${esc(j.scm || '—')} · ${esc(j.host || '—')}</span></div><div class="mono x-repo-05">${esc(j.origin || 'no origin')}</div><div class="mono x-repo-04">${esc(j.path || '')}</div>`;
+					let html = `<div class="repo__detect-result"><div><span class="repo__detect-label">Detected:</span> <span class="mono">${esc(j.fullName || '—')}</span> <span class="repo__muted">· ${esc(j.scm || '—')} · ${esc(j.host || '—')}</span></div><div class="mono repo__origin">${esc(j.origin || 'no origin')}</div><div class="mono repo__muted">${esc(j.path || '')}</div>`;
 					if (j.alreadyTracked)
-						html += `<div class="x-repo-06">Already tracked — saving will update its path.</div>`;
+						html += `<div class="repo__tracked-note">Already tracked — saving will update its path.</div>`;
 					if (j.warning)
-						html += `<div class="x-repo-07">${esc(j.warning)}</div>`;
+						html += `<div class="repo__warn-note">${esc(j.warning)}</div>`;
 					html += `</div>`;
 					detectedEl.innerHTML = html;
 					if (
@@ -246,12 +246,12 @@ export function openAddRepoModal(prefillFullName) {
 					updateModeHint();
 					setError(null);
 				} else {
-					detectedEl.innerHTML = `<span class="x-repo-08">${esc(j.error || 'invalid')}</span>`;
+					detectedEl.innerHTML = `<span class="repo__error-text">${esc(j.error || 'invalid')}</span>`;
 					setError(j.error);
 					// still allow manual repo name if origin bad
 				}
 			} catch (e) {
-				detectedEl.innerHTML = `<span class="x-repo-08">validate failed: ${esc(e.message)}</span>`;
+				detectedEl.innerHTML = `<span class="repo__error-text">validate failed: ${esc(e.message)}</span>`;
 			}
 		}, 350);
 	}
@@ -277,7 +277,8 @@ export function openAddRepoModal(prefillFullName) {
 			document.querySelector('input[name="addRepoMode"]:checked')
 				?.value || 'pin';
 		doBtn.disabled = true;
-		doBtn.innerHTML = '<span class="spinner x-repo-01"></span>Saving…';
+		doBtn.innerHTML =
+			'<span class="spinner repo__spinner--sm"></span>Saving…';
 		setError(null);
 		try {
 			const rc = await fetch('/api/config');
@@ -434,7 +435,7 @@ export function openAddRepoModal(prefillFullName) {
 								pill.className = 'optimistic-pill';
 								pill.className = 'optimistic-pill';
 								pill.innerHTML =
-									'<span class="spinner x-repo-09"></span>syncing…';
+									'<span class="spinner repo__spinner--xs"></span>syncing…';
 								// insert after repo name mono
 								const target = row.querySelector('.mono');
 								if (target)

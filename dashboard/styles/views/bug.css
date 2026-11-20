@@ -43,28 +43,28 @@
 	color: var(--text-muted);
 }
 /* bug toolbar: equal-height buttons — row mixes 13px .btn, 11px .btn--mini and an <a>; stretch .btn items to tallest */
-.x-bug-23 .btn {
+.bug-detail__toolbar .btn {
 	align-self: stretch;
 }
 
 /* generated fallbacks — exact declarations moved from inline style="" */
-.x-bug-01 {
+.bug-detail__topbar {
 	padding: 8px 24px;
 }
-.x-bug-02 {
+.bug-detail__loading {
 	padding: 0 24px 24px;
 }
-.x-bug-03 {
+.bug-detail__not-found-wrap {
 	padding: 0 24px;
 }
-.x-bug-04 {
+.bug-detail__not-found {
 	background: var(--red-50);
 	border-radius: 8px;
 	border: 1px solid var(--red-200);
 	color: var(--banner-error-text-color);
 	padding: 12px;
 }
-.x-bug-05 {
+.bug-detail__toolbar-row {
 	align-items: center;
 	box-sizing: border-box;
 	display: flex;
@@ -72,7 +72,7 @@
 	max-width: 100%;
 	padding: 8px 24px;
 }
-.x-bug-06 {
+.bug-detail__repo-pill {
 	align-items: center;
 	background: var(--button-primary-background-color);
 	border-radius: 999px;
@@ -87,20 +87,20 @@
 	max-width: 100%;
 	padding: 6px 12px;
 }
-.x-bug-07 {
+.bug-detail__repo-dot {
 	background: var(--button-primary-text-color);
 	border-radius: 999px;
 	flex-shrink: 0;
 	height: 6px;
 	width: 6px;
 }
-.x-bug-08 {
+.bug-detail__repo-name {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.x-bug-10 {
+.bug-detail__header {
 	align-items: flex-start;
 	background: var(--surface-background);
 	border-bottom: 1px solid var(--border-default);
@@ -110,21 +110,21 @@
 	max-width: 100%;
 	padding: 16px 24px;
 }
-.x-bug-11 {
+.bug-detail__header-main {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
 	gap: 8px;
 	min-width: 0;
 }
-.x-bug-12 {
+.bug-detail__header-meta {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
 	min-width: 0;
 }
-.x-bug-13 {
+.bug-detail__file-meta {
 	color: var(--text-muted);
 	font-family: JetBrains Mono;
 	font-size: 11px;
@@ -133,7 +133,7 @@
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }
-.x-bug-14 {
+.bug-detail__title {
 	color: var(--text-primary);
 	font-family: Space Grotesk;
 	font-size: 22px;
@@ -144,7 +144,7 @@
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }
-.x-bug-15 {
+.bug-detail__id {
 	color: var(--text-muted);
 	font-family: JetBrains Mono;
 	font-size: 11px;
@@ -153,11 +153,11 @@
 	overflow-wrap: anywhere;
 	word-break: break-all;
 }
-.x-bug-16 {
+.bug-detail__id-sep {
 	color: var(--border-default);
 	flex-shrink: 0;
 }
-.x-bug-17 {
+.bug-detail__introduced {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
@@ -165,7 +165,7 @@
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }
-.x-bug-23 {
+.bug-detail__toolbar {
 	align-items: center;
 	background: var(--surface-background);
 	border-bottom: 1px solid var(--border-default);
@@ -174,35 +174,35 @@
 	gap: 8px;
 	padding: 8px 24px;
 }
-.x-bug-24 {
+.bug-detail__toolbar-link {
 	padding: 6px 12px;
 }
-.x-bug-25 {
+.bug-detail__toolbar-meta {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	margin-left: auto;
 }
-.x-bug-27 {
+.bug-detail__evidence {
 	background: var(--surface-muted-background);
 	border-radius: 8px;
 	border: 1px solid var(--border-default);
 	margin-top: 12px;
 	padding: 10px 12px;
 }
-.x-bug-28 {
+.bug-detail__evidence-head {
 	align-items: center;
 	display: flex;
 	gap: 8px;
 	margin-bottom: 6px;
 }
-.x-bug-29 {
+.bug-detail__evidence-confidence {
 	color: var(--text-faint);
 	font-family: Space Grotesk;
 	font-size: 10px;
 	margin-left: auto;
 }
-.x-bug-30 {
+.bug-detail__evidence-body {
 	background: var(--surface-background);
 	border-radius: 6px;
 	border: 1px solid var(--border-default);
@@ -213,18 +213,18 @@
 	white-space: pre-wrap;
 	word-break: break-word;
 }
-.x-bug-31 {
+.bug-detail__evidence-source {
 	color: var(--text-faint);
 	font-family: JetBrains Mono;
 	font-size: 10px;
 	margin-top: 6px;
 }
-.x-bug-32 {
+.bug-detail__mono-muted {
 	color: var(--text-muted);
 	font-family: JetBrains Mono;
 	font-size: 11px;
 }
-.x-bug-33 {
+.bug-detail__staged-banner {
 	align-items: center;
 	background: var(--amber-50);
 	border-radius: 8px;
@@ -235,13 +235,13 @@
 	margin-top: 12px;
 	padding: 10px 12px;
 }
-.x-bug-34 {
+.bug-detail__staged-label {
 	color: var(--banner-warn-text-color);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 600;
 }
-.x-bug-35 {
+.bug-detail__staged-force {
 	background: var(--button-primary-background-color);
 	border-color: var(--button-primary-background-color);
 	color: var(--button-primary-text-color);
@@ -249,7 +249,7 @@
 	margin-left: auto;
 	padding: 5px 10px;
 }
-.x-bug-36 {
+.bug-detail__layout {
 	align-items: flex-start;
 	background: var(--surface-muted-background);
 	box-sizing: border-box;
@@ -258,14 +258,14 @@
 	max-width: 100%;
 	padding: 16px 24px 32px;
 }
-.x-bug-37 {
+.bug-detail__main {
 	display: flex;
 	flex-direction: column;
 	flex: 1;
 	gap: 16px;
 	min-width: 0;
 }
-.x-bug-38 {
+.bug-detail__card {
 	background: var(--surface-background);
 	border-radius: 12px;
 	border: 1px solid var(--border-default);
@@ -274,7 +274,7 @@
 	min-width: 0;
 	padding: 24px;
 }
-.x-bug-39 {
+.bug-detail__card-head {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
@@ -282,7 +282,7 @@
 	margin-bottom: 12px;
 	min-width: 0;
 }
-.x-bug-40 {
+.bug-detail__card-title {
 	color: var(--text-faint);
 	flex-shrink: 0;
 	font-family: Space Grotesk;
@@ -291,7 +291,7 @@
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
-.x-bug-43 {
+.bug-detail__card-link {
 	color: var(--link-color);
 	flex-shrink: 0;
 	font-family: Space Grotesk;
@@ -299,22 +299,22 @@
 	margin-left: auto;
 	text-decoration: none;
 }
-.x-bug-44 {
+.bug-detail__description {
 	max-width: 100%;
 	min-width: 0;
 }
-.x-bug-45 {
+.bug-detail__empty-description {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 13px;
 }
-.x-bug-52 {
+.bug-detail__worktree-out {
 	box-sizing: border-box;
 	display: none;
 	max-width: 100%;
 	overflow-x: auto;
 }
-.x-bug-53 {
+.bug-detail__rail {
 	display: flex;
 	flex-direction: column;
 	flex-shrink: 0;
@@ -325,10 +325,10 @@
 
 /* Phase 2 — rail stacks below the content column under the tablet gate. */
 @media (max-width: 640px) {
-	.x-bug-36 {
+	.bug-detail__layout {
 		flex-direction: column;
 	}
-	.x-bug-53 {
+	.bug-detail__rail {
 		width: 100%;
 	}
 	.bug-detail-rail {
@@ -337,7 +337,7 @@
 		min-height: 0;
 	}
 }
-.x-bug-54 {
+.bug-detail__properties {
 	background: transparent;
 	border: none;
 	display: flex;
@@ -345,7 +345,7 @@
 	gap: 12px;
 	padding: 24px 0 0;
 }
-.x-bug-55 {
+.bug-detail__section-label {
 	color: var(--text-faint);
 	font-family: Space Grotesk;
 	font-size: 11px;
@@ -353,17 +353,17 @@
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 }
-.x-bug-56 {
+.bug-detail__property {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
 }
-.x-bug-57 {
+.bug-detail__id-row {
 	align-items: center;
 	display: flex;
 	gap: 6px;
 }
-.x-bug-58 {
+.bug-detail__copy-btn {
 	border-radius: 999px;
 	border: 1px solid var(--border-default);
 	background: transparent;
@@ -373,7 +373,7 @@
 	font-size: 10px;
 	padding: 2px 6px;
 }
-.x-bug-59 {
+.bug-detail__empty-value {
 	color: var(--text-faint);
 	font-family: Space Grotesk;
 	font-size: 11px;
@@ -385,7 +385,7 @@
 	gap: 8px;
 	min-width: 0;
 }
-.x-bug-61 {
+.bug-detail__next-steps {
 	background: transparent;
 	border: none;
 	display: flex;
@@ -393,7 +393,7 @@
 	gap: 8px;
 	padding: 0;
 }
-.x-bug-62 {
+.bug-detail__pr-open-pill {
 	background: var(--green-50);
 	border-radius: 999px;
 	border: 1px solid var(--green-200);
@@ -403,17 +403,17 @@
 	font-weight: 600;
 	padding: 3px 8px;
 }
-.x-bug-63 {
+.bug-detail__pr-view-btn {
 	font-size: 11px;
 	padding: 4px 10px;
 }
-.x-bug-64 {
+.bug-detail__no-pr-note {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 	line-height: 16px;
 }
-.x-bug-66 {
+.bug-detail__autofix-bar {
 	background: var(--surface-background);
 	border-radius: 12px;
 	border: 1px solid var(--border-default);
@@ -424,7 +424,7 @@
 	position: sticky;
 	z-index: 5;
 }
-.x-bug-67 {
+.bug-detail__autofix-head {
 	align-items: center;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
@@ -433,23 +433,23 @@
 	gap: 8px;
 	padding: 10px 14px;
 }
-.x-bug-68 {
+.bug-detail__autofix-status {
 	color: var(--text-muted);
 	font-family: Space Grotesk;
 	font-size: 11px;
 }
-.x-bug-69 {
+.bug-detail__autofix-spinner {
 	align-items: center;
 	display: none;
 }
-.x-bug-70 {
+.bug-detail__autofix-step {
 	color: var(--text-muted);
 	display: none;
 	font-family: JetBrains Mono;
 	font-size: 11px;
 	font-weight: 500;
 }
-.x-bug-71 {
+.bug-detail__autofix-kill {
 	align-items: center;
 	background: var(--surface-background);
 	border-radius: 6px;
@@ -465,7 +465,7 @@
 	line-height: 1;
 	width: 20px;
 }
-.x-bug-72 {
+.bug-detail__autofix-toggle {
 	align-items: center;
 	background: var(--surface-background);
 	border-radius: 6px;
@@ -480,19 +480,19 @@
 	justify-content: center;
 	width: 20px;
 }
-.x-bug-73 {
+.bug-detail__autofix-log {
 	display: none;
 	padding: 14px 16px;
 	white-space: pre-wrap;
 }
-.x-bug-74 {
+.bug-detail__autofix-idle {
 	color: var(--text-muted);
 	font-family: JetBrains Mono;
 	font-size: 11px;
 	line-height: 16px;
 	padding: 14px 16px;
 }
-.x-bug-75 {
+.bug-detail__check-mark {
 	align-items: center;
 	background: var(--green-600);
 	border-radius: 999px;
@@ -503,7 +503,7 @@
 	justify-content: center;
 	width: 12px;
 }
-.x-bug-76 {
+.bug-detail__no-pr-pill {
 	background: var(--amber-100);
 	border-radius: 999px;
 	border: 1px solid var(--amber-200);
@@ -513,23 +513,23 @@
 	font-weight: 600;
 	padding: 3px 8px;
 }
-.x-bug-77 {
+.bug-detail__fail-detail {
 	color: var(--text-faint);
 	font-family: JetBrains Mono;
 	font-size: 10px;
 }
-.x-bug-78 {
+.bug-detail__fail-note {
 	color: var(--text-faint);
 	font-family: JetBrains Mono;
 	font-size: 10px;
 	margin-top: 4px;
 }
-.x-bug-79 {
+.bug-detail__view-log-btn {
 	font-size: 10px;
 	margin-left: 4px;
 	padding: 2px 6px;
 }
-.x-bug-80 {
+.bug-detail__pr-fail-pill {
 	background: var(--red-50);
 	border-radius: 999px;
 	border: 1px solid var(--red-200);
@@ -593,7 +593,7 @@
 	padding: 6px 14px;
 }
 
-.x-bug-23 .btn--promote {
+.bug-detail__toolbar .btn--promote {
 	font-size: 13px;
 	padding: 6px 14px;
 }
@@ -719,7 +719,7 @@
 	white-space: nowrap;
 	max-width: 100%;
 }
-.x-bug-03b {
+.bug-detail__not-found-retry {
 	padding: 0 24px 24px;
 }
 
@@ -727,13 +727,13 @@
    else drops to sentence case so the page has two label volumes, not one */
 .bug-timeline-head .filter-label,
 .bug-timeline-head .meta,
-.x-bug-53 .filter-label,
-.x-bug-53 .x-bug-55 {
+.bug-detail__rail .filter-label,
+.bug-detail__rail .bug-detail__section-label {
 	text-transform: none;
 	letter-spacing: 0;
 	font-weight: 500;
 }
 .bug-timeline-head .meta,
-.x-bug-53 .filter-label {
+.bug-detail__rail .filter-label {
 	color: var(--text-muted);
 }

@@ -73,7 +73,7 @@
 	.config-pane {
 		padding: var(--config-pane-padding--mobile);
 	}
-	.x-config-86 {
+	.config__automation-grid {
 		grid-template-columns: 1fr;
 	}
 	.config-cols-3 {
@@ -95,18 +95,18 @@
 }
 
 /* generated fallbacks — exact declarations moved from inline style="" */
-.x-misc-01 {
+.auth__login-btn {
 	font-size: 12px;
 	padding: 6px 14px;
 }
-.x-misc-02 {
+.shared__hidden-note {
 	color: var(--text-muted);
 	display: none;
 	font-family: Space Grotesk;
 	font-size: 10px;
 	font-weight: 500;
 }
-.x-misc-03 {
+.shared__muted-note {
 	color: var(--text-muted);
 	font-size: 11px;
 }
