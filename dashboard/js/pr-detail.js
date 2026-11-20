@@ -119,7 +119,7 @@ export async function renderPR() {
 			} catch {}
 		}
 		if (!pr) {
-			$app.innerHTML = `<div class="x-pr-13"><div class="meta">PR not found</div><button class="btn" id="backBtn">← PRs</button></div>`;
+			$app.innerHTML = `<div class="pr-detail__empty"><div class="meta">PR not found</div><button class="btn" id="backBtn">← PRs</button></div>`;
 			scheduleDockUpdate();
 			document
 				.getElementById('backBtn')
@@ -146,15 +146,15 @@ export async function renderPR() {
 		const _linkedBug = prLinkedBugIdOf(pr, _scm);
 		const _linkedIssues = prLinkedIssueIdsOf(pr);
 		let h = '';
-		h += `<div class="x-pr-18"><div class="x-pr-19">`;
-		h += `<div class="x-pr-20"><span class="x-pr-21" id="prRepoBtn"><span class="x-pr-22"></span>${esc(repo)}</span><span class="x-pr-23" title="worktree: ~/.cache/grom/worktrees/${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))}">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
+		h += `<div class="pr-detail__header"><div class="pr-detail__header-main">`;
+		h += `<div class="pr-detail__header-meta"><span class="pr-detail__repo-pill" id="prRepoBtn"><span class="pr-detail__repo-dot"></span>${esc(repo)}</span><span class="pr-detail__branch-meta" title="worktree: ~/.cache/grom/worktrees/${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))}">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
 			if (!_linkedIssues.length) return '';
 			return (
 				' · ' +
 				_linkedIssues
 					.map(
 						(n) =>
-							`<a class="x-pr-25" href="${esc(scmIssueUrl(repo, n, _scm, _host))}" target="_blank">Closes #${esc(n)} ↗</a>`,
+							`<a class="pr__link" href="${esc(scmIssueUrl(repo, n, _scm, _host))}" target="_blank">Closes #${esc(n)} ↗</a>`,
 					)
 					.join(' ')
 			);
@@ -187,13 +187,13 @@ export async function renderPR() {
 				if (bug.source === 'scan' && bug.category) label = bug.category;
 				badgeHtml = `<span class="${bcls} prio-tag--sm">${esc(label)}</span>`;
 			} else {
-				badgeHtml = `<span class="x-pr-24">linked</span>`;
+				badgeHtml = `<span class="pr-detail__linked-badge">linked</span>`;
 			}
 			return (
 				badgeHtml +
-				`<a class="x-pr-25" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ↗</a>`
+				`<a class="pr__link" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ↗</a>`
 			);
-		})()}</div><div class="x-pr-27">${esc(pr.title)}</div></div></div>`;
+		})()}</div><div class="pr-detail__title">${esc(pr.title)}</div></div></div>`;
 		h += `</div></div>`;
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
 		const isDraft = !!pr.isDraft;
@@ -224,11 +224,11 @@ export async function renderPR() {
 		const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
 		const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
 		if (isMerged) {
-			h += `<div class="x-pr-44"><button class="btn" id="backBtn">← PRs</button><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><span class="x-pr-45">merged</span></div>`;
+			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><span class="pr-detail__toolbar-meta">merged</span></div>`;
 		} else if (_tbState === 'CLOSED') {
-			h += `<div class="x-pr-44"><button class="btn" id="backBtn">← PRs</button><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn primary" id="reopenBtnTop">Reopen</button></div>`;
+			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn primary" id="reopenBtnTop">Reopen</button></div>`;
 		} else {
-			h += `<div class="x-pr-44"><button class="btn" id="backBtn">← PRs</button><a class="btn x-pr-17" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn danger" id="closeBtnTop">${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop">Request changes</button><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtnTop" ${canMerge ? '' : 'disabled'}>Merge</button><span class="x-pr-45">${esc(ciDisplay)} · ${esc(pr.mergeable || 'unknown')}${_reviewSuffix}</span></div>`;
+			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn danger" id="closeBtnTop">${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop">Request changes</button><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtnTop" ${canMerge ? '' : 'disabled'}>Merge</button><span class="pr-detail__toolbar-meta">${esc(ciDisplay)} · ${esc(pr.mergeable || 'unknown')}${_reviewSuffix}</span></div>`;
 		}
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';
@@ -236,11 +236,11 @@ export async function renderPR() {
 			const isLong = pr.body.length > 1800;
 			const previewId = 'pr-body-' + pr.number;
 			descHtml =
-				`<div class="x-pr-28">` +
-				`<div class="x-pr-29">` +
+				`<div class="pr-detail__desc-card">` +
+				`<div class="pr-detail__desc-head">` +
 				`<span class="filter-label">Description</span>` +
-				`<span class="x-pr-31">` +
-				`<a class="x-pr-32" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>` +
+				`<span class="pr-detail__desc-actions">` +
+				`<a class="pr-detail__raw-link" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>` +
 				`</span>` +
 				`</div>` +
 				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyIssues(mdToHtml(pr.body), repo, _scm, _host)}</div></div>` +
@@ -249,7 +249,7 @@ export async function renderPR() {
 					: '') +
 				`</div>`;
 		}
-		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="x-pr-30" id="prTimelineCount">loading…</span><span class="x-pr-31"><span class="x-pr-32">read-only</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="x-pr-37" role="status"><span class="spinner x-pr-38"></span><span>Loading conversation…</span></div></div></details>`;
+		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="pr__muted-text" id="prTimelineCount">loading…</span><span class="pr-detail__desc-actions"><span class="pr-detail__raw-link">read-only</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading conversation…</span></div></div></details>`;
 		const _cacheKey = `${repo}:${prNum}`;
 		const _cached = window._diffCache && window._diffCache[_cacheKey];
 		const _cachedHtml = _cached
@@ -264,7 +264,7 @@ export async function renderPR() {
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
 		const _statDels = _cachedStats ? `−${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="x-pr-33">Diff</span><span class="x-pr-30" id="diffFileCount">${_statFiles}</span><span class="x-pr-34" id="diffAddCount">${_statAdds}</span><span class="x-pr-35" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="x-pr-33">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="x-pr-36 diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="x-pr-37" role="status"><span class="spinner x-pr-38"></span><span>Loading diff…</span></div>`}</div></div></div>`;
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
 		h += `<div class="right-rail">`;
 		{
 			const _riskHead = pr.headRefName || pr.branch || '';
@@ -385,8 +385,8 @@ export async function renderPR() {
 					const url =
 						chk.detailsUrl || chk.targetUrl || chk.url || '';
 					const nameHtml = url
-						? `<a class="x-pr-39" href="${esc(url)}" target="_blank">${name} \u2197</a>`
-						: `<span class="x-pr-40">${name}</span>`;
+						? `<a class="pr-detail__check-link" href="${esc(url)}" target="_blank">${name} \u2197</a>`
+						: `<span class="pr__mono-text">${name}</span>`;
 					h += `<div class="${rowCls}"><span class="${iconCls}">${icon}</span>${nameHtml}<span class="pr-check-state${isChkFail ? ' pr-check-state--fail' : isChkPending ? ' pr-check-state--pending' : ' pr-check-state--ok'}">${conclusion}</span></div>`;
 				}
 				if (sorted.length > 8) {
@@ -397,9 +397,9 @@ export async function renderPR() {
 							s === 'FAILURE' || s === 'FAILED' || s === 'ERROR'
 						);
 					}).length;
-					h += `<div class="x-pr-41">+${remaining} more${failedRemaining ? ` (${failedRemaining} failing)` : ''} \u2014 <a class="x-pr-42" href="${esc(_prUrl)}" target="_blank">view on ${_hostLabel} \u2197</a></div>`;
+					h += `<div class="pr-detail__more-row">+${remaining} more${failedRemaining ? ` (${failedRemaining} failing)` : ''} \u2014 <a class="pr__more-link" href="${esc(_prUrl)}" target="_blank">view on ${_hostLabel} \u2197</a></div>`;
 				} else if (isFail) {
-					h += `<div class="x-pr-43"><a class="x-pr-11" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
+					h += `<div class="pr-detail__logs-wrap"><a class="pr__error-text" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
 				}
 			}
 			if (isFail && !isMerged) {
@@ -526,11 +526,11 @@ export async function renderPR() {
 							c.comments
 								.map(
 									(cm) =>
-										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="x-pr-39" href="${esc(cm.url)}" target="_blank">↗</a>` : ''}</div><div class="markdown pr-comment-body">${mdToHtml(cm.body || '')}</div></div>`,
+										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="pr-detail__check-link" href="${esc(cm.url)}" target="_blank">↗</a>` : ''}</div><div class="markdown pr-comment-body">${mdToHtml(cm.body || '')}</div></div>`,
 								)
 								.join('') +
 							(c.more
-								? `<div class="x-pr-41">+${c.more} more — <a class="x-pr-42" href="${esc(c.moreLink || _prUrl)}" target="_blank">view on ${_hostLabel} ↗</a></div>`
+								? `<div class="pr-detail__more-row">+${c.more} more — <a class="pr__more-link" href="${esc(c.moreLink || _prUrl)}" target="_blank">view on ${_hostLabel} ↗</a></div>`
 								: '') +
 							(c.note
 								? `<div class="meta">${esc(c.note)}</div>`
@@ -552,7 +552,7 @@ export async function renderPR() {
 				btn.disabled = true;
 				const prev = btn.innerHTML;
 				btn.innerHTML =
-					'<span class="spinner x-pr-05"></span> marking ready…';
+					'<span class="spinner pr__spinner--sm"></span> marking ready…';
 				try {
 					const r = await fetch(`/api/prs/${repo}/${prNum}/ready`, {
 						method: 'POST',
@@ -719,7 +719,7 @@ export async function renderPR() {
 			try {
 				if (!job && window._prConflictStarting === `${repo}:${prNum}`) {
 					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
 					if (!autofixPoll) {
 						autofixPoll = setInterval(
 							refreshAutofixConflictState,
@@ -732,7 +732,7 @@ export async function renderPR() {
 			} catch {}
 			if (job && (job.status === 'running' || job.running)) {
 				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner x-pr-05"></span> autofixing…`;
+				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
 				if (!autofixPoll) {
 					autofixPoll = setInterval(
 						refreshAutofixConflictState,
@@ -897,7 +897,7 @@ export async function renderPR() {
 			const btn = document.getElementById('autofixConflictBtn');
 			if (btn) {
 				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
 			}
 			// Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
 			try {
@@ -941,7 +941,7 @@ export async function renderPR() {
 				const btn2 = document.getElementById('autofixConflictBtn');
 				if (btn2) {
 					btn2.disabled = true;
-					btn2.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+					btn2.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
 				}
 				// fire-and-forget refresh to confirm server state quickly
 				refreshAutofixRunning();
@@ -1003,11 +1003,11 @@ export async function renderPR() {
 				const btnLive = document.getElementById('autofixConflictBtn');
 				if (btnLive) {
 					btnLive.disabled = true;
-					btnLive.innerHTML = `<span class="spinner x-pr-05"></span> autofixing…`;
+					btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
 				}
 				const el = document.getElementById('conflictBody');
 				if (el)
-					el.innerHTML += `<div class="x-pr-46">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || _linkedBug || '')}">view bug</a></div>`;
+					el.innerHTML += `<div class="pr-detail__autofix-note">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || _linkedBug || '')}">view bug</a></div>`;
 				refreshAutofixConflictState();
 			} catch (e) {
 				try {
@@ -1095,7 +1095,7 @@ export async function renderPR() {
 			try {
 				if (!job && window._prChecksStarting === `${repo}:${prNum}`) {
 					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner x-pr-05"></span> starting...`;
+					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting...`;
 					if (!checksPoll) {
 						checksPoll = setInterval(
 							refreshAutofixChecksState,
@@ -1108,7 +1108,7 @@ export async function renderPR() {
 			} catch {}
 			if (job && (job.status === 'running' || job.running)) {
 				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner x-pr-05"></span> autofixing...`;
+				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing...`;
 				if (!checksPoll) {
 					checksPoll = setInterval(refreshAutofixChecksState, 5000);
 					window._prChecksPoll = checksPoll;
@@ -1206,7 +1206,7 @@ export async function renderPR() {
 				const btn = document.getElementById('autofixChecksBtn');
 				if (btn) {
 					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner x-pr-05"></span> starting...`;
+					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting...`;
 				}
 				try {
 					S.autofixPrKeys.add(_optKey);
@@ -1249,7 +1249,7 @@ export async function renderPR() {
 					const btn2 = document.getElementById('autofixChecksBtn');
 					if (btn2) {
 						btn2.disabled = true;
-						btn2.innerHTML = `<span class="spinner x-pr-05"></span> starting...`;
+						btn2.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting...`;
 					}
 					refreshAutofixRunning();
 				} catch {}
@@ -1330,11 +1330,11 @@ export async function renderPR() {
 					const btnLive = document.getElementById('autofixChecksBtn');
 					if (btnLive) {
 						btnLive.disabled = true;
-						btnLive.innerHTML = `<span class="spinner x-pr-05"></span> autofixing...`;
+						btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing...`;
 					}
 					const el = document.getElementById('checksAutofixBody');
 					if (el)
-						el.innerHTML += `<div class="x-pr-46">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a></div>`;
+						el.innerHTML += `<div class="pr-detail__autofix-note">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a></div>`;
 					refreshAutofixChecksState();
 				} catch (e) {
 					try {
@@ -1492,17 +1492,17 @@ export async function renderPR() {
 					const el = document.getElementById('conflictBody');
 					if (!el) return;
 					if (j.error)
-						el.innerHTML = `<span class="x-repo-08">${esc(j.error)}</span>`;
+						el.innerHTML = `<span class="repo__error-text">${esc(j.error)}</span>`;
 					else if (j.conflicts && j.conflicts.length) {
 						let h =
-							`<div class="x-pr-47"><div class="x-pr-48">${j.conflicts.length} file${j.conflicts.length === 1 ? '' : 's'} with conflict markers</div>` +
+							`<div class="pr-detail__conflict-list"><div class="pr-detail__conflict-title">${j.conflicts.length} file${j.conflicts.length === 1 ? '' : 's'} with conflict markers</div>` +
 							j.conflicts
 								.map(
 									(f) =>
-										`<div class="x-pr-49"><div class="x-pr-50"><span class="x-pr-51">≠</span><span class="mono x-pr-52">${esc(f)}</span></div><button class="btn x-pr-53" data-conflict-file="${esc(f)}">View →</button></div>`,
+										`<div class="pr-detail__conflict-file"><div class="pr-detail__conflict-file-main"><span class="pr-detail__conflict-mark">≠</span><span class="mono pr-detail__conflict-path">${esc(f)}</span></div><button class="btn pr-detail__conflict-view-btn" data-conflict-file="${esc(f)}">View →</button></div>`,
 								)
 								.join('') +
-							`</div><div class="x-pr-54">tap View to see hunks split by file</div>`;
+							`</div><div class="pr-detail__conflict-hint">tap View to see hunks split by file</div>`;
 						el.innerHTML = h;
 						el.querySelectorAll('[data-conflict-file]').forEach(
 							(btn) => {
@@ -1519,23 +1519,23 @@ export async function renderPR() {
 						j.allChangedInBoth.length
 					) {
 						let h =
-							`<div class="x-pr-55">` +
+							`<div class="pr-detail__changed-list">` +
 							j.allChangedInBoth
 								.map(
 									(f) =>
-										`<div class="mono x-pr-56">${esc(f)}</div>`,
+										`<div class="mono pr-detail__changed-file">${esc(f)}</div>`,
 								)
 								.join('') +
-							`</div><div class="x-pr-57">changed in both — check locally</div>`;
+							`</div><div class="pr-detail__changed-note">changed in both — check locally</div>`;
 						if (j.rawPreview)
-							h += `<div class="x-pr-58"><div class="x-pr-59">Preview — ${esc(j.allChangedInBoth[0])}${j.allChangedInBoth.length > 1 ? ' +' + (j.allChangedInBoth.length - 1) + ' more' : ''}</div><div class="x-pr-60">${renderConflictPreview(j.rawPreview.slice(0, 6000))}</div></div>`;
+							h += `<div class="pr-detail__preview-card"><div class="pr-detail__preview-head">Preview — ${esc(j.allChangedInBoth[0])}${j.allChangedInBoth.length > 1 ? ' +' + (j.allChangedInBoth.length - 1) + ' more' : ''}</div><div class="pr-detail__preview-body">${renderConflictPreview(j.rawPreview.slice(0, 6000))}</div></div>`;
 						el.innerHTML = h;
 					} else
-						el.innerHTML = `<span class="x-repo-04">no conflicted files parsed — try <span class="mono">git merge-tree $(git merge-base origin/${esc(pr.baseRefName)} origin/${esc(pr.headRefName)}) origin/${esc(pr.headRefName)} origin/${esc(pr.baseRefName)}</span></span>`;
+						el.innerHTML = `<span class="repo__muted">no conflicted files parsed — try <span class="mono">git merge-tree $(git merge-base origin/${esc(pr.baseRefName)} origin/${esc(pr.headRefName)}) origin/${esc(pr.headRefName)} origin/${esc(pr.baseRefName)}</span></span>`;
 				} catch (e) {
 					const el = document.getElementById('conflictBody');
 					if (el)
-						el.innerHTML = `<span class="x-repo-08">failed: ${esc(e.message)}</span>`;
+						el.innerHTML = `<span class="repo__error-text">failed: ${esc(e.message)}</span>`;
 				}
 			})();
 		}
@@ -1553,19 +1553,19 @@ export async function renderPR() {
 			const details = conflictsData.fileDetails || [];
 			const activeFile = initialFile || files[0] || '';
 			// build modal
-			let html = `<div class="x-pr-61">`;
-			html += `<div class="x-pr-62"><div class="x-pr-63"><div class="x-pr-64">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono x-pr-65">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn x-pr-66" id="conflictDetailClose">✕</button></div>`;
+			let html = `<div class="pr-detail__conflict-modal">`;
+			html += `<div class="pr-detail__conflict-modal-head"><div class="pr-detail__conflict-modal-title-wrap"><div class="pr-detail__conflict-modal-title">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono pr-detail__conflict-modal-sub">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn pr-detail__conflict-close" id="conflictDetailClose">✕</button></div>`;
 			if (files.length > 1) {
-				html += `<div class="x-pr-67">`;
+				html += `<div class="pr-detail__conflict-tabs">`;
 				for (const f of files) {
 					const isActive = f === activeFile;
 					html += `<button class="btn btn--tab${isActive ? ' is-active' : ''}" data-conflict-tab="${esc(f)}">${esc(f)}</button>`;
 				}
 				html += `</div>`;
 			} else if (files.length === 1) {
-				html += `<div class="x-pr-68">${esc(files[0])}</div>`;
+				html += `<div class="pr-detail__conflict-file-label">${esc(files[0])}</div>`;
 			}
-			html += `<div class="x-pr-69">`;
+			html += `<div class="pr-detail__conflict-body">`;
 			if (details.length && details.some((d) => d.hasConflicts)) {
 				let fileIdx = 0;
 				for (const fd of details.filter((d) => d.hasConflicts)) {
@@ -1575,15 +1575,15 @@ export async function renderPR() {
 						'no preview';
 					const count = (preview.match(/<<<<<<</g) || []).length;
 					const safeFile = fd.file.replace(/[^a-z0-9]/gi, '-');
-					html += `<div data-conflict-pane="${esc(fd.file)}" class="conflict-pane${isActive ? ' is-active' : ''}"><div class="x-pr-70"><span class="x-pr-71"></span><span class="mono x-pr-72">${esc(fd.file)}</span><span class="x-pr-73"><span class="mono x-pr-74">${count} conflict${count === 1 ? '' : 's'}</span><button class="btn btn--pg" data-conflict-prev="${esc(fd.file)}" ${count <= 1 ? 'disabled' : ''}>← Prev</button><button class="btn btn--pg" data-conflict-next="${esc(fd.file)}" ${count <= 1 ? 'disabled' : ''}>Next →</button><span class="mono x-pr-75" data-conflict-pos="${esc(fd.file)}">1 / ${count || 1}</span></span></div><div class="x-pr-76" data-conflict-scroll="${esc(fd.file)}">${renderConflictPreview(preview, { prefix: 'conflict-' + fileIdx })}</div></div>`;
+					html += `<div data-conflict-pane="${esc(fd.file)}" class="conflict-pane${isActive ? ' is-active' : ''}"><div class="pr-detail__conflict-pane-head"><span class="pr-detail__conflict-dot"></span><span class="mono pr-detail__conflict-pane-file">${esc(fd.file)}</span><span class="pr-detail__conflict-nav"><span class="mono pr-detail__conflict-count">${count} conflict${count === 1 ? '' : 's'}</span><button class="btn btn--pg" data-conflict-prev="${esc(fd.file)}" ${count <= 1 ? 'disabled' : ''}>← Prev</button><button class="btn btn--pg" data-conflict-next="${esc(fd.file)}" ${count <= 1 ? 'disabled' : ''}>Next →</button><span class="mono pr-detail__conflict-pos" data-conflict-pos="${esc(fd.file)}">1 / ${count || 1}</span></span></div><div class="pr-detail__conflict-scroll" data-conflict-scroll="${esc(fd.file)}">${renderConflictPreview(preview, { prefix: 'conflict-' + fileIdx })}</div></div>`;
 					fileIdx++;
 				}
 			} else {
 				const raw = (conflictsData.rawPreview || '').slice(0, 8000);
-				html += `<div class="x-pr-77">${renderConflictPreview(raw)}</div>`;
+				html += `<div class="pr-detail__conflict-raw">${renderConflictPreview(raw)}</div>`;
 			}
 			html += `</div>`;
-			html += `<div class="x-pr-78"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix conflict</button></div>`;
+			html += `<div class="pr-detail__conflict-foot"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix conflict</button></div>`;
 			html += `</div>`;
 			box.innerHTML = html;
 			box.classList.add('modal-box--wide');
@@ -1690,7 +1690,7 @@ export async function renderPR() {
 					);
 					if (mBtn) {
 						mBtn.disabled = true;
-						mBtn.innerHTML = `<span class="spinner x-pr-05"></span> starting…`;
+						mBtn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
 					}
 					try {
 						document.getElementById('autofixConflictBtn')?.click();
@@ -1855,7 +1855,7 @@ export async function renderPR() {
 			if (e.name === 'AbortError') return;
 			const el = document.getElementById('diffWrap');
 			if (el)
-				el.innerHTML = `<div class="x-pr-79">Diff failed: ${esc(e.message)}</div>`;
+				el.innerHTML = `<div class="pr-detail__diff-error">Diff failed: ${esc(e.message)}</div>`;
 		} finally {
 			if (window._prDiffPending === _ctrl) window._prDiffPending = null;
 		}
@@ -1965,7 +1965,7 @@ export function openMergeModal(repo, pr, bugId) {
 	})();
 	const _supportsAuto = ['github', 'gitlab', 'forgejo'].includes(_scmForHeader);
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono x-pr-82">Branch <span class="x-pr-83">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><pre class="x-pr-85">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="x-pr-86"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="x-pr-86"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="x-pr-86"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="x-pr-87"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="pr-detail__merge-check"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="pr-detail__merge-actions"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
 	const _modalEl = document.getElementById('modal');
 	_modalEl.classList.add('is-drawer');
 	_modalEl.classList.add('open');
@@ -2007,7 +2007,7 @@ export function openMergeModal(repo, pr, bugId) {
 			const suffix =
 				(deleteBranch ? ' --delete-branch' : '') +
 				(auto ? ' --auto' : '');
-			stepEl.innerHTML = `<span class="x-pr-89"><span class="spinner x-pr-38"></span></span><div class="x-pr-90"><div class="x-pr-91">${auto ? 'Queueing auto-merge...' : 'Merging...'}</div><div class="mono x-pr-92">gh pr merge ${pr} --squash${suffix}</div><div class="shimmer-bar x-pr-93"></div></div>`;
+			stepEl.innerHTML = `<span class="pr-detail__merge-status-icon"><span class="spinner pr__spinner"></span></span><div class="pr__flex-fill"><div class="pr-detail__merge-status-title">${auto ? 'Queueing auto-merge...' : 'Merging...'}</div><div class="mono pr-detail__merge-status-cmd">gh pr merge ${pr} --squash${suffix}</div><div class="shimmer-bar pr__spaced-block"></div></div>`;
 		}
 		try {
 			const r = await fetch('/api/merge', {
@@ -2204,7 +2204,7 @@ export function openDeployModal(repo) {
 		} catch { return 'github'; }
 	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono x-repo-10">${esc(cmd)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="x-repo-11"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
 	const _modalDeploy = document.getElementById('modal');
 	_modalDeploy.classList.add('is-drawer');
 	_modalDeploy.classList.add('open');
@@ -2237,13 +2237,13 @@ export function openDeployModal(repo) {
 		const cancelBtn = document.getElementById('dCancel');
 		const dryBtn = document.getElementById('dDry');
 		openDrawer(
-			`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Deploying…</span></div><div class="shimmer-bar x-repo-13"></div><div class="mono x-repo-14">${esc(cmd)}</div><div class="x-repo-15" id="dLive"></div>`,
+			`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Deploying…</span></div><div class="shimmer-bar repo__section--spaced"></div><div class="mono repo__foot-note">${esc(cmd)}</div><div class="repo__live-log" id="dLive"></div>`,
 			{ log: true },
 		);
 		const live = document.getElementById('dLive');
 		const drawerInner = document.getElementById('modalDrawerInner');
 		btn.disabled = true;
-		btn.innerHTML = `<span class="spinner x-pr-05"></span> Deploying…`;
+		btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Deploying…`;
 		if (cancelBtn) cancelBtn.disabled = true;
 		if (dryBtn) dryBtn.disabled = true;
 		const bg0 = !!document.getElementById('deployBg')?.checked;
@@ -2304,7 +2304,7 @@ export function openDeployModal(repo) {
 					markDeployed(repo, S.selectedPR);
 			} catch {}
 			openDrawer(
-				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Deployed ✓</div>` +
+				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">✓</span> Deployed ✓</div>` +
 					ansiToHtml(all),
 				{ log: true },
 			);
@@ -2353,7 +2353,7 @@ export function openDeployModal(repo) {
 		};
 		const verifyDeployRecovery = async () => {
 			openDrawer(
-				`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Connection lost — server may be restarting, verifying…</span></div><div class="shimmer-bar x-repo-13"></div>` +
+				`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Connection lost — server may be restarting, verifying…</span></div><div class="shimmer-bar repo__section--spaced"></div>` +
 					(all ? ansiToHtml(all) : ''),
 				{ log: true },
 			);
@@ -2523,9 +2523,9 @@ export function openCloseModal(bugId, repo) {
 		const btn = document.getElementById('cDo');
 		const cancelBtn = document.getElementById('cCancel');
 		const bg = !!document.getElementById('cBg')?.checked;
-		openDrawer(`<div class="x-repo-12"><span class="spinner x-pr-38"></span><span>Closing…</span></div><div class="shimmer-bar x-repo-13"></div>`);
+		openDrawer(`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Closing…</span></div><div class="shimmer-bar repo__section--spaced"></div>`);
 		btn.disabled = true;
-		btn.innerHTML = `<span class="spinner x-pr-05"></span> Closing…`;
+		btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Closing…`;
 		if (cancelBtn) cancelBtn.disabled = true;
 		try {
 			const r = await fetch('/api/close', {
@@ -2552,7 +2552,7 @@ export function openCloseModal(bugId, repo) {
 				updateChrome();
 			} catch {}
 			openDrawer(
-				`<div class="x-pr-07"><span class="x-repo-16">✓</span> Closed ✓</div>` +
+				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">✓</span> Closed ✓</div>` +
 					ansiToHtml(JSON.stringify(j, null, 2)),
 				{ log: true },
 			);
@@ -2653,7 +2653,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 					el.title = hint;
 				}
 			}
-			const ci = document.querySelector('.x-pr-44 .x-pr-45');
+			const ci = document.querySelector('.pr-detail__toolbar .pr-detail__toolbar-meta');
 			if (ci) {
 				ci.classList.add('is-faint');
 				ci.textContent = hint;

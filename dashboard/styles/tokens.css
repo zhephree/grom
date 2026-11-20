@@ -1014,41 +1014,41 @@ text legible instead of the generic near-black hover. */
 	border-color: var(--red-800);
 	color: var(--red-200);
 }
-:root[data-theme='dark'] .x-pr-34 {
+:root[data-theme='dark'] .pr__pill--success {
 	background: var(--diff-add-dark);
 	border-color: var(--green-800);
 	color: var(--green-400);
 }
-:root[data-theme='dark'] .x-pr-35 {
+:root[data-theme='dark'] .pr__pill--danger {
 	background: var(--diff-del-dark);
 	border-color: var(--red-800);
 	color: var(--red-400);
 }
-:root[data-theme='dark'] .x-pr-46 {
+:root[data-theme='dark'] .pr-detail__autofix-note {
 	background: var(--warn-dark-background);
 	border-color: var(--amber-800);
 }
-:root[data-theme='dark'] .x-pr-49 {
+:root[data-theme='dark'] .pr-detail__conflict-file {
 	border-color: var(--red-800);
 }
-:root[data-theme='dark'] .x-pr-51 {
+:root[data-theme='dark'] .pr-detail__conflict-mark {
 	color: var(--red-400);
 }
-:root[data-theme='dark'] .x-pr-70 {
+:root[data-theme='dark'] .pr-detail__conflict-pane-head {
 	background: var(--diff-del-dark);
 	border-bottom-color: var(--red-800);
 }
-:root[data-theme='dark'] .x-pr-85 {
+:root[data-theme='dark'] .pr-detail__merge-cmd {
 	background: var(--code-dark-background);
 }
-:root[data-theme='dark'] .x-pr-89 {
+:root[data-theme='dark'] .pr-detail__merge-status-icon {
 	border-color: var(--amber-800);
 }
-:root[data-theme='dark'] .x-pr-07 {
+:root[data-theme='dark'] .pr__bulk-result--ok {
 	color: var(--green-400);
 }
-:root[data-theme='dark'] .x-pr-09,
-:root[data-theme='dark'] .x-pr-11 {
+:root[data-theme='dark'] .pr__bulk-result--err,
+:root[data-theme='dark'] .pr__error-text {
 	color: var(--red-400);
 }
 :root[data-theme='dark'] .pr-check-state--fail {
@@ -1069,29 +1069,29 @@ text legible instead of the generic near-black hover. */
 	color: var(--red-400);
 }
 /* dark bug-detail pastels */
-:root[data-theme='dark'] .x-bug-04 {
+:root[data-theme='dark'] .bug-detail__not-found {
 	background: var(--diff-del-dark);
 	border-color: var(--red-800);
 }
-:root[data-theme='dark'] .x-bug-33 {
+:root[data-theme='dark'] .bug-detail__staged-banner {
 	background: var(--warn-dark-background);
 	border-color: var(--amber-800);
 }
-:root[data-theme='dark'] .x-bug-62 {
+:root[data-theme='dark'] .bug-detail__pr-open-pill {
 	background: var(--diff-add-dark);
 	border-color: var(--green-800);
 	color: var(--green-400);
 }
-:root[data-theme='dark'] .x-bug-71 {
+:root[data-theme='dark'] .bug-detail__autofix-kill {
 	border-color: var(--red-800);
 	color: var(--red-400);
 }
-:root[data-theme='dark'] .x-bug-76 {
+:root[data-theme='dark'] .bug-detail__no-pr-pill {
 	background: var(--warn-dark-background);
 	border-color: var(--amber-800);
 	color: var(--amber-200);
 }
-:root[data-theme='dark'] .x-bug-80 {
+:root[data-theme='dark'] .bug-detail__pr-fail-pill {
 	background: var(--diff-del-dark);
 	border-color: var(--red-800);
 	color: var(--red-400);

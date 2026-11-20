@@ -605,7 +605,7 @@ label.switch.is-disabled {
 }
 
 /* generated fallbacks — exact declarations moved from inline style="" */
-.x-repo-01 {
+.repo__spinner--sm {
 	border-width: 1.5px;
 	display: inline-block;
 	height: 10px;
@@ -613,38 +613,38 @@ label.switch.is-disabled {
 	vertical-align: middle;
 	width: 10px;
 }
-.x-repo-02 {
+.repo__detect-result {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 }
-.x-repo-03 {
+.repo__detect-label {
 	font-weight: 600;
 }
-.x-repo-04 {
+.repo__muted {
 	color: var(--text-muted);
 }
-.x-repo-05 {
+.repo__origin {
 	color: var(--text-muted);
 	word-break: break-all;
 }
-.x-repo-06 {
+.repo__tracked-note {
 	color: var(--banner-warn-text-color);
 	font-weight: 600;
 }
-.x-repo-07 {
+.repo__warn-note {
 	color: var(--banner-warn-text-color);
 }
-.x-repo-08 {
+.repo__error-text {
 	color: var(--banner-error-text-color);
 }
-.x-repo-09 {
+.repo__spinner--xs {
 	border-width: 1.5px;
 	display: inline-block;
 	height: 8px;
 	width: 8px;
 }
-.x-repo-10 {
+.repo__cmd-box {
 	background: var(--surface-muted-background);
 	border-radius: 8px;
 	border: 1px solid var(--border-default);
@@ -653,31 +653,31 @@ label.switch.is-disabled {
 	padding: 8px;
 	word-break: break-all;
 }
-.x-repo-11 {
+.repo__modal-actions {
 	display: flex;
 	gap: 8px;
 	justify-content: flex-end;
 	margin-top: 12px;
 }
-.x-repo-12 {
+.repo__status-row {
 	align-items: center;
 	display: flex;
 	gap: 8px;
 }
-.x-repo-13 {
+.repo__section--spaced {
 	margin-top: 8px;
 }
-.x-repo-14 {
+.repo__foot-note {
 	color: var(--text-faint);
 	font-size: 11px;
 	margin-top: 6px;
 }
-.x-repo-15 {
+.repo__live-log {
 	margin-top: 10px;
 	white-space: pre-wrap;
 	word-break: break-word;
 }
-.x-repo-16 {
+.repo__check-badge {
 	align-items: center;
 	background: var(--green-600);
 	border-radius: 999px;

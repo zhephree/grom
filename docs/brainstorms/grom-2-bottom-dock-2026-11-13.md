@@ -7,7 +7,7 @@
 
 ## Problem
 
-* `task-bar` is `position:fixed bottom:16 right:16 width:360 z55` global card. `config-global-save` (`sticky bottom:0 z10` black bar, injected when `S.configDirty`) and bug/PR autofix card (`.x-bug-66` `sticky bottom:24 z5`) both want the viewport bottom.
+* `task-bar` is `position:fixed bottom:16 right:16 width:360 z55` global card. `config-global-save` (`sticky bottom:0 z10` black bar, injected when `S.configDirty`) and bug/PR autofix card (`.bug-detail__autofix-bar` `sticky bottom:24 z5`) both want the viewport bottom.
 * `fixed` never reserves layout. `sticky` does but only inside its scroll ancestor. On short config panes or scrolled-to-bottom, the 360px card sits over the right third of the save bar — covering Discard/Save and the last form fields with no way to scroll clear. Expanded drawer (`max-height:60vh`) can swallow the whole bottom half.
 * `toast` is `fixed bottom:20 right:20 z60` — same corner, sits *over* task bar when a bulk finishes on `/config`.
 * Task bar today stays visible for recent/done (`active || recent`). Noisy when idle; its `View all →` is the only path to `/tasks`.
@@ -32,7 +32,7 @@ Goal: never cover, slick lift when intersecting, bar only for active work, `/tas
 ### Layout inventory
 
 - Fixed bottom: `#taskBar.task-bar` (always mounted, hidden when idle), `#toast.toast`.
-- Sticky bottom: `#config-global-save.config-global-save` (only when dirty, inside `.config-pane`), `.x-bug-66` (bug detail) and equivalent on PR detail (`sticky bottom:24` autofix card).
+- Sticky bottom: `#config-global-save.config-global-save` (only when dirty, inside `.config-pane`), `.bug-detail__autofix-bar` (bug detail) and equivalent on PR detail (`sticky bottom:24` autofix card).
 
 ### State
 
@@ -51,7 +51,7 @@ Those vars drive pure-CSS position — no inline style writes per element.
 ### Flow
 
 1. On any `renderTaskBar()`, `updateConfigSaveBar()`, `renderBug()`/`renderPR()` mount, schedule `updateDock()` via `requestAnimationFrame`.
-2. `updateDock()` measures `offsetHeight` of present nodes (`#taskBar.is-visible`, `#config-global-save`, `.x-bug-66` visible instance) via `ResizeObserver` (so collapsed→expanded drawer growth is tracked). Also `IntersectionObserver` (root null, threshold 0) on each sticky tells whether it intersects viewport bottom.
+2. `updateDock()` measures `offsetHeight` of present nodes (`#taskBar.is-visible`, `#config-global-save`, `.bug-detail__autofix-bar` visible instance) via `ResizeObserver` (so collapsed→expanded drawer growth is tracked). Also `IntersectionObserver` (root null, threshold 0) on each sticky tells whether it intersects viewport bottom.
 3. If sticky not present or not intersecting → `--task-lift=0`. Else `--task-lift = stickyH + 16`.
 4. If task bar not visible → `--toast-lift=0`. Else `--toast-lift = taskBarH + 12`.
 5. Scroll ancestor gets `--bottom-pad` so you can always scroll last field above the lifted stack.
@@ -73,7 +73,7 @@ Those vars drive pure-CSS position — no inline style writes per element.
 - `bottom-dock.js`: `export function updateDock()` + `setupDockObservers()` called once on boot (`app.js` after `render()`). Sets up persistent `ResizeObserver`s on the three nodes (re-attached on view change when sticky is re-rendered) and `IntersectionObserver`s. Writes vars via `document.documentElement.style.setProperty`.
 - `tasks.js:renderTaskBar()` — filter to `active` only, toggle `is-visible` / `is-hidden` with exit animation; on `is-hidden` wait 150ms then remove from layout (or just keep opacity 0 but no `pointer-events` — cheaper). Calls `updateDock()`.
 - `config.js:updateConfigSaveBar()` + `wireConfigSection()` — after injecting/removing `#config-global-save`, call `updateDock()`.
-- `bug-detail.js:renderBug()` and `pr-detail.js:renderPR()` — after injecting `.x-bug-66` card, call `updateDock()`.
+- `bug-detail.js:renderBug()` and `pr-detail.js:renderPR()` — after injecting `.bug-detail__autofix-bar` card, call `updateDock()`.
 - `config.js:renderConfigRail()` — add `Tasks` item: `<div class="config-rail-group">System</div>` + `<div class="config-rail-item" data-config-section="tasks" ...>Tasks <span class="rail-count">`active count`</span></div>` handler sets `S.view='tasks'; pushUrl(); render();` (route already in `lib/server.mjs:586` and `app.js:123`).
 - Ordering: `updateDock` debounced to `rAF` so `load({isAuto:true})` 60s + `refreshTasks` 5s coalesce.
 

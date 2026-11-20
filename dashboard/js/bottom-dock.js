@@ -10,7 +10,7 @@ function _els() {
 	return {
 		bar: document.getElementById('taskBar'),
 		save: document.getElementById('config-global-save'),
-		bug: document.querySelector('.x-bug-66'),
+		bug: document.querySelector('.bug-detail__autofix-bar'),
 	};
 }
 

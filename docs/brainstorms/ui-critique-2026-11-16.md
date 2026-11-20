@@ -12,7 +12,7 @@
 | config-repos | light | 3 | 3 | 4 | 3 | 2 | add aria labels and ≥44px touch targets to deploy toggles in dashboard/js/config |
 | issue-closed | dark | 4 | 2 | 4 | 4 | 2 | Unify the header action row to one button system with consistent 8px padding/gap |
 | issue-closed | light | 4 | 2 | 3 | 3 | 2 | Standardize issue action bar button gaps to a single 8px grid step and unify gho |
-| issue-open | dark | 3 | 2 | 4 | 3 | 2 | Standardize spacing to the 8px grid: set .prop-labels gap to 8px and x-bug-56 la |
+| issue-open | dark | 3 | 2 | 4 | 3 | 2 | Standardize spacing to the 8px grid: set .prop-labels gap to 8px and bug-detail__property la |
 | issue-open | light | 3 | 2 | 4 | 3 | 2 | Standardize issue action-bar button gaps to one 8px grid unit in dashboard/style |
 | modal-create-pr | dark | 3 | 3 | 4 | 3 | 2 | Make "+ New" a filled primary button (var(--blue-600) bg, var(--white) text) in  |
 | modal-create-pr | light | — | — | — | — | — | — |
@@ -239,20 +239,20 @@ Cost: ~$0.0000 (1377 in / 906 out)
 
 | severity | where | what | fix |
 |---|---|---|---|
-| high | toolbar copy / autofix controls | Copy ID (x-bug-58, padding 2px 6px) and autofix kill/toggle buttons (x-bug-71/x-bug-72, 20x20px) are below the 44px touch target | Set min-width/min-height 44px on .x-bug-58, .x-bug-71, .x-bug-72 in dashboard/styles/views/bug.css |
-| high | Properties rail label rows and prop-labels | x-bug-56 label rows use gap: 1px (bug.css:427) and .prop-labels uses gap: 4px (bug.css:451), drifting from the 8px grid | Standardize both to gap: 8px and audit remaining padding/margin in dashboard/styles/views/bug.css to 8px multiples |
-| med | action toolbar (x-bug-23) | Packs ~7 buttons (Copy ID, View issue, Create worktree, Close split, Auto-fix, Edit, Promote, Refresh) plus a meta span with gap: 8px, mixing btn (13px), btn--m | Collapse to primary + secondary + an overflow menu, two button size tiers max, in dashboard/js/bug-detail.js renderBug() and dashboard/styles/views/bug.css |
-| med | not-found card (x-bug-04) | Uses var(--red-50) background with var(--red-200) border — a near-white light-theme tint on a dark surface | Switch to a dark-safe tint (e.g. red-900 background / red-800 border) via a :root[data-theme='dark'] override in dashboard/styles/tokens.css |
-| med | right rail (x-bug-53) | Fixed width: 240px with flex-shrink: 0; at 375px it crowds the main column and risks horizontal scroll | Change to width: min(240px, 100%) and add a <640px media query stacking the rail below the main column in dashboard/styles/views/bug.css |
+| high | toolbar copy / autofix controls | Copy ID (bug-detail__copy-btn, padding 2px 6px) and autofix kill/toggle buttons (bug-detail__autofix-kill/bug-detail__autofix-toggle, 20x20px) are below the 44px touch target | Set min-width/min-height 44px on .bug-detail__copy-btn, .bug-detail__autofix-kill, .bug-detail__autofix-toggle in dashboard/styles/views/bug.css |
+| high | Properties rail label rows and prop-labels | bug-detail__property label rows use gap: 1px (bug.css:427) and .prop-labels uses gap: 4px (bug.css:451), drifting from the 8px grid | Standardize both to gap: 8px and audit remaining padding/margin in dashboard/styles/views/bug.css to 8px multiples |
+| med | action toolbar (bug-detail__toolbar) | Packs ~7 buttons (Copy ID, View issue, Create worktree, Close split, Auto-fix, Edit, Promote, Refresh) plus a meta span with gap: 8px, mixing btn (13px), btn--m | Collapse to primary + secondary + an overflow menu, two button size tiers max, in dashboard/js/bug-detail.js renderBug() and dashboard/styles/views/bug.css |
+| med | not-found card (bug-detail__not-found) | Uses var(--red-50) background with var(--red-200) border — a near-white light-theme tint on a dark surface | Switch to a dark-safe tint (e.g. red-900 background / red-800 border) via a :root[data-theme='dark'] override in dashboard/styles/tokens.css |
+| med | right rail (bug-detail__rail) | Fixed width: 240px with flex-shrink: 0; at 375px it crowds the main column and risks horizontal scroll | Change to width: min(240px, 100%) and add a <640px media query stacking the rail below the main column in dashboard/styles/views/bug.css |
 | low | rendered markdown description | mdToHtml output has no font-family reset, so headings/links may fall off Space Grotesk while the UI uses it | Add font-family: Space Grotesk to .markdown in dashboard/styles/views/bug.css |
-| low | badges and pills across the view | Four distinct pill/badge patterns (.badge 4px 8px/11px, .pill 3px 7px/10px JetBrains, .label-pill 2px 7px/10px, x-bug-58 2px 6px/10px) appear on one screen | Consolidate to one badge component and one pill component in dashboard/styles/components/badges.css |
+| low | badges and pills across the view | Four distinct pill/badge patterns (.badge 4px 8px/11px, .pill 3px 7px/10px JetBrains, .label-pill 2px 7px/10px, bug-detail__copy-btn 2px 6px/10px) appear on one screen | Consolidate to one badge component and one pill component in dashboard/styles/components/badges.css |
 
 Wins: Title lands first (22px / 700 Space Grotesk, var(--text-primary)) — hierarchy anchor is clear.; Semantic tokens used throughout (var(--surface-background), var(--border-default), var(--text-primary/muted/faint)).; Bug IDs render in JetBrains Mono — correct code/ids font choice.; Lazy conversation timeline and on-demand worktree keep the initial view light.; Dark-theme label-pill override keeps issue labels legible.; Empty description handled with a 'No description' placeholder rather than a blank hole.
 
 Top 3 fixes:
-1. Standardize spacing to the 8px grid: set .prop-labels gap to 8px and x-bug-56 label-row gap to 8px, then round remaining bug.css padding/margin to 8px multiples (dashboard/styles/views/bug.css).
-2. Enlarge sub-44px touch targets: copy button (x-bug-58) and autofix kill/toggle (x-bug-71/x-bug-72) to at least 44x44px (dashboard/styles/views/bug.css).
-3. Fix responsive rail: change x-bug-53 width: 240px; flex-shrink: 0 to width: min(240px, 100%) and add a <640px stack-below media query (dashboard/styles/views/bug.css).
+1. Standardize spacing to the 8px grid: set .prop-labels gap to 8px and bug-detail__property label-row gap to 8px, then round remaining bug.css padding/margin to 8px multiples (dashboard/styles/views/bug.css).
+2. Enlarge sub-44px touch targets: copy button (bug-detail__copy-btn) and autofix kill/toggle (bug-detail__autofix-kill/bug-detail__autofix-toggle) to at least 44x44px (dashboard/styles/views/bug.css).
+3. Fix responsive rail: change bug-detail__rail width: 240px; flex-shrink: 0 to width: min(240px, 100%) and add a <640px stack-below media query (dashboard/styles/views/bug.css).
 
 ## issue-open (light)
 

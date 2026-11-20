@@ -755,15 +755,15 @@ export function openBulkBugModal(action) {
 							' failed',
 				);
 			const results = j.results || [];
-			let html = `<div class="x-pr-06">`;
+			let html = `<div class="pr__bulk-results">`;
 			for (const rr of results) {
 				const lbl = `${esc(rr.bugId || '')}`;
 				if (rr.ok)
-					html += `<div class="x-pr-07"><span>✓</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${rr.alreadyClosed ? 'already closed' : rr.alreadyOpen ? 'already open' : isClose ? 'closed ✓' : 'reopened ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : rr.alreadyOpen ? 'already open' : isClose ? 'closed ✓' : 'reopened ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="x-pr-09"><span>✗</span><span class="mono x-pr-08">${lbl}</span><span class="x-pr-08">${esc(rr.error || rr.code || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}
-			html += `</div><div class="x-pr-10">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
+			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });
 			const doneIds = new Set(
 				results.filter((x) => x.ok).map((x) => x.bugId),
@@ -829,7 +829,7 @@ export function openBulkBugModal(action) {
 				bulkBugMinKey = null;
 				renderTaskBar();
 			}
-			openDrawer(`<span class="x-pr-11">Failed: ${esc(e.message)}</span>`, {
+			openDrawer(`<span class="pr__error-text">Failed: ${esc(e.message)}</span>`, {
 				log: true,
 			});
 			btn.disabled = false;

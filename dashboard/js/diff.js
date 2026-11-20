@@ -67,7 +67,7 @@ export function renderDiffLines(body) {
 
 export function renderDiff(diffText, conflictedSet, opts = {}) {
 	if (typeof diffText !== 'string' || !/\S/.test(diffText))
-		return '<div class="x-pr-80">No diff.</div>';
+		return '<div class="pr-detail__diff-empty">No diff.</div>';
 	const maxLines = opts.maxLinesPerFile ?? MAX_DIFF_LINES_PER_FILE;
 	_pendingBodies.clear();
 	// Single split + single linear scan: no per-file re-split, no body
@@ -110,7 +110,7 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 		}
 	}
 	if (!files.length)
-		return `<pre class="x-pr-81">${escDiff(diffText.slice(0, 8000))}</pre>`;
+		return `<pre class="pr-detail__diff-plain">${escDiff(diffText.slice(0, 8000))}</pre>`;
 	const out = [];
 	for (const f of files) {
 		const id = 'df-' + ++_fileSeq;
