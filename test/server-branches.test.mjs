@@ -1,85 +1,34 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
+import http from 'node:http';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { initRepo, writeConfig, cleanup } from './helpers/repo.mjs';
+import { makeReq } from './helpers/server.mjs';
 
 describe('server branches + create', () => {
   let server;
   let port;
   let tmpDir;
   let repoPath;
+  let req;
   let githubProvider;
   let origListPRs;
   let origCreate;
 
-  function req(method, pathname, body, headers = {}) {
-    return new Promise((resolve, reject) => {
-      const data = body ? JSON.stringify(body) : null;
-      const opts = {
-        hostname: '127.0.0.1', port, path: pathname, method,
-        headers: { ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}), ...headers },
-      };
-      const r = http.request(opts, (res) => {
-        let buf = '';
-        res.on('data', (c) => { buf += c; });
-        res.on('end', () => {
-          let json = null;
-          try { json = JSON.parse(buf); } catch { json = { _raw: buf }; }
-          resolve({ status: res.statusCode, json });
-        });
-      });
-      r.on('error', reject);
-      if (data) r.write(data);
-      r.end();
-    });
-  }
-
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-branches-test-'));
-    repoPath = path.join(tmpDir, 'repo');
-    fs.mkdirSync(repoPath, { recursive: true });
-    execFileSync('git', ['init', '-b', 'main', repoPath]);
-    execFileSync('git', ['-C', repoPath, 'config', 'user.email', 't@t.t']);
-    execFileSync('git', ['-C', repoPath, 'config', 'user.name', 't']);
-    fs.writeFileSync(path.join(repoPath, 'a.txt'), 'hi\n');
-    execFileSync('git', ['-C', repoPath, 'add', '.']);
-    execFileSync('git', ['-C', repoPath, 'commit', '-m', 'init']);
-    execFileSync('git', ['-C', repoPath, 'checkout', '-b', 'feat-a']);
-    fs.writeFileSync(path.join(repoPath, 'b.txt'), 'a\n');
-    execFileSync('git', ['-C', repoPath, 'add', '.']);
-    execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat a']);
-    execFileSync('git', ['-C', repoPath, 'checkout', 'main']);
-    execFileSync('git', ['-C', repoPath, 'checkout', '-b', 'feat-b']);
-    fs.writeFileSync(path.join(repoPath, 'c.txt'), 'b\n');
-    execFileSync('git', ['-C', repoPath, 'add', '.']);
-    execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat b']);
-    // A real origin so `pushed` means something: main/feat-a/feat-b land on the
-    // remote, feat-local stays local-only (the shape that used to sail past
+    ({ tmpDir, repoPath } = initRepo({ branches: ['main', 'feat-a', 'feat-b'] }));
+    // feat-local stays local-only (the shape that used to sail past
     // validation and come back from GitHub as a raw GraphQL error).
-    const originPath = path.join(tmpDir, 'origin.git');
-    execFileSync('git', ['init', '--quiet', '--bare', '-b', 'main', originPath]);
-    execFileSync('git', ['-C', repoPath, 'remote', 'add', 'origin', originPath]);
-    execFileSync('git', ['-C', repoPath, 'push', '--quiet', 'origin', 'main', 'feat-a', 'feat-b']);
-    execFileSync('git', ['-C', repoPath, 'checkout', 'main']);
     execFileSync('git', ['-C', repoPath, 'checkout', '-b', 'feat-local']);
     fs.writeFileSync(path.join(repoPath, 'd.txt'), 'd\n');
     execFileSync('git', ['-C', repoPath, 'add', '.']);
     execFileSync('git', ['-C', repoPath, 'commit', '-m', 'feat local']);
     execFileSync('git', ['-C', repoPath, 'checkout', 'main']);
 
-    const cfgDir = path.join(tmpDir, 'config');
-    fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
-    fs.writeFileSync(path.join(cfgDir, 'grom/config.json'), JSON.stringify({
-      scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0 }, auth: { mode: 'off' }, notify: 'auto',
-      repos: { 'o/r': { scm: 'github', path: repoPath } },
-      defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
-    }, null, 2));
-    process.env.XDG_CONFIG_HOME = cfgDir;
-    process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
-    delete process.env.GROM_TOKEN;
+    writeConfig(tmpDir);
 
     ({ githubProvider } = await import('../lib/scm/github.mjs'));
     origListPRs = githubProvider.listPRs;
@@ -91,6 +40,7 @@ describe('server branches + create', () => {
     server = createServer();
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = server.address().port;
+    req = makeReq(port);
   });
 
   after(() => {
@@ -100,7 +50,7 @@ describe('server branches + create', () => {
     }
     return new Promise((resolve) => {
       server.close(resolve);
-      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+      cleanup(tmpDir);
     });
   });
 
