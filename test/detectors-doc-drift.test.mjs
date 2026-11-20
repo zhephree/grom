@@ -123,4 +123,18 @@ describe('doc-drift prose/shell fences', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('does not flag mcp snake_case tool for camelCase handler (scan-doc-drift-641c77)', async () => {
+    const dir = await initRepo({
+      'lib/mcp/registry.mjs': "export const TOOLS = [{ name: 'list_bugs', handler: listBugs }];\n",
+      'lib/mcp/handlers/bugs.mjs': 'export async function listBugs(args = {}, ctx = {}) { return {}; }\n',
+      '.opencode/skills/grom/SKILL.md': '# grom\n\n```js\nawait tools.grom.list_bugs({ repo: "owner/repo" })\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some((c) => c.summary.includes('list_bugs')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
