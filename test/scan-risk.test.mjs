@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreRisk, parseRiskFooter, isHotPath, isMarkdownOnly } from '../lib/scan/risk.mjs';
+import { scoreRisk, parseRiskFooter, isHotPath, isMarkdownOnly, normalizeRisk, isRiskAllowed } from '../lib/scan/risk.mjs';
 
 describe('scoreRisk', () => {
 	it('baselines low/medium and bumps on hot path, importers, size, no test', () => {
@@ -47,5 +47,22 @@ describe('parseRiskFooter', () => {
 		assert.equal(parseRiskFooter(null), null);
 		const p = parseRiskFooter(`Risk: medium — ${'a'.repeat(200)}`);
 		assert.ok(p.reason.length <= 160);
+	});
+});
+
+describe('isRiskAllowed (GROM-44)', () => {
+	it('threshold is max allowed, off disables, null fails closed', () => {
+		assert.equal(normalizeRisk(' Low '), 'low');
+		assert.equal(normalizeRisk('bogus'), null);
+		assert.equal(isRiskAllowed('low', 'low'), true);
+		assert.equal(isRiskAllowed('medium', 'low'), false);
+		assert.equal(isRiskAllowed('low', 'medium'), true);
+		assert.equal(isRiskAllowed('medium', 'medium'), true);
+		assert.equal(isRiskAllowed('high', 'medium'), false);
+		assert.equal(isRiskAllowed('high', 'high'), true);
+		assert.equal(isRiskAllowed('low', 'high'), true);
+		assert.equal(isRiskAllowed('low', 'off'), false);
+		assert.equal(isRiskAllowed(null, 'low'), false);
+		assert.equal(isRiskAllowed('low', 'bogus'), false);
 	});
 });
