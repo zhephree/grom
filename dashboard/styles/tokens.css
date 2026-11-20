@@ -780,6 +780,7 @@
 /* dark state rows — same precedence as light (autofix/draft/conflict win over selected) */
 :root[data-theme='dark'] .queue-row.is-selected,
 :root[data-theme='dark'] .pr-row.is-selected,
+:root[data-theme='dark'] .pr-row.is-automerge,
 :root[data-theme='dark'] .bug-row.is-selected {
 	background: var(--selected-dark-background);
 }
@@ -787,11 +788,13 @@
 :root[data-theme='dark'] .queue-row.is-draft,
 :root[data-theme='dark'] .pr-row.is-autofix,
 :root[data-theme='dark'] .pr-row.is-draft,
+:root[data-theme='dark'] .pr-row.is-mergefail,
 :root[data-theme='dark'] .bug-row.is-autofix {
 	background: var(--warn-dark-background);
 }
 :root[data-theme='dark'] .queue-row.is-conflict,
-:root[data-theme='dark'] .pr-row.is-conflict {
+:root[data-theme='dark'] .pr-row.is-conflict,
+:root[data-theme='dark'] .pr-inline-head.is-conflict {
 	background: var(--diff-del-dark);
 }
 :root[data-theme='dark'] .queue-row.is-autofix.is-selected,
@@ -801,6 +804,70 @@
 }
 :root[data-theme='dark'] .queue-row.is-conflict.is-selected {
 	background: var(--diff-del-dark);
+}
+/* dark legibility audit — every fixed light wash / dark text accent below
+   keeps light text readable on dark surfaces (same vars as light pairs) */
+:root[data-theme='dark'] .rail-step.is-waiting {
+	background: var(--selected-dark-background);
+}
+:root[data-theme='dark'] .lifecycle-card.is-closed {
+	background: var(--warn-dark-background);
+	border-color: var(--amber-800);
+}
+:root[data-theme='dark'] .config__load-error,
+:root[data-theme='dark'] .config__validation-errors,
+:root[data-theme='dark'] .config__apply-note {
+	background: var(--diff-del-dark);
+	border-color: var(--red-800);
+}
+:root[data-theme='dark'] .config__raw-banner {
+	background: var(--warn-dark-background);
+	border-color: var(--amber-800);
+}
+:root[data-theme='dark'] .form-error,
+:root[data-theme='dark'] .status-note.is-err {
+	background: var(--diff-del-dark);
+	border-color: var(--red-800);
+	color: var(--red-200);
+}
+:root[data-theme='dark'] .mode-box {
+	background: var(--surface-muted-background);
+}
+:root[data-theme='dark'] .attach-zone.is-dragging {
+	background: var(--selected-dark-background);
+}
+:root[data-theme='dark'] .attach-drop.is-dragging {
+	color: var(--blue-400);
+}
+:root[data-theme='dark'] .shimmer-bar::after {
+	background: linear-gradient(90deg, transparent, var(--white), transparent);
+}
+:root[data-theme='dark'] .config-repo-row.focused {
+	border-left-color: var(--white);
+}
+:root[data-theme='dark'] .task-bar__err,
+:root[data-theme='dark'] .field-err,
+:root[data-theme='dark'] .attach-error,
+:root[data-theme='dark'] .config__field-error,
+:root[data-theme='dark'] .strip-next-prio,
+:root[data-theme='dark'] .strip-ci-item--fail,
+:root[data-theme='dark'] .file-block.is-conflicted .file-glyph,
+:root[data-theme='dark'] .pr-detail__conflict-dot,
+:root[data-theme='dark'] .attach-thumb__remove:hover {
+	color: var(--red-400);
+}
+:root[data-theme='dark'] .state-tag.is-on,
+:root[data-theme='dark'] .config__token-set,
+:root[data-theme='dark'] .strip-ci-item--pass,
+:root[data-theme='dark'] .deploy-state.is-live {
+	color: var(--green-400);
+}
+:root[data-theme='dark'] .strip-ci-item--pending {
+	color: var(--amber-200);
+}
+:root[data-theme='dark'] .btn--open-strong.is-conflict {
+	border-color: var(--red-800);
+	color: var(--red-400);
 }
 /* dark notice + deploy status cards */
 :root[data-theme='dark'] .notice--warn {
@@ -922,6 +989,23 @@ text legible instead of the generic near-black hover. */
 	background: var(--neutral-800);
 	border-color: var(--border-default);
 	color: var(--gray-300);
+}
+/* dark pill variants — same washes as their light pairs, light text */
+:root[data-theme='dark'] .pill--ok,
+:root[data-theme='dark'] .review-badge--approved {
+	background: var(--diff-add-dark);
+	border-color: var(--green-800);
+	color: var(--green-400);
+}
+:root[data-theme='dark'] .review-badge--changes {
+	background: var(--warn-dark-background);
+	border-color: var(--amber-800);
+	color: var(--amber-200);
+}
+:root[data-theme='dark'] .pill--auto {
+	background: var(--selected-dark-background);
+	border-color: var(--blue-600);
+	color: var(--blue-200);
 }
 :root[data-theme='dark'] .check-card.is-fail {
 	background: var(--diff-del-dark);

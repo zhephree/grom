@@ -26,7 +26,7 @@
 
 .diagnostics-banner .diag-sep {
 	margin: 0 8px;
-	color: var(--amber-200);
+	color: var(--banner-warn-text-color);
 }
 
 .diag-line {
@@ -70,7 +70,7 @@
 
 .diag-sep {
 	margin: 0 8px;
-	color: var(--amber-200);
+	color: var(--banner-warn-text-color);
 }
 
 .btn--diag {
@@ -81,6 +81,7 @@
 .btn--diag#diagDismiss {
 	margin-left: auto;
 	background: var(--white);
+	color: var(--black);
 }
 
 .code-chip {
