@@ -2,6 +2,7 @@
 import { S, $app } from './state.js';
 import {
 	esc,
+	safeAttachmentUrl,
 	fmtAge,
 	fmtDate,
 	badge,
@@ -143,7 +144,7 @@ export function openEditGromModal(bug, repo) {
 			existingWrap.innerHTML = '';
 			return;
 		}
-		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur.map((a) => `<div class="attach-thumb"><img src="${esc(a.url)}" alt="${esc(a.filename)}"><span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`).join('')}</div>`;
+		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur.map((a) => { const u = safeAttachmentUrl(a.url); const img = u ? `<img src="${esc(u)}" alt="${esc(a.filename)}">` : ''; return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`; }).join('')}</div>`;
 		existingWrap.querySelectorAll('[data-existing-rm]').forEach((btn) => {
 			btn.addEventListener('click', () => {
 				window._gromEditRemove.push(btn.dataset.existingRm);
@@ -170,10 +171,11 @@ export function openEditGromModal(bug, repo) {
 			return;
 		}
 		attachPreviews.innerHTML = staged
-			.map(
-				(s) =>
-					`<div class="attach-thumb"><img src="${esc(s.url)}" alt="${esc(s.filename)}"><span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`,
-			)
+			.map((s) => {
+				const u = safeAttachmentUrl(s.url);
+				const img = u ? `<img src="${esc(u)}" alt="${esc(s.filename)}">` : '';
+				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`;
+			})
 			.join('');
 		attachPreviews.querySelectorAll('[data-staged-rm]').forEach((btn) => {
 			btn.addEventListener('click', async () => {
@@ -912,7 +914,7 @@ export async function renderBug() {
 	}
 	const attachments = raw.attachments || bug.attachments || [];
 	const attachmentsHtml = attachments.length
-		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments.map((a) => `<a class="attach-gallery__item" href="${esc(a.url)}" target="_blank"><img src="${esc(a.url)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`).join('')}</div></div>`
+		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments.map((a) => { const u = safeAttachmentUrl(a.url); if (!u) return `<span class="attach-gallery__item"><span class="attach-gallery__name">${esc(a.filename)}</span></span>`; return `<a class="attach-gallery__item" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`; }).join('')}</div></div>`
 		: '';
 	if (attachmentsHtml) gromHtml += attachmentsHtml;
 	const gromBeforeTimeline = gromHtml

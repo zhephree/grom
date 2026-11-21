@@ -1,6 +1,6 @@
 // queue.js — queue view + bug bulk bar/modal (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, fmtAge, fmtDate, ciDot, labelsHtml, normBugId, statusBadge } from './utils.js';
+import { esc, safeAttachmentUrl, fmtAge, fmtDate, ciDot, labelsHtml, normBugId, statusBadge } from './utils.js';
 import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
@@ -152,10 +152,11 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			return;
 		}
 		attachPreviews.innerHTML = staged
-			.map(
-				(s) =>
-					`<div class="attach-thumb"><img src="${esc(s.url)}" alt="${esc(s.filename)}"><span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`,
-			)
+			.map((s) => {
+				const u = safeAttachmentUrl(s.url);
+				const img = u ? `<img src="${esc(u)}" alt="${esc(s.filename)}">` : '';
+				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`;
+			})
 			.join('');
 		attachPreviews.querySelectorAll('[data-staged-rm]').forEach((btn) => {
 			btn.addEventListener('click', async () => {
