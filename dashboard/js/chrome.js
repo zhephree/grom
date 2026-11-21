@@ -96,9 +96,9 @@ export function updateChrome() {
 	document.getElementById('stripPrioText').textContent = prioLabel;
 	document.getElementById('stripPrioText').title = prioLabel;
 	document.getElementById('stripCi').innerHTML =
-		`<span class="strip-ci-item strip-ci-item--pass"><span class="ci-dot ci-dot--pass"></span>${ciCounts.pass}</span>` +
-		`<span class="strip-ci-item strip-ci-item--pending"><span class="ci-dot ci-dot--pending"></span>${ciCounts.pending}</span>` +
-		`<span class="strip-ci-item strip-ci-item--fail"><span class="ci-dot ci-dot--fail"></span>${ciCounts.fail}</span>`;
+		`<span class="strip-ci-item strip-ci-item--pass" aria-hidden="true"><span class="ci-dot ci-dot--pass"></span>${ciCounts.pass}</span>` +
+		`<span class="strip-ci-item strip-ci-item--pending" aria-hidden="true"><span class="ci-dot ci-dot--pending"></span>${ciCounts.pending}</span>` +
+		`<span class="strip-ci-item strip-ci-item--fail" aria-hidden="true"><span class="ci-dot ci-dot--fail"></span>${ciCounts.fail}</span>`;
 	document
 		.getElementById('stripCi')
 		.setAttribute(
