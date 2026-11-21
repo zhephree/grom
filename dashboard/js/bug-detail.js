@@ -520,6 +520,10 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 	const _modalBugClose = document.getElementById('modal');
 	_modalBugClose.classList.add('is-drawer');
 	_modalBugClose.classList.add('open');
+	(
+		document.querySelector('input[name="bugCloseState"]:checked') ||
+		document.getElementById('bugCloseCancel')
+	)?.focus();
 	document.getElementById('bugCloseCancel').onclick = () => {
 		closeDrawer({ clear: true });
 		const _m = document.getElementById('modal');
@@ -638,6 +642,10 @@ export function openBugReopenModal(bugId, repo) {
 	const _modalReopen = document.getElementById('modal');
 	_modalReopen.classList.add('is-drawer');
 	_modalReopen.classList.add('open');
+	(
+		document.getElementById('bugReopenReason') ||
+		document.getElementById('bugReopenCancel')
+	)?.focus();
 	document.getElementById('bugReopenCancel').onclick = () => {
 		closeDrawer({ clear: true });
 		const _m = document.getElementById('modal');
