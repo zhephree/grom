@@ -180,13 +180,13 @@ describe('dead-code extensionless entry scripts', () => {
 });
 
 describe('dead-code vendored code', () => {
-  it('skips vendor/ exports entirely (scan-dead-code-ce4ae9, scan-dead-code-d1825c)', async () => {
+  it('skips vendor/ exports entirely (scan-dead-code-ce4ae9, scan-dead-code-d1825c, scan-dead-code-12feb4)', async () => {
     // dashboard/vendor/twinkleplop is third-party bundle output — its
     // exports are library API, not ours to prune. the detector flagged
     // ANY/ASCII/CONTROL/etc from core.compiler.js because no first-party
     // file imports them; deleting them would corrupt the vendor bundle.
     const dir = await initRepo({
-      'dashboard/vendor/twinkleplop/core.compiler.js': 'export { o as ALNUM, e as ANY, a as ASCII };\n',
+      'dashboard/vendor/twinkleplop/core.compiler.js': 'export { o as ALNUM, e as ANY, a as ASCII, c as CONTROL };\n',
       'dashboard/js/app.js': 'export function appDead() {}\n',
     });
     try {
