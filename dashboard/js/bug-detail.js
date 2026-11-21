@@ -1411,7 +1411,7 @@ export async function renderBug() {
 			const r = await fetch(`/api/autofix/${encodeURIComponent(bug.id)}`);
 			if (!r.ok) {
 				// grace period: job file may not be visible for a few seconds after POST, don't flicker to idle
-				const startedAt = window._autoFixStartedAt || 0;
+				const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
 				if (startedAt && Date.now() - startedAt < 30000) {
 					// keep showing warming up / running, retry shortly
 					setAutoFixRunning(true);
@@ -1571,7 +1571,7 @@ export async function renderBug() {
 				if (isStaleBug()) return;
 				const hasJob = j.pid || (j.log && j.log.length);
 				if (!hasJob) {
-					const startedAt = window._autoFixStartedAt || 0;
+					const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
 					if (startedAt && Date.now() - startedAt < 30000) {
 						setBugActionButtons('running');
 						if (!isStaleBug()) {
@@ -1914,6 +1914,7 @@ export async function renderBug() {
 		.addEventListener('click', async () => {
 			window._autoFixDoneAt = null;
 			window._autoFixStartedAt = Date.now();
+			window._autoFixStartedBugId = bug.id;
 			const btn = document.getElementById('autoFixBtn');
 			const out = document.getElementById('autoFix-out');
 			setAutoFixRunning(true);

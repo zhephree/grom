@@ -80,3 +80,20 @@ describe('dashboard bug close split button', () => {
     assert.ok(!/#[0-9a-fA-F]{3,6}/.test(rules), 'semantic vars only');
   });
 });
+
+// Autofix grace period: opening bug B within 30s of starting autofix on bug
+// A rendered B as running — both no-job grace branches (fetch 404, job with
+// no pid/log yet) consulted a global timestamp with no bug scoping. The
+// grace must only apply to the bug that started it.
+describe('dashboard autofix grace is per-bug', () => {
+  it('records which bug started the grace window', () => {
+    assert.match(JS, /window\._autoFixStartedBugId = bug\.id;/);
+  });
+
+  it('both grace branches require the started bug to match', () => {
+    const gates = JS.match(
+      /window\._autoFixStartedBugId === expectedBugId \? window\._autoFixStartedAt \|\| 0 : 0;/g,
+    ) || [];
+    assert.equal(gates.length, 2);
+  });
+});
