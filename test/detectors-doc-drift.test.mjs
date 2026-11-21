@@ -151,4 +151,32 @@ describe('doc-drift prose/shell fences', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('skips autofix() from AGENTS.md sh fence (scan-doc-drift-05db1a)', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'AGENTS.md': '# grom\n\n```sh\ngrom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)\n```\n\n```js\nnoSuchFnXyzFor05db1a();\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some((c) => c.summary.includes("'autofix()'")), JSON.stringify(out));
+      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor05db1a')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('skips example dot-segment in sh fence but still flags js drift (scan-doc-drift-4d49f4)', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor4d49f4();\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some((c) => c.summary.includes("'example()'")), JSON.stringify(out));
+      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor4d49f4')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
