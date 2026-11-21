@@ -31,7 +31,7 @@ describe('mcp auth + route', () => {
 		const cfgDir = path.join(tmpDir, 'config');
 		fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
 		fs.writeFileSync(path.join(cfgDir, 'grom/config.json'), JSON.stringify({
-			scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0, token: TOKEN }, repos: {}, defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
+			scanRoots: [], hosts: {}, serve: { host: '127.0.0.1', port: 0, token: TOKEN }, mcp: { enabled: true }, repos: {}, defaults: { bugs: 'github', scm: 'github', agent: 'opencode', autoDiscover: false, maxAutoDiscovered: 50 },
 		}, null, 2));
 		process.env.XDG_CONFIG_HOME = cfgDir;
 		process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');

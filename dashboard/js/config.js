@@ -720,8 +720,8 @@ export function cfgNetworkHtml() {
 		.join('\n');
 	const tokenMasked = serve.token ? '••••••••••••••••' : '';
 	const tokenHasValue = !!serve.token;
-	const mcp = S.configData.mcp || { enabled: true };
-	const mcpOn = mcp.enabled !== false;
+	const mcp = S.configData.mcp || { enabled: false };
+	const mcpOn = mcp.enabled === true;
 	return `<div class="config-section-head"><h2>Network</h2></div><div class="config-card config-card--divided"><div class="config__grid--2col"><div>${cfgLabel('serve.host')}<input id="cfg-serve-host" value="${esc(serve.host || '127.0.0.1')}" placeholder="127.0.0.1" class="config-input"><div class="meta config__hint">Use <span class="mono">127.0.0.1</span> (loopback) or <span class="mono">0.0.0.0</span> via proxy. Flag <span class="mono">--host</span> / <span class="mono">GROM_HOST</span> overrides.</div></div><div>${cfgLabel('serve.port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port || 4747))}" class="config-input"><div class="meta config__hint"><span class="mono">GROM_PORT</span> / <span class="mono">--port</span> overrides.</div></div></div><div class="config__card--spaced">${cfgLabel('serve.token')} <div class="repo__status-row"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? tokenMasked + ' (saved) — enter new to replace' : 'leave empty to disable — prefer GROM_TOKEN env (≥16 chars)'}" class="config-input config__token-input" autocomplete="off"><button class="btn config__token-generate" id="cfg-serve-token-generate" type="button">Generate</button>${tokenHasValue ? `<label class="config__token-clear"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}</div><div class="meta config__hint">${tokenHasValue ? '<span class="config__token-set">● token set in file</span> — env <span class="mono">GROM_TOKEN</span> wins if set. Check clear + save to remove. <span class="mono">Generate</span> fills a 64-hex token — save to persist.' : 'Opt-in auth for VPS: all <span class="mono">/api/*</span> + dashboard require bearer or cookie except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates 64-hex (same as <span class="mono">openssl rand -hex 32</span>). Prefer <span class="mono">GROM_TOKEN</span> env over file.'} Direct loopback without proxy headers still bypasses.</div></div></div><div class="config-card config__card--spaced"><h4>MCP server</h4><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-mcp-enabled" aria-label="Enable MCP server" ${mcpOn ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">${mcpOn ? 'Enabled' : 'Disabled'}</span></div><div class="meta config__hint">When off, agents use the CLI instead.</div></div>`;
 }
 
@@ -2166,7 +2166,7 @@ export async function saveConfigGlobal(opts = {}) {
 		// handle explicit clear: if token input is empty and user checked a clear flag (we add a tiny link)
 		const clearCb = document.getElementById('cfg-serve-token-clear');
 		if (clearCb && clearCb.checked) serve.token = null;
-		let mcp = { ...(S.configData.mcp || { enabled: true }) };
+		let mcp = { ...(S.configData.mcp || { enabled: false }) };
 		const mcpEl = document.getElementById('cfg-mcp-enabled');
 		if (mcpEl) mcp.enabled = mcpEl.checked;
 		let notify = S.configData.notify;
