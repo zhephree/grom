@@ -2,6 +2,10 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-21 — scan-dead-code-2e4610 stale, __setProbeCache already gone (#210)
+
+scan-dead-code-2e4610 flags `Unused export '__setProbeCache' in lib/notify.mjs`, but that export doesn't exist anymore. #210 (scan-dead-code-f487ab) already deleted both `__resetProbeCache`/`__setProbeCache` test-only helpers plus the dead mock test that imported them. grep for `setProbeCache|ProbeCache` in this checkout hits only the real `autoProbeCache` internals, and `findUnusedExports` on the repo returns zero hits for `lib/notify.mjs` — the four remaining exports (`expand`, `resolveNotifier`, `notify`, `notifySync`) are all referenced from `lib/autofix.mjs`, `lib/watch.mjs`, `lib/cmd/doctor.mjs`, and tests. no source change needed; this entry is the paper trail so the duplicate id is findable. full suite 536 pass / 0 fail.
+
 ## 2026-11-20 — scan reopen wrote status 'open', orphaning the finding from queue and direct URLs
 
 A staged `scan-a11y-*` finding showed "Lifecycle · Closed" with a Reopen button. Clicking Reopen made it vanish: gone from the queue, direct URL won't load.
