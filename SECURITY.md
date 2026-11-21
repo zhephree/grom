@@ -94,9 +94,9 @@ Docker: set `GROM_TOKEN` in `docker-compose.yml` (see `docker-compose.example.ym
 
 ## Config and secrets
 
-- `notify.webhook.headers.Authorization` is allowed but discouraged. Prefer a wrapper script that reads a secret from env (`notify` `command`/`exec` can expand env via shell) rather than storing tokens in plain `config.json`.
+- `notify.webhook.headers.Authorization` is allowed but discouraged. Prefer a wrapper script that reads a secret from env rather than storing tokens in plain `config.json`. Only `notify` `type: command` expands env via shell; `type: exec` passes argv directly with no shell.
 - `deploy.ssh` uses your local `ssh` agent/config — no secrets in grom config.
-- `notify.command` is shell (`bash -c`). Recommend `exec` over `command` to avoid injection.
+- `notify` `type: command` runs `bash -c` with `{title}`/`{message}`/etc. expanded raw. Those fields come from untrusted input (bug/PR titles), so a crafted title can inject shell even when `config.json` itself is trusted. Prefer `type: exec` (argv array, no shell) or `type: script`. Treat `config.json` as trusted input regardless: anyone who can write it gets RCE via `command`/`exec`/`script` — keep it `0600` and never group/world-writable.
 - `FORGEJO_TOKEN` / `GITEA_TOKEN` (alias) for Forgejo/Gitea API. Same `0600` file warning applies if you store it in config — prefer env.
 
 ## Forgejo / Gitea
