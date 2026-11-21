@@ -47,6 +47,101 @@ is a muted header row, the code body is borderless like .file-pre */
 	display: flex;
 	gap: 8px;
 }
+/* loading skeleton: 4 code-like lines that fill with syntax colors
+left-to-right, one at a time. Colors ride the twinkleplop theme vars so
+dark mode flips automatically; keyframes loop seamlessly. */
+.file-view__loading {
+	align-items: center;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 48px 0;
+}
+.file-view__loading-label {
+	color: var(--text-faint);
+	font-size: 11px;
+}
+.file-skel {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	width: 128px;
+}
+.file-skel__line {
+	background: var(--surface-muted-background);
+	border-radius: 5px;
+	display: block;
+	height: 10px;
+	overflow: hidden;
+	position: relative;
+	width: 100%;
+}
+.file-skel__line:nth-child(1) {
+	width: 88%;
+}
+.file-skel__line:nth-child(2) {
+	width: 65%;
+}
+.file-skel__line:nth-child(3) {
+	width: 78%;
+}
+.file-skel__line:nth-child(4) {
+	width: 52%;
+}
+.file-skel__line::after {
+	animation: file-skel-fill 2.4s ease-in-out infinite;
+	border-radius: inherit;
+	content: '';
+	inset: 0;
+	position: absolute;
+	transform: scaleX(0);
+	transform-origin: left center;
+}
+.file-skel__line:nth-child(1)::after {
+	animation-delay: 0s;
+	background: var(--twp-keyword, #cf222e);
+}
+.file-skel__line:nth-child(2)::after {
+	animation-delay: 0.6s;
+	background: var(--twp-string, #0a3069);
+}
+.file-skel__line:nth-child(3)::after {
+	animation-delay: 1.2s;
+	background: var(--twp-function, #8250df);
+}
+.file-skel__line:nth-child(4)::after {
+	animation-delay: 1.8s;
+	background: var(--twp-number, #0550ae);
+}
+@keyframes file-skel-fill {
+	0% {
+		opacity: 0;
+		transform: scaleX(0);
+	}
+	8% {
+		opacity: 1;
+	}
+	25% {
+		opacity: 1;
+		transform: scaleX(1);
+	}
+	75% {
+		opacity: 1;
+		transform: scaleX(1);
+	}
+	92%,
+	100% {
+		opacity: 0;
+		transform: scaleX(0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.file-skel__line::after {
+		animation: none;
+		opacity: 0.8;
+		transform: scaleX(1);
+	}
+}
 .file-view__content .twinkleplop {
 	background: var(--twp-background, var(--surface-background));
 	display: block;
