@@ -312,7 +312,7 @@ export function linkifyFileRefs(html, repo) {
 	s = s.replace(
 		/(^|[\s(>"'\[`])((?:[\w.-]+\/)*[\w.-]+\.[\w]+):(\d+)(?::\d+)?\b/g,
 		(_, pre, file, line) =>
-			`${pre}<a href="/repos/${repo}/file?path=${encodeURIComponent(file)}&line=${line}" data-nav-file data-repo="${esc(repo)}" data-path="${esc(file)}" data-line="${line}">${esc(file)}:${line}</a>`,
+			`${pre}<a href="/repos/${String(repo).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(file)}&line=${line}" data-nav-file data-repo="${esc(repo)}" data-path="${esc(file)}" data-line="${line}">${esc(file)}:${line}</a>`,
 	);
 	s = s.replace(
 		/\u0000FILETAG(\d+)\u0000/g,
