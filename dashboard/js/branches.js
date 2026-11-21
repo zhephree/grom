@@ -656,8 +656,12 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			const j = await r.json().catch(() => ({}));
 			if (r.status === 409 && j.code === 'ALREADY_EXISTS') {
 				markBranchHasOpenPr(repo, head);
+				// existingUrl is server-supplied: esc() alone still allows a
+				// javascript: href, so only link http(s) and fall back to text.
+				const rawExistingUrl = String(j.existingUrl || '').trim();
+				const safeExistingUrl = /^https?:\/\//i.test(rawExistingUrl) ? rawExistingUrl : null;
 				openDrawer(
-					`<div>A PR already exists for this branch — ${j.existingUrl ? `<a href="${esc(j.existingUrl)}" target="_blank" rel="noopener">View PR${j.existingNumber ? ' #' + esc(String(j.existingNumber)) : ''}</a>` : esc(j.error || 'duplicate')}</div>`,
+					`<div>A PR already exists for this branch — ${safeExistingUrl ? `<a href="${esc(safeExistingUrl)}" target="_blank" rel="noopener">View PR${j.existingNumber ? ' #' + esc(String(j.existingNumber)) : ''}</a>` : esc(j.error || 'duplicate')}</div>`,
 					{ log: true },
 				);
 				doBtn.disabled = false;

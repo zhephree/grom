@@ -53,4 +53,9 @@ describe('create-PR modal warns on select and pushes from there', () => {
 		assert.match(SRC, /mark\(window\._branchesCache\?\.get\(repo\)\?\.data\)/);
 		assert.match(SRC, /warnBox\.dataset\.pushBound/);
 	});
+
+	it('only links server-supplied existingUrl for http(s) schemes', () => {
+		assert.match(SRC, /\^https\?:\\\/\\\//);
+		assert.match(SRC, /safeExistingUrl \? `<a href="\$\{esc\(safeExistingUrl\)\}"/);
+	});
 });
