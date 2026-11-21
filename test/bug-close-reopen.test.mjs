@@ -137,7 +137,9 @@ describe('close/reopen core', () => {
     assert.equal(readFindings('o/scan').find(f => f.id === id).status, 'fixed');
     const ro = await reopenBugAndIssues(id, { repo: 'o/scan' });
     assert.equal(ro.ok, true);
-    assert.equal(readFindings('o/scan').find(f => f.id === id).status, 'open');
+    // reopen must restore the queue-visible 'staged' state — writing 'open'
+    // orphaned the finding (invisible in queue, unresolvable by direct URL)
+    assert.equal(readFindings('o/scan').find(f => f.id === id).status, 'staged');
   });
 
   it('deleteBranch dry-run shows the command on the repo SCM', async () => {

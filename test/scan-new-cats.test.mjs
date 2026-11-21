@@ -1,0 +1,106 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { findSecurityCandidates } from '../lib/scan/detectors/security.mjs';
+import { findA11yCandidates } from '../lib/scan/detectors/a11y.mjs';
+import { parseFindings, enrichFindings } from '../lib/scan/runner.mjs';
+import { scoreRisk } from '../lib/scan/risk.mjs';
+import { runDetectors } from '../lib/scan/daemon.mjs';
+
+function mkTmp() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-newcats-'));
+	fs.execSync ? null : null;
+	return dir;
+}
+
+describe('security detector', () => {
+	it('flags innerHTML sink with severity', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-sec-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'a.js'), 'el.innerHTML = req.query.q;');
+			const res = await findSecurityCandidates(dir, []);
+			assert.ok(res.length >= 1);
+			const f = res.find(r => r.file === 'a.js');
+			assert.ok(f);
+			assert.equal(f.severity, 'high');
+			assert.ok(['medium', 'high'].includes(f.confidence));
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('returns empty when clean', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-sec-clean-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'b.js'), 'console.log("hello");');
+			const res = await findSecurityCandidates(dir, []);
+			assert.deepEqual(res, []);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('a11y detector', () => {
+	it('flags img without alt', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-a11y-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'p.html'), '<img src="x.png">');
+			const res = await findA11yCandidates(dir, []);
+			assert.ok(res.length >= 1);
+			assert.equal(res[0].severity, 'medium');
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('returns empty when labelled', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-a11y-clean-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'q.html'), '<img src="x.png" alt="photo"><h1>t</h1><h2>s</h2>');
+			const res = await findA11yCandidates(dir, []);
+			assert.deepEqual(res, []);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('severity plumbing', () => {
+	it('parse + enrich preserve valid severity, drop invalid', () => {
+		const raw = JSON.stringify({ findings: [{ file: 'a.js', line: 1, summary: 'x', evidence: 'e', confidence: 'high', severity: 'critical' }, { file: 'b.js', line: 2, summary: 'y', evidence: 'e2', confidence: 'high', severity: 'bogus' }] });
+		const parsed = parseFindings(raw);
+		assert.equal(parsed[0].severity, 'critical');
+		assert.ok(!('severity' in parsed[1]));
+		const enriched = enrichFindings(parsed, { repo: 'o/r', category: 'security' });
+		assert.equal(enriched[0].severity, 'critical');
+		assert.ok(!('severity' in enriched[1]));
+	});
+
+	it('critical severity floors risk at high', () => {
+		const { risk } = scoreRisk({ category: 'a11y', file: 'p.html', severity: 'critical' });
+		assert.equal(risk, 'high');
+		const low = scoreRisk({ category: 'security', file: 'a.js', severity: 'info' });
+		assert.ok(['low', 'medium'].includes(low.risk));
+	});
+});
+
+describe('daemon routes new detectors', () => {
+	it('runDetectors dispatches security + a11y', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-route-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'a.js'), 'el.innerHTML = x;');
+			fs.writeFileSync(path.join(dir, 'p.html'), '<img src=x>');
+			const sec = await runDetectors(dir, 'security', { ignorePatterns: [] });
+			const a11y = await runDetectors(dir, 'a11y', { ignorePatterns: [] });
+			assert.ok(sec.length >= 1);
+			assert.ok(a11y.length >= 1);
+			const defects = await runDetectors(dir, 'defects', { ignorePatterns: [] });
+			assert.deepEqual(defects, []);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
