@@ -440,6 +440,35 @@ function onInputKey(e) {
 	}
 }
 
+function trapTab(e) {
+	if (e.key !== 'Tab' || !open) return;
+	const root = document.getElementById('cmdPalette');
+	const card = root ? root.querySelector('.cmd-palette__card') : null;
+	if (!card) return;
+	if (!card.contains(document.activeElement)) {
+		e.preventDefault();
+		const input = document.getElementById('cmdPaletteInput');
+		if (input) input.focus();
+		return;
+	}
+	const items = Array.from(
+		card.querySelectorAll('#cmdPaletteInput, [data-cmd-pos]'),
+	).filter((el) => !el.disabled);
+	if (!items.length) {
+		e.preventDefault();
+		return;
+	}
+	const first = items[0];
+	const last = items[items.length - 1];
+	if (e.shiftKey && document.activeElement === first) {
+		e.preventDefault();
+		last.focus();
+	} else if (!e.shiftKey && document.activeElement === last) {
+		e.preventDefault();
+		first.focus();
+	}
+}
+
 function ensureDom() {
 	let root = document.getElementById('cmdPalette');
 	if (root) return root;
@@ -460,6 +489,7 @@ function ensureDom() {
 		renderList();
 	});
 	input.addEventListener('keydown', onInputKey);
+	root.addEventListener('keydown', trapTab);
 	root.querySelector('[data-cmd-close]').addEventListener(
 		'click',
 		closePalette,
