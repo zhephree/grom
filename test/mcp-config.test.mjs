@@ -23,22 +23,22 @@ function withTmpConfig() {
 }
 
 describe('mcp config', () => {
-	it('defaults on, validates shape, migrates and round-trips', () => {
+	it('defaults off, validates shape, migrates and round-trips', () => {
 		assert.deepEqual(validateConfig({ scanRoots: [], mcp: { enabled: true } }), []);
 		assert.ok(validateConfig({ scanRoots: [], mcp: { enabled: 'yes' } }).some(e => e.includes('mcp.enabled')));
 		assert.ok(validateConfig({ scanRoots: [], mcp: 'off' }).length > 0);
 		const t = withTmpConfig();
 		try {
 			ensureDefaultConfig();
-			assert.equal(loadConfig().mcp.enabled, true);
-			const cfg = loadConfig();
-			cfg.mcp.enabled = false;
-			saveConfig(cfg);
 			assert.equal(loadConfig().mcp.enabled, false);
+			const cfg = loadConfig();
+			cfg.mcp.enabled = true;
+			saveConfig(cfg);
+			assert.equal(loadConfig().mcp.enabled, true);
 			const cfg2 = loadConfig();
 			delete cfg2.mcp;
 			saveConfig(cfg2);
-			assert.equal(ensureDefaultConfig().mcp.enabled, true);
+			assert.equal(ensureDefaultConfig().mcp.enabled, false);
 		} finally { t.restore(); }
 	});
 });
