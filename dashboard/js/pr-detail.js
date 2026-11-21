@@ -185,7 +185,7 @@ export async function renderPR() {
 				} else {
 					label = 'none' + (sec ? ' · SEC' : '');
 				}
-				if (bug.source === 'scan' && bug.category) label = bug.category;
+				if (bug.source === 'scan' && bug.category) label = bug.category + (sec ? ' · SEC' : '');
 				badgeHtml = `<span class="${bcls} prio-tag--sm">${esc(label)}</span>`;
 			} else {
 				badgeHtml = `<span class="pr-detail__linked-badge">linked</span>`;
