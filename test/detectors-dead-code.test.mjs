@@ -178,3 +178,23 @@ describe('dead-code extensionless entry scripts', () => {
     }
   });
 });
+
+describe('dead-code vendored code', () => {
+  it('skips vendor/ exports entirely (scan-dead-code-ce4ae9)', async () => {
+    // dashboard/vendor/twinkleplop is third-party bundle output — its
+    // exports are library API, not ours to prune. the detector flagged
+    // ANY/ASCII/CONTROL/etc from core.compiler.js because no first-party
+    // file imports them; deleting them would corrupt the vendor bundle.
+    const dir = await initRepo({
+      'dashboard/vendor/twinkleplop/core.compiler.js': 'export { o as ALNUM, e as ANY };\n',
+      'dashboard/js/app.js': 'export function appDead() {}\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      assert.ok(!out.some((c) => c.file.startsWith('dashboard/vendor/')), `vendor false positive: ${JSON.stringify(out)}`);
+      assert.ok(byFile(out, 'dashboard/js/app.js').some((s) => s.includes('appDead')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
