@@ -83,6 +83,19 @@ describe('dashboard linkifyFileRefs', () => {
 		assert.equal((linked.match(/<a[\s>]/g) || []).length, 1, linked);
 	});
 
+	it('url-encodes repo segments in href so quotes cannot break out', () => {
+		const { linkifyFileRefs } = loadFileRefs();
+		const out = linkifyFileRefs('see lib/a.mjs:3 done', 'o"w/r?x');
+		assert.ok(
+			out.includes(
+				'<a href="/repos/o%22w/r%3Fx/file?path=lib%2Fa.mjs&line=3"',
+			),
+			out,
+		);
+		assert.ok(!out.includes('o"w/r?x'), out);
+		assert.ok(out.includes('data-repo="o&quot;w/r?x"'), out);
+	});
+
 	it('ignores bare words without extension and missing args', () => {
 		const { linkifyFileRefs } = loadFileRefs();
 		assert.equal(
