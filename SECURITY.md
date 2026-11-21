@@ -41,6 +41,8 @@ When a token is set, requests from loopback (`127.0.0.1`, `::1`, `::ffff:127.0.0
 
 Any proxy header present disables the bypass — so `nginx → 127.0.0.1:4747` on the same box still requires a token. Forging `X-Forwarded-For` from localhost only makes the check stricter, never looser.
 
+Your proxy MUST send at least one `X-Forwarded-*` header on every request. A proxy on the same box that strips them (or a minimal `reverse_proxy` without `header_up`) looks exactly like direct local access and silently bypasses auth for the whole internet. Never configure `header_up -X-Forwarded-*` / `header_up -*`.
+
 - Direct `curl http://127.0.0.1:4747/api/overview` → 200 (bypass).
 - Proxied `curl -H "X-Forwarded-For: 1.2.3.4" http://127.0.0.1:4747/api/overview` → 401 without token, 200 with `Authorization` or cookie.
 
@@ -55,13 +57,20 @@ Any proxy header present disables the bypass — so `nginx → 127.0.0.1:4747` o
 
 Use your proxy to terminate TLS and forward to `127.0.0.1:4747` with `X-Forwarded-*`.
 
-Caddy with grom token (proxy forwards transparently, grom checks token itself):
+Caddy with grom token (proxy forwards transparently, grom checks token itself).
+Caddy sets `X-Forwarded-For` by default — the explicit `header_up` below
+pins that behavior so a future default change or a stripped config can't
+silently re-enable the loopback bypass:
 
 ```caddy
 grom.example.com {
-    reverse_proxy 127.0.0.1:4747
+    reverse_proxy 127.0.0.1:4747 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
 }
 # client: curl -H "Authorization: Bearer $GROM_TOKEN" https://grom.example.com/api/overview
+# verify the bypass is closed: curl https://grom.example.com/api/overview → 401 without a token
 ```
 
 Optional extra basic-auth at the proxy (defense in depth):
@@ -71,7 +80,10 @@ grom.example.com {
     basicauth {
         you $2a$14$...
     }
-    reverse_proxy 127.0.0.1:4747
+    reverse_proxy 127.0.0.1:4747 {
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
 }
 ```
 
