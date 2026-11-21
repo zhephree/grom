@@ -17,6 +17,7 @@ import { renderQueue } from './queue.js';
 import { renderPRsList } from './pr-list.js';
 import { renderPR, clearPrDetailPolls } from './pr-detail.js';
 import { renderBug } from './bug-detail.js';
+import { renderFile } from './file-view.js';
 import { renderReposList, renderRepo } from './repo-views.js';
 import { renderConfig } from './config.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
@@ -88,6 +89,7 @@ function renderInner() {
 			[
 				'pr',
 				'bug',
+				'file',
 				'repo',
 				'repos',
 				'prs',
@@ -152,6 +154,11 @@ function renderInner() {
 		updateChrome();
 		return;
 	}
+	if (S.view === 'file') {
+		renderFile();
+		updateChrome();
+		return;
+	}
 	if (!S.overview) {
 		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
 		return;
@@ -168,6 +175,9 @@ window.addEventListener('popstate', (e) => {
 		S.selectedRepo = e.state.selectedRepo || null;
 		S.selectedPR = e.state.selectedPR || null;
 		S.selectedBugId = e.state.selectedBugId || null;
+		S.filePath = e.state.filePath || null;
+		S.fileLine = e.state.fileLine ?? null;
+		S.fileReturnTo = e.state.fileReturnTo || null;
 		applyPrFilterFromQuery(location.search);
 		applyQueueSortFromQuery(location.search);
 	} else parseUrl();
@@ -389,6 +399,29 @@ document.addEventListener('click', (e) => {
 		e.preventDefault();
 		S.selectedBugId = nb.dataset.navBug;
 		S.view = 'bug';
+		pushUrl();
+		render();
+	}
+	const nf =
+		e.target && e.target.closest
+			? e.target.closest('[data-nav-file]')
+			: null;
+	if (nf) {
+		e.preventDefault();
+		// remember where the link lived so ← goes back to that bug/PR
+		S.fileReturnTo = {
+			view: S.view,
+			selectedRepo: S.selectedRepo,
+			selectedPR: S.selectedPR,
+			selectedBugId: S.selectedBugId,
+			filePath: S.filePath,
+			fileLine: S.fileLine,
+		};
+		S.selectedRepo = nf.dataset.repo || S.selectedRepo;
+		S.filePath = nf.dataset.path || null;
+		const ln = nf.dataset.line || '';
+		S.fileLine = /^\d+$/.test(ln) ? parseInt(ln, 10) : null;
+		S.view = 'file';
 		pushUrl();
 		render();
 	}

@@ -115,9 +115,12 @@ describe('server static routes', () => {
     assert.equal(r.status, 200);
     const html = r.body.toString('utf8');
     assert.match(html, /<script type="module" src="\/js\/app\.js"><\/script>/);
-    // FOUC guards in <head> stay (theme + palette); the old inline bundle must be gone
-    assert.equal(html.split('<script').length - 1, 3);
+    // FOUC guards in <head> stay (theme + palette); the old inline bundle must be gone.
+    // The importmap for vendored twinkleplop is a 4th <script> but carries
+    // declarative JSON only — no executable inline JS.
+    assert.equal(html.split('<script').length - 1, 4);
     assert.ok(html.includes('grom:theme') && html.includes('grom:priorityScheme'));
+    assert.ok(html.includes('"@twinkleplop/javascript"'), 'importmap should pin the highlighter');
     assert.ok(!html.includes('const $app'), 'old inline state should not remain');
   });
 });

@@ -21,5 +21,16 @@
     "playwright": "^1.49.0",
     "prettier": "^3.9.10",
     "sharp": "^0.34.0"
+  },
+  "dependencies": {
+    "@twinkleplop/core": "^0.3.2",
+    "@twinkleplop/css": "^0.1.8",
+    "@twinkleplop/html": "^0.1.8",
+    "@twinkleplop/javascript": "^0.1.8",
+    "@twinkleplop/json": "^0.1.8",
+    "@twinkleplop/markdown": "^0.2.2",
+    "@twinkleplop/python": "^0.1.8",
+    "@twinkleplop/theme-github": "^0.2.5",
+    "@twinkleplop/typescript": "^0.1.8"
   }
 }

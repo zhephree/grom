@@ -16,6 +16,7 @@ import {
 	prLinkedIssueIdsOf,
 	prLinkedBugIdOf,
 	linkifyIssues,
+	linkifyFileRefs,
 	reviewBadgeHtml,
 	normalizeMergeConfigClient,
 	getMergeCfg,
@@ -243,7 +244,7 @@ export async function renderPR() {
 				`<a class="pr-detail__raw-link" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>` +
 				`</span>` +
 				`</div>` +
-				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyIssues(mdToHtml(pr.body), repo, _scm, _host)}</div></div>` +
+				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyFileRefs(linkifyIssues(mdToHtml(pr.body), repo, _scm, _host), repo)}</div></div>` +
 				(isLong
 					? `<div class="desc-more"><button class="btn btn--clear" onclick="const el=document.getElementById('${previewId}'); el.classList.toggle('is-long'); this.textContent = el.classList.contains('is-long') ? 'Show more' : 'Show less'">Show more</button></div>`
 					: '') +
@@ -526,7 +527,7 @@ export async function renderPR() {
 							c.comments
 								.map(
 									(cm) =>
-										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="pr-detail__check-link" href="${esc(cm.url)}" target="_blank">↗</a>` : ''}</div><div class="markdown pr-comment-body">${mdToHtml(cm.body || '')}</div></div>`,
+										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="pr-detail__check-link" href="${esc(cm.url)}" target="_blank">↗</a>` : ''}</div><div class="markdown pr-comment-body">${linkifyFileRefs(mdToHtml(cm.body || ''), repo)}</div></div>`,
 								)
 								.join('') +
 							(c.more
