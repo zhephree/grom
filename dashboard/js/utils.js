@@ -450,6 +450,17 @@ export function esc(s) {
 			})[c],
 	);
 }
+// allowlist for URLs interpolated into href/src: esc() stops breaking out
+// of the attribute but javascript:/data:/vbscript: still run in href/src.
+// same rule as mdToHtml links/images — http(s) + internal attachment paths.
+export function safeAttachmentUrl(u) {
+	const raw = String(u || '').trim();
+	if (!raw) return '';
+	const chk = raw.replace(/^[\s\u0000-\u001F]+/, '');
+	if (/^https?:\/\//i.test(chk)) return raw;
+	if (/^\/api\/issues\//.test(chk)) return raw;
+	return '';
+}
 export function renderConflictPreview(text, opts = {}) {
 	let conflictIdx = 0;
 	let inConflict = false;
