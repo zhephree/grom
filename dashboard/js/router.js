@@ -177,6 +177,8 @@ export function buildUrl() {
 		path = '/prs/' + S.selectedRepo + '/' + S.selectedPR;
 	else if (S.view === 'bug' && S.selectedBugId)
 		path = '/bugs/' + S.selectedBugId;
+	else if (S.view === 'file' && S.selectedRepo)
+		path = '/repos/' + S.selectedRepo + '/file';
 	else if (S.view === 'tasks') path = '/tasks';
 	else if (S.view === 'config') {
 		if (S.configSection === 'repos' && S.configRepo)
@@ -190,6 +192,10 @@ export function buildUrl() {
 	// when focused (setter keeps S.prFilterState.repos in sync), so ?repo= wins on read and both stay in step
 	const p = new URLSearchParams(query || '');
 	if (S.globalRepo) p.set('repo', S.globalRepo);
+	if (S.view === 'file') {
+		if (S.filePath) p.set('path', S.filePath);
+		if (S.fileLine != null) p.set('line', String(S.fileLine));
+	}
 	if (S.view === 'config' && S.configSection === 'repos' && S.configRepo)
 		p.set('tab', S.configTab);
 	const s = p.toString();
@@ -205,6 +211,9 @@ export function pushUrl() {
 				selectedRepo: S.selectedRepo,
 				selectedPR: S.selectedPR,
 				selectedBugId: S.selectedBugId,
+				filePath: S.filePath,
+				fileLine: S.fileLine,
+				fileReturnTo: S.fileReturnTo,
 			},
 			'',
 			url,
@@ -220,6 +229,9 @@ export function replaceUrl() {
 				selectedRepo: S.selectedRepo,
 				selectedPR: S.selectedPR,
 				selectedBugId: S.selectedBugId,
+				filePath: S.filePath,
+				fileLine: S.fileLine,
+				fileReturnTo: S.fileReturnTo,
 			},
 			'',
 			url,
@@ -245,6 +257,19 @@ export function parseUrl() {
 		return;
 	}
 	if (p.startsWith('/repos/')) {
+		const fileMatch = p.match(/^\/repos\/([^/]+\/[^/]+)\/file$/);
+		if (fileMatch) {
+			S.view = 'file';
+			S.selectedRepo = fileMatch[1];
+			S.selectedPR = null;
+			S.selectedBugId = null;
+			const q = new URLSearchParams(search);
+			S.filePath = q.get('path') || null;
+			const ln = q.get('line') || '';
+			S.fileLine = /^\d+$/.test(ln) ? parseInt(ln, 10) : null;
+			if (!S.pendingGlobalRepo) S.pendingGlobalRepo = S.selectedRepo;
+			return;
+		}
 		const repo = p.slice('/repos/'.length);
 		if (repo) {
 			S.view = 'repo';

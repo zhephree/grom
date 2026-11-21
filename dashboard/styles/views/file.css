@@ -1,0 +1,105 @@
+.file-view__topbar {
+	align-items: center;
+	display: flex;
+	gap: 8px;
+	padding: 8px 24px;
+}
+/* card mirrors .diff-card: the card carries border/radius/margins, the head
+is a muted header row, the code body is borderless like .file-pre */
+.file-view__card {
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--box-border-radius, 12px);
+	margin: 0 24px 24px;
+	overflow: hidden;
+}
+.file-view__card-head {
+	align-items: center;
+	background: var(--surface-muted-background);
+	border-bottom: 1px solid var(--border-default);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	justify-content: space-between;
+	padding: 10px 18px;
+}
+.file-view__title {
+	align-items: center;
+	display: flex;
+	gap: 8px;
+	min-width: 0;
+}
+.file-view__path {
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+.file-view__line-chip {
+	cursor: pointer;
+}
+.file-view__actions {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.file-view__wrap-toggle {
+	align-items: center;
+	display: flex;
+	gap: 8px;
+}
+.file-view__content .twinkleplop {
+	background: var(--twp-background, var(--surface-background));
+	display: block;
+	font-family: JetBrains Mono;
+	font-size: 11px;
+	margin: 0;
+	max-height: calc(100vh - 240px);
+	min-height: 200px;
+	overflow: auto;
+	padding: 12px 0;
+	/* twinkleplop emits a newline text node between rows — with the pre
+	element's default white-space:pre that renders as a phantom blank line
+	after every row. normal collapses it; rows set their own wrapping. */
+	white-space: normal;
+}
+/* rows mirror .diff-line: locked gutter + code box, so wrapping never
+shifts the line numbers and continuations align with the code */
+.file-view__content .twinkleplop .l {
+	display: flex;
+	gap: 12px;
+	line-height: 1.6;
+	min-width: 100%;
+	padding: 0 14px;
+}
+.file-view__content .twinkleplop .file-code {
+	flex: 1;
+	font-family: 'JetBrains Mono';
+	min-width: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.file-view__content.is-nowrap .twinkleplop .l {
+	min-width: 100%;
+	width: max-content;
+}
+.file-view__content.is-nowrap .twinkleplop .file-code {
+	overflow-wrap: normal;
+	white-space: pre;
+}
+/* gutter mirrors .diff-gutter: locked 28px right-aligned mono column with
+a real divider, so wrapping never shifts the line numbers */
+.file-view__content .twinkleplop .ln {
+	border-right: 1px solid var(--diff-gutter-border);
+	color: var(--text-faint);
+	flex: none;
+	font-family: 'JetBrains Mono';
+	min-width: 28px;
+	overflow: hidden;
+	padding-right: 12px;
+	text-align: right;
+	user-select: none;
+	width: 28px;
+}
+.file-view__content .twinkleplop .l.is-highlight {
+	background: var(--diff-hunk-background);
+}

@@ -493,6 +493,7 @@ export async function load(opts = {}) {
 	const isDetailAtStart = [
 		'bug',
 		'pr',
+		'file',
 		'config',
 		'repo',
 		'repos',

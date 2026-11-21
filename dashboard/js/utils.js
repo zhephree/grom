@@ -294,6 +294,32 @@ export function linkifyIssues(html, repo, scm, host) {
 	s = s.replace(/\u0000LINKTAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;
 }
+// Linkify path:line refs (scan evidence, bug/PR bodies) to the in-app file
+// view. Runs on already-escaped HTML — same stash trick as linkifyIssues so
+// `path:line` inside code/pre or an existing anchor never nests.
+export function linkifyFileRefs(html, repo) {
+	if (!html || !repo) return html;
+	const tags = [];
+	let s = String(html).replace(
+		/<(a|code|pre)\b[^>]*>[\s\S]*?<\/\1>/gi,
+		(m) => {
+			const i = tags.length;
+			tags.push(m);
+			return `\u0000FILETAG${i}\u0000`;
+		},
+	);
+	// extension required, optional :col ignored (overlay is line-level)
+	s = s.replace(
+		/(^|[\s(>"'\[`])((?:[\w.-]+\/)*[\w.-]+\.[\w]+):(\d+)(?::\d+)?\b/g,
+		(_, pre, file, line) =>
+			`${pre}<a href="/repos/${repo}/file?path=${encodeURIComponent(file)}&line=${line}" data-nav-file data-repo="${esc(repo)}" data-path="${esc(file)}" data-line="${line}">${esc(file)}:${line}</a>`,
+	);
+	s = s.replace(
+		/\u0000FILETAG(\d+)\u0000/g,
+		(_, n) => tags[Number(n)] || '',
+	);
+	return s;
+}
 export function reviewBadgeHtml(decision) {
 	const d = String(decision || '').toUpperCase();
 	if (d === 'CHANGES_REQUESTED')
