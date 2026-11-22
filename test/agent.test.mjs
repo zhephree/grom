@@ -55,3 +55,24 @@ describe('config validation for agent', () => {
     assert.ok(validateConfig({ scanRoots: [], repos: { 'o/r': { agent: { cwd: 5 } } } }).length > 0);
   });
 });
+
+describe('config validation for repo reference keys (grom-54)', () => {
+  it('accepts valid keys, rejects length/charset/tag/duplicate violations', () => {
+    assert.deepEqual(validateConfig({ scanRoots: [], repos: { 'o/r': { key: 'MYAP' } } }), []);
+    assert.deepEqual(validateConfig({ scanRoots: [], repos: { 'o/r': { key: 'myap' } } }), []); // case is normalized, not rejected
+    for (const bad of ['A', 'TOOLONGKEY', 'HAS SPACE', 42]) {
+      assert.ok(validateConfig({ scanRoots: [], repos: { 'o/r': { key: bad } } }).length > 0, JSON.stringify(bad));
+    }
+    // source tags are reserved (G is also 1-char and fails the length rule)
+    for (const tag of ['GH', 'FJ', 'SCAN']) {
+      const errs = validateConfig({ scanRoots: [], repos: { 'o/r': { key: tag } } });
+      assert.ok(errs.length > 0, tag);
+      assert.match(errs[0], /collides with a source tag/);
+    }
+    assert.ok(validateConfig({ scanRoots: [], repos: { 'o/r': { key: 'G' } } }).length > 0);
+    // duplicates across repos rejected, first holder named
+    const errs = validateConfig({ scanRoots: [], repos: { 'o/one': { key: 'DUP' }, 'o/two': { key: 'DUP' } } });
+    assert.ok(errs.length > 0);
+    assert.match(errs[0], /already used by o\/one/);
+  });
+});
