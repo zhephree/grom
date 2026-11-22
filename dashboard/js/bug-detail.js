@@ -353,14 +353,12 @@ export function openEditGromModal(bug, repo) {
 		labelsEl.addEventListener('focus', refresh);
 		labelsEl.addEventListener('blur', () => {
 			setTimeout(() => {
+				if (suggestEl.contains(document.activeElement)) return;
 				suggestEl.classList.add('is-hidden');
 				labelsEl.setAttribute('aria-expanded', 'false');
 			}, 150);
 		});
-		suggestEl.addEventListener('mousedown', (e) => {
-			const btn = e.target.closest('[data-label-pick]');
-			if (!btn) return;
-			e.preventDefault();
+		const pickLabel = (btn) => {
 			const parts = labelsEl.value.split(',');
 			parts[parts.length - 1] = ` ${btn.dataset.labelPick}, `;
 			labelsEl.value = parts
@@ -370,6 +368,17 @@ export function openEditGromModal(bug, repo) {
 			usedSet.add(btn.dataset.labelPick.toLowerCase());
 			labelsEl.focus();
 			refresh();
+		};
+		suggestEl.addEventListener('mousedown', (e) => {
+			const btn = e.target.closest('[data-label-pick]');
+			if (!btn) return;
+			e.preventDefault();
+			pickLabel(btn);
+		});
+		suggestEl.addEventListener('click', (e) => {
+			const btn = e.target.closest('[data-label-pick]');
+			if (!btn || !btn.isConnected) return;
+			pickLabel(btn);
 		});
 	}
 	const genBtn = document.getElementById('editIssueGenBtn');
