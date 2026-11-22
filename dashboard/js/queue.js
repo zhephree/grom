@@ -1,6 +1,6 @@
 // queue.js — queue view + bug bulk bar/modal (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, safeAttachmentUrl, fmtAge, fmtDate, ciDot, labelsHtml, normBugId, statusBadge } from './utils.js';
+import { esc, safeAttachmentUrl, fmtAge, fmtDate, ciDot, labelsHtml, normBugId, statusBadge, keyedBugRef } from './utils.js';
 import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
@@ -918,6 +918,8 @@ export function renderQueue() {
 			: '';
 		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
 		const bugId = normBugId(b.id);
+		// grom-54: canonical keyed reference when the repo has a key
+		const keyRef = keyedBugRef(b.id, b.repo) || bugId;
 		const scanMeta = isScan ? `: Scan ${b.category || 'finding'}` : '';
 		const hasPR = !!hit;
 		const isPromoted =
@@ -942,10 +944,10 @@ export function renderQueue() {
 				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
 			}
 		}
-		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" title="${esc(prio)} · ${esc(bugId)} · ${esc(b.title)}">
+		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" title="${esc(prio)} · ${esc(keyRef)} · ${esc(b.title)}">
       <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(prio)} ${esc(bugId)}"></label>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${b.isSecurityVulnerability ? '<span class="badge sec">SEC</span>' : ''}${autofixHtml}</div></div>
-      <div class="row-id" title="${esc(b.id)}">${esc(bugId)}</div>
+      <div class="row-id" title="${esc(b.id)}">${esc(keyRef)}</div>
       <div class="row-bug"><div class="t">${esc(b.title)}</div>${b.filePath || scanMeta ? `<div class="m">${esc((b.filePath || '') + scanMeta)}</div>` : ''}${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
       <div class="row-status">${statusBadge(b.status || b.state || 'open')}</div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>

@@ -1,0 +1,135 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	SOURCE_TAGS,
+	isSourceTag,
+	bareSourceTag,
+	parseKeyedId,
+	deriveKey,
+	buildKeyTable,
+	formatKeyedId,
+	ambiguousBugError,
+	holdersOfBugInOverview,
+} from '../lib/repo-keys.mjs';
+
+// grom-54: the issue-id grammar — keyed KEY-SRC-N, qualified owner/repo#id,
+// legacy bare. Shape, not casing: three tokens = keyed, two tokens with a
+// known source prefix = bare. No GROM-123 sugar form exists; a bare grom-N
+// stays the store id regardless of case.
+
+describe('repo-keys grammar (grom-54)', () => {
+	it('parses keyed, qualified, bare, and detail forms', () => {
+		const keyed = parseKeyedId('MBED-gh-123');
+		assert.equal(keyed.kind, 'keyed');
+		assert.equal(keyed.key, 'MBED');
+		assert.equal(keyed.sourceTag, 'gh');
+		assert.equal(keyed.bareId, 'gh-123');
+
+		// case-insensitive key + tag, g + fj tags map to canonical bare ids
+		assert.equal(parseKeyedId('grom-g-54').key, 'GROM');
+		assert.equal(parseKeyedId('grom-g-54').bareId, 'grom-54');
+		assert.equal(parseKeyedId('MBED-FJ-12').bareId, 'forgejo-12');
+		// scan tails keep their own dashes
+		assert.equal(parseKeyedId('MBED-scan-defects-1a2b').bareId, 'scan-defects-1a2b');
+
+		const q = parseKeyedId('adafruit/asf4#gh-12');
+		assert.equal(q.kind, 'qualified');
+		assert.equal(q.repo, 'adafruit/asf4');
+		assert.equal(q.bareId, 'gh-12');
+
+		assert.equal(parseKeyedId('gh-12').kind, 'bare');
+		assert.equal(parseKeyedId('grom-4').sourceTag, 'g');
+		assert.equal(parseKeyedId('forgejo-9').sourceTag, 'fj');
+		assert.equal(parseKeyedId('bug_abc123').kind, 'detail');
+		// raw survives on every parse
+		assert.equal(parseKeyedId('MBED-gh-123').raw, 'MBED-gh-123');
+	});
+
+	it('rejects the sugar shape and unknown forms', () => {
+		// GROM-123 is NOT a keyed ref (no source tag) — it stays the bare
+		// store id, case-insensitively. No third interpretation exists.
+		const s = parseKeyedId('GROM-123');
+		assert.equal(s.kind, 'bare');
+		assert.equal(s.sourceTag, 'g');
+		assert.equal(parseKeyedId('plain').kind, 'unknown');
+		assert.equal(parseKeyedId('123').kind, 'unknown');
+		assert.equal(parseKeyedId('A-gh-12').kind, 'unknown'); // 1-char key
+		assert.equal(parseKeyedId('TOOLONGKEY-gh-12').kind, 'unknown'); // 6-char key
+	});
+
+	it('source tags and bare tag inference', () => {
+		assert.deepEqual(SOURCE_TAGS, ['gh', 'g', 'fj', 'scan']);
+		assert.equal(isSourceTag('GH'), true);
+		assert.equal(isSourceTag('G'), true);
+		assert.equal(isSourceTag('MYAP'), false);
+		assert.equal(bareSourceTag('gh-42'), 'gh');
+		assert.equal(bareSourceTag('bug_x'), null);
+	});
+});
+
+describe('repo-keys derivation + table', () => {
+	it('derives from the repo name, strips and truncates', () => {
+		assert.equal(deriveKey('ARMmbed/mbedtls'), 'MBEDT');
+		assert.equal(deriveKey('andrewleech/wiznet_ioLibrary_Driver'), 'WIZNE');
+		assert.equal(deriveKey('zhephree/grom'), 'GROM');
+		assert.equal(deriveKey('weird/_-'), null); // no alphanumerics left
+	});
+
+	it('explicit keys win; derived collisions drop the key for all holders', () => {
+		const cfg = { repos: { 'acme/app': { key: 'MYAP' }, 'zhephree/grom': { key: 'GROM' } } };
+		const t = buildKeyTable(['acme/app', 'zhephree/grom', 'ARMmbed/mbedtls', 'NordicSemiconductor/nrfx'], cfg);
+		assert.equal(t.byRepo.get('acme/app'), 'MYAP');
+		assert.equal(t.byRepo.get('zhephree/grom'), 'GROM');
+		assert.equal(t.byRepo.get('ARMmbed/mbedtls'), 'MBEDT');
+		assert.equal(t.byRepo.get('NordicSemiconductor/nrfx'), 'NRFX');
+		assert.equal(t.byKey.get('MYAP'), 'acme/app');
+
+		// two repos derive MBEDT with no explicit → both fall back
+		const c = buildKeyTable(['a/mbedtls', 'b/mbedtls'], {});
+		assert.equal(c.byRepo.has('a/mbedtls'), false);
+		assert.equal(c.byRepo.has('b/mbedtls'), false);
+
+		// derived colliding with an explicit key loses
+		const d = buildKeyTable(['acme/app', 'other/myap'], { repos: { 'acme/app': { key: 'MYAP' } } });
+		assert.equal(d.byRepo.has('other/myap'), false);
+
+		// derived key equal to a source tag is dropped (GH reads as a tag)
+		const e = buildKeyTable(['x/gh'], {});
+		assert.equal(e.byRepo.has('x/gh'), false);
+	});
+
+	it('formats canonical refs with and without a key', () => {
+		const t = buildKeyTable(['acme/app'], { repos: { 'acme/app': { key: 'MYAP' } } });
+		assert.equal(formatKeyedId('acme/app', 'gh-12', t), 'MYAP-gh-12');
+		assert.equal(formatKeyedId('acme/app', 'grom-4', t), 'MYAP-g-4');
+		assert.equal(formatKeyedId('acme/app', 'forgejo-9', t), 'MYAP-fj-9');
+		assert.equal(formatKeyedId('acme/x', 'gh-12', buildKeyTable(['acme/x'], {})), 'acme/x#gh-12');
+		// detail ids are already globally unique — never keyed
+		assert.equal(formatKeyedId('acme/app', 'bug_x', t), 'bug_x');
+	});
+});
+
+describe('repo-keys ambiguity helpers', () => {
+	it('ambiguousBugError lists repos and sets AMBIGUOUS', () => {
+		const e = ambiguousBugError('gh-42', ['o/one', 'o/two']);
+		assert.equal(e.code, 'AMBIGUOUS');
+		assert.deepEqual(e.repos, ['o/one', 'o/two']);
+		assert.match(e.message, /gh-42 matches 2 repos/);
+		assert.match(e.message, /o\/one, o\/two/);
+		assert.match(e.message, /--repo|keyed/);
+	});
+
+	it('holdersOfBugInOverview collects every repo holding the id', () => {
+		const ov = {
+			repos: [
+				{ repo: 'o/one', pendingBugs: [{ id: 'gh-42' }, { id: 'gh-43' }] },
+				{ repo: 'o/two', pendingBugs: [{ id: 'gh-42' }] },
+				{ repo: 'o/x', pendingBugs: [] },
+			],
+		};
+		assert.deepEqual(holdersOfBugInOverview(ov, 'gh-42'), ['o/one', 'o/two']);
+		assert.deepEqual(holdersOfBugInOverview(ov, 'gh-43'), ['o/one']);
+		assert.deepEqual(holdersOfBugInOverview(ov, 'gh-99'), []);
+		assert.deepEqual(holdersOfBugInOverview(null, 'gh-42'), []);
+	});
+});
