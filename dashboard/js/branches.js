@@ -269,7 +269,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select" aria-label="Base (target)">${baseOpts}</select>` +
 		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
 		`<div class="pr-gen-row"><label class="filter-label">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn">✨ Generate</button></div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">` +
-		`<label class="filter-label">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text" placeholder="Description (markdown)"></textarea>` +
+		`<label class="filter-label" for="createPrBody">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text" placeholder="Description (markdown)"></textarea>` +
 		`<div class="pr-gen-note meta" id="prGenNote"></div>` +
 		(isBitbucket
 			? `<div class="meta">draft not supported on this host</div>`
