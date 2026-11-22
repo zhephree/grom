@@ -79,6 +79,23 @@ describe('severity plumbing', () => {
 		assert.ok(!('severity' in enriched[1]));
 	});
 
+	it('parse + enrich carry fixHint/testHint, missing stays undefined', () => {
+		const raw = JSON.stringify({ findings: [
+			{ file: 'a.js', line: 3, summary: 'unused foo', evidence: 'e', confidence: 'high', fixHint: 'Delete unused export foo', testHint: 'node --test test/a.test.mjs' },
+			{ file: 'b.js', line: 4, summary: 'drift', evidence: 'e2', confidence: 'medium' },
+		] });
+		const parsed = parseFindings(raw);
+		assert.equal(parsed[0].fixHint, 'Delete unused export foo');
+		assert.equal(parsed[0].testHint, 'node --test test/a.test.mjs');
+		assert.ok(!('fixHint' in parsed[1]));
+		const enriched = enrichFindings(parsed, { repo: 'o/r', category: 'dead-code' });
+		assert.equal(enriched[0].fixHint, 'Delete unused export foo');
+		assert.ok(!('fixHint' in enriched[1]));
+		// fingerprint stable with/without hints
+		const noHint = enrichFindings([{ file: 'a.js', line: 3, summary: 'unused foo', evidence: 'different wording', confidence: 'high' }], { repo: 'o/r', category: 'dead-code' });
+		assert.equal(noHint[0].fingerprint, enriched[0].fingerprint);
+	});
+
 	it('critical severity floors risk at high', () => {
 		const { risk } = scoreRisk({ category: 'a11y', file: 'p.html', severity: 'critical' });
 		assert.equal(risk, 'high');

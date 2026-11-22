@@ -104,4 +104,42 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
     const prompt = buildConflictPrompt({ pr: '1', repoFullName: 'o/r', baseRef: 'main', headRef: 'feat', resolvedBugId: 'bug_x', worktreePath: '/tmp/wt', filesList: 'AGENTS.md, lib/a.mjs', hunkSection: '', proseOnly: false });
     assert.match(prompt, /npm test/);
   });
+
+  it('buildAutofixContext slices around line, handles missing file', async () => {
+    const { buildAutofixContext } = await import('../lib/autofix/context.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-ctx-'));
+    try {
+      const lines = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`);
+      fs.writeFileSync(path.join(dir, 'f.js'), lines.join('\n'));
+      const ctx = buildAutofixContext({ repoPath: dir, file: 'f.js', line: 100 });
+      assert.ok(ctx.fileSlice.includes('100: line 100'));
+      assert.ok(ctx.fileSlice.split('\n').length <= 101);
+      const miss = buildAutofixContext({ repoPath: dir, file: 'nope.js', line: 5 });
+      assert.match(miss.fileSlice, /could not read/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('selectTestCommand maps dashboard-only to node --check, shared core to full suite', async () => {
+    const { selectTestCommand } = await import('../lib/autofix/test-map.mjs');
+    const dash = selectTestCommand(['dashboard/js/queue.js', 'dashboard/js/bug-detail.js']);
+    assert.match(dash.cmd, /node --check/);
+    assert.doesNotMatch(dash.cmd, /npm test/);
+    const core = selectTestCommand(['lib/server.mjs']);
+    assert.equal(core.cmd, 'npm test');
+    const md = selectTestCommand(['FIXES.md']);
+    assert.equal(md.cmd, null);
+  });
+
+  it('tryMdResolve skips non-md, refuses main checkout', async () => {
+    const { tryMdResolve } = await import('../lib/autofix/md-resolve.mjs');
+    const skip = await tryMdResolve({ worktreePath: '/tmp/wt', mainCheckoutPath: '/tmp/other', conflictedFiles: ['lib/a.mjs', 'README.md'], logPath: null });
+    assert.equal(skip.ok, false);
+    assert.equal(skip.reason, 'non-md-present');
+    await assert.rejects(
+      () => tryMdResolve({ worktreePath: repoPath, mainCheckoutPath: repoPath, conflictedFiles: ['README.md'], logPath: null }),
+      /refusing/,
+    );
+  });
 });
