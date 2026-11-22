@@ -180,13 +180,15 @@ describe('dead-code extensionless entry scripts', () => {
 });
 
 describe('dead-code vendored code', () => {
-  it('skips vendor/ exports entirely (scan-dead-code-ce4ae9, scan-dead-code-d1825c, scan-dead-code-12feb4, scan-dead-code-7ebbd7, scan-dead-code-d6516b, scan-dead-code-536514, scan-dead-code-d905e9)', async () => {
+  it('skips vendor/ exports entirely (scan-dead-code-ce4ae9, scan-dead-code-d1825c, scan-dead-code-12feb4, scan-dead-code-7ebbd7, scan-dead-code-d6516b, scan-dead-code-536514, scan-dead-code-d905e9, scan-dead-code-cebebf)', async () => {
     // dashboard/vendor/twinkleplop is third-party bundle output — its
     // exports are library API, not ours to prune. the detector flagged
-    // ANY/ASCII/CONTROL/PRINT/PUNCT/SPACE/WORD/etc from core.compiler.js because no first-party
+    // ANY/ASCII/CONTROL/PRINT/PUNCT/SPACE/WORD/etc from core.compiler.js and
+    // FRAME_BRACKET_PAREN from core.production.js because no first-party
     // file imports them; deleting them would corrupt the vendor bundle.
     const dir = await initRepo({
       'dashboard/vendor/twinkleplop/core.compiler.js': 'export { o as ALNUM, e as ANY, a as ASCII, c as CONTROL, r as PRINT, d as PUNCT, c as SPACE, i as WORD };\n',
+      'dashboard/vendor/twinkleplop/core.production.js': 'export { p as FRAME_BRACKET_PAREN };\n',
       'dashboard/js/app.js': 'export function appDead() {}\n',
     });
     try {
