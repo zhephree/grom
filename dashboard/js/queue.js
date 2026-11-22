@@ -338,14 +338,12 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		labelsEl.addEventListener('blur', () => {
 			// let mousedown on an item land first
 			setTimeout(() => {
+				if (suggestEl.contains(document.activeElement)) return;
 				suggestEl.classList.add('is-hidden');
 				labelsEl.setAttribute('aria-expanded', 'false');
 			}, 150);
 		});
-		suggestEl.addEventListener('mousedown', (e) => {
-			const btn = e.target.closest('[data-label-pick]');
-			if (!btn) return;
-			e.preventDefault();
+		const pickLabel = (btn) => {
 			const parts = labelsEl.value.split(',');
 			parts[parts.length - 1] = ` ${btn.dataset.labelPick}, `;
 			labelsEl.value = parts
@@ -355,6 +353,17 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			usedSet.add(btn.dataset.labelPick.toLowerCase());
 			labelsEl.focus();
 			refresh();
+		};
+		suggestEl.addEventListener('mousedown', (e) => {
+			const btn = e.target.closest('[data-label-pick]');
+			if (!btn) return;
+			e.preventDefault();
+			pickLabel(btn);
+		});
+		suggestEl.addEventListener('click', (e) => {
+			const btn = e.target.closest('[data-label-pick]');
+			if (!btn || !btn.isConnected) return;
+			pickLabel(btn);
 		});
 	}
 	const genBtn = document.getElementById('issueGenBtn');
