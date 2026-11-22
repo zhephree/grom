@@ -128,15 +128,24 @@ export function updateChrome() {
 			? `6 more P3 — scroll or filter`
 			: `${S.overview.queue.length} bugs — Detail is source of truth`;
 	// nav active
-	document
-		.querySelectorAll('.nav-pill')
-		.forEach((el) => el.classList.remove('active'));
-	if (S.view === 'queue')
+	document.querySelectorAll('.nav-pill').forEach((el) => {
+		el.classList.remove('active');
+		el.removeAttribute('aria-current');
+	});
+	if (S.view === 'queue') {
 		document.getElementById('navQueue').classList.add('active');
-	else if (S.view === 'repos' || S.view === 'repo')
+		document
+			.getElementById('navQueue')
+			.setAttribute('aria-current', 'page');
+	} else if (S.view === 'repos' || S.view === 'repo') {
 		document.getElementById('navRepos').classList.add('active');
-	else if (S.view === 'pr' || S.view === 'prs')
+		document
+			.getElementById('navRepos')
+			.setAttribute('aria-current', 'page');
+	} else if (S.view === 'pr' || S.view === 'prs') {
 		document.getElementById('navPRs').classList.add('active');
+		document.getElementById('navPRs').setAttribute('aria-current', 'page');
+	}
 	// show/hide chrome
 	const isQueue = S.view === 'queue';
 	const navStatsEverywhere = S.configData?.ui?.showNavStats !== false;
