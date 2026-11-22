@@ -20,6 +20,8 @@ import { cmdServe } from '../lib/cmd/serve.mjs';
 import { cmdInit } from '../lib/cmd/init.mjs';
 import { cmdDoctor } from '../lib/cmd/doctor.mjs';
 import { cmdScan } from '../lib/cmd/scan.mjs';
+import { cmdShellLog } from '../lib/cmd/shell-log.mjs';
+import { runWithShellContext } from '../lib/exec.mjs';
 
 const dispatch = {
   status: cmdStatus,
@@ -43,6 +45,7 @@ const dispatch = {
   init: cmdInit,
   doctor: cmdDoctor,
   scan: cmdScan,
+  'shell-log': cmdShellLog,
 };
 
 async function main() {
@@ -110,6 +113,7 @@ async function main() {
       case 'doctor': await cmdDoctor(flags); break;
       case 'init': await cmdInit(flags); break;
       case 'scan': await cmdScan(flags, positionals, repoFilter); break;
+      case 'shell-log': await cmdShellLog(flags, positionals, repoFilter); break;
     }
   } catch (e) {
     console.error(e.message || e);
@@ -118,4 +122,4 @@ async function main() {
   }
 }
 
-main();
+runWithShellContext({ trigger: 'cli' }, () => main());

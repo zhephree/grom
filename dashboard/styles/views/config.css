@@ -1038,3 +1038,20 @@ details.config-card > summary:hover {
 	display: inline-flex;
 	align-items: center;
 }
+
+.shell-row {
+	padding: 8px 0;
+	border-bottom: 1px solid var(--border-default);
+}
+.shell-row:last-child {
+	border-bottom: none;
+}
+.shell-cmd {
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.shell-meta,
+.shell-cwd {
+	margin-top: 2px;
+	overflow-wrap: anywhere;
+}
