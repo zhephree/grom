@@ -161,6 +161,10 @@ export function pickBannerCandidate(data) {
 			b.name !== data.defaultBranch &&
 			!b.hasOpenPr &&
 			!branchHasMergedPr(data.repo, b.name, b) &&
+			// scan/autofix branches (fix/scan-*) are machine-managed by the
+			// scan loop, which opens their PRs itself — nudging a human to
+			// PR one duplicates that flow
+			!String(b.name || '').includes('scan-') &&
 			// an unpushed branch can't be PR'd at all — nudging for one just
 			// leads to the modal's push warning. Only trust the flag when the
 			// fetch behind it succeeded.

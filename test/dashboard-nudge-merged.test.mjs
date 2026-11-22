@@ -50,4 +50,11 @@ describe('dashboard nudge banner ignores merged branches (GH #128)', () => {
 		assert.equal(pick(baseData([freshBranch('feat-y')]), { repos: [{ repo: 'o/r', openPRs: [] }] })?.name, 'feat-y');
 		assert.equal(pick(baseData([freshBranch('feat-old'), freshBranch('feat-new')]), overview)?.name, 'feat-new');
 	});
+
+	it('never nudges scan/autofix branches (fix/scan-*)', () => {
+		const overview = { repos: [{ repo: 'o/r', openPRs: [] }] };
+		assert.equal(pick(baseData([freshBranch('fix/scan-dead-code-ca86f0')]), overview), null);
+		// a human branch alongside is still picked
+		assert.equal(pick(baseData([freshBranch('fix/scan-dead-code-ca86f0'), freshBranch('feat-y')]), overview)?.name, 'feat-y');
+	});
 });
