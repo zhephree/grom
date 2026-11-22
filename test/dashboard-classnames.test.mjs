@@ -97,6 +97,26 @@ describe('dashboard dark washes (dark-mode legibility)', () => {
 	});
 });
 
+describe('dashboard primary nav (scan-a11y-73011a)', () => {
+	// the Queue/Repos/PRs pills were click-only divs; scan flagged navRepos
+	// again under a second id, so pin the markup instead of trusting rescan.
+	it('Queue/Repos/PRs pills are natively keyboard-operable controls', () => {
+		const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+		assert.match(
+			html,
+			/<nav[^>]*id="globalNav"[^>]*aria-label="Primary"/,
+			'primary nav needs a nav landmark',
+		);
+		for (const id of ['navQueue', 'navRepos', 'navPRs']) {
+			assert.match(
+				html,
+				new RegExp(`<(button|a)[^>]*id="${id}"`),
+				`${id} must be a button or link so keyboard users can reach it`,
+			);
+		}
+	});
+});
+
 describe('dashboard renamed anchors (GROM-34)', () => {
 	it('renamed anchors exist where the old hooks lived', () => {
 		const css = (f) =>
