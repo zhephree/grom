@@ -298,6 +298,14 @@ document.getElementById('modal').addEventListener('click', (e) => {
 		closeDrawer({ clear: true });
 		e.currentTarget.classList.remove('is-drawer');
 		e.currentTarget.classList.remove('open');
+		// a modal that stashed its opener (Create PR) gives focus back
+		const _prev = window._createPrPrevFocus || null;
+		window._createPrPrevFocus = null;
+		if (_prev && document.contains(_prev)) {
+			try {
+				_prev.focus();
+			} catch {}
+		}
 	}
 });
 window.addEventListener('keydown', (e) => {
@@ -315,6 +323,14 @@ window.addEventListener('keydown', (e) => {
 			closeDrawer({ clear: true });
 			m.classList.remove('is-drawer');
 			m.classList.remove('open');
+			// a modal that stashed its opener (Create PR) gives focus back
+			const _prev = window._createPrPrevFocus || null;
+			window._createPrPrevFocus = null;
+			if (_prev && document.contains(_prev)) {
+				try {
+					_prev.focus();
+				} catch {}
+			}
 		}
 	}
 });
