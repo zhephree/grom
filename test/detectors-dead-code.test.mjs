@@ -200,3 +200,24 @@ describe('dead-code vendored code', () => {
     }
   });
 });
+
+describe('dead-code test-file references', () => {
+  it('helper used only by a .test file is not dead, truly unused export still flags', async () => {
+    // test/*.test.mjs files are excluded from candidates but must still count
+    // as references — otherwise every helper used only by tests looks dead
+    // (scan-dead-code-101674: writeConfig in test/helpers/repo.mjs).
+    const dir = await initRepo({
+      'test/helpers/repo.mjs': 'export function writeConfig() { return 1; }\nexport function deadHelper() { return 2; }\n',
+      'test/server-branches.test.mjs': 'import { writeConfig } from "./helpers/repo.mjs";\nwriteConfig();\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      const summaries = byFile(out, 'test/helpers/repo.mjs');
+      assert.ok(!summaries.some(s => s.includes('writeConfig')), `writeConfig false positive: ${JSON.stringify(summaries)}`);
+      assert.ok(summaries.some(s => s.includes('deadHelper')), JSON.stringify(summaries));
+      assert.ok(!out.some(c => c.file === 'test/server-branches.test.mjs'), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
