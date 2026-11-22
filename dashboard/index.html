@@ -46,11 +46,11 @@
 <div class="topbar">
   <div class="topbar-left">
     <a href="/" id="brandLink" class="brand-link"><div class="logo">◈</div><div class="brand">grom</div></a>
-    <div class="nav nav--in-topbar" id="globalNav">
-      <div class="nav-pill active" id="navQueue"><span>Queue</span><span class="count" id="queueCount">—</span></div>
-      <div class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">13</span></div>
-      <div class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span><span id="prsFailBadge" class="prs-fail-badge"></span></div>
-    </div>
+    <nav class="nav nav--in-topbar" id="globalNav" aria-label="Primary">
+      <button type="button" class="nav-pill active" id="navQueue" aria-current="page"><span>Queue</span><span class="count" id="queueCount">—</span></button>
+      <button type="button" class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">13</span></button>
+      <button type="button" class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span><span id="prsFailBadge" class="prs-fail-badge"></span></button>
+    </nav>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
 
   </div>
