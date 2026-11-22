@@ -177,3 +177,26 @@ describe('dashboard queue label filter (GROM-26)', () => {
 		assert.match(FILTERS_JS, /querySelectorAll\('\[data-filter-label\]'\)/);
 	});
 });
+
+// Global repo selector must not list disabled repos: renderHeaderSelector
+// builds its options from S.overview.repos, which includes disabled entries
+// (overview keeps them with empty bugs). Static pin — dashboard JS has no
+// DOM here. Unknown/disabled ?repo= and stale focus fall back to All.
+describe('global repo selector skips disabled repos', () => {
+	const FOCUS_JS = fs.readFileSync(
+		path.join(__dirname, '..', 'dashboard/js/repo-focus.js'),
+		'utf8',
+	);
+
+	it('selector options filter on enabled, focus validation uses the same rule', () => {
+		assert.match(
+			FOCUS_JS,
+			/S\.overview\.repos\s*\.\s*filter\(\(r\) => r\.enabled !== false\)/,
+		);
+		assert.match(FOCUS_JS, /r\.enabled !== false/);
+		assert.match(
+			FOCUS_JS,
+			/isFocusableRepo\(want\)|isFocusableRepo\(S\.globalRepo\)/,
+		);
+	});
+});

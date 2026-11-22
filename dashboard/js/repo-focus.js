@@ -22,22 +22,24 @@ export function setGlobalRepo(repo) {
 	updateChrome();
 	applyHighlight(repo);
 }
+// a repo is focusable only if overview knows it and it isn't disabled
+// (overview null = not loaded yet, keep current focus)
+function isFocusableRepo(repo) {
+	if (!S.overview) return true;
+	const r = S.overview.repos.find((x) => x.repo === repo);
+	return !!r && r.enabled !== false;
+}
 // popstate: re-derive focus from the URL we just landed on (?repo= wins, else parseUrl's implication)
 export function syncGlobalRepoFromLocation() {
 	const raw = new URLSearchParams(location.search).get('repo');
 	let want = raw && raw.includes('/') ? raw : S.pendingGlobalRepo || null;
-	if (want && S.overview && !S.overview.repos.some((r) => r.repo === want))
-		want = null; // unknown repo → All, replaceUrl strips the param
+	if (want && !isFocusableRepo(want)) want = null; // unknown or disabled repo → All, replaceUrl strips the param
 	S.pendingGlobalRepo = want;
 	if (want !== S.globalRepo) setGlobalRepo(want);
 }
 // called after first S.overview arrives — ?repo=bad/repo falls back to All, no toast
 export function validateGlobalRepo() {
-	if (
-		S.globalRepo != null &&
-		S.overview &&
-		!S.overview.repos.some((r) => r.repo === S.globalRepo)
-	)
+	if (S.globalRepo != null && !isFocusableRepo(S.globalRepo))
 		setGlobalRepo(null);
 }
 export function topBug() {
@@ -57,7 +59,12 @@ export function applyHighlight(repo) {
 export function renderHeaderSelector() {
 	const sel = document.getElementById('globalRepoSelect');
 	if (!sel) return;
-	const repos = S.overview ? S.overview.repos.map((r) => r.repo).sort() : [];
+	const repos = S.overview
+		? S.overview.repos
+				.filter((r) => r.enabled !== false)
+				.map((r) => r.repo)
+				.sort()
+		: [];
 	const bugCounts = {},
 		prCounts = {};
 	if (S.overview)
