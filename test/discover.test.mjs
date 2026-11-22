@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseOrigin, matchRepos, getTrackedRepos } from '../lib/discover.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseOrigin, matchRepos, getTrackedRepos, findLocalRepos } from '../lib/discover.mjs';
 
 describe('parseOrigin', () => {
   it('parses https/ssh/scp forms to owner/repo regardless of dirname', () => {
@@ -49,5 +52,36 @@ describe('getTrackedRepos gaps', () => {
       repos: { 'ghost/has-path': { path: '/a/has-path' }, 'ghost/found': {} },
     });
     assert.equal(ok.gaps.length, 0);
+  });
+});
+
+describe('findLocalRepos cache', () => {
+  it('serves second call from cache, bypass with env', async () => {
+    const prevCache = process.env.XDG_CACHE_HOME;
+    const prevBypass = process.env.GROM_NO_DISCOVERY_CACHE;
+    const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-disc-cache-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-disc-root-'));
+    try {
+      process.env.XDG_CACHE_HOME = tmpCache;
+      delete process.env.GROM_NO_DISCOVERY_CACHE;
+      const first = await findLocalRepos([root], 1, {});
+      assert.ok(Array.isArray(first));
+      const cacheFile = path.join(tmpCache, 'grom/discovery.json');
+      assert.ok(fs.existsSync(cacheFile));
+      // remove root — cached second call still returns same result without scanning
+      fs.rmSync(root, { recursive: true, force: true });
+      const second = await findLocalRepos([root], 1, {});
+      assert.deepEqual(second, first);
+      process.env.GROM_NO_DISCOVERY_CACHE = '1';
+      const fresh = await findLocalRepos([root], 1, {});
+      assert.deepEqual(fresh, []);
+    } finally {
+      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME;
+      else process.env.XDG_CACHE_HOME = prevCache;
+      if (prevBypass === undefined) delete process.env.GROM_NO_DISCOVERY_CACHE;
+      else process.env.GROM_NO_DISCOVERY_CACHE = prevBypass;
+      try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
+      try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
+    }
   });
 });
