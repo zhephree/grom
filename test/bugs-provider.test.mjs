@@ -8,8 +8,8 @@ import { DetailBugs } from '../lib/bugs/detail.mjs';
 const CONTRACT = ['listBugs', 'getBug', 'closeBug', 'reopenBug', 'commentBug', 'listComments'];
 
 describe('bugs plugin architecture', () => {
-	it('lists three sources', () => {
-		assert.deepEqual(listBugSources().sort(), ['detail', 'forgejo', 'github', 'grom']);
+	it('lists every source', () => {
+		assert.deepEqual(listBugSources().sort(), ['detail', 'forgejo', 'github', 'gitlab', 'grom']);
 	});
 
 	it('every source implements the contract', () => {

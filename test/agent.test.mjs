@@ -56,6 +56,14 @@ describe('config validation for agent', () => {
   });
 });
 
+describe('config validation for bug sources (gitlab #149)', () => {
+  it('accepts gitlab as a bug source, rejects unknowns', () => {
+    assert.deepEqual(validateConfig({ scanRoots: [], defaults: { bugs: 'gitlab', scm: 'gitlab' } }), []);
+    assert.deepEqual(validateConfig({ scanRoots: [], repos: { 'o/r': { bugs: 'gitlab', scm: 'gitlab' } } }), []);
+    assert.ok(validateConfig({ scanRoots: [], defaults: { bugs: 'bogus' } }).length > 0);
+  });
+});
+
 describe('config validation for repo reference keys (grom-54)', () => {
   it('accepts valid keys, rejects length/charset/tag/duplicate violations', () => {
     assert.deepEqual(validateConfig({ scanRoots: [], repos: { 'o/r': { key: 'MYAP' } } }), []);
@@ -64,7 +72,7 @@ describe('config validation for repo reference keys (grom-54)', () => {
       assert.ok(validateConfig({ scanRoots: [], repos: { 'o/r': { key: bad } } }).length > 0, JSON.stringify(bad));
     }
     // source tags are reserved (G is also 1-char and fails the length rule)
-    for (const tag of ['GH', 'FJ', 'SCAN']) {
+    for (const tag of ['GH', 'FJ', 'GL', 'SCAN']) {
       const errs = validateConfig({ scanRoots: [], repos: { 'o/r': { key: tag } } });
       assert.ok(errs.length > 0, tag);
       assert.match(errs[0], /collides with a source tag/);

@@ -1,6 +1,6 @@
 ---
 name: grom
-description: Use the grom MCP first (fallback to CLI) during bug triage — list, inspect, comment on, create, promote, close and reopen bugs across the grom|detail|github|forgejo|scan sources, including local grom issues and scan findings. Load when the user asks to triage bugs, check the queue, or file/close issues with grom.
+description: Use the grom MCP first (fallback to CLI) during bug triage — list, inspect, comment on, create, promote, close and reopen bugs across the grom|detail|github|gitlab|forgejo|scan sources, including local grom issues and scan findings. Load when the user asks to triage bugs, check the queue, or file/close issues with grom.
 ---
 
 # grom — bug triage
@@ -55,6 +55,7 @@ repo's primary source comes from config (`repos[<owner/repo>].bugs`, else
 | ----------- | ------- |
 | `bug_...`   | detail  |
 | `gh-<n>`    | github  |
+| `gl-<n>`    | gitlab  |
 | `forgejo-<n>` | forgejo |
 | `grom-<n>`  | grom (local) |
 | `scan-...`  | scan    |
@@ -65,7 +66,7 @@ repo's primary source comes from config (`repos[<owner/repo>].bugs`, else
 - the id has no recognizable prefix;
 - a repo's configured primary differs from where the bug actually lives.
 
-Valid values: `detail|github|forgejo|grom|scan` (`gitea` normalizes to
+Valid values: `detail|github|gitlab|forgejo|grom|scan` (`gitea` normalizes to
 `forgejo`). Omit `--where` for the default: prefix inference, then the repo's
 primary source.
 
@@ -191,7 +192,7 @@ grom bug bulk-close <id...> --repo owner/repo --yes # max 50 ids
   Always pass `--dry-run` first when unsure, `--yes` when sure.
 - `--state resolved|dismissed` (default `resolved`); `-m` is the comment.
 - Close goes through `closeBugAndIssues`: the linked issues (detail bug +
-  `gh-`/`forgejo-` ids from closes-keywords) close with it.
+  `gh-`/`gl-`/`forgejo-` ids from closes-keywords) close with it.
 - `grom close <id>` is an alias for `bug close`.
 
 ### 7. Scan findings

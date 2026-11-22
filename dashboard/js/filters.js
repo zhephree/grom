@@ -12,6 +12,7 @@ export function inferBugSource(b) {
 	const id = String(b?.id || '');
 	if (id.startsWith('scan-')) return 'scan';
 	if (id.startsWith('gh-')) return 'github';
+	if (id.startsWith('gl-')) return 'gitlab';
 	if (id.startsWith('forgejo-')) return 'forgejo';
 	if (id.startsWith('bug_')) return 'detail';
 	return 'detail';
@@ -22,7 +23,7 @@ export function getFilteredQueue() {
 	let q = [...S.overview.queue];
 	// priority
 	q = q.filter((b) => S.filterState.prios.has(b.priority || 'none'));
-	// source (GH #117: secondary SCM issues carry source github/forgejo)
+	// source (GH #117: secondary SCM issues carry source github/gitlab/forgejo)
 	if (S.filterState.sources?.size)
 		q = q.filter((b) => S.filterState.sources.has(inferBugSource(b)));
 	// status (GROM-42: empty set = no filter; scan actives pass on raw too)
@@ -876,7 +877,7 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	if (S.globalRepo) setGlobalRepo(null);
 	S.filterState = {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
-		sources: new Set(['detail', 'github', 'forgejo', 'scan', 'grom']),
+		sources: new Set(['detail', 'github', 'gitlab', 'forgejo', 'scan', 'grom']),
 		statuses: new Set([
 			'open',
 			'in_progress',

@@ -500,9 +500,11 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 			? 'scan'
 			: String(bugId).startsWith('gh-')
 				? 'github'
-				: String(bugId).startsWith('forgejo-')
-					? 'forgejo'
-					: 'detail');
+				: String(bugId).startsWith('gl-')
+					? 'gitlab'
+					: String(bugId).startsWith('forgejo-')
+						? 'forgejo'
+						: 'detail');
 	const labels =
 		src === 'scan'
 			? { resolved: 'Fixed', dismissed: 'Dismissed' }
@@ -591,6 +593,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 			const already =
 				j.detailResult?.alreadyClosed ||
 				j.githubResult?.alreadyClosed ||
+				j.gitlabResult?.alreadyClosed ||
 				j.forgejoResult?.alreadyClosed;
 			try {
 				pruneBugFromOverview(bugId);
@@ -643,6 +646,7 @@ export function openBugReopenModal(bugId, repo) {
 			const id = String(bugId);
 			if (id.startsWith('scan-')) return 'scan';
 			if (id.startsWith('gh-')) return 'github';
+			if (id.startsWith('gl-')) return 'gitlab';
 			if (id.startsWith('forgejo-')) return 'forgejo';
 			return 'detail';
 		} catch { return 'detail'; }
@@ -808,12 +812,12 @@ export async function renderBug() {
 	// the self-link as a second issue to close.
 	const selfNum =
 		bug.number ??
-		String(bug.id || '').match(/^(?:gh|forgejo)-(\d+)/i)?.[1] ??
+		String(bug.id || '').match(/^(?:gh|gl|forgejo)-(\d+)/i)?.[1] ??
 		'';
 	const linkedShown =
 		linked.length ||
 		!bug.url ||
-		!/^(gh|forgejo)-/i.test(String(bug.id || ''))
+		!/^(gh|gl|forgejo)-/i.test(String(bug.id || ''))
 			? linked
 			: [{ issueId: `#${selfNum}`, url: bug.url }];
 	const linkedPR =
