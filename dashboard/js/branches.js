@@ -213,6 +213,25 @@ export function mountCreatePrSlot(repo, slotId) {
 		);
 	});
 }
+// The Create PR modal is opened by toggling classes on the shared #modal
+// shell, so keyboard / screen-reader focus stays behind on the trigger
+// button unless we move it. Stash the opener here (window-scoped like
+// _branchesCache so the generic backdrop/Escape closers in app.js can
+// reach it without a static import cycle) and give it back on close.
+function closeCreatePrModal() {
+	const m = document.getElementById('modal');
+	if (m) {
+		m.classList.remove('is-drawer');
+		m.classList.remove('open');
+	}
+	const prev = window._createPrPrevFocus || null;
+	window._createPrPrevFocus = null;
+	if (prev && document.contains(prev)) {
+		try {
+			prev.focus();
+		} catch {}
+	}
+}
 export function openCreatePrModal(repo, data, preselectHead) {
 	const needsRepoPicker = !repo;
 	let currentRepoHolder = repo || '';
@@ -276,6 +295,11 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			: `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label>`) +
 		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div></div>`;
 	const _modalPr = document.getElementById('modal');
+	try {
+		window._createPrPrevFocus = document.activeElement || null;
+	} catch {
+		window._createPrPrevFocus = null;
+	}
 	_modalPr.classList.add('is-drawer');
 	_modalPr.classList.add('open');
 	const headSel = document.getElementById('createPrHead');
@@ -615,12 +639,15 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		if (headEl) headEl.value = preselectHead;
 		refreshWarningAndGen();
 	}
+	// move keyboard + screen-reader focus into the modal — repo picker
+	// first when it is shown, otherwise the head select. The opener gets
+	// focus back via closeCreatePrModal on every close path.
+	const firstFocus = (needsRepoPicker && repoSel) || headSel || titleEl;
+	if (firstFocus && !firstFocus.disabled) firstFocus.focus();
 	document.getElementById('createPrCancel').onclick = () => {
 		detachIssueAutocomplete(document.getElementById('createPrBody'));
 		closeDrawer({ clear: true });
-		const _mC = document.getElementById('modal');
-		_mC.classList.remove('is-drawer');
-		_mC.classList.remove('open');
+		closeCreatePrModal();
 	};
 	doBtn.onclick = async () => {
 		const head = document.getElementById('createPrHead')?.value || '';
@@ -668,9 +695,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				doBtn.textContent = 'Close';
 				doBtn.onclick = () => {
 					closeDrawer({ clear: true });
-					const _m409 = document.getElementById('modal');
-					_m409.classList.remove('is-drawer');
-					_m409.classList.remove('open');
+					closeCreatePrModal();
 				};
 				return;
 			}
@@ -680,9 +705,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			showToast(`PR #${j.pr?.number ?? '?'} created`, 2500);
 			markBranchHasOpenPr(repo, j.pr?.headRefName || head);
 			closeDrawer({ clear: true });
-			const _mOk = document.getElementById('modal');
-			_mOk.classList.remove('is-drawer');
-			_mOk.classList.remove('open');
+			closeCreatePrModal();
 			if (j.pr?.number != null) {
 				// Paint the detail view instantly from the create response —
 				// don't wait on the full overview reload to navigate.
