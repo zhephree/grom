@@ -800,23 +800,23 @@ export function repoKeyOf(repo) {
 export function keyedBugRef(bugId, repo) {
 	const s = String(bugId || '');
 	if (s.startsWith('bug_')) return null; // detail ids are already globally unique
+	if (/^scan-/i.test(s)) return null; // scan ids stay bare — ephemeral, always shown in per-repo context
 	const key = repoKeyOf(repo);
 	if (!key) return null;
 	let tag = null;
 	if (/^gh-/i.test(s)) tag = 'gh';
 	else if (/^forgejo-/i.test(s)) tag = 'fj';
 	else if (/^grom-/i.test(s)) tag = 'g';
-	else if (/^scan-/i.test(s)) tag = 'scan';
 	if (!tag) return null;
 	return `${key}-${tag}-${s.slice(s.indexOf('-') + 1)}`;
 }
 
 // keyed when the repo has a key, qualified owner/repo#id otherwise, raw id
-// for detail bugs — the string to paste into commits, chat, and agent prompts
+// for detail and scan bugs — the string to paste into commits, chat, and agent prompts
 export function canonicalBugRef(bugId, repo) {
 	const keyed = keyedBugRef(bugId, repo);
 	if (keyed) return keyed;
 	const s = String(bugId || '');
-	if (s.startsWith('bug_') || !repo) return s;
+	if (s.startsWith('bug_') || /^scan-/i.test(s) || !repo) return s;
 	return `${repo}#${s}`;
 }

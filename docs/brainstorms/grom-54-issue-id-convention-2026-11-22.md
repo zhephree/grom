@@ -52,9 +52,11 @@ three tokens, so parsing never depends on casing or hidden state:
 | legacy bare | `gh-123` | still accepted, new resolution rules |
 | detail | `bug_*` | untouched, already unique |
 
-Source tags: `gh`, `g`, `fj`, `scan`. Three tokens = keyed, two tokens with a
-known source prefix = legacy. Case-insensitive everywhere (agents type
-lowercase); stored and displayed uppercase.
+Source tags: `gh`, `g`, `fj` (`scan` parses but never generates — scan
+ids are ephemeral and always shown in per-repo context, so they display
+bare). Three tokens = keyed, two tokens with a known source prefix = legacy.
+Case-insensitive everywhere (agents type lowercase); stored and displayed
+uppercase.
 
 ## Keys, two tiers
 

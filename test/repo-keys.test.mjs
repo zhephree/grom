@@ -106,6 +106,10 @@ describe('repo-keys derivation + table', () => {
 		assert.equal(formatKeyedId('acme/x', 'gh-12', buildKeyTable(['acme/x'], {})), 'acme/x#gh-12');
 		// detail ids are already globally unique — never keyed
 		assert.equal(formatKeyedId('acme/app', 'bug_x', t), 'bug_x');
+		// scan ids stay bare even with a key (ephemeral, per-repo context);
+		// keyed scan refs still parse (see grammar suite) — just not generated
+		assert.equal(formatKeyedId('acme/app', 'scan-dead-code-ca86f0', t), 'scan-dead-code-ca86f0');
+		assert.equal(formatKeyedId('acme/x', 'scan-dead-code-ca86f0', buildKeyTable(['acme/x'], {})), 'scan-dead-code-ca86f0');
 	});
 });
 

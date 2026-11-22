@@ -200,3 +200,25 @@ describe('global repo selector skips disabled repos', () => {
 		);
 	});
 });
+
+// Scan ids stay bare in display refs: they're ephemeral and always shown in
+// per-repo context, so a key prefix only adds noise. KEY-scan-* still parses
+// and pins (lib/repo-keys.mjs) — it just isn't generated. Static pin,
+// dashboard JS has no DOM here.
+describe('scan ids display bare, never keyed', () => {
+	const UTILS_JS = fs.readFileSync(
+		path.join(__dirname, '..', 'dashboard/js/utils.js'),
+		'utf8',
+	);
+
+	it('keyedBugRef returns null and canonicalBugRef returns raw for scan ids', () => {
+		assert.match(
+			UTILS_JS,
+			/if \(\/\^scan-\/i\.test\(s\)\) return null; \/\/ scan ids stay bare/,
+		);
+		assert.match(
+			UTILS_JS,
+			/if \(s\.startsWith\('bug_'\) \|\| \/\^scan-\/i\.test\(s\) \|\| !repo\) return s;/,
+		);
+	});
+});

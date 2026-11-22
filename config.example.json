@@ -91,6 +91,7 @@
     },
     "myco/claude-repo": {
       "path": "~/code/claude-repo",
+      "_comment_agent": "--dangerously-skip-permissions is required for non-interactive claude -p runs, but it lets the agent run any command — and {prompt} expands from untrusted issue text. only copy this for repos and trackers you trust",
       "agent": {
         "command": "claude",
         "args": [
