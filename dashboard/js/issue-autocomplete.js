@@ -55,7 +55,7 @@ function detectToken(text, pos) {
 			}
 		}
 	}
-	const m = slice.match(/(grom-|gh-|forgejo-|bug_|scan-)([^\s]*)$/i);
+	const m = slice.match(/(grom-|gh-|gl-|forgejo-|bug_|scan-)([^\s]*)$/i);
 	if (m) {
 		const token = m[0];
 		const start = slice.length - token.length;

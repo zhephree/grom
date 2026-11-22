@@ -12,13 +12,14 @@ one place for bugs → fix → pr → merge → deploy → close. i was tired of
 
 ## why
 
-pick your bug source (`detail`, `github`, or `forgejo` issues) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. grom joins them with your local checkouts and deploy and tells you the queue. most days i just run `grom next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a fresh clone works with just `gh`.
+pick your bug source (`detail`, `github`, `gitlab`, or `forgejo` issues) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. grom joins them with your local checkouts and deploy and tells you the queue. most days i just run `grom next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a fresh clone works with just `gh`.
 
 | bug source | scm | how it finds bugs | pr/mr | link convention |
 |---|---|---|---|---|
 | `detail` | `github` | `detail bugs list` | `gh pr` | `bug_xxx` in pr body + `Closes #123` |
 | `github` | `github` | `gh issue list` (mapped to bugs, priority via labels) | `gh pr` | `gh-123` in branch/pr body |
-| `github` | `gitlab` | `gh` or `glab` issues | `glab mr` | same, host inferred from remote |
+| `gitlab` | `gitlab` | `glab issue list` (mapped to bugs, priority via labels) | `glab mr` | `gl-123` in branch/pr body |
+| `github` | `gitlab` | `glab issue list` (mapped to bugs, priority via labels) | `glab mr` | same, host inferred from remote |
 | `github` | `bitbucket` | `gh`/`bb` issues | `bb pr` | same |
 | `forgejo` | `forgejo` | forgejo `/api/v1/repos/:owner/:repo/issues` (via `FORGEJO_TOKEN`) | forgejo `POST /pulls/:n/merge` | `forgejo-123` |
 

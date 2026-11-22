@@ -98,12 +98,12 @@ export function statusBadge(status) {
 	const n = normStatus(status);
 	return `<span class="badge st-${n}">${STATUS_LABEL[n]}</span>`;
 }
-// Queue IDs in one voice: GH-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,
+// Queue IDs in one voice: GH-123, GL-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,
 // DETAIL-cc02. Raw ids stay in data attributes / titles; this is display only.
 export function normBugId(id) {
 	const s = String(id || '');
 	let m;
-	if ((m = s.match(/^(gh|forgejo|grom)-(\d+)$/i)))
+	if ((m = s.match(/^(gh|gl|forgejo|grom)-(\d+)$/i)))
 		return `${m[1].toUpperCase()}-${m[2]}`;
 	if ((m = s.match(/^scan-(?:[a-z-]+-)?([0-9a-f]{4,})$/i)))
 		return `SCAN-${m[1]}`;
@@ -209,7 +209,7 @@ export function scmIssueUrl(repo, n, scm, host) {
 	return `https://github.com/${repo}/issues/${n}`;
 }
 // Effective linked bug for a PR: explicit detailBugId first, else the first
-// "Closes #n" mapped to a bug id (forgejo -> forgejo-N, else gh-N), or the
+// "Closes #n" mapped to a bug id (gitlab -> gl-N, forgejo -> forgejo-N, else gh-N), or the
 // first "Closes grom-N" verbatim (GROM-21: same on every SCM). Mirrors
 // prLinkedBugId() in lib/scm/base.mjs for cached PRs that predate linkedBugId.
 export function prLinkedIssueIdsOf(pr) {
@@ -246,9 +246,10 @@ export function prLinkedBugIdOf(pr, scm) {
 	if (!ids.length) return null;
 	// GROM-21: a grom id is terminal — `Closes grom-21` resolves to grom-21 on every SCM.
 	if (/^grom-\d+$/i.test(ids[0])) return ids[0].toLowerCase();
-	return String(scm || 'github').toLowerCase() === 'forgejo'
-		? `forgejo-${ids[0]}`
-		: `gh-${ids[0]}`;
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'forgejo') return `forgejo-${ids[0]}`;
+	if (s === 'gitlab') return `gl-${ids[0]}`;
+	return `gh-${ids[0]}`;
 }
 // Linkify closing keywords + bare #n refs in already-escaped PR body HTML.
 // Skips code/pre/a blocks via placeholders (same stash trick as mdToHtml).
@@ -384,6 +385,7 @@ export function closeResultSummaryHtml(cr) {
 	const already =
 		cr.detailResult?.alreadyClosed ||
 		cr.githubResult?.alreadyClosed ||
+		cr.gitlabResult?.alreadyClosed ||
 		cr.forgejoResult?.alreadyClosed;
 	if (cr.source === 'scan')
 		lines.push(
@@ -394,6 +396,12 @@ export function closeResultSummaryHtml(cr) {
 			already
 				? `GitHub: ${esc(cr.bugId || '')} already closed`
 				: `GitHub: closed ${esc(cr.bugId || '')} in ${esc(cr.bugRepo || '')}`,
+		);
+	else if (cr.source === 'gitlab')
+		lines.push(
+			already
+				? `GitLab: ${esc(cr.bugId || '')} already ${esc(cr.state || 'closed')}`
+				: `GitLab: closed ${esc(cr.bugId || '')} → ${esc(cr.state || '')}`,
 		);
 	else if (cr.source === 'forgejo')
 		lines.push(
@@ -805,6 +813,7 @@ export function keyedBugRef(bugId, repo) {
 	if (!key) return null;
 	let tag = null;
 	if (/^gh-/i.test(s)) tag = 'gh';
+	else if (/^gl-/i.test(s)) tag = 'gl';
 	else if (/^forgejo-/i.test(s)) tag = 'fj';
 	else if (/^grom-/i.test(s)) tag = 'g';
 	if (!tag) return null;

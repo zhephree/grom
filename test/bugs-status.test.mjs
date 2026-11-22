@@ -44,6 +44,24 @@ describe('provider status updates', () => {
 		await assert.rejects(d.updateBug('o/r', 'bug_abc', { title: 'x' }, { dryRun: true }), e => e.code === 'NOT_IMPLEMENTED');
 	});
 
+	it('gitlab updateBug dryRun previews status label and rejects unknown fields', async () => {
+		const { GitlabBugs } = await import('../lib/bugs/gitlab.mjs');
+		const g = new GitlabBugs({ repo: 'o/r' });
+		const active = await g.updateBug('o/r', 'gl-9', { status: 'in_review' }, { dryRun: true });
+		assert.equal(active.dryRun, true);
+		assert.equal(active.status, 'in_review');
+		assert.match(active.cmd, /issue update 9/);
+		assert.match(active.cmd, /--label status:in_review/);
+		assert.match(active.cmd, /--unlabel status:blocked/);
+		const terminal = await g.updateBug('o/r', 'gl-9', { status: 'resolved' }, { dryRun: true });
+		assert.match(terminal.cmd, /issue close 9/);
+		assert.equal(terminal.status, 'resolved');
+		await assert.rejects(g.updateBug('o/r', 'gl-9', { status: 'nope' }, { dryRun: true }), e => e.code === 'BAD_STATUS');
+		await assert.rejects(g.updateBug('o/r', 'gl-9', { status: 'open', labels: ['x'] }, { dryRun: true }), e => e.code === 'NOT_IMPLEMENTED');
+		const titleOnly = await g.updateBug('o/r', 'gl-9', { title: 'new' }, { dryRun: true });
+		assert.match(titleOnly.cmd, /--title new/);
+	});
+
 	it('grom listBugs shows actives, hides terminals; detail overlay fallback path', async () => {
 		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-status-prov-'));
 		const { GromBugs } = await import('../lib/bugs/grom.mjs');

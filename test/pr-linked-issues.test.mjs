@@ -30,6 +30,9 @@ describe('PR closes-links are linked bugs', () => {
     // forgejo prefix follows the provider
     const fj = { name: 'forgejo', extractBugId: () => null, extractLinkedIssueIds: base.extractLinkedIssueIdsFromBody };
     assert.equal(base.prLinkedBugId({ body: 'Closes #7' }, fj), 'forgejo-7');
+    // gitlab MRs map to gl-N (149)
+    const gl = { name: 'gitlab', extractBugId: () => null, extractLinkedIssueIds: base.extractLinkedIssueIdsFromBody };
+    assert.equal(base.prLinkedBugId({ body: 'Closes #9' }, gl), 'gl-9');
     assert.deepEqual(base.prLinkedIssueIds({ body: 'Fixes #11, Fixes #12' }, gh), ['11', '12']);
   });
 
@@ -52,6 +55,7 @@ describe('PR closes-links are linked bugs', () => {
     const closesToBugId = (await import('../lib/scm/base.mjs')).closesToBugId;
     assert.equal(closesToBugId(['123'], 'github'), 'gh-123');
     assert.equal(closesToBugId(['7'], 'forgejo'), 'forgejo-7');
+    assert.equal(closesToBugId(['42'], 'gitlab'), 'gl-42');
     assert.equal(closesToBugId([], 'github'), null);
   });
 

@@ -24,9 +24,13 @@ describe('getSupplementaryBugSourcesForRepo routing', () => {
 		assert.deepEqual(getSupplementaryBugSourcesForRepo('o/r', off), []);
 		const same = { defaults: { bugs: 'github', scm: 'github', includeScmIssues: true }, repos: {} };
 		assert.deepEqual(getSupplementaryBugSourcesForRepo('o/r', same), []);
-		for (const scm of ['gitlab', 'bitbucket']) {
-			assert.deepEqual(getSupplementaryBugSourcesForRepo('o/r', { defaults: { bugs: 'detail', scm, includeScmIssues: true }, repos: {} }), [], scm);
-		}
+		// bitbucket has no BugProvider — documented neutral, not a throw
+		assert.deepEqual(getSupplementaryBugSourcesForRepo('o/r', { defaults: { bugs: 'detail', scm: 'bitbucket', includeScmIssues: true }, repos: {} }), []);
+		// gitlab does now (#149)
+		const gl = getSupplementaryBugSourcesForRepo('o/r', { defaults: { bugs: 'detail', scm: 'gitlab', includeScmIssues: true }, repos: {} });
+		assert.equal(gl.length, 1);
+		assert.equal(gl[0].sourceName, 'gitlab');
+		assert.deepEqual(getSupplementaryBugSourcesForRepo('o/r', { defaults: { bugs: 'gitlab', scm: 'gitlab', includeScmIssues: true }, repos: {} }), []);
 		const cfg = {
 			defaults: { bugs: 'detail', scm: 'github', includeScmIssues: true },
 			repos: { 'o/r': { priorityLabels: { p0: 'P1' }, issueLabelFilter: 'backend' } },

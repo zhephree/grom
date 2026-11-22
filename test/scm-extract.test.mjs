@@ -31,6 +31,12 @@ describe('scm extractBugId parity', () => {
       assert.equal(fn(body), 'gh-123', name);
     }
   });
+  it('all providers extract gl-<n> issue ids (gitlab)', () => {
+    const body = 'Fixes gl-42 — see https://gitlab.com/g/r/-/issues/42';
+    for (const [name, fn] of Object.entries(providers)) {
+      assert.equal(fn(body), 'gl-42', name);
+    }
+  });
   it('all providers extract grom-<n> issue ids case-insensitively (GROM-21)', () => {
     for (const [name, fn] of Object.entries(providers)) {
       assert.equal(fn('Closes grom-21'), 'grom-21', name);

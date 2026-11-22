@@ -102,7 +102,7 @@ export function openAddRepoModal(prefillFullName) {
     <div id="addRepoDetected" class="detect-box is-hidden"></div>
     <label class="field-col"><span class="field-label">Repo name *</span><input id="addRepoFullName" class="config-input" placeholder="owner/repo" value="${esc(prefillFullName || '')}"><div class="mono field-hint">owner/repo for github, or group/subgroup/repo for gitlab/forgejo</div></label>
     <div class="field-grid">
-      <label class="field-col field-col--flex"><span class="field-label">Bug source</span><select id="addRepoBugs" class="config-input"><option value="">default</option><option value="detail">detail</option><option value="github">github</option><option value="forgejo">forgejo</option></select></label>
+      <label class="field-col field-col--flex"><span class="field-label">Bug source</span><select id="addRepoBugs" class="config-input"><option value="">default</option><option value="detail">detail</option><option value="github">github</option><option value="gitlab">gitlab</option><option value="forgejo">forgejo</option></select></label>
       <label class="field-col field-col--flex"><span class="field-label">SCM</span><select id="addRepoScm" class="config-input"><option value="">auto</option><option value="github">github</option><option value="gitlab">gitlab</option><option value="bitbucket">bitbucket</option><option value="forgejo">forgejo</option></select></label>
     </div>
     <div class="mode-box">

@@ -599,6 +599,7 @@ export function openBulkBugModal(action) {
 	const inferSrc = (id) => {
 		const v = String(id || '');
 		if (v.startsWith('gh-')) return 'github';
+		if (v.startsWith('gl-')) return 'gitlab';
 		if (v.startsWith('forgejo-')) return 'forgejo';
 		if (v.startsWith('grom-')) return 'grom';
 		if (v.startsWith('scan-')) return 'scan';

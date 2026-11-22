@@ -58,11 +58,13 @@ describe('repo-keys grammar (grom-54)', () => {
 	});
 
 	it('source tags and bare tag inference', () => {
-		assert.deepEqual(SOURCE_TAGS, ['gh', 'g', 'fj', 'scan']);
+		assert.deepEqual(SOURCE_TAGS, ['gh', 'g', 'fj', 'gl', 'scan']);
 		assert.equal(isSourceTag('GH'), true);
 		assert.equal(isSourceTag('G'), true);
+		assert.equal(isSourceTag('GL'), true);
 		assert.equal(isSourceTag('MYAP'), false);
 		assert.equal(bareSourceTag('gh-42'), 'gh');
+		assert.equal(bareSourceTag('gl-42'), 'gl');
 		assert.equal(bareSourceTag('bug_x'), null);
 	});
 });
