@@ -25,6 +25,7 @@ import {
 } from './sound.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
+import { cfgShellHtml, wireShellLog, stopShellPoll } from './shell-log.js';
 import { updateChrome, showToast } from './chrome.js';
 import { load } from './overview-store.js';
 import { checkAuth } from './auth.js';
@@ -241,6 +242,8 @@ export function renderConfigRail() {
 		const badge = `<span class="rail-count${activeTasks ? '' : ' is-dim'}">${activeTasks}</span>`;
 		const isTasks = S.view === 'tasks';
 		h += `<div class="config-rail-item ${isTasks ? 'active' : ''}" data-config-tasks role="tab" aria-selected="${isTasks}" tabindex="0">Tasks ${badge}</div>`;
+		const isShell = S.configSection === 'shell' && S.view !== 'tasks';
+		h += `<div class="config-rail-item ${isShell ? 'active' : ''}" data-config-shell role="tab" aria-selected="${isShell}" tabindex="0">Shell log</div>`;
 	}
 	h += `<div class="config-rail-group">Repos</div>`;
 	const counts = {};
@@ -289,9 +292,26 @@ export function renderConfigRail() {
 	});
 	rail.querySelectorAll('[data-config-tasks]').forEach((el) => {
 		const go = () => {
+			stopShellPoll();
 			S.view = 'tasks';
 			pushUrl();
 			render();
+		};
+		el.addEventListener('click', go);
+		el.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				go();
+			}
+		});
+	});
+	rail.querySelectorAll('[data-config-shell]').forEach((el) => {
+		const go = () => {
+			S.view = 'config';
+			S.configSection = 'shell';
+			S.configRepo = null;
+			replaceUrl();
+			renderConfig();
 		};
 		el.addEventListener('click', go);
 		el.addEventListener('keydown', (e) => {
@@ -405,6 +425,7 @@ export function renderConfigSection() {
 	)
 		body = cfgNotifyHtml();
 	else if (S.configSection === 'appearance') body = cfgAppearanceHtml();
+	else if (S.configSection === 'shell') body = cfgShellHtml();
 	else if (S.configSection === 'repos')
 		body = S.configRepo
 			? cfgRepoDetailHtml(S.configRepo)
@@ -421,10 +442,12 @@ export function renderConfigSection() {
 		errorsHtml +
 		focusHtml +
 		body +
-		cfgAdvancedHtml() +
+		(S.configSection === 'shell' ? '' : cfgAdvancedHtml()) +
 		`<div id="config-pane-out"></div>`;
 	updateConfigSaveBar();
 	wireConfigSection();
+	if (S.configSection === 'shell') wireShellLog();
+	else stopShellPoll();
 	annotateFieldKeys();
 	detailsOpen.forEach((wasOpen, id) => {
 		const dt = document.getElementById(id);

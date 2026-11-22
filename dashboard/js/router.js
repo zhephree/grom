@@ -344,6 +344,7 @@ export function parseUrl() {
 				'network',
 				'repos',
 				'appearance',
+				'shell',
 			].includes(seg)
 		) {
 			S.configSection = seg === 'notify' ? 'notifications' : seg;
