@@ -97,12 +97,3 @@ export function modalHeaderHtml(title, provider) {
 	if (!pill) return `<h3 class="modal-title">${esc(title)}</h3>`;
 	return `<div class="modal-header-row"><h3 class="modal-title">${esc(title)}</h3>${pill}</div>`;
 }
-
-export function closeModalWithDrawer() {
-	closeDrawer();
-	const modal = document.getElementById('modal');
-	if (modal) {
-		modal.classList.remove('is-drawer');
-		modal.classList.remove('open');
-	}
-}
