@@ -67,6 +67,12 @@ import {
 	closeDrawer,
 	modalHeaderHtml,
 } from './modal-drawer.js';
+import {
+	attachQuickDeploy,
+	attachQuickMerge,
+	attachQuickClosePr,
+	attachQuickCloseBug,
+} from './quick-actions.js';
 
 // GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
 // drift from what renderPR arms — a missing key keeps a stale closure ticking
@@ -514,6 +520,25 @@ export async function renderPR() {
 		$app.innerHTML = h;
 		scheduleDockUpdate();
 		bindDiffWrapToggle();
+		// hold-to-confirm quick actions: same gates as the buttons, options from
+		// whatever the rail checkboxes are set to (falls back to false).
+		const holdMergeOptions = () => {
+			const del =
+				document.getElementById('deleteBranchRail') ||
+				document.getElementById('deleteBranchCheck');
+			const auto =
+				document.getElementById('autoMergeRail') ||
+				document.getElementById('mergeAutoCheck');
+			const supportsAuto = ['github', 'gitlab', 'forgejo'].includes(
+				_scm,
+			);
+			return {
+				deleteBranch: !!del?.checked,
+				auto:
+					!!auto?.checked ||
+					(supportsAuto && pr.ci === 'pending'),
+			};
+		};
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'prs';
 			pushUrl();
@@ -613,6 +638,12 @@ export async function renderPR() {
 			?.addEventListener('click', () =>
 				openMergeModal(repo, prNum, _linkedBug),
 			);
+		attachQuickMerge(document.getElementById('mergeBtn2'), {
+			repo,
+			pr: prNum,
+			isDisabled: () => !canMerge,
+			getOptions: holdMergeOptions,
+		});
 		document
 			.getElementById('cancelAutoMergeBtn')
 			?.addEventListener('click', async () => {
@@ -646,22 +677,41 @@ export async function renderPR() {
 		document
 			.getElementById('railDeploy')
 			?.addEventListener('click', () => openDeployModal(repo));
+		attachQuickDeploy(document.getElementById('railDeploy'), repo, {
+			enabled: deployEnabled,
+		});
 		document
 			.getElementById('railDry')
 			?.addEventListener('click', () => openDeployModal(repo));
 		document
 			.getElementById('railClose')
 			?.addEventListener('click', () => openCloseModal(_linkedBug, repo));
+		attachQuickCloseBug(document.getElementById('railClose'), {
+			bugId: _linkedBug,
+			repo,
+			isDisabled: () => !closeEnabled,
+		});
 		document
 			.getElementById('mergeBtnTop')
 			?.addEventListener('click', () =>
 				openMergeModal(repo, prNum, _linkedBug),
 			);
+		attachQuickMerge(document.getElementById('mergeBtnTop'), {
+			repo,
+			pr: prNum,
+			isDisabled: () => !canMerge,
+			getOptions: holdMergeOptions,
+		});
 		document
 			.getElementById('closeBtnTop')
 			?.addEventListener('click', () =>
 				openPrActionModal(repo, prNum, 'close', _linkedBug),
 			);
+		attachQuickClosePr(document.getElementById('closeBtnTop'), {
+			repo,
+			pr: prNum,
+			label: _tbCloseLabel,
+		});
 		document
 			.getElementById('reviewBtnTop')
 			?.addEventListener('click', () =>
