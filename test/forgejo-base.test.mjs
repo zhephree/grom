@@ -97,15 +97,21 @@ describe('scan promote sends the forgejo token to the repo host only (bug_81dcfe
     process.env.FORGEJO_TOKEN = 'secret-token';
     const calls = [];
     global.fetch = async (url, opts) => {
-      calls.push({ url, headers: opts?.headers || {} });
+      calls.push({ url, headers: opts?.headers || {}, body: opts?.body });
       return { ok: true, json: async () => ({ number: 7, html_url: 'https://git.myco.com/myco/widget/issues/7' }) };
     };
     const config = multiHostConfig();
     const res = await promoteFinding(repo, 'f1', { config, host: 'git.myco.com' });
     assert.equal(res.ok, true);
-    assert.equal(calls.length, 1);
-    assert.ok(calls[0].url.startsWith('https://git.myco.com/api/v1/repos/myco/widget/issues'), `posted to ${calls[0].url}`);
-    assert.equal(calls[0].headers.Authorization, 'token secret-token');
+    const issueCalls = calls.filter(c => /\/issues$/.test(c.url));
+    assert.equal(issueCalls.length, 1);
+    assert.ok(issueCalls[0].url.startsWith('https://git.myco.com/api/v1/repos/myco/widget/issues'), `posted to ${issueCalls[0].url}`);
+    assert.equal(issueCalls[0].headers.Authorization, 'token secret-token');
+    const payload = JSON.parse(issueCalls[0].body);
+    assert.ok(payload.labels.includes('scan:dead-code'), `labels: ${payload.labels}`);
+    assert.ok(payload.labels.includes('priority:low'), `labels: ${payload.labels}`);
+    assert.match(payload.body, /# Summary/);
+    assert.equal(res.priority, 'P3');
   });
 
   it('fails closed without any request when the host is ambiguous', async () => {
