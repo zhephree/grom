@@ -404,7 +404,16 @@ export async function renderPR() {
 				}
 			}
 			if (isFail && !isMerged) {
-				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn">Autofix failing checks</button><div id="checksAutofixBody" class="conflict-body"></div></div>`;
+				// paint busy when a start is in flight or optimistic state says running —
+				// otherwise the click handler's render() repaints an idle button (flicker).
+				let _checksBusy = null;
+				try {
+					if (window._prChecksStarting === `${repo}:${prNum}`)
+						_checksBusy = 'starting…';
+					else if (isPrAutofixing({ ...pr, repo, number: prNum }))
+						_checksBusy = 'autofixing…';
+				} catch {}
+				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix failing checks'}</button><div id="checksAutofixBody" class="conflict-body"></div></div>`;
 			}
 			h += `</div>`;
 		}
@@ -412,7 +421,16 @@ export async function renderPR() {
 			? esc(repoState.deployedSha) + ' ✓'
 			: 'unknown — last run Oct 21';
 		if (!isMerged && pr.mergeable === 'CONFLICTING') {
-			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err">0</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body"></div><div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn">Autofix conflict</button></div></div></div>`;
+			// paint busy when a start is in flight or optimistic state says running —
+			// otherwise the click handler's render() repaints an idle button (flicker).
+			let _conflictBusy = null;
+			try {
+				if (window._prConflictStarting === `${repo}:${prNum}`)
+					_conflictBusy = 'starting…';
+				else if (isPrAutofixing({ ...pr, repo, number: prNum }))
+					_conflictBusy = 'autofixing…';
+			} catch {}
+			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err">0</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body"></div><div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix conflict'}</button></div></div></div>`;
 		}
 		if (!isMerged && isDraft) {
 			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn">◐</span><div class="draft-main"><div class="draft-title">Draft — not mergeable</div><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span> · then you can merge</div></div></div>`;
