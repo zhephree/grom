@@ -54,6 +54,7 @@ export const S = {
 	_deployedPrs: new Map(),
 	_prMergeFailures: new Map(),
 	_autoMergeQueued: new Map(),
+	_prMergePending: new Map(),
 	_prsAutofixFetching: false,
 	tasksCache: [],
 	_optimisticTasks: new Map(),
@@ -69,7 +70,14 @@ export const S = {
 	_staleVisible: false,
 	filterState: {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
-		sources: new Set(['detail', 'github', 'gitlab', 'forgejo', 'scan', 'grom']),
+		sources: new Set([
+			'detail',
+			'github',
+			'gitlab',
+			'forgejo',
+			'scan',
+			'grom',
+		]),
 		statuses: new Set([
 			'open',
 			'in_progress',

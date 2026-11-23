@@ -54,6 +54,7 @@ import {
 	markAutoMergeQueued,
 	unmarkAutoMergeQueued,
 	isAutoMergeQueued,
+	isPrMergePending,
 } from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
@@ -62,11 +63,7 @@ import {
 	markBranchHasOpenPr,
 	branchHasMergedPr,
 } from './branches.js';
-import {
-	openDrawer,
-	closeDrawer,
-	modalHeaderHtml,
-} from './modal-drawer.js';
+import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import {
 	attachQuickDeploy,
 	attachQuickMerge,
@@ -191,7 +188,8 @@ export async function renderPR() {
 				} else {
 					label = 'none' + (sec ? ' · SEC' : '');
 				}
-				if (bug.source === 'scan' && bug.category) label = bug.category + (sec ? ' · SEC' : '');
+				if (bug.source === 'scan' && bug.category)
+					label = bug.category + (sec ? ' · SEC' : '');
 				badgeHtml = `<span class="${bcls} prio-tag--sm">${esc(label)}</span>`;
 			} else {
 				badgeHtml = `<span class="pr-detail__linked-badge">linked</span>`;
@@ -221,6 +219,19 @@ export async function renderPR() {
 			!isDraft &&
 			pr.mergeable !== 'CONFLICTING' &&
 			!_blockedByReview;
+		// a background merge dispatched from a hold-to-confirm is in flight —
+		// keep both merge buttons disabled and the rail on "merging" until the
+		// server reports the PR merged
+		const mergePending = !isMerged && isPrMergePending(repo, prNum);
+		const mergeBtnClass = `btn merge-btn${
+			mergePending
+				? ' is-blocked'
+				: canMerge
+					? ' is-ready'
+					: ' is-blocked'
+		}`;
+		const mergeBtnLabel = mergePending ? 'Merging…' : 'Merge';
+		const mergeBtnDisabled = mergePending || !canMerge;
 		// action toolbar under the title — mirrors the bug toolbar (view link,
 		// lifecycle actions, primary last). The rail stepper keeps its own copies.
 		const _tbState =
@@ -235,7 +246,7 @@ export async function renderPR() {
 		} else if (_tbState === 'CLOSED') {
 			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn primary" id="reopenBtnTop">Reopen</button></div>`;
 		} else {
-			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn danger" id="closeBtnTop">${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop">Request changes</button><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtnTop" ${canMerge ? '' : 'disabled'}>Merge</button><span class="pr-detail__toolbar-meta">${esc(ciDisplay)} · ${esc(pr.mergeable || 'unknown')}${_reviewSuffix}</span></div>`;
+			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn danger" id="closeBtnTop" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button><button class="${mergeBtnClass}" id="mergeBtnTop" ${mergeBtnDisabled ? 'disabled' : ''}>${mergePending ? `<span class="spinner pr__spinner"></span>${mergeBtnLabel}` : mergeBtnLabel}</button><span class="pr-detail__toolbar-meta">${mergePending ? 'merging…' : `${esc(ciDisplay)} · ${esc(pr.mergeable || 'unknown')}${_reviewSuffix}`}</span></div>`;
 		}
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';
@@ -462,7 +473,9 @@ export async function renderPR() {
 			// unified disabled: same card/bubble/button treatment for 1/2/3
 			const isDisabled = !canMerge;
 			try {
-				if (isAutoMergeQueued(repo, prNum, pr)) {
+				if (mergePending) {
+					h += `<div id="railStep1" class="rail-step rail-step--col is-warn"><div class="field-grid"><span class="step-num step-num--warn step-num--bordered">◷</span><div class="rail-step-main"><div class="rail-step-title">Merging · PR #${pr.number}</div><div class="rail-step-ci">background merge running — buttons unlock if it fails</div><div class="mono rail-step-cmd">gh pr merge ${pr.number} --squash</div><div class="shimmer-bar pr__spaced-block"></div></div></div><button class="${mergeBtnClass}" id="mergeBtn2" disabled><span class="spinner pr__spinner"></span>${mergeBtnLabel}</button></div>`;
+				} else if (isAutoMergeQueued(repo, prNum, pr)) {
 					const _autoWhen = (() => {
 						try {
 							const f = S._autoMergeQueued.get(
@@ -475,10 +488,10 @@ export async function renderPR() {
 					})();
 					h += `<div id="railStep1" class="rail-step rail-step--col is-waiting"><div class="field-grid"><span class="step-num step-num--warn step-num--bordered">◷</span><div class="rail-step-main"><div class="rail-step-title">Auto-merge queued · PR #${pr.number}</div><div class="rail-step-ci">waiting for checks — merges automatically when green${_autoWhen ? ` · queued ${_autoWhen}` : ''}${pr.ci === 'fail' ? ' · checks currently failing' : ''}</div><div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash --auto">gh pr merge ${pr.number} --squash --auto</div></div></div><button class="btn" id="cancelAutoMergeBtn">Cancel auto-merge</button></div>`;
 				} else {
-					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div>${canMerge ? '' : `<div class="rail-step-ci is-faint">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div>`}<div class="mono rail-step-cmd"${canMerge ? ` title="gh pr merge ${pr.number} --squash"` : ''}>${canMerge ? 'squash merge · ready' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${['github', 'gitlab', 'forgejo'].includes(_scm) && !ciOk && !isDraft && pr.mergeable !== 'CONFLICTING' && !_blockedByReview ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}</div>`;
+					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div>${canMerge ? '' : `<div class="rail-step-ci is-faint">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div>`}<div class="mono rail-step-cmd"${canMerge ? ` title="gh pr merge ${pr.number} --squash"` : ''}>${canMerge ? 'squash merge · ready' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="${mergeBtnClass}" id="mergeBtn2" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${['github', 'gitlab', 'forgejo'].includes(_scm) && !ciOk && !isDraft && pr.mergeable !== 'CONFLICTING' && !_blockedByReview ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}</div>`;
 				}
 			} catch {
-				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div></div><button class="btn merge-btn${canMerge ? ' is-ready' : ' is-blocked'}" id="mergeBtn2" ${canMerge ? '' : 'disabled'}>Merge</button></div>`;
+				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div></div><button class="${mergeBtnClass}" id="mergeBtn2" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button></div>`;
 			}
 		}
 		const deployEnabled = isMerged;
@@ -529,15 +542,18 @@ export async function renderPR() {
 			const auto =
 				document.getElementById('autoMergeRail') ||
 				document.getElementById('mergeAutoCheck');
-			const supportsAuto = ['github', 'gitlab', 'forgejo'].includes(
-				_scm,
-			);
+			const supportsAuto = ['github', 'gitlab', 'forgejo'].includes(_scm);
 			return {
 				deleteBranch: !!del?.checked,
-				auto:
-					!!auto?.checked ||
-					(supportsAuto && pr.ci === 'pending'),
+				auto: !!auto?.checked || (supportsAuto && pr.ci === 'pending'),
 			};
+		};
+		// after a hold-dispatched merge, repaint from the pending mark so both
+		// merge buttons lock and the rail shows the merging state
+		const holdMergeDispatched = async () => {
+			if (!shouldRenderPr(repo, prNum)) return;
+			await renderPR();
+			updateChrome();
 		};
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'prs';
@@ -638,12 +654,14 @@ export async function renderPR() {
 			?.addEventListener('click', () =>
 				openMergeModal(repo, prNum, _linkedBug),
 			);
-		attachQuickMerge(document.getElementById('mergeBtn2'), {
-			repo,
-			pr: prNum,
-			isDisabled: () => !canMerge,
-			getOptions: holdMergeOptions,
-		});
+		if (!mergePending)
+			attachQuickMerge(document.getElementById('mergeBtn2'), {
+				repo,
+				pr: prNum,
+				isDisabled: () => !canMerge,
+				getOptions: holdMergeOptions,
+				onDispatched: holdMergeDispatched,
+			});
 		document
 			.getElementById('cancelAutoMergeBtn')
 			?.addEventListener('click', async () => {
@@ -696,12 +714,14 @@ export async function renderPR() {
 			?.addEventListener('click', () =>
 				openMergeModal(repo, prNum, _linkedBug),
 			);
-		attachQuickMerge(document.getElementById('mergeBtnTop'), {
-			repo,
-			pr: prNum,
-			isDisabled: () => !canMerge,
-			getOptions: holdMergeOptions,
-		});
+		if (!mergePending)
+			attachQuickMerge(document.getElementById('mergeBtnTop'), {
+				repo,
+				pr: prNum,
+				isDisabled: () => !canMerge,
+				getOptions: holdMergeOptions,
+				onDispatched: holdMergeDispatched,
+			});
 		document
 			.getElementById('closeBtnTop')
 			?.addEventListener('click', () =>
@@ -2032,7 +2052,9 @@ export function openMergeModal(repo, pr, bugId) {
 			return 'github';
 		}
 	})();
-	const _supportsAuto = ['github', 'gitlab', 'forgejo'].includes(_scmForHeader);
+	const _supportsAuto = ['github', 'gitlab', 'forgejo'].includes(
+		_scmForHeader,
+	);
 	const box = document.getElementById('modalBox');
 	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="pr-detail__merge-check"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="pr-detail__merge-actions"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
 	const _modalEl = document.getElementById('modal');
@@ -2269,8 +2291,14 @@ export function openDeployModal(repo) {
 	const _scmForDeploy = (() => {
 		try {
 			const _r = S.overview?.repos.find((x) => x.repo === repo);
-			return (_r?.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
-		} catch { return 'github'; }
+			return (
+				_r?.scm ||
+				getRepoScmHost(repo).scm ||
+				'github'
+			).toLowerCase();
+		} catch {
+			return 'github';
+		}
 	})();
 	const box = document.getElementById('modalBox');
 	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
@@ -2318,13 +2346,20 @@ export function openDeployModal(repo) {
 		const bg0 = !!document.getElementById('deployBg')?.checked;
 		// attribute background runs to this PR so the step-2 check can flip
 		// when the task finishes (server carries payload.pr onto the job).
-		const deployPr = S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null ? String(S.selectedPR) : null;
+		const deployPr =
+			S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null
+				? String(S.selectedPR)
+				: null;
 		if (bg0) {
 			try {
 				const br = await fetch('/api/deploy', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(deployPr ? { repo, background: true, pr: deployPr } : { repo, background: true }),
+					body: JSON.stringify(
+						deployPr
+							? { repo, background: true, pr: deployPr }
+							: { repo, background: true },
+					),
 				});
 				const bj = await br.json();
 				if (!br.ok && !bj.background)
@@ -2349,27 +2384,41 @@ export function openDeployModal(repo) {
 		let gotDone = false;
 		let gotServerError = null;
 		const deployStartedAt = Date.now();
-		const preDeploySha = S.overview?.repos.find((x) => x.repo === repo)?.deployedSha || null;
-		const RESTART_MARKERS = /pull ok - restarting|stopping old server|restarted on|listening on|serve restart/i;
+		const preDeploySha =
+			S.overview?.repos.find((x) => x.repo === repo)?.deployedSha || null;
+		const RESTART_MARKERS =
+			/pull ok - restarting|stopping old server|restarted on|listening on|serve restart/i;
 		const isTransportAbort = (err) => {
 			if (gotServerError) return false;
 			const m = String(err?.message || '');
 			return (
 				err?.name === 'TypeError' ||
-				/failed to fetch|load failed|network error|terminated|aborted|socket hang up|econnreset|econnrefused|connection reset|connection closed|fetch failed/i.test(m)
+				/failed to fetch|load failed|network error|terminated|aborted|socket hang up|econnreset|econnrefused|connection reset|connection closed|fetch failed/i.test(
+					m,
+				)
 			);
 		};
 		const freshDeployEvidence = () => {
 			const cur = S.overview?.repos.find((x) => x.repo === repo);
 			const lr = cur?.lastRun;
-			if (lr && lr.ok && new Date(lr.at).getTime() >= deployStartedAt - 5000) return true;
-			if (cur?.deployedSha && cur.deployedSha !== preDeploySha) return true;
+			if (
+				lr &&
+				lr.ok &&
+				new Date(lr.at).getTime() >= deployStartedAt - 5000
+			)
+				return true;
+			if (cur?.deployedSha && cur.deployedSha !== preDeploySha)
+				return true;
 			return false;
 		};
 		const showDeploySuccess = (reload = true) => {
 			btn.innerHTML = `Deployed ✓`;
 			try {
-				if (S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null)
+				if (
+					S.view === 'pr' &&
+					S.selectedRepo === repo &&
+					S.selectedPR != null
+				)
 					markDeployed(repo, S.selectedPR);
 			} catch {}
 			openDrawer(
@@ -2404,19 +2453,29 @@ export function openDeployModal(repo) {
 			if (reload) {
 				try {
 					const note = document.getElementById('deployShaNote');
-					if (note) note.textContent = (preDeploySha ? preDeploySha + ' ✓ · ' : '') + 'deployed just now';
+					if (note)
+						note.textContent =
+							(preDeploySha ? preDeploySha + ' ✓ · ' : '') +
+							'deployed just now';
 				} catch {}
 				(async () => {
-					try { await load(); return; } catch {}
+					try {
+						await load();
+						return;
+					} catch {}
 					const deadline = Date.now() + 30000;
 					while (Date.now() < deadline) {
 						try {
-							const h = await fetch('/api/health', { cache: 'no-store' });
+							const h = await fetch('/api/health', {
+								cache: 'no-store',
+							});
 							if (h.ok) break;
 						} catch {}
 						await new Promise((r) => setTimeout(r, 1000));
 					}
-					try { await load(); } catch {}
+					try {
+						await load();
+					} catch {}
 				})();
 			}
 		};
@@ -2430,22 +2489,32 @@ export function openDeployModal(repo) {
 				try {
 					const h = await fetch('/api/health', { cache: 'no-store' });
 					return h.ok;
-				} catch { return false; }
+				} catch {
+					return false;
+				}
 			};
 			if (await up()) {
 				// server never went down — the break came from elsewhere.
 				// only trust it with fresh deploy evidence in the overview.
 				await load();
 				if (freshDeployEvidence()) return;
-				throw new Error('deploy stream broke but the server is still up — outcome unknown. Check the server log, or re-run with "Run in background".');
+				throw new Error(
+					'deploy stream broke but the server is still up — outcome unknown. Check the server log, or re-run with "Run in background".',
+				);
 			}
 			const deadline = Date.now() + 30000;
 			let back = false;
 			while (Date.now() < deadline) {
-				if (await up()) { back = true; break; }
+				if (await up()) {
+					back = true;
+					break;
+				}
 				await new Promise((r) => setTimeout(r, 1000));
 			}
-			if (!back) throw new Error('deploy stream broke and the server did not come back within 30s — check the server log.');
+			if (!back)
+				throw new Error(
+					'deploy stream broke and the server did not come back within 30s — check the server log.',
+				);
 			await load();
 			if (freshDeployEvidence()) return;
 			// server went down mid-deploy and came back: with `cmd && restart`
@@ -2455,7 +2524,9 @@ export function openDeployModal(repo) {
 			// (the delayed-restart cmd echoes "pull ok - restarting…" into
 			// the stream for exactly this check).
 			if (RESTART_MARKERS.test(all)) return;
-			throw new Error('server restarted during deploy but no deploy evidence found — verify the deploy manually.');
+			throw new Error(
+				'server restarted during deploy but no deploy evidence found — verify the deploy manually.',
+			);
 		};
 		try {
 			const r = await fetch('/api/deploy?stream=1', {
@@ -2492,7 +2563,8 @@ export function openDeployModal(repo) {
 				if (liveEl) {
 					liveEl.innerHTML = ansiToHtml(all);
 					liveEl.scrollTop = liveEl.scrollHeight;
-					if (drawerInner) drawerInner.scrollTop = drawerInner.scrollHeight;
+					if (drawerInner)
+						drawerInner.scrollTop = drawerInner.scrollHeight;
 				} else if (drawerInner) {
 					drawerInner.innerHTML = ansiToHtml(all);
 					drawerInner.scrollTop = drawerInner.scrollHeight;
@@ -2509,7 +2581,9 @@ export function openDeployModal(repo) {
 					let data;
 					try {
 						data = JSON.parse(part.slice(6));
-					} catch { continue; }
+					} catch {
+						continue;
+					}
 					if (data.type === 'stdout' || data.type === 'stderr') {
 						append(data.chunk);
 					} else if (data.type === 'error') {
@@ -2545,9 +2619,14 @@ export function openDeployModal(repo) {
 			if (all) {
 				if (live3)
 					live3.innerHTML = ansiToHtml(all + '\n\n✗ ' + e.message);
-				else openDrawer(ansiToHtml(all + '\n\n✗ ' + e.message), { log: true });
+				else
+					openDrawer(ansiToHtml(all + '\n\n✗ ' + e.message), {
+						log: true,
+					});
 			} else {
-				openDrawer(ansiToHtml('Deploy failed:\n' + e.message), { log: true });
+				openDrawer(ansiToHtml('Deploy failed:\n' + e.message), {
+					log: true,
+				});
 			}
 			btn.disabled = false;
 			btn.innerHTML = `Deploy now`;
@@ -2571,11 +2650,16 @@ export function openCloseModal(bugId, repo) {
 		return 'detail';
 	})();
 	let _closeCmdClose = `detail bugs close ${bugId} --state resolved`;
-	if (_bugSrcClose === 'grom') _closeCmdClose = `grom bug close ${bugId} --repo ${repo} --where grom --state resolved`;
-	else if (_bugSrcClose === 'github') _closeCmdClose = `gh issue close ${String(bugId).replace(/^gh-/, '')} --repo ${repo}`;
-	else if (_bugSrcClose === 'gitlab') _closeCmdClose = `glab issue close ${String(bugId).replace(/^gl-/, '')} --repo ${repo}`;
-	else if (_bugSrcClose === 'forgejo') _closeCmdClose = `forgejo issue close ${String(bugId).replace(/^forgejo-/, '')} --repo ${repo}`;
-	else if (_bugSrcClose === 'scan') _closeCmdClose = `grom scan dismiss ${bugId} --repo ${repo}`;
+	if (_bugSrcClose === 'grom')
+		_closeCmdClose = `grom bug close ${bugId} --repo ${repo} --where grom --state resolved`;
+	else if (_bugSrcClose === 'github')
+		_closeCmdClose = `gh issue close ${String(bugId).replace(/^gh-/, '')} --repo ${repo}`;
+	else if (_bugSrcClose === 'gitlab')
+		_closeCmdClose = `glab issue close ${String(bugId).replace(/^gl-/, '')} --repo ${repo}`;
+	else if (_bugSrcClose === 'forgejo')
+		_closeCmdClose = `forgejo issue close ${String(bugId).replace(/^forgejo-/, '')} --repo ${repo}`;
+	else if (_bugSrcClose === 'scan')
+		_closeCmdClose = `grom scan dismiss ${bugId} --repo ${repo}`;
 	const box = document.getElementById('modalBox');
 	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Close trackers for ${esc(bugId)}?`, `provider: ${_bugSrcClose}`)}<div class="pr-action-stack"><div class="meta">Runs <span class="mono">${esc(_closeCmdClose)}</span>${_bugSrcClose === 'detail' ? ' and <span class="mono">gh issue close</span> for linked issues' : ''}.</div><label class="modal-check"><input type="checkbox" id="cBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cDo">Close Issue</button></div></div>`;
 	const _modalClose = document.getElementById('modal');
@@ -2594,7 +2678,9 @@ export function openCloseModal(bugId, repo) {
 		const btn = document.getElementById('cDo');
 		const cancelBtn = document.getElementById('cCancel');
 		const bg = !!document.getElementById('cBg')?.checked;
-		openDrawer(`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Closing…</span></div><div class="shimmer-bar repo__section--spaced"></div>`);
+		openDrawer(
+			`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Closing…</span></div><div class="shimmer-bar repo__section--spaced"></div>`,
+		);
 		btn.disabled = true;
 		btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Closing…`;
 		if (cancelBtn) cancelBtn.disabled = true;
@@ -2602,10 +2688,14 @@ export function openCloseModal(bugId, repo) {
 			const r = await fetch('/api/close', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ ...(repo ? { bugId, repo } : { bugId }), ...(bg ? { background: true } : {}) }),
+				body: JSON.stringify({
+					...(repo ? { bugId, repo } : { bugId }),
+					...(bg ? { background: true } : {}),
+				}),
 			});
 			const j = await r.json();
-			if (!r.ok && !j.background) throw new Error(j.error || 'close failed');
+			if (!r.ok && !j.background)
+				throw new Error(j.error || 'close failed');
 			if (j.background && j.taskId) {
 				closeThisModal();
 				try {
@@ -2724,7 +2814,9 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 					el.title = hint;
 				}
 			}
-			const ci = document.querySelector('.pr-detail__toolbar .pr-detail__toolbar-meta');
+			const ci = document.querySelector(
+				'.pr-detail__toolbar .pr-detail__toolbar-meta',
+			);
 			if (ci) {
 				ci.classList.add('is-faint');
 				ci.textContent = hint;
