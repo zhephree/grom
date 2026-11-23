@@ -488,6 +488,71 @@ export function pruneStaleAutoMergeQueued() {
 		if (changed) persistAutoMergeQueued();
 	} catch {}
 }
+// Merge dispatched from a hold-to-confirm: the background task is in flight, so
+// the rail + merge buttons need to read as "merging" until the server has the PR
+// merged (or the mark ages out / the merge fails).
+export function persistPrMergePending() {
+	try {
+		const obj = {};
+		for (const [k, v] of S._prMergePending) {
+			if (Date.now() - v.at < 10 * 60 * 1000) obj[k] = v;
+		}
+		const keys = Object.keys(obj).slice(-50);
+		const trimmed = {};
+		for (const k of keys) trimmed[k] = obj[k];
+		localStorage.setItem('grom:prMergePending', JSON.stringify(trimmed));
+	} catch {}
+}
+export function markPrMergePending(repo, prNum) {
+	if (!repo || prNum == null) return;
+	S._prMergePending.set(`${repo}:${prNum}`, { at: Date.now() });
+	persistPrMergePending();
+}
+export function unmarkPrMergePending(repo, prNum) {
+	if (!repo || prNum == null) return false;
+	const had = S._prMergePending.delete(`${repo}:${prNum}`);
+	if (had) persistPrMergePending();
+	return had;
+}
+export function isPrMergePending(repo, prNum) {
+	const k = `${repo}:${prNum}`;
+	const f = S._prMergePending.get(k);
+	if (!f) return false;
+	if (Date.now() - f.at > 10 * 60 * 1000) {
+		S._prMergePending.delete(k);
+		persistPrMergePending();
+		return false;
+	}
+	let cur = null;
+	try {
+		cur = S.overview?.repos
+			.find((r) => r.repo === repo)
+			?.openPRs.find((p) => String(p.number) === String(prNum));
+	} catch {}
+	// server converged (no longer OPEN) → merged or closed; flag served its purpose
+	if (cur && String(cur.state || '').toUpperCase() !== 'OPEN') {
+		S._prMergePending.delete(k);
+		persistPrMergePending();
+		return false;
+	}
+	return true;
+}
+export function pruneStalePrMergePending() {
+	try {
+		const open = new Set();
+		for (const r of S.overview?.repos || [])
+			for (const p of r.openPRs || [])
+				if (String(p.state || 'OPEN').toUpperCase() === 'OPEN')
+					open.add(`${r.repo}:${p.number}`);
+		let changed = false;
+		for (const k of [...S._prMergePending.keys()])
+			if (!open.has(k)) {
+				S._prMergePending.delete(k);
+				changed = true;
+			}
+		if (changed) persistPrMergePending();
+	} catch {}
+}
 export async function load(opts = {}) {
 	const viewAtStart = S.view;
 	const isDetailAtStart = [
@@ -535,6 +600,7 @@ export async function load(opts = {}) {
 		validateGlobalRepo();
 		pruneStalePrMergeFailures();
 		pruneStaleAutoMergeQueued();
+		pruneStalePrMergePending();
 		// if user navigated away during fetch, don't re-render and reset scroll
 		if (S.view !== viewAtStart) {
 			updateChrome();
@@ -627,6 +693,20 @@ try {
 				Date.now() - v.at < 7 * 24 * 60 * 60 * 1000
 			)
 				S._autoMergeQueued.set(k, v);
+		}
+	}
+} catch {}
+try {
+	const raw = localStorage.getItem('grom:prMergePending');
+	if (raw) {
+		const obj = JSON.parse(raw);
+		for (const [k, v] of Object.entries(obj)) {
+			if (
+				v &&
+				typeof v.at === 'number' &&
+				Date.now() - v.at < 10 * 60 * 1000
+			)
+				S._prMergePending.set(k, v);
 		}
 	}
 } catch {}

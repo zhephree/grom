@@ -9,6 +9,7 @@ import {
 	markPrSettled,
 	prunePrFromOverview,
 	markDeployed,
+	unmarkPrMergePending,
 	load,
 } from './overview-store.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
@@ -126,7 +127,9 @@ export async function refreshTasks() {
 					if (t.status === 'failed') dispatchSound('error', t.repo);
 					else if (
 						t.status === 'done' &&
-						(t.type === 'scan' || t.type === 'autofix' || t.type === 'watch')
+						(t.type === 'scan' ||
+							t.type === 'autofix' ||
+							t.type === 'watch')
 					)
 						dispatchSound('task', t.repo);
 				} catch {}
@@ -185,6 +188,20 @@ export async function refreshTasks() {
 				}
 			}
 			S._taskPrevStatus.set(t.id, t.status);
+			// a hold-dispatched background merge stops being "pending" once the
+			// task settles — success is covered by the prune path above, but a
+			// failure must unlock the merge buttons again
+			if (
+				t.type === 'merge' &&
+				t.repo &&
+				t.pr != null &&
+				(t.status === 'done' ||
+					t.status === 'failed' ||
+					t.status === 'cancelled' ||
+					t.status === 'dead')
+			) {
+				if (unmarkPrMergePending(t.repo, t.pr)) tasksSettled = true;
+			}
 		}
 		if (tasksSettled) {
 			try {
@@ -345,12 +362,16 @@ export async function taskLog(id) {
 	document.getElementById('modal').classList.add('open');
 	const fetchLog = async () => {
 		try {
-			const r = await fetch('/api/tasks/' + encodeURIComponent(id) + '/log?bytes=200000');
+			const r = await fetch(
+				'/api/tasks/' + encodeURIComponent(id) + '/log?bytes=200000',
+			);
 			const j = await r.json();
 			if (!r.ok) throw new Error(j.error || 'log failed');
 			const o = document.getElementById('taskLogOut');
 			if (!o || _taskLogId !== id) return;
-			o.textContent = (j.truncated ? '(truncated to last 200KB)\n' : '') + (j.log || '(empty)');
+			o.textContent =
+				(j.truncated ? '(truncated to last 200KB)\n' : '') +
+				(j.log || '(empty)');
 			o.scrollTop = o.scrollHeight;
 		} catch (e) {
 			const o = document.getElementById('taskLogOut');
@@ -361,7 +382,12 @@ export async function taskLog(id) {
 	_taskLogTimer = setInterval(async () => {
 		const modal = document.getElementById('modal');
 		const o = document.getElementById('taskLogOut');
-		if (!modal || !modal.classList.contains('open') || !o || _taskLogId !== id) {
+		if (
+			!modal ||
+			!modal.classList.contains('open') ||
+			!o ||
+			_taskLogId !== id
+		) {
 			clearTaskLogPoll();
 			return;
 		}
@@ -434,6 +460,11 @@ document.getElementById('modal')?.addEventListener('click', (e) => {
 window.addEventListener('keydown', (e) => {
 	if (e.key === 'Escape') {
 		const m = document.getElementById('modal');
-		if (m && m.classList.contains('open') && document.getElementById('taskLogOut')) clearTaskLogPoll();
+		if (
+			m &&
+			m.classList.contains('open') &&
+			document.getElementById('taskLogOut')
+		)
+			clearTaskLogPoll();
 	}
 });

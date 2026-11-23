@@ -9,8 +9,10 @@ import {
 	load,
 	markAutoMergeQueued,
 	markBugClosed,
+	markPrMergePending,
 	pruneBugFromOverview,
 	recordPrMergeFailure,
+	unmarkPrMergePending,
 } from './overview-store.js';
 import { attachHoldConfirm } from './hold-confirm.js';
 
@@ -56,6 +58,10 @@ export async function quickMerge(repo, pr, { deleteBranch, auto } = {}) {
 			try {
 				markAutoMergeQueued(repo, pr);
 			} catch {}
+		} else {
+			// merging right now — rail + buttons read as "merging" until the
+			// server reports the PR merged
+			markPrMergePending(repo, pr);
 		}
 		trackBackgroundTask(j.taskId, 'merge', 'Merging ' + repo + '#' + pr);
 		return j;
@@ -70,6 +76,7 @@ export async function quickMerge(repo, pr, { deleteBranch, auto } = {}) {
 		return j;
 	}
 	try {
+		unmarkPrMergePending(repo, pr);
 		recordPrMergeFailure(repo, pr, {
 			error: j.error,
 			raw: j.raw,
@@ -144,16 +151,22 @@ export function attachQuickDeploy(button, repo, { enabled = true } = {}) {
 }
 
 /** Attach a hold-to-merge gesture; options come from the rail checkboxes. */
-export function attachQuickMerge(button, { repo, pr, isDisabled, getOptions }) {
+export function attachQuickMerge(
+	button,
+	{ repo, pr, isDisabled, getOptions, onDispatched },
+) {
 	if (!button) return () => {};
 	return attachHoldConfirm(button, {
 		idleLabel: 'Merge',
 		confirmedLabel: 'Merging…',
 		describe: `Squash merges PR #${pr}`,
 		isDisabled,
-		onConfirm: guarded('Merge', () =>
-			quickMerge(repo, pr, getOptions?.() || {}),
-		),
+		onConfirm: guarded('Merge', async () => {
+			await quickMerge(repo, pr, getOptions?.() || {});
+			try {
+				await onDispatched?.();
+			} catch {}
+		}),
 	});
 }
 
