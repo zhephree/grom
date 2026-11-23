@@ -20,6 +20,7 @@ import { mountCreatePrSlot } from './branches.js';
 import { bindRepoBugEvents } from './queue.js';
 import { openAddRepoModal } from './diagnostics.js';
 import { openDeployModal } from './pr-detail.js';
+import { attachQuickDeploy } from './quick-actions.js';
 
 export function renderReposList() {
 	if (!S.overview) {
@@ -286,6 +287,9 @@ export function renderRepo() {
 	document
 		.getElementById('deployBtn')
 		?.addEventListener('click', () => openDeployModal(r.repo));
+	attachQuickDeploy(document.getElementById('deployBtn'), r.repo, {
+		enabled: !!r.deployConfigured,
+	});
 	document
 		.getElementById('autoFixNextHeader')
 		?.addEventListener('click', () => {

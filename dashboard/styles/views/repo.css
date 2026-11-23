@@ -596,6 +596,15 @@ label.switch.is-disabled {
 	justify-content: center;
 	font-weight: 600;
 }
+/* GROM-27 sibling: the generic .btn:hover paints --button-background-hover-color,
+which is near-black in dark mode. Keep this white button's hover black-on-light. */
+.btn--deploy:hover:not(:disabled) {
+	background: var(--button-background-hover-color);
+	border-color: var(--white);
+}
+.btn--deploy:active:not(:disabled) {
+	transform: translateY(1px);
+}
 .btn--autofix-next {
 	justify-content: center;
 }

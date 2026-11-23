@@ -1222,6 +1222,17 @@ text legible instead of the generic near-black hover. */
 	background: var(--surface-background);
 	border-color: var(--border-default);
 }
+/* the deploy CTA stays a white button in dark mode — gray hover keeps black text legible */
+:root[data-theme='dark'] .btn--deploy:hover:not(:disabled) {
+	background: var(--gray-200);
+	border-color: var(--gray-200);
+	color: var(--black);
+}
+:root[data-theme='dark'] .btn--deploy:active:not(:disabled) {
+	background: var(--gray-300);
+	border-color: var(--gray-300);
+	color: var(--black);
+}
 :root[data-theme='dark']:not([data-palette='violet']):not(
 		[data-palette='ocean']
 	):not([data-palette='ember'])
