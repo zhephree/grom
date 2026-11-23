@@ -1,0 +1,134 @@
+/* hold-confirm — press-and-hold fill for quick actions (merge/deploy/close).
+   The idle background stays the button's own variant styling; the progress
+   layer paints the contrasting fill, revealed with clip-path so the label
+   and background uncover along the same edge. */
+
+.btn--hold {
+	--hold-ease: cubic-bezier(0.23, 1, 0.32, 1);
+	--hold-confirmed: 0;
+	--hold-state: 0ms;
+	--hold-release: 0ms;
+	--hold-fill-bg: var(--black);
+	--hold-fill-fg: var(--white);
+	position: relative;
+	isolation: isolate;
+	display: inline-grid;
+	place-items: center;
+	overflow: hidden;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+/* primary CTAs invert instead of always painting black over white */
+.btn.primary.btn--hold,
+.merge-btn.is-ready.btn--hold {
+	--hold-fill-bg: var(--button-primary-text-color);
+	--hold-fill-fg: var(--button-primary-background-color);
+}
+
+/* danger buttons: white fill keeps the red text as the only danger cue */
+.btn.danger.btn--hold {
+	--hold-fill-bg: var(--white);
+	--hold-fill-fg: var(--red-800);
+}
+
+.btn--hold .hold-labels {
+	display: inline-grid;
+	place-items: center;
+	opacity: calc(1 - var(--hold-confirmed));
+	transition: opacity var(--hold-state) var(--hold-ease);
+}
+
+.btn--hold .hold-labels > * {
+	grid-area: 1 / 1;
+}
+
+.btn--hold .hold-waiting {
+	visibility: hidden;
+}
+
+.btn--hold[data-state='holding'] .hold-idle,
+.btn--hold[data-state='confirmed'] .hold-idle {
+	visibility: hidden;
+}
+
+.btn--hold[data-state='holding'] .hold-waiting,
+.btn--hold[data-state='confirmed'] .hold-waiting {
+	visibility: visible;
+}
+
+.btn--hold .hold-layer {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	border-radius: inherit;
+	pointer-events: none;
+}
+
+.btn--hold .hold-layer--progress {
+	background: var(--hold-fill-bg);
+	color: var(--hold-fill-fg);
+	clip-path: inset(0 100% 0 0);
+	transition: clip-path var(--hold-release) var(--hold-ease);
+}
+
+.btn--hold[data-state='holding'] .hold-layer--progress {
+	clip-path: inset(0);
+	transition: clip-path var(--hold-fill-duration) linear;
+}
+
+.btn--hold[data-state='confirmed'] .hold-layer--progress {
+	clip-path: inset(0);
+}
+
+.btn--hold .hold-layer--done {
+	background: var(--hold-fill-bg);
+	color: var(--hold-fill-fg);
+	opacity: var(--hold-confirmed);
+	transform: translateY(calc((1 - var(--hold-confirmed)) * -3px));
+	transition:
+		opacity var(--hold-state) var(--hold-ease),
+		transform var(--hold-state) var(--hold-ease);
+}
+
+.btn--hold[data-state='confirmed'] {
+	--hold-confirmed: 1;
+}
+
+.btn--hold[data-state='holding'] {
+	cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.btn--hold {
+		--hold-state: 160ms;
+		--hold-release: 180ms;
+	}
+}
+
+/* screen-reader-only helper for the description + live region */
+.hold-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+	.btn--hold {
+		outline: 1px solid ButtonText;
+	}
+	.btn--hold .hold-layer--progress,
+	.btn--hold .hold-layer--done {
+		background: Highlight;
+		color: HighlightText;
+		forced-color-adjust: none;
+	}
+}
