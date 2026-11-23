@@ -1,0 +1,102 @@
+/* drag-select — press-and-drag range selection for the queue + PR list.
+   Layering: the band (z 1) and the sticky list headers (z 5) compete inside
+   .list-card, never with the page. Selection tints reuse .is-selected. */
+
+.ds-host {
+	position: relative;
+}
+
+/* the box cell is the drag's grab zone (44px) — the input needs a wrapper */
+.bulk-check-hit {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 12px;
+	margin: -12px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+
+/* rows in one run read as a block: only the outer corners round */
+.ds-host [data-select-edge~='top'] {
+	border-start-start-radius: var(--radius-control);
+	border-start-end-radius: var(--radius-control);
+}
+
+.ds-host [data-select-edge~='bottom'] {
+	border-end-start-radius: var(--radius-control);
+	border-end-end-radius: var(--radius-control);
+}
+
+.ds-host.is-drag-select {
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* the whole box cell is the grab zone: the rest of the row still scrolls */
+.ds-host .bulk-check-hit {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+/* a press focuses the anchor box; don't paint a ring around it mid-drag */
+@media (forced-colors: none) {
+	.ds-host .bulk-check[data-pointer-focus]:focus-visible {
+		outline: none;
+	}
+}
+
+.ds-band {
+	--ds-line: var(--blue-600);
+	--ds-fill: color-mix(in oklch, var(--blue-600) 8%, transparent);
+	position: absolute;
+	top: 0;
+	left: -1.5px;
+	z-index: 1;
+	width: 28px;
+	display: block;
+	overflow: visible;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 150ms ease-out;
+}
+
+.ds-band[data-mode='clear'] {
+	--ds-line: var(--text-muted);
+	--ds-fill: transparent;
+}
+
+.ds-band[data-shown] {
+	opacity: 1;
+}
+
+/* one SVG pill, real geometry per frame — no scaled 1px boxes, no clip-path */
+.ds-band__pill {
+	fill: var(--ds-fill);
+	stroke: var(--ds-line);
+	stroke-width: 1.5;
+}
+
+.ds-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+	.ds-band__pill {
+		stroke: Highlight;
+		fill: none;
+	}
+
+	.ds-host [data-select-edge] {
+		forced-color-adjust: none;
+		background: SelectedItem;
+		color: SelectedItemText;
+	}
+}

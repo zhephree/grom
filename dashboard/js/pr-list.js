@@ -24,6 +24,11 @@ import { openDrawer, closeDrawer } from './modal-drawer.js';
 import { isPrAutofixing } from './autofix.js';
 import { mountCreatePrSlot } from './branches.js';
 import { setGlobalRepo } from './repo-focus.js';
+import { attachDragSelect } from './drag-select.js';
+
+// one enhancer per rendered PR list; destroyed at the top of renderPRsList()
+let prDrag = null;
+let prAnchorKey = null;
 
 export function bulkKey(pr) {
 	return `${pr.repo}:${pr.number}`;
@@ -572,6 +577,8 @@ export function openBulkCloseModal() {
 }
 
 export function renderPRsList() {
+	prDrag?.destroy();
+	prDrag = null;
 	hideStatusPop();
 	if (!S.overview) {
 		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
@@ -874,7 +881,7 @@ export function renderPRsList() {
 
 			h +=
 				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
-				`<input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}">` +
+				`<label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}"></label>` +
 				`<span class="mono pr-num">#${pr.number}</span>` +
 				`<span class="mono pr-repo" title="${esc(pr.repo)}">${esc(pr.repo.split('/')[1] || pr.repo)}</span>` +
 				`<div class="pr-main"><div class="pr-title pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(headName)}${bugFrag}</div></div>` +
@@ -998,20 +1005,8 @@ export function renderPRsList() {
 	document
 		.getElementById('prFilterClear2')
 		?.addEventListener('click', resetPrFilters);
-	// bulk selection handlers
-	const bulkAllCb = document.getElementById('bulkSelectAll');
-	if (bulkAllCb) {
-		// indeterminate when partially selected
-		bulkAllCb.indeterminate = someFilteredSelected;
-		bulkAllCb.addEventListener('change', () => {
-			if (bulkAllCb.checked) {
-				for (const pr of all) S.bulkSelected.add(bulkKey(pr));
-			} else {
-				for (const pr of all) S.bulkSelected.delete(bulkKey(pr));
-			}
-			render();
-		});
-	}
+	// bulk selection handlers — the header box and the per-row boxes are driven
+	// by attachDragSelect below (drag, shift+click, shift+arrows, keyboard)
 	document.getElementById('bulkClear')?.addEventListener('click', () => {
 		S.bulkSelected.clear();
 		render();
@@ -1022,15 +1017,8 @@ export function renderPRsList() {
 	document
 		.getElementById('bulkCloseBtn')
 		?.addEventListener('click', () => openBulkCloseModal());
-	$app.querySelectorAll('[data-bulk]').forEach((cb) => {
-		cb.addEventListener('change', (e) => {
-			e.stopPropagation();
-			const k = cb.dataset.bulk;
-			if (cb.checked) S.bulkSelected.add(k);
-			else S.bulkSelected.delete(k);
-			render();
-		});
-		cb.addEventListener('click', (e) => e.stopPropagation());
+	$app.querySelectorAll('.bulk-check-hit').forEach((hit) => {
+		hit.addEventListener('click', (e) => e.stopPropagation());
 	});
 	// shift-click range selection for bulk checkboxes — track last clicked index
 	syncPRFilterPanel();
@@ -1073,6 +1061,7 @@ export function renderPRsList() {
 		row.addEventListener('click', (e) => {
 			if (
 				e.target.closest('button') ||
+				e.target.closest('.bulk-check-hit') ||
 				e.target.closest('input[type="checkbox"]')
 			)
 				return;
@@ -1085,4 +1074,38 @@ export function renderPRsList() {
 		}),
 	);
 	if (S.globalRepo != null) mountCreatePrSlot(S.globalRepo, 'createPrSlot');
+	prDrag = attachDragSelect($app.querySelector('.list-card'), {
+		rows: () => [...$app.querySelectorAll('[data-pr-row]')],
+		boxOf: (row) => row.querySelector('[data-bulk]'),
+		cellOf: (row) => row.querySelector('.bulk-check-hit'),
+		headerBox: document.getElementById('bulkSelectAll'),
+		keyOf: (row) => row.dataset.prRow,
+		getAnchor: () => prAnchorKey,
+		setAnchor: (key) => {
+			prAnchorKey = key;
+		},
+		onToggle: (key, checked) => {
+			if (checked) S.bulkSelected.add(key);
+			else S.bulkSelected.delete(key);
+		},
+		onSettle: () => {
+			// render() rebuilds the rows, so keep keyboard users on the same box
+			const label = document.activeElement?.getAttribute?.('aria-label');
+			render();
+			updateChrome();
+			if (label) {
+				try {
+					document
+						.querySelector(`[aria-label="${CSS.escape(label)}"]`)
+						?.focus({ preventScroll: true });
+				} catch {}
+			}
+		},
+		onSync: (selected, total) => {
+			const meta = document.querySelector('.bulk-bar .bulk-meta');
+			if (meta)
+				meta.textContent = `· ${total} filtered · ${selected} / ${S.bulkSelected.size} selected`;
+		},
+		noun: 'PR',
+	});
 }

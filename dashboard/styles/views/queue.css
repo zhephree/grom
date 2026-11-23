@@ -27,6 +27,16 @@
 .bug-row.is-none {
 	box-shadow: inset 6px 0 0 var(--border-default);
 }
+.bug-row.is-selected {
+	background: var(--blue-50);
+}
+.bug-row.is-autofix.is-selected,
+.bug-row.is-draft.is-selected {
+	background: var(--amber-50);
+}
+.bug-row.is-conflict.is-selected {
+	background: var(--red-100);
+}
 .bug-row.sec {
 	background: var(--queue-sec-background);
 }
@@ -261,14 +271,17 @@
 .queue-row.is-autofix {
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
+	padding-left: 11px;
 }
 .queue-row.is-draft {
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
+	padding-left: 11px;
 }
 .queue-row.is-conflict {
 	background: var(--red-50);
 	border-left: 3px solid var(--red-600);
+	padding-left: 11px;
 }
 .queue-row.is-selected {
 	background: var(--blue-50);
@@ -640,6 +653,9 @@
 		width: 100%;
 		min-width: 0;
 		padding: 12px 16px;
+	}
+	.bug-row.is-scan {
+		padding-left: 13px;
 	}
 	.queue-controls,
 	.table-head,

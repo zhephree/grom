@@ -300,6 +300,7 @@ label.switch.is-disabled {
 }
 .bug-row.is-scan {
 	border-left: 3px solid var(--black);
+	padding-left: 25px;
 }
 .scan-tag {
 	font-size: 10px;

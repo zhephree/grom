@@ -12,23 +12,28 @@
 .pr-row.is-conflict {
 	background: var(--red-50);
 	border-left: 3px solid var(--red-600);
+	padding-left: 21px;
 	cursor: pointer;
 }
 .pr-row.is-autofix {
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
+	padding-left: 21px;
 }
 .pr-row.is-draft {
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
+	padding-left: 21px;
 }
 .pr-row.is-mergefail {
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
+	padding-left: 21px;
 }
 .pr-row.is-automerge {
 	background: var(--blue-50);
 	border-left: 3px solid var(--blue-400);
+	padding-left: 21px;
 }
 .pr-row.is-selected {
 	background: var(--blue-50);
@@ -285,6 +290,15 @@
 		flex-wrap: wrap;
 		row-gap: 8px;
 		padding: 12px 16px;
+	}
+	/* a state stripe is a border, so pull its row's padding back by 3px —
+	   otherwise those rows shift their columns against plain ones */
+	.pr-row.is-conflict,
+	.pr-row.is-autofix,
+	.pr-row.is-draft,
+	.pr-row.is-mergefail,
+	.pr-row.is-automerge {
+		padding-left: 13px;
 	}
 	.pr-main {
 		flex: 1 1 100%;
