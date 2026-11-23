@@ -124,6 +124,15 @@ describe('buildPromoteBody', () => {
   });
 });
 
+describe('queue mapping for staged findings', () => {
+  it('derives the queue priority from the finding instead of hardcoding none', async () => {
+    const { mapScanFindingToBug } = await import('../lib/overview.mjs');
+    assert.equal(mapScanFindingToBug({ id: 's1', category: 'dead-code', summary: 'x', evidence: 'e' }).priority, 'P3');
+    assert.equal(mapScanFindingToBug({ id: 's2', category: 'security', summary: 'x', evidence: 'e', severity: 'high' }).priority, 'P1');
+    assert.equal(mapScanFindingToBug({ id: 's3', category: 'security', summary: 'x', evidence: 'e' }).isSecurityVulnerability, true);
+  });
+});
+
 describe('promote to the local grom store', () => {
   let tmpCache;
   let tmpData;
