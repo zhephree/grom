@@ -16,16 +16,16 @@
    vars so every palette + dark mode follows for free. inset shadow, not
    border, so thicker P1 rows don't jog against the rest. */
 .bug-row.is-p1 {
-	box-shadow: inset 6px 0 0 var(--badge-p1-background-color);
+	--row-stripe: var(--badge-p1-background-color);
 }
 .bug-row.is-p2 {
-	box-shadow: inset 6px 0 0 var(--badge-p2-background-color);
+	--row-stripe: var(--badge-p2-background-color);
 }
 .bug-row.is-p3 {
-	box-shadow: inset 6px 0 0 var(--badge-p3-background-color);
+	--row-stripe: var(--badge-p3-background-color);
 }
 .bug-row.is-none {
-	box-shadow: inset 6px 0 0 var(--border-default);
+	--row-stripe: var(--border-default);
 }
 .bug-row.is-selected {
 	background: var(--blue-50);
@@ -653,9 +653,6 @@
 		width: 100%;
 		min-width: 0;
 		padding: 12px 16px;
-	}
-	.bug-row.is-scan {
-		padding-left: 13px;
 	}
 	.queue-controls,
 	.table-head,

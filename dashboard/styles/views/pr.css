@@ -11,29 +11,24 @@
 }
 .pr-row.is-conflict {
 	background: var(--red-50);
-	border-left: 3px solid var(--red-600);
-	padding-left: 21px;
 	cursor: pointer;
+	--row-stripe: var(--red-600);
 }
 .pr-row.is-autofix {
 	background: var(--amber-50);
-	border-left: 3px solid var(--amber-500);
-	padding-left: 21px;
+	--row-stripe: var(--amber-500);
 }
 .pr-row.is-draft {
 	background: var(--amber-50);
-	border-left: 3px solid var(--amber-500);
-	padding-left: 21px;
+	--row-stripe: var(--amber-500);
 }
 .pr-row.is-mergefail {
 	background: var(--amber-50);
-	border-left: 3px solid var(--amber-500);
-	padding-left: 21px;
+	--row-stripe: var(--amber-500);
 }
 .pr-row.is-automerge {
 	background: var(--blue-50);
-	border-left: 3px solid var(--blue-400);
-	padding-left: 21px;
+	--row-stripe: var(--blue-400);
 }
 .pr-row.is-selected {
 	background: var(--blue-50);
@@ -291,15 +286,6 @@
 		row-gap: 8px;
 		padding: 12px 16px;
 	}
-	/* a state stripe is a border, so pull its row's padding back by 3px —
-	   otherwise those rows shift their columns against plain ones */
-	.pr-row.is-conflict,
-	.pr-row.is-autofix,
-	.pr-row.is-draft,
-	.pr-row.is-mergefail,
-	.pr-row.is-automerge {
-		padding-left: 13px;
-	}
 	.pr-main {
 		flex: 1 1 100%;
 		order: -1;
@@ -412,11 +398,30 @@
 	color: var(--white-fade-55);
 }
 .bulk-actions {
-	margin-left: auto;
 	display: flex;
 	gap: 8px;
 	align-items: center;
 	flex-wrap: wrap;
+	visibility: hidden;
+}
+/* both bar states share one grid cell so the bar keeps its full height
+   whether or not anything is selected — no layout shift when buttons
+   appear. visibility (not display) keeps the space while dropping the
+   hidden side from tab order and AT. */
+.bulk-side {
+	margin-left: auto;
+	display: grid;
+	justify-items: end;
+	align-items: center;
+}
+.bulk-side > * {
+	grid-area: 1 / 1;
+}
+.bulk-bar.is-active .bulk-actions {
+	visibility: visible;
+}
+.bulk-bar.is-active .bulk-hint {
+	visibility: hidden;
 }
 .bulk-count {
 	font-family: Space Grotesk;
@@ -440,8 +445,10 @@
 	border-color: var(--white);
 	font-weight: 700;
 }
+.btn--bulk-close {
+	padding: 6px 14px;
+}
 .bulk-hint {
-	margin-left: auto;
 	font-family: Space Grotesk;
 	font-size: 11px;
 	color: var(--text-faint);

@@ -551,18 +551,16 @@ export function bugBulkBarHtml() {
 	h += `<label class="bulk-select"><input type="checkbox" id="bugBulkSelectAll" ${allFilteredSelected ? 'checked' : ''}> <span class="strong">Select all</span> <span class="bulk-meta">· ${all.length} filtered · ${filteredSelectedCount} / ${selectedCount} selected</span></label>`;
 	if (all.length)
 		h += `<span class="bulk-some">${someFilteredSelected ? 'some selected' : ''}</span>`;
-	if (selectedCount) {
-		h += '<div class="bulk-actions">';
-		h += `<span class="bulk-count">${selectedCount} selected</span>`;
-		h +=
-			'<button class="btn btn--bulk-clear" id="bugBulkClear">Clear</button>';
-		h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
-		h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
-		h += '</div>';
-	} else {
-		h +=
-			'<span class="bulk-hint">tick bugs to close or reopen several at once — no deploy gate for bugs</span>';
-	}
+	h += '<div class="bulk-side">';
+	h += '<div class="bulk-actions">';
+	h += `<span class="bulk-count">${selectedCount} selected</span>`;
+	h += '<button class="btn btn--bulk-clear" id="bugBulkClear">Clear</button>';
+	h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
+	h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
+	h += '</div>';
+	h +=
+		'<span class="bulk-hint">tick bugs to close or reopen several at once — no deploy gate for bugs</span>';
+	h += '</div>';
 	h += '</div>';
 	return h;
 }
@@ -1015,6 +1013,7 @@ export function renderQueue() {
 		boxOf: (row) => row.querySelector('[data-bug-bulk]'),
 		cellOf: (row) => row.querySelector('.bulk-check-hit'),
 		headerBox: document.getElementById('bugBulkSelectAll'),
+		aboveEl: document.getElementById('tableHead'),
 		keyOf: (row) => row.dataset.bugRow,
 		getAnchor: () => queueAnchorKey,
 		setAnchor: (key) => {

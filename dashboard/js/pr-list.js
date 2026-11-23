@@ -642,7 +642,8 @@ export function renderPRsList() {
 			'<span class="bulk-some">' +
 			(someFilteredSelected ? 'some selected' : '') +
 			'</span>';
-	if (selectedCount) {
+	h += '<div class="bulk-side">';
+	{
 		const mergeableCount = (() => {
 			let c = 0;
 			for (const k of S.bulkSelected) {
@@ -702,7 +703,7 @@ export function renderPRsList() {
 			'</button>';
 		if (openSelected.length)
 			h +=
-				'<button class="btn danger" id="bulkCloseBtn" ' +
+				'<button class="btn danger btn--bulk-close" id="bulkCloseBtn" ' +
 				(S.bulkClosing ? 'disabled' : '') +
 				'>' +
 				(S.bulkClosing
@@ -710,10 +711,10 @@ export function renderPRsList() {
 					: bulkCloseLabel + ' selected') +
 				'</button>';
 		h += '</div>';
-	} else {
-		h +=
-			'<span class="bulk-hint">tick rows to bulk-merge · green gate applies</span>';
 	}
+	h +=
+		'<span class="bulk-hint">tick rows to bulk-merge · green gate applies</span>';
+	h += '</div>';
 	h += '</div>';
 	h +=
 		'<div id="prFilterPanel" class="filter-panel filter-panel--inner' +
@@ -1079,6 +1080,7 @@ export function renderPRsList() {
 		boxOf: (row) => row.querySelector('[data-bulk]'),
 		cellOf: (row) => row.querySelector('.bulk-check-hit'),
 		headerBox: document.getElementById('bulkSelectAll'),
+		aboveEl: $app.querySelector('.pr-table-head'),
 		keyOf: (row) => row.dataset.prRow,
 		getAnchor: () => prAnchorKey,
 		setAnchor: (key) => {

@@ -17,20 +17,195 @@
 	cursor: pointer;
 }
 
-/* rows in one run read as a block: only the outer corners round */
+/* the card gives up its side borders; each row draws its own so the
+   silhouette can bend with the selected run ("cut and separate").
+   :where keeps this at 0,1,0 so state stripes always win. */
+.ds-host.list-card {
+	border-left: 0;
+	border-right: 0;
+}
+
+:where(.ds-host) .bug-row,
+:where(.ds-host) .pr-row {
+	position: relative;
+	border-left: 1px solid var(--border-default);
+	border-right: 1px solid var(--border-default);
+}
+
+/* rows in one run read as a block: the facing edge rounds fully, left
+   and right. The stripe is repainted below, so the curve never bends it. */
 .ds-host [data-select-edge~='top'] {
-	border-start-start-radius: var(--radius-control);
-	border-start-end-radius: var(--radius-control);
+	border-top-left-radius: var(--radius-control);
+	border-top-right-radius: var(--radius-control);
 }
 
 .ds-host [data-select-edge~='bottom'] {
-	border-end-start-radius: var(--radius-control);
-	border-end-end-radius: var(--radius-control);
+	border-bottom-left-radius: var(--radius-control);
+	border-bottom-right-radius: var(--radius-control);
+}
+
+/* the plain rows hugging a run get the complementary edge, fully rounded
+   like the run itself, so the block reads as one cut shape. Their stripes
+   get the same inset-pill treatment below, so nothing bends. */
+.ds-host [data-adjacent~='above'] {
+	border-bottom-left-radius: var(--radius-control);
+	border-bottom-right-radius: var(--radius-control);
+}
+
+.ds-host [data-adjacent~='below'] {
+	border-top-left-radius: var(--radius-control);
+	border-top-right-radius: var(--radius-control);
+}
+
+/* the column header above the list gets the neighbor treatment too: when
+   the run touches the top row it rounds its bottom edge to meet it. No
+   stripe to protect there, so it rounds fully like a run end. */
+.ds-host .table-head[data-adjacent~='above'],
+.ds-host .pr-table-head[data-adjacent~='above'] {
+	border-bottom-left-radius: var(--radius-control);
+	border-bottom-right-radius: var(--radius-control);
+}
+
+/* the card's own bottom curve clips the last row's stripe pill (the pill
+   ends square where the row's own curve begins, but the container's
+   larger curve still slices it). So the card gives up its bottom edge
+   and the last row always draws it instead — top still clips via the
+   container, bottom is owned by the row, nothing ever clips the pill. */
+.ds-host.list-card {
+	border-bottom: 0;
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.ds-host .bug-row:not(:has(~ .bug-row)),
+.ds-host .pr-row:not(:has(~ .pr-row)) {
+	border-bottom: 1px solid var(--border-default);
+	border-bottom-left-radius: var(--card-border-radius);
+	border-bottom-right-radius: var(--card-border-radius);
+}
+
+/* separators never cut through a run's interior: a selected row following
+   a selected row is always internal, so one sibling rule covers it. The
+   boundary hairlines stay — the run's own top edge above the gap and the
+   next row's below it — framing the breathing room on both sides. */
+.ds-host .bug-row.is-selected + .bug-row.is-selected,
+.ds-host .pr-row.is-selected + .pr-row.is-selected {
+	border-top-color: transparent;
+}
+
+/* breathing room without layout shift: the outer edges of a run trade 4px
+   of padding for 4px of margin, so the row's box and its content stay
+   pixel-identical while a card-colored gap opens against the neighbor.
+   Single-sided only: adjacent vertical margins collapse to the max, not
+   the sum, so a split 2+2 would gap just 2px while still costing the
+   padding. data-gap is set in sync(); list edges stay flush. */
+.ds-host .bug-row[data-gap~='top'],
+.ds-host .pr-row[data-gap~='top'] {
+	margin-top: 4px;
+	padding-top: 10px;
+}
+
+.ds-host .bug-row[data-gap~='bottom'],
+.ds-host .pr-row[data-gap~='bottom'] {
+	margin-bottom: 4px;
+	padding-bottom: 10px;
+}
+
+@media (max-width: 640px) {
+	.ds-host .bug-row[data-gap~='top'],
+	.ds-host .pr-row[data-gap~='top'] {
+		padding-top: 8px;
+	}
+	.ds-host .bug-row[data-gap~='bottom'],
+	.ds-host .pr-row[data-gap~='bottom'] {
+		padding-bottom: 8px;
+	}
+}
+
+/* stripes live only in ::before pills — the view files no longer paint any
+   native full-bleed stripe, so there is nothing to suppress and nothing
+   that can bend at a rounded corner. Every row keeps its uniform 1px gray
+   edge; striped rows add the color just inside it. */
+.ds-host .bug-row::before,
+.ds-host .pr-row::before {
+	content: '';
+	position: absolute;
+	left: 1px;
+	top: 2px;
+	bottom: 2px;
+	border-radius: 999px;
+	background: var(--row-stripe, transparent);
+	pointer-events: none;
+}
+
+.ds-host .bug-row::before {
+	width: 6px;
+}
+
+.ds-host .pr-row::before {
+	width: 3px;
+}
+
+.ds-host .bug-row[data-select-edge~='top']::before,
+.ds-host .bug-row[data-adjacent~='below']::before,
+.ds-host .pr-row[data-select-edge~='top']::before,
+.ds-host .pr-row[data-adjacent~='below']::before {
+	top: calc(var(--radius-control) + 4px);
+	/* square cut where the bar meets the curve — a rounded cap here
+	   reads as a snipped wire, not a deliberate end */
+	border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
+.ds-host .bug-row[data-select-edge~='bottom']::before,
+.ds-host .bug-row[data-adjacent~='above']::before,
+.ds-host .pr-row[data-select-edge~='bottom']::before,
+.ds-host .pr-row[data-adjacent~='above']::before {
+	bottom: calc(var(--radius-control) + 4px);
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+/* the list's last row always owns the card's bottom curve (see above),
+   so its pill gets the same square-cut inset — sized off the larger
+   card radius, not the control radius the run ends use. Later + more
+   specific than the run-end rule, so it wins when both apply. */
+.ds-host .bug-row:not(:has(~ .bug-row))::before,
+.ds-host .pr-row:not(:has(~ .pr-row))::before {
+	bottom: calc(var(--card-border-radius) + 4px);
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+/* the neighbor above a run gets a bottom hairline so its rounded corner
+   reads against the gap like every other boundary. Inset box-shadow, not
+   a border — a border would grow the box and shift the list. */
+.ds-host .bug-row[data-adjacent~='above'],
+.ds-host .pr-row[data-adjacent~='above'] {
+	box-shadow: inset 0 -1px 0 var(--border-default);
 }
 
 .ds-host.is-drag-select {
 	user-select: none;
 	-webkit-user-select: none;
+}
+
+/* selection changes ease instead of snapping: tint, corners, pill, and
+   overlay geometry all transition while the drag repaints live rows.
+   Fresh renders mount in their final state, so nothing animates on load. */
+@media (prefers-reduced-motion: no-preference) {
+	:where(.ds-host) .bug-row,
+	:where(.ds-host) .pr-row {
+		transition:
+			background-color 120ms ease,
+			border-radius 150ms cubic-bezier(0.23, 1, 0.32, 1);
+	}
+	.ds-host .bug-row::before,
+	.ds-host .pr-row::before {
+		transition:
+			top 150ms cubic-bezier(0.23, 1, 0.32, 1),
+			bottom 150ms cubic-bezier(0.23, 1, 0.32, 1);
+	}
 }
 
 /* the whole box cell is the grab zone: the rest of the row still scrolls */

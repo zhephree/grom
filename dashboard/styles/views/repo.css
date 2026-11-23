@@ -298,10 +298,6 @@ label.switch.is-disabled {
 .bug-row.is-autofix {
 	background: var(--amber-50);
 }
-.bug-row.is-scan {
-	border-left: 3px solid var(--black);
-	padding-left: 25px;
-}
 .scan-tag {
 	font-size: 10px;
 	font-weight: 700;

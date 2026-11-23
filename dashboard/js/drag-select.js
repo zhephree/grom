@@ -17,6 +17,7 @@ const BLUR_ARM_MS = 120;
  *   boxOf: (row: HTMLElement) => HTMLInputElement|null,
  *   cellOf: (row: HTMLElement) => HTMLElement|null,
  *   headerBox?: HTMLInputElement|null,
+ *   aboveEl?: HTMLElement|null,
  *   keyOf: (row: HTMLElement) => string,
  *   getAnchor?: () => string|null,
  *   setAnchor?: (key: string|null) => void,
@@ -32,6 +33,7 @@ export function attachDragSelect(root, opts) {
 		boxOf,
 		cellOf,
 		headerBox = null,
+		aboveEl = null,
 		keyOf,
 		onToggle,
 		onSettle,
@@ -89,10 +91,39 @@ export function attachDragSelect(root, opts) {
 				row.dataset.selectEdge = `${up ? '' : 'top'} ${
 					down ? '' : 'bottom'
 				}`.trim();
+				delete row.dataset.adjacent;
+				// breathing room without layout shift: the outer edges of a
+				// run trade padding for margin (4px each), so the box and
+				// its content stay pixel-identical while a gap opens
+				// against the neighbor. List edges stay flush — a margin
+				// there would grow the card.
+				const gap = `${!up && i > 0 ? 'top' : ''} ${
+					!down && i < all.length - 1 ? 'bottom' : ''
+				}`.trim();
+				if (gap) row.dataset.gap = gap;
+				else delete row.dataset.gap;
 			} else {
 				delete row.dataset.selectEdge;
+				delete row.dataset.gap;
+				// plain rows hugging a run get the complementary edge.
+				// "above" = a run sits below me, "below" = one sits above.
+				// Right side only (unlike the run): our own stripes stay
+				// full-bleed and straight.
+				const adj =
+					`${down ? 'above' : ''} ${up ? 'below' : ''}`.trim();
+				if (adj) row.dataset.adjacent = adj;
+				else delete row.dataset.adjacent;
 			}
 		});
+		// the column header above the list gets the same neighbor treatment:
+		// when the run touches the top row it rounds its bottom edge to
+		// meet it. No stripe to protect there, so it rounds fully like a
+		// run end.
+		if (aboveEl) {
+			if (all.length > 0 && !!boxAt(0)?.checked)
+				aboveEl.dataset.adjacent = 'above';
+			else delete aboveEl.dataset.adjacent;
+		}
 		if (headerBox) {
 			headerBox.checked = all.length > 0 && selected === all.length;
 			headerBox.indeterminate = selected > 0 && selected < all.length;
