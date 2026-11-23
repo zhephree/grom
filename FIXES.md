@@ -2,6 +2,14 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-22 — per-repo scan overrides skipped security/a11y/defects
+
+The per-repo Scan tab only ever listed `doc-drift` and `dead-code`. `getScanConfig` had merged `repos[repo].scan.categories` generically since the new categories landed, so the backend was fine — the dashboard table built its rows from `['doc-drift', 'dead-code', ...globalCats filtered to exclude doc-drift, dead-code, security, a11y, defects]`, i.e. an exclusion list that swallowed exactly the three categories the feature was added for. Overriding `security` per repo meant hand-editing config JSON.
+
+Fixed by deleting the duplicated hardcoded key lists (there were four in `dashboard/js/config.js`: category rows, extra-cat filters in the scanning tab, advanced rows, and the per-repo table) and introducing `dashboard/js/scan-categories.js` as the single metadata source (key, label, description, defaults). Both tables render from it, so a future category can't be half-wired. `test/scan.test.mjs` asserts the dashboard keys equal `getScanConfig` default keys.
+
+Same change adds the requested per-repo severity floor: `minSeverity` on any category, merged per-repo like the rest (the UI's `none` option writes explicit `null`, which clears an inherited global floor), enforced at staging, auto-PR eligibility, promote, overview queue, and `grom bug list --where scan`. UI: a "Min sev" column in the per-repo table and in the global advanced table. Full suite: 593 pass / 0 fail.
+
 ## 2026-11-21 — scan-dead-code-2e4610 stale, __setProbeCache already gone (#210)
 
 scan-dead-code-2e4610 flags `Unused export '__setProbeCache' in lib/notify.mjs`, but that export doesn't exist anymore. #210 (scan-dead-code-f487ab) already deleted both `__resetProbeCache`/`__setProbeCache` test-only helpers plus the dead mock test that imported them. grep for `setProbeCache|ProbeCache` in this checkout hits only the real `autoProbeCache` internals, and `findUnusedExports` on the repo returns zero hits for `lib/notify.mjs` — the four remaining exports (`expand`, `resolveNotifier`, `notify`, `notifySync`) are all referenced from `lib/autofix.mjs`, `lib/watch.mjs`, `lib/cmd/doctor.mjs`, and tests. no source change needed; this entry is the paper trail so the duplicate id is findable. full suite 536 pass / 0 fail.
