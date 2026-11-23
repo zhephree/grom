@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { tick } from '../lib/scan/daemon.mjs';
+import { getScanConfig } from '../lib/config.mjs';
+import { SCAN_CATEGORY_KEYS } from '../dashboard/js/scan-categories.js';
 
 describe('daemon tick advances cursor', () => {
   let tmpCache;
@@ -192,6 +194,96 @@ describe('daemon tick empty chunk', () => {
       assert.equal(results[0].repo, 'owner/nopath');
     } finally {
       try { fs.rmSync(discovered, { recursive: true, force: true }); } catch {}
+    }
+  });
+});
+
+describe('scan per-repo category overrides', () => {
+  it('every backend category has a dashboard entry (no JSON-only categories)', () => {
+    const backendKeys = Object.keys(getScanConfig('owner/any', {}).categories).sort();
+    assert.deepEqual([...SCAN_CATEGORY_KEYS].sort(), backendKeys);
+  });
+
+  it('per-repo overrides reach security, a11y and defects', () => {
+    const config = {
+      repos: {
+        'owner/r': {
+          scan: {
+            categories: {
+              security: { enabled: false },
+              a11y: { enabled: true, schedule: 'diff-only', minSeverity: 'medium' },
+              defects: { enabled: true, action: 'pr' },
+            },
+          },
+        },
+      },
+    };
+    const cats = getScanConfig('owner/r', config).categories;
+    assert.equal(cats.security.enabled, false);
+    assert.equal(cats.a11y.schedule, 'diff-only');
+    assert.equal(cats.a11y.minSeverity, 'medium');
+    assert.equal(cats.defects.enabled, true);
+    assert.equal(cats.defects.action, 'pr');
+  });
+
+  it('explicit null minSeverity clears an inherited global floor', () => {
+    const config = {
+      scan: { categories: { security: { enabled: true, minSeverity: 'high' } } },
+      repos: {
+        'owner/inherit': { scan: { categories: { security: { minConfidence: 'low' } } } },
+        'owner/clear': { scan: { categories: { security: { minSeverity: null } } } },
+      },
+    };
+    assert.equal(getScanConfig('owner/inherit', config).categories.security.minSeverity, 'high');
+    assert.equal(getScanConfig('owner/clear', config).categories.security.minSeverity, null);
+  });
+});
+
+describe('minSeverity gate', () => {
+  let tmpCache;
+  let savedXdg;
+
+  before(() => {
+    savedXdg = process.env.XDG_CACHE_HOME;
+    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-sevfloor-'));
+    process.env.XDG_CACHE_HOME = tmpCache;
+  });
+
+  after(() => {
+    if (savedXdg === undefined) delete process.env.XDG_CACHE_HOME;
+    else process.env.XDG_CACHE_HOME = savedXdg;
+    try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
+  });
+
+  it('drops sub-floor findings before staging', async () => {
+    const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-sevrepo-'));
+    const repo = 'owner/sevfloor';
+    try {
+      const config = {
+        scanRoots: [],
+        repos: {
+          [repo]: {
+            path: repoPath,
+            scan: { categories: { security: { enabled: true, schedule: 'diff-and-full', minSeverity: 'high' } } },
+          },
+        },
+        scan: { enabled: true, daemon: { intervalMinutes: 60, chunkSize: 50 }, categories: { a11y: { enabled: false }, 'doc-drift': { enabled: false }, 'dead-code': { enabled: false } } },
+      };
+      const results = await tick(config, {
+        repoPath,
+        listFilesFn: async () => ['a.js'],
+        findSecurityFn: async () => [
+          { file: 'a.js', line: 1, summary: 'Hardcoded password', evidence: 'password = "hunter2"', confidence: 'high', severity: 'low' },
+          { file: 'b.js', line: 2, summary: 'Hardcoded AWS access key', evidence: 'AKIAABCDEFGHIJKLMNOP', confidence: 'high', severity: 'critical' },
+        ],
+      });
+      assert.equal(results[0].repo, repo);
+      const { readFindings } = await import('../lib/scan/store.mjs');
+      const findings = readFindings(repo);
+      assert.equal(findings.length, 1, 'only the critical finding is staged');
+      assert.equal(findings[0].severity, 'critical');
+    } finally {
+      try { fs.rmSync(repoPath, { recursive: true, force: true }); } catch {}
     }
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreRisk, parseRiskFooter, isHotPath, isMarkdownOnly, normalizeRisk, isRiskAllowed } from '../lib/scan/risk.mjs';
+import { scoreRisk, parseRiskFooter, isHotPath, isMarkdownOnly, normalizeRisk, isRiskAllowed, meetsMinSeverity } from '../lib/scan/risk.mjs';
 
 describe('scoreRisk', () => {
 	it('baselines low/medium and bumps on hot path, importers, size, no test', () => {
@@ -64,5 +64,16 @@ describe('isRiskAllowed (GROM-44)', () => {
 		assert.equal(isRiskAllowed('low', 'off'), false);
 		assert.equal(isRiskAllowed(null, 'low'), false);
 		assert.equal(isRiskAllowed('low', 'bogus'), false);
+	});
+});
+
+describe('meetsMinSeverity', () => {
+	it('treats no floor and unknown severity as pass, rejects below floor', () => {
+		assert.equal(meetsMinSeverity('low', null), true);
+		assert.equal(meetsMinSeverity('low', 'none'), true);
+		assert.equal(meetsMinSeverity(undefined, 'high'), true);
+		assert.equal(meetsMinSeverity('critical', 'high'), true);
+		assert.equal(meetsMinSeverity('medium', 'high'), false);
+		assert.equal(meetsMinSeverity('info', 'low'), false);
 	});
 });

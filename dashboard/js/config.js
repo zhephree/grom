@@ -28,6 +28,11 @@ import { render } from './app.js';
 import { cfgShellHtml, wireShellLog, stopShellPoll } from './shell-log.js';
 import { updateChrome, showToast } from './chrome.js';
 import { load } from './overview-store.js';
+import {
+	SCAN_CATEGORIES,
+	SCAN_CATEGORY_KEYS,
+	SEVERITY_LEVELS,
+} from './scan-categories.js';
 import { checkAuth } from './auth.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 
@@ -656,30 +661,24 @@ export function cfgScanningHtml() {
 	};
 	const limits = scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 };
 	const cats = scan.categories || {};
-	const CAT_DEFAULTS = {
-		'doc-drift': { enabled: true, schedule: 'diff-and-full', action: 'pr', minConfidence: 'medium' },
-		'dead-code': { enabled: true, schedule: 'full-only', action: 'pr', minConfidence: 'high' },
-		'security': { enabled: true, schedule: 'diff-and-full', action: 'issue', minConfidence: 'high' },
-		'a11y': { enabled: true, schedule: 'full-only', action: 'issue', minConfidence: 'medium' },
-		'defects': { enabled: false, schedule: 'off', action: 'issue', minConfidence: 'high' },
-	};
+	const CAT_DEFAULTS = Object.fromEntries(
+		SCAN_CATEGORIES.map((c) => [c.key, { ...c.defaults }]),
+	);
 	function catRow(k, meta) {
-		const d = CAT_DEFAULTS[k] || { enabled: false, schedule: 'off', action: 'issue' };
+		const d = CAT_DEFAULTS[k] || {
+			enabled: false,
+			schedule: 'off',
+			action: 'issue',
+		};
 		const v = cats[k] || d;
 		const action = v.action || d.action;
 		return `<tr><td class="config__table-cell"><span class="mono config__category-name">${esc(k)}</span><div class="meta config__category-desc">${esc(meta.desc)}</div></td><td class="config__table-cell--center"><label class="switch"><input type="checkbox" data-scan-cat-enabled="${esc(k)}" aria-label="Enable scan category ${esc(k)}" ${v.enabled ? 'checked' : ''}><span class="switch-slider"></span></label></td><td class="config__table-cell"><select data-scan-cat-schedule="${esc(k)}" class="config-input config__table-select"><option value="diff-and-full" ${v.schedule === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${v.schedule === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${v.schedule === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${v.schedule === 'off' ? 'selected' : ''}>off</option></select></td><td class="config__table-cell"><select data-scan-cat-action="${esc(k)}" class="config-input config__table-select"><option value="pr" ${action === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${action === 'issue' ? 'selected' : ''}>issue</option></select></td></tr>`;
 	}
-	const catRows = [
-		['doc-drift', { label: 'Doc drift', desc: 'README vs code' }],
-		['dead-code', { label: 'Dead code', desc: 'Unused exports' }],
-		['security', { label: 'Security', desc: 'Vulns + secrets' }],
-		['a11y', { label: 'A11y', desc: 'Alt, labels, ARIA' }],
-		['defects', { label: 'Defects', desc: 'Logic bugs (LLM, opt-in)' }],
-	]
-		.map(([k, meta]) => catRow(k, meta))
-		.join('');
+	const catRows = SCAN_CATEGORIES.map((c) =>
+		catRow(c.key, { label: c.label, desc: c.desc }),
+	).join('');
 	const extraCats = Object.keys(cats)
-		.filter((k) => !['doc-drift', 'dead-code', 'security', 'a11y', 'defects'].includes(k))
+		.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
 		.map((k) => {
 			const v = cats[k];
 			const action = v.action || 'issue';
@@ -689,34 +688,25 @@ export function cfgScanningHtml() {
 	function advRow(k, labelHtml) {
 		const v = cats[k] || {};
 		const minConf =
-			v.minConfidence || (CAT_DEFAULTS[k]?.minConfidence || 'medium');
+			v.minConfidence || CAT_DEFAULTS[k]?.minConfidence || 'medium';
+		const minSev = v.minSeverity || '';
+		const minSevOpts = [['', 'none'], ...SEVERITY_LEVELS.map((s) => [s, s])]
+			.map(
+				([val, text]) =>
+					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
+			)
+			.join('');
 		const vModel = v.verifierModel || '';
 		const vBatch = v.verifierBatch !== false;
-		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell"><select data-scan-cat-minconf="${esc(k)}" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" class="config-input config__table-input"></td><td class="config__table-cell"><select data-scan-cat-vbatch="${esc(k)}" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
+		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell"><select data-scan-cat-minconf="${esc(k)}" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell"><select data-scan-cat-minsev="${esc(k)}" class="config-input config__table-select">${minSevOpts}</select></td><td class="config__table-cell"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" class="config-input config__table-input"></td><td class="config__table-cell"><select data-scan-cat-vbatch="${esc(k)}" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
 	}
 	const advRows = [
-		[
-			'doc-drift',
-			`<span class="mono config__category-name">doc-drift</span>`,
-		],
-		[
-			'dead-code',
-			`<span class="mono config__category-name">dead-code</span>`,
-		],
-		[
-			'security',
-			`<span class="mono config__category-name">security</span>`,
-		],
-		[
-			'a11y',
-			`<span class="mono config__category-name">a11y</span>`,
-		],
-		[
-			'defects',
-			`<span class="mono config__category-name">defects</span>`,
-		],
+		...SCAN_CATEGORIES.map((c) => [
+			c.key,
+			`<span class="mono config__category-name">${esc(c.key)}</span>`,
+		]),
 		...Object.keys(cats)
-			.filter((k) => !['doc-drift', 'dead-code', 'security', 'a11y', 'defects'].includes(k))
+			.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
 			.map((k) => [
 				k,
 				`<span class="mono config__table-key">${esc(k)}</span>`,
@@ -732,7 +722,7 @@ export function cfgScanningHtml() {
     <div class="config__section--spaced"><h4 class="config__table-title">Categories</h4><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head">Category</th><th class="config__table-head--center">On</th><th class="config__table-head">Schedule</th><th class="config__table-head">Action</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table><div class="meta config__table-note">diff = changed files (push/PR), full = chunked full scan. Doc drift is cheap; dead code conservatively flags unused exports. Action pr opens a PR directly, issue stages to inbox.</div></div>
   </div>
   <details class="config-card config__card--spaced" id="cfg-scan-advanced"><summary>Advanced — limits & per-category overrides</summary><div class="config__grid--2col-spaced"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay || 3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick || 2))}" class="config-input"></div></div><div class="meta config__field-note">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
-  <div class="config__section--spaced"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head">Category</th><th class="config__table-head">Min conf</th><th class="config__table-head">Verifier</th><th class="config__table-head">Batch</th></tr></thead><tbody>${advRows}</tbody></table><div class="meta config__table-note">Min confidence gates staging. Verifier empty = inherit Automation hub global.</div></div></details>`;
+  <div class="config__section--spaced"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head">Category</th><th class="config__table-head">Min conf</th><th class="config__table-head">Min sev</th><th class="config__table-head">Verifier</th><th class="config__table-head">Batch</th></tr></thead><tbody>${advRows}</tbody></table><div class="meta config__table-note">Min confidence gates staging. Min sev drops findings below the severity floor (none = keep all). Verifier empty = inherit Automation hub global.</div></div></details>`;
 }
 
 export function cfgNetworkHtml() {
@@ -1100,19 +1090,17 @@ export function cfgRepoDetailHtml(repo) {
 <div class="config__grid--2col-spaced"><div>${cfgLabel('verifier model')}<input data-f="scan.verifierModel" placeholder="inherit (global ${esc(S.configData.scan?.verifierModel || 'off')})" value="${esc(scanV?.verifierModel || '')}" class="config-input"></div><div>${cfgLabel('verifier batch')}<select data-f="scan.verifierBatch" class="config-input"><option value="" ${scanV?.verifierBatch == null ? 'selected' : ''}>inherit (global ${S.configData.scan?.verifierBatch !== false ? 'batch 5' : 'per-candidate'})</option><option value="true" ${String(scanV?.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(scanV?.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate (still batch 5)</option></select></div></div>
 <div class="config__grid--2col-spaced"><div>${cfgLabel('limits: max PRs/day')}<input data-f="scan.limits.maxPRsPerDay" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerDay || 3))})" value="${esc(scanV?.limits?.maxPRsPerDay != null ? String(scanV.limits.maxPRsPerDay) : '')}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input data-f="scan.limits.maxPRsPerTick" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerTick || 2))})" value="${esc(scanV?.limits?.maxPRsPerTick != null ? String(scanV.limits.maxPRsPerTick) : '')}" class="config-input"></div></div>
 <div class="repo__section--spaced">${cfgLabel('additional ignore patterns (union with global, one per line)')}<textarea data-f="scan.ignorePatterns" class="config-input config__textarea--ignore" placeholder="${esc((S.configData.scan?.ignorePatterns || []).length ? 'global: ' + (S.configData.scan.ignorePatterns || []).join(', ') : 'no global patterns — e.g. vendor/**')}">${esc((scanV?.ignorePatterns || []).join('\n'))}</textarea><div class="meta config__field-note">Added to global ignorePatterns (${(S.configData.scan?.ignorePatterns || []).length} patterns). Empty = no extra. Effective: ${esc([...(S.configData.scan?.ignorePatterns || []), ...(scanV?.ignorePatterns || [])].filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'none')}</div></div>
-<div class="repo__section--spaced"><h4 class="config__table-title">Categories (per-repo override)</h4><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__per-repo-head">Category</th><th class="config__per-repo-head--center">Enabled</th><th class="config__per-repo-head">Schedule</th><th class="config__per-repo-head">Action</th><th class="config__per-repo-head">Min conf</th><th class="config__per-repo-head">Verifier</th><th class="config__per-repo-head">Batch</th></tr></thead><tbody>${(() => {
+<div class="repo__section--spaced"><h4 class="config__table-title">Categories (per-repo override)</h4><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__per-repo-head">Category</th><th class="config__per-repo-head--center">Enabled</th><th class="config__per-repo-head">Schedule</th><th class="config__per-repo-head">Action</th><th class="config__per-repo-head">Min conf</th><th class="config__per-repo-head">Min sev</th><th class="config__per-repo-head">Verifier</th><th class="config__per-repo-head">Batch</th></tr></thead><tbody>${(() => {
 		const globalCats = S.configData.scan?.categories || {};
-		const catsForTable = [
-			'doc-drift',
-			'dead-code',
-			...Object.keys(globalCats).filter(
-				(k) => !['doc-drift', 'dead-code', 'security', 'a11y', 'defects'].includes(k),
-			),
-		];
-		// also include any per-repo custom categories
+		// known categories + any global/per-repo custom keys — no exclusion list,
+		// a new backend category must show up here without a second code change
 		const perRepoCats = scanV?.categories || {};
 		const allKeys = [
-			...new Set([...catsForTable, ...Object.keys(perRepoCats)]),
+			...new Set([
+				...SCAN_CATEGORY_KEYS,
+				...Object.keys(globalCats),
+				...Object.keys(perRepoCats),
+			]),
 		];
 		return allKeys
 			.map((k) => {
@@ -1135,7 +1123,20 @@ export function cfgRepoDetailHtml(repo) {
 				const schedVal = pv.schedule ?? '';
 				const actionVal = pv.action ?? '';
 				const minConfVal = pv.minConfidence ?? '';
-				return `<tr><td class="config__per-repo-cell"><span class="mono pr__small-text">${esc(k)}</span></td><td class="config__per-repo-cell--center"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>issue</option></select></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__per-repo-cell"><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" class="config-input config__per-repo-select"></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.verifierBatch" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
+				const minSevSet = Object.prototype.hasOwnProperty.call(
+					pv,
+					'minSeverity',
+				);
+				const minSevVal = minSevSet ? (pv.minSeverity ?? 'none') : '';
+				const minSevOpts = [
+					`<option value="" ${minSevVal === '' ? 'selected' : ''}>inherit (global ${esc(gv.minSeverity || 'none')})</option>`,
+					`<option value="none" ${minSevVal === 'none' ? 'selected' : ''}>none (no floor)</option>`,
+					...SEVERITY_LEVELS.map(
+						(s) =>
+							`<option value="${s}" ${minSevVal === s ? 'selected' : ''}>${s}</option>`,
+					),
+				].join('');
+				return `<tr><td class="config__per-repo-cell"><span class="mono pr__small-text">${esc(k)}</span></td><td class="config__per-repo-cell--center"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>diff + full</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>full only</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>diff only</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>pr</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>issue</option></select></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.minSeverity" class="config-input config__per-repo-select">${minSevOpts}</select></td><td class="config__per-repo-cell"><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" class="config-input config__per-repo-select"></td><td class="config__per-repo-cell"><select data-f="scan.categories.${esc(k)}.verifierBatch" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
 			})
 			.join('');
 	})()}</tbody></table><div class="meta config__field-note">Inherit uses global Scanning settings. Empty = inherit.</div></div>
@@ -1900,8 +1901,10 @@ export async function saveConfigGlobal(opts = {}) {
 			const pathVal = card.querySelector('[data-f="path"]')?.value.trim();
 			// grom-54: repo reference key — uppercase on save; empty = derived chip
 			const keyVal =
-				card.querySelector('[data-f="key"]')?.value.trim().toUpperCase() ||
-				'';
+				card
+					.querySelector('[data-f="key"]')
+					?.value.trim()
+					.toUpperCase() || '';
 			const merge = card.querySelector('[data-f="merge"]')?.value.trim();
 			const dtype = card.querySelector('[data-f="deploy.type"]')?.value;
 			const host = card
@@ -2059,7 +2062,7 @@ export async function saveConfigGlobal(opts = {}) {
 			perCatNodes.forEach((el) => {
 				const attr = el.getAttribute('data-f'); // e.g. scan.categories.doc-drift.enabled
 				const m = attr.match(
-					/^scan\.categories\.(.+)\.(enabled|schedule|action|minConfidence|verifierModel|verifierBatch)$/,
+					/^scan\.categories\.(.+)\.(enabled|schedule|action|minConfidence|minSeverity|verifierModel|verifierBatch)$/,
 				);
 				if (!m) return;
 				const cat = m[1],
@@ -2074,6 +2077,9 @@ export async function saveConfigGlobal(opts = {}) {
 						perCatOverride[cat][field] = val === 'true';
 					else if (field === 'verifierModel')
 						perCatOverride[cat][field] = val.trim() || null;
+					else if (field === 'minSeverity')
+						perCatOverride[cat][field] =
+							val === 'none' ? null : val;
 					else perCatOverride[cat][field] = val;
 				}
 			});
@@ -2349,6 +2355,10 @@ export async function saveConfigGlobal(opts = {}) {
 						schedule: sched,
 						action,
 						minConfidence: minConf,
+						minSeverity:
+							document.querySelector(
+								`[data-scan-cat-minsev="${k}"]`,
+							)?.value || null,
 						verifierModel: vModel,
 						verifierBatch: vBatch,
 					};
@@ -2370,6 +2380,10 @@ export async function saveConfigGlobal(opts = {}) {
 									document.querySelector(
 										`[data-scan-cat-minconf="${k}"]`,
 									)?.value || 'medium',
+								minSeverity:
+									document.querySelector(
+										`[data-scan-cat-minsev="${k}"]`,
+									)?.value || null,
 							};
 					});
 			} else {
@@ -2415,6 +2429,10 @@ export async function saveConfigGlobal(opts = {}) {
 							schedule: sched,
 							action,
 							minConfidence: minConf,
+							minSeverity:
+								document.querySelector(
+									`[data-scan-cat-minsev="${k}"]`,
+								)?.value || null,
 							verifierModel: vModel,
 							verifierBatch: vBatch,
 						};

@@ -138,6 +138,7 @@
       "doc-drift": {
         "enabled": true,
         "schedule": "diff-and-full",
+        "minSeverity": null,
         "verifierModel": null,
         "verifierBatch": true,
         "verifierEndpoint": null,
@@ -146,6 +147,7 @@
       "dead-code": {
         "enabled": true,
         "schedule": "full-only",
+        "minSeverity": null,
         "verifierModel": null,
         "verifierBatch": true,
         "verifierEndpoint": null,
@@ -156,6 +158,7 @@
         "schedule": "diff-and-full",
         "action": "issue",
         "minConfidence": "high",
+        "minSeverity": null,
         "verifierModel": null,
         "verifierBatch": true,
         "verifierEndpoint": null,
@@ -166,6 +169,7 @@
         "schedule": "full-only",
         "action": "issue",
         "minConfidence": "medium",
+        "minSeverity": null,
         "verifierModel": null,
         "verifierBatch": true,
         "verifierEndpoint": null,
@@ -176,12 +180,14 @@
         "schedule": "off",
         "action": "issue",
         "minConfidence": "high",
+        "minSeverity": null,
         "verifierModel": null,
         "verifierBatch": true,
         "verifierEndpoint": null,
         "verifierApiKeyEnv": null
       }
     },
+    "_comment_categories": "Every category accepts minSeverity: critical|high|medium|low|info or null (no floor). It drops findings below the floor before staging; per-repo repos[repo].scan.categories[cat].minSeverity overrides the global value (explicit null = no floor for that repo).",
     "_comment_verifier": "Jev is System One, not generative. Auto: verifierModel='jev-latest' + TYPESAFE_API_KEY → api.typesafe.ai, or 'jev-1.13' + OPENCODE_API_KEY → opencode.ai/inference/systemone (jev-1.13-free also via OpenCode). Any gateway: set verifierEndpoint (e.g. https://openrouter.ai/api/alpha/decisions) + verifierApiKeyEnv (e.g. OPENROUTER_API_KEY) + verifierModel (e.g. typesafe/jev-1.13, typesafe-ai/jev). Non-Jev models (e.g. anthropic/claude-haiku-4.5) use opencode run with JSON prompt."
   }
 }
