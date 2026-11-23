@@ -1252,9 +1252,6 @@ text legible instead of the generic near-black hover. */
 	border-color: var(--white);
 	border-left-color: var(--white);
 }
-:root[data-theme='dark'] .bug-row.is-scan {
-	border-left-color: var(--white);
-}
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme]) .markdown pre,
 	:root:not([data-theme]) .stream {

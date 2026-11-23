@@ -16,16 +16,26 @@
    vars so every palette + dark mode follows for free. inset shadow, not
    border, so thicker P1 rows don't jog against the rest. */
 .bug-row.is-p1 {
-	box-shadow: inset 6px 0 0 var(--badge-p1-background-color);
+	--row-stripe: var(--badge-p1-background-color);
 }
 .bug-row.is-p2 {
-	box-shadow: inset 6px 0 0 var(--badge-p2-background-color);
+	--row-stripe: var(--badge-p2-background-color);
 }
 .bug-row.is-p3 {
-	box-shadow: inset 6px 0 0 var(--badge-p3-background-color);
+	--row-stripe: var(--badge-p3-background-color);
 }
 .bug-row.is-none {
-	box-shadow: inset 6px 0 0 var(--border-default);
+	--row-stripe: var(--border-default);
+}
+.bug-row.is-selected {
+	background: var(--blue-50);
+}
+.bug-row.is-autofix.is-selected,
+.bug-row.is-draft.is-selected {
+	background: var(--amber-50);
+}
+.bug-row.is-conflict.is-selected {
+	background: var(--red-100);
 }
 .bug-row.sec {
 	background: var(--queue-sec-background);
@@ -261,14 +271,17 @@
 .queue-row.is-autofix {
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
+	padding-left: 11px;
 }
 .queue-row.is-draft {
 	background: var(--amber-50);
 	border-left: 3px solid var(--amber-500);
+	padding-left: 11px;
 }
 .queue-row.is-conflict {
 	background: var(--red-50);
 	border-left: 3px solid var(--red-600);
+	padding-left: 11px;
 }
 .queue-row.is-selected {
 	background: var(--blue-50);

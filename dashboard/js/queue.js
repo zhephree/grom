@@ -1,6 +1,16 @@
 // queue.js — queue view + bug bulk bar/modal (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, safeAttachmentUrl, fmtAge, fmtDate, ciDot, labelsHtml, normBugId, statusBadge, keyedBugRef } from './utils.js';
+import {
+	esc,
+	safeAttachmentUrl,
+	fmtAge,
+	fmtDate,
+	ciDot,
+	labelsHtml,
+	normBugId,
+	statusBadge,
+	keyedBugRef,
+} from './utils.js';
 import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
@@ -12,17 +22,19 @@ import {
 } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks, renderTaskBar } from './tasks.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
+import { attachDragSelect } from './drag-select.js';
 
 import { createIssue, stageAttachment, removeStagedAttachment } from './api.js';
 import {
 	attachIssueAutocomplete,
 	detachIssueAutocomplete,
 } from './issue-autocomplete.js';
-import {
-	openDrawer,
-	closeDrawer,
-	modalHeaderHtml,
-} from './modal-drawer.js';
+import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
+
+// one enhancer per rendered queue list; destroyed at the top of renderQueue()
+let queueDrag = null;
+// the shift-click/drag anchor must survive render() rebuilding the rows
+let queueAnchorKey = null;
 
 function loadComboHist(key) {
 	try {
@@ -53,7 +65,10 @@ function saveComboHist(key, values) {
 export function openCreateIssueModal(repo, trackerLabel) {
 	const needsRepoPicker = !repo;
 	let currentRepo = repo || '';
-	const getRepo = () => needsRepoPicker ? (document.getElementById('createIssueRepo')?.value || '') : repo;
+	const getRepo = () =>
+		needsRepoPicker
+			? document.getElementById('createIssueRepo')?.value || ''
+			: repo;
 	const box = document.getElementById('modalBox');
 	let tracker = trackerLabel || 'tracker';
 	if (needsRepoPicker) tracker = 'tracker';
@@ -62,10 +77,14 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	let repoPickerHtml = '';
 	if (needsRepoPicker) {
 		const repos = (S.overview?.repos || []).map((r) => r.repo).sort();
-		const repoOpts = repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+		const repoOpts = repos
+			.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`)
+			.join('');
 		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createIssueRepo" class="filter-select" aria-label="Repository"><option value="">Select repo…</option>${repoOpts}</select>`;
 	}
-	const headerTitle = needsRepoPicker ? 'New issue' : `New issue in ${esc(repo)}`;
+	const headerTitle = needsRepoPicker
+		? 'New issue'
+		: `New issue in ${esc(repo)}`;
 	box.innerHTML =
 		`<div class="modal-pad create-issue-modal__form">${modalHeaderHtml(headerTitle, `provider: grom`)}` +
 		`<div class="modal-stack">${repoPickerHtml}<div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">✨ Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
@@ -97,11 +116,19 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		repoSelIssue.addEventListener('change', async () => {
 			const newRepo = getRepo();
 			currentRepo = newRepo;
-			if (bodyEl) { detachIssueAutocomplete(bodyEl); attachIssueAutocomplete(bodyEl, newRepo || ''); }
+			if (bodyEl) {
+				detachIssueAutocomplete(bodyEl);
+				attachIssueAutocomplete(bodyEl, newRepo || '');
+			}
 			// cleanup staged for previous repo
-			if (Array.isArray(window._gromStaged) && window._gromStaged.length) {
+			if (
+				Array.isArray(window._gromStaged) &&
+				window._gromStaged.length
+			) {
 				for (const sid of window._gromStaged.map((s) => s.stagedId)) {
-					try { await removeStagedAttachment(newRepo || repo, sid); } catch {}
+					try {
+						await removeStagedAttachment(newRepo || repo, sid);
+					} catch {}
 				}
 				window._gromStaged = [];
 				const previews = document.getElementById('attachPreviews');
@@ -109,12 +136,20 @@ export function openCreateIssueModal(repo, trackerLabel) {
 			}
 			// update alsoCreate label if present
 			let newTracker = 'tracker';
-			try { const r = await fetch('/api/config'); const j = await r.json(); newTracker = j.config?.repos?.[newRepo]?.bugs || j.config?.defaults?.bugs || 'tracker'; } catch {}
+			try {
+				const r = await fetch('/api/config');
+				const j = await r.json();
+				newTracker =
+					j.config?.repos?.[newRepo]?.bugs ||
+					j.config?.defaults?.bugs ||
+					'tracker';
+			} catch {}
 			tracker = newTracker;
 			const alsoEl = document.getElementById('createIssueAlso');
 			if (alsoEl) {
 				const label = alsoEl.closest('label');
-				if (label) label.innerHTML = `<input type="checkbox" id="createIssueAlso"> Also create on ${newTracker}`;
+				if (label)
+					label.innerHTML = `<input type="checkbox" id="createIssueAlso"> Also create on ${newTracker}`;
 			}
 			refreshIssueCreateBtn();
 		});
@@ -154,7 +189,9 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		attachPreviews.innerHTML = staged
 			.map((s) => {
 				const u = safeAttachmentUrl(s.url);
-				const img = u ? `<img src="${esc(u)}" alt="${esc(s.filename)}">` : '';
+				const img = u
+					? `<img src="${esc(u)}" alt="${esc(s.filename)}">`
+					: '';
 				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`;
 			})
 			.join('');
@@ -406,7 +443,10 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		};
 	doBtn.onclick = async () => {
 		const effRepo = getRepo() || repo;
-		if (needsRepoPicker && !effRepo) { showToast('Select a repo'); return; }
+		if (needsRepoPicker && !effRepo) {
+			showToast('Select a repo');
+			return;
+		}
 		const title = titleEl.value.trim();
 		if (!title) return;
 		const labels = (
@@ -502,24 +542,25 @@ export function bugBulkBarHtml() {
 		all.length > 0 && all.every((b) => S.bulkSelectedBugs.has(b.id));
 	const someFilteredSelected =
 		!allFilteredSelected && all.some((b) => S.bulkSelectedBugs.has(b.id));
-	let h = '<div class="bulk-bar bulk-bar--queue' + (selectedCount ? ' is-active' : '') + '">';
+	let h =
+		'<div class="bulk-bar bulk-bar--queue' +
+		(selectedCount ? ' is-active' : '') +
+		'">';
 	if (S.globalRepo)
 		h += `<button class="btn primary btn--new-issue" id="newIssueBtn">+ New issue</button>`;
 	h += `<label class="bulk-select"><input type="checkbox" id="bugBulkSelectAll" ${allFilteredSelected ? 'checked' : ''}> <span class="strong">Select all</span> <span class="bulk-meta">· ${all.length} filtered · ${filteredSelectedCount} / ${selectedCount} selected</span></label>`;
 	if (all.length)
 		h += `<span class="bulk-some">${someFilteredSelected ? 'some selected' : ''}</span>`;
-	if (selectedCount) {
-		h += '<div class="bulk-actions">';
-		h += `<span class="bulk-count">${selectedCount} selected</span>`;
-		h +=
-			'<button class="btn btn--bulk-clear" id="bugBulkClear">Clear</button>';
-		h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
-		h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
-		h += '</div>';
-	} else {
-		h +=
-			'<span class="bulk-hint">tick bugs to close or reopen several at once — no deploy gate for bugs</span>';
-	}
+	h += '<div class="bulk-side">';
+	h += '<div class="bulk-actions">';
+	h += `<span class="bulk-count">${selectedCount} selected</span>`;
+	h += '<button class="btn btn--bulk-clear" id="bugBulkClear">Clear</button>';
+	h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
+	h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
+	h += '</div>';
+	h +=
+		'<span class="bulk-hint">tick bugs to close or reopen several at once — no deploy gate for bugs</span>';
+	h += '</div>';
 	h += '</div>';
 	return h;
 }
@@ -539,22 +580,8 @@ export function bindBugBulkBar() {
 			} catch {}
 			openCreateIssueModal(S.globalRepo, tracker);
 		});
-	const allCb = document.getElementById('bugBulkSelectAll');
-	if (allCb) {
-		const all = getFilteredQueue();
-		const allFilteredSelected =
-			all.length > 0 && all.every((b) => S.bulkSelectedBugs.has(b.id));
-		allCb.indeterminate =
-			!allFilteredSelected && all.some((b) => S.bulkSelectedBugs.has(b.id));
-		allCb.addEventListener('change', () => {
-			if (allCb.checked) {
-				for (const b of all) S.bulkSelectedBugs.add(b.id);
-			} else {
-				for (const b of all) S.bulkSelectedBugs.delete(b.id);
-			}
-			render();
-		});
-	}
+	// header "Select all" is handled by attachDragSelect's change listener (it
+	// also keeps checked/indeterminate in sync with the boxes)
 	document.getElementById('bugBulkClear')?.addEventListener('click', () => {
 		S.bulkSelectedBugs.clear();
 		render();
@@ -840,9 +867,12 @@ export function openBulkBugModal(action) {
 				bulkBugMinKey = null;
 				renderTaskBar();
 			}
-			openDrawer(`<span class="pr__error-text">Failed: ${esc(e.message)}</span>`, {
-				log: true,
-			});
+			openDrawer(
+				`<span class="pr__error-text">Failed: ${esc(e.message)}</span>`,
+				{
+					log: true,
+				},
+			);
 			btn.disabled = false;
 			btn.textContent = `Retry`;
 			S.bulkBugging = false;
@@ -851,6 +881,9 @@ export function openBulkBugModal(action) {
 }
 
 export function renderQueue() {
+	// drop the previous drag-select bindings (window/document listeners included)
+	queueDrag?.destroy();
+	queueDrag = null;
 	// prune bulk selections that no longer exist (e.g. after close they drop from S.overview)
 	if (S.overview) {
 		const qIds = new Set((S.overview.queue || []).map((b) => b.id));
@@ -931,7 +964,13 @@ export function renderQueue() {
 		const isSel = S.bulkSelectedBugs.has(b.id);
 		const prio = b.priority || 'none';
 		const prioCls =
-			prio === 'P1' ? ' is-p1' : prio === 'P2' ? ' is-p2' : prio === 'P3' ? ' is-p3' : ' is-none';
+			prio === 'P1'
+				? ' is-p1'
+				: prio === 'P2'
+					? ' is-p2'
+					: prio === 'P3'
+						? ' is-p3'
+						: ' is-none';
 		const labelPills = labelsHtml(b.labels, 3);
 		let scanActions = '';
 		if (isScan && !hasPR) {
@@ -969,6 +1008,41 @@ export function renderQueue() {
 	bindBugBulkBar();
 	bindQueueEvents();
 	bindBugBulkEvents();
+	queueDrag = attachDragSelect($app.querySelector('.queue-wrap .list-card'), {
+		rows: () => [...$app.querySelectorAll('[data-bug-row]')],
+		boxOf: (row) => row.querySelector('[data-bug-bulk]'),
+		cellOf: (row) => row.querySelector('.bulk-check-hit'),
+		headerBox: document.getElementById('bugBulkSelectAll'),
+		aboveEl: document.getElementById('tableHead'),
+		keyOf: (row) => row.dataset.bugRow,
+		getAnchor: () => queueAnchorKey,
+		setAnchor: (key) => {
+			queueAnchorKey = key;
+		},
+		onToggle: (key, checked) => {
+			if (checked) S.bulkSelectedBugs.add(key);
+			else S.bulkSelectedBugs.delete(key);
+		},
+		onSettle: () => {
+			// render() rebuilds the rows, so keep keyboard users on the same box
+			const label = document.activeElement?.getAttribute?.('aria-label');
+			render();
+			updateChrome();
+			if (label) {
+				try {
+					document
+						.querySelector(`[aria-label="${CSS.escape(label)}"]`)
+						?.focus({ preventScroll: true });
+				} catch {}
+			}
+		},
+		onSync: (selected, total) => {
+			const meta = document.querySelector('.bulk-bar--queue .bulk-meta');
+			if (meta)
+				meta.textContent = `· ${total} filtered · ${selected} / ${S.bulkSelectedBugs.size} selected`;
+		},
+		noun: 'bug',
+	});
 	syncFilterPanel();
 	// auto-refresh safe — preserve search focus + scroll like the PR list
 	if (wasSearchFocused) {
@@ -992,16 +1066,6 @@ export function renderQueue() {
 export function bindBugBulkEvents() {
 	$app.querySelectorAll('.bulk-check-hit').forEach((hit) => {
 		hit.addEventListener('click', (e) => e.stopPropagation());
-	});
-	$app.querySelectorAll('[data-bug-bulk]').forEach((cb) => {
-		cb.addEventListener('click', (e) => e.stopPropagation());
-		cb.addEventListener('change', (e) => {
-			e.stopPropagation();
-			const k = cb.dataset.bugBulk;
-			if (cb.checked) S.bulkSelectedBugs.add(k);
-			else S.bulkSelectedBugs.delete(k);
-			render();
-		});
 	});
 }
 
