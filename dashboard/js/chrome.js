@@ -132,6 +132,8 @@ export function updateChrome() {
 		el.classList.remove('active');
 		el.removeAttribute('aria-current');
 	});
+	document.getElementById('configBtn')?.classList.remove('active');
+	document.getElementById('configBtn')?.removeAttribute('aria-current');
 	if (S.view === 'queue') {
 		document.getElementById('navQueue').classList.add('active');
 		document
@@ -145,6 +147,11 @@ export function updateChrome() {
 	} else if (S.view === 'pr' || S.view === 'prs') {
 		document.getElementById('navPRs').classList.add('active');
 		document.getElementById('navPRs').setAttribute('aria-current', 'page');
+	} else if (S.view === 'config') {
+		document.getElementById('configBtn')?.classList.add('active');
+		document
+			.getElementById('configBtn')
+			?.setAttribute('aria-current', 'page');
 	}
 	// show/hide chrome
 	const isQueue = S.view === 'queue';
