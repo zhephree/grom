@@ -14,6 +14,8 @@ import {
 } from './overview-store.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 import { dispatchSound } from './sound.js';
+import { renderConfigRail } from './config.js';
+import { skeletonFor } from './skeleton.js';
 
 export function taskTypeLabel(t) {
 	const m = {
@@ -300,23 +302,55 @@ export function clearTaskBarExit() {
 	const bar = document.getElementById('taskBar');
 	if (bar) bar.classList.remove('is-exiting');
 }
-export function renderTasksView() {
+// one in-flight config fetch shared by overlapping polls/renders.
+let _tasksCfgFetch = null;
+
+export async function renderTasksView() {
+	// Tasks lives in the config rail now — same left nav as every System
+	// section, navigated via rail/topbar instead of a ← Queue button.
+	if (!S.configData && !_tasksCfgFetch) {
+		_tasksCfgFetch = (async () => {
+			try {
+				const r = await fetch('/api/config');
+				const j = await r.json();
+				S.configData = j.config || {};
+				S.configErrors = j.errors || [];
+				S.configSnapshot = JSON.parse(JSON.stringify(S.configData));
+			} catch {
+				S.configData = S.configData || {};
+				S.configErrors = S.configErrors || [];
+			}
+		})();
+	}
+	if (!S.configData && _tasksCfgFetch) {
+		$app.innerHTML = skeletonFor('config');
+		try {
+			await _tasksCfgFetch;
+		} finally {
+			_tasksCfgFetch = null;
+		}
+		if (S.view !== 'tasks') return;
+	}
+	document
+		.getElementById('app')
+		.setAttribute('data-config-density', 'linear');
+	// the rail marks Discovery active on section alone — claim a tasks
+	// section while here so only the Tasks item highlights.
+	S.configSection = 'tasks';
 	const active = S.tasksCache.filter(isTaskActive);
 	const done = S.tasksCache.filter((t) => !isTaskActive(t));
 	let h =
-		'<div class="list-toolbar"><button class="btn" data-task="back">← Queue</button><div class="list-toolbar-right"><span class="list-count">' +
-		active.length +
-		' running · ' +
-		done.length +
-		' done</span><button class="btn btn--slim" data-task="prune">Clear done</button></div></div>';
+		'<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane">';
+	h += `<div class="config-section-head"><h2>Tasks</h2><div class="meta">${active.length} running · ${done.length} done</div></div>`;
 	h +=
-		'<div class="list-wrap"><div class="list-card"><div class="list-head"><span class="filter-label">Tasks — background bulk &amp; long-running</span></div><div class="task-list">';
+		'<div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear done</button></div></div><div class="task-list">';
 	for (const t of [...active, ...done]) h += taskRowHtml(t);
 	if (!S.tasksCache.length)
 		h +=
 			'<div class="load-fail">No tasks yet — background bulk merges, deploys and autofix/watch runs show up here.</div>';
-	h += '</div></div></div>';
+	h += '</div></div></div></div>';
 	$app.innerHTML = h;
+	renderConfigRail();
 }
 export async function taskKill(id) {
 	const t = S.tasksCache.find((x) => x.id === id);

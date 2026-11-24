@@ -383,7 +383,7 @@ export function openBulkCloseModal() {
 		h += `<div class="pr-inline-head"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span></div>`;
 	}
 	h += `</div>`;
-	h += `<label class="field-col modal-check--spaced"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkCloseReason" class="config-input" placeholder="reason"></label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseDeleteBranch"> Delete branches after ${label.toLowerCase()}</label>`;
+	h += `<label class="field-col modal-check--spaced"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkCloseReason" class="config-input"></label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseDeleteBranch"> Delete branches after ${label.toLowerCase()}</label>`;
 	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseBg"> Run in background</label><div class="modal-row"><button class="btn" id="bulkCloseCancel">Cancel</button><button class="btn btn--destructive" id="bulkCloseDo">${label} ${selected.length} PRs</button></div></div>`;
 	box.innerHTML = h;
 	const _modalBulkClose = document.getElementById('modal');
@@ -712,8 +712,7 @@ export function renderPRsList() {
 			'</button>';
 		h += '</div>';
 	}
-	h +=
-		'<span class="bulk-hint">tick rows to bulk-merge · green gate applies</span>';
+	h += '<span class="bulk-hint">green gate applies</span>';
 	h += '</div>';
 	h += '</div>';
 	h +=
@@ -770,7 +769,7 @@ export function renderPRsList() {
 	} else {
 		window._prStatusDetails = [];
 		h +=
-			'<div class="pr-table-head"><span class="col-check"></span><button type="button" class="col-head col-num" data-sort-col="number" aria-sort="none" title="Sort by PR number">#<span class="sort-arrow"></span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><button type="button" class="col-head col-main" data-sort-col="title" aria-sort="none" title="Sort by title">PR · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none" title="Sort by status">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="updated" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><span class="col-action"></span></div>';
+			'<div class="pr-table-head"><span class="col-check"></span><button type="button" class="col-head col-num" data-sort-col="number" aria-sort="none" title="Sort by PR number">#<span class="sort-arrow"></span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><button type="button" class="col-head col-main" data-sort-col="title" aria-sort="none" title="Sort by title">PR · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="updated" aria-sort="none">Age<span class="sort-arrow"></span></button><span class="col-action"></span></div>';
 		for (const pr of all) {
 			const sel = S.bulkSelected.has(bulkKey(pr));
 			const isConflict =

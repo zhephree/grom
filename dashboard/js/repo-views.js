@@ -55,7 +55,7 @@ export function renderReposList() {
 	const d = S.overview.diagnostics;
 	if (d) {
 		if (d.detailMode && d.gaps && d.gaps.length) {
-			h += `<div class="notice notice--warn"><div class="notice-head"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Gaps — Detail without local checkout · ${d.gaps.length}</span><span class="notice-note">no local checkout found</span></div>`;
+			h += `<div class="notice notice--warn"><div class="notice-head"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Gaps — Detail without local checkout · ${d.gaps.length}</span></div>`;
 			for (const g of d.gaps) {
 				h += `<div class="notice-row"><span class="mono repo-name">${esc(g.fullName)}</span><span class="repo-meta">${esc(g.reason || 'no local checkout found')}</span><span class="repo-hint">Add in Config → Repos</span></div>`;
 			}

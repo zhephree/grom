@@ -19,7 +19,9 @@ export function skeletonFor(view) {
 		return `<div class="skel-detail" role="status" aria-label="Loading"><span class="skel-live">Loading…</span><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--meta skel-box--sm"></span><div class="skel-card" aria-hidden="true"><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--meta skel-box--sm"></span><span class="skel-box skel-box--pill"></span></div></div>`;
 	}
 	if (view === 'config') {
-		return `<div class="config-wrap"><div class="config-rail" aria-hidden="true"></div><div class="config-pane"><div class="skel-card" role="status" aria-label="Loading config"><span class="skel-live">Loading config…</span><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--meta skel-box--sm"></span></div></div></div>`;
+		// IDs must match the real layout: renderConfigRail/Section and the
+		// error path below all look up #configRail/#configPane afterwards.
+		return `<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections" aria-hidden="true"></div><div class="config-pane" id="configPane"><div class="skel-card" role="status" aria-label="Loading config"><span class="skel-live">Loading config…</span><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--meta skel-box--sm"></span></div></div></div>`;
 	}
 	return `<div class="list-wrap queue-wrap"><div class="list-card"><div class="skel-wrap" role="status" aria-label="Loading queue"><span class="skel-live">Loading…</span>${rows(7, 'skel-row')}</div></div></div>`;
 }

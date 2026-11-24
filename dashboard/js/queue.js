@@ -540,8 +540,6 @@ export function bugBulkBarHtml() {
 	).length;
 	const allFilteredSelected =
 		all.length > 0 && all.every((b) => S.bulkSelectedBugs.has(b.id));
-	const someFilteredSelected =
-		!allFilteredSelected && all.some((b) => S.bulkSelectedBugs.has(b.id));
 	let h =
 		'<div class="bulk-bar bulk-bar--queue' +
 		(selectedCount ? ' is-active' : '') +
@@ -549,8 +547,6 @@ export function bugBulkBarHtml() {
 	if (S.globalRepo)
 		h += `<button class="btn primary btn--new-issue" id="newIssueBtn">+ New issue</button>`;
 	h += `<label class="bulk-select"><input type="checkbox" id="bugBulkSelectAll" ${allFilteredSelected ? 'checked' : ''}> <span class="strong">Select all</span> <span class="bulk-meta">· ${all.length} filtered · ${filteredSelectedCount} / ${selectedCount} selected</span></label>`;
-	if (all.length)
-		h += `<span class="bulk-some">${someFilteredSelected ? 'some selected' : ''}</span>`;
 	h += '<div class="bulk-side">';
 	h += '<div class="bulk-actions">';
 	h += `<span class="bulk-count">${selectedCount} selected</span>`;
@@ -558,8 +554,7 @@ export function bugBulkBarHtml() {
 	h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
 	h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
 	h += '</div>';
-	h +=
-		'<span class="bulk-hint">tick bugs to close or reopen several at once — no deploy gate for bugs</span>';
+	h += '<span class="bulk-hint">no deploy gate for bugs</span>';
 	h += '</div>';
 	h += '</div>';
 	return h;
@@ -656,7 +651,7 @@ export function openBulkBugModal(action) {
 	if (isClose) {
 		h += `<div class="field-col"><span class="field-label">Close as</span><label class="modal-check"><input type="radio" name="bulkBugState" value="resolved" ${lastState === 'resolved' ? 'checked' : ''}> <span class="strong">Resolved</span> <span class="muted">— fixed</span></label><label class="modal-check"><input type="radio" name="bulkBugState" value="dismissed" ${lastState === 'dismissed' ? 'checked' : ''}> <span class="strong">Dismissed</span> <span class="muted">— won't fix</span></label></div>`;
 	}
-	h += `<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkBugReason" class="config-input" placeholder="reason"></label>`;
+	h += `<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkBugReason" class="config-input"></label>`;
 	if (isClose)
 		h += `<label class="modal-check"><input type="checkbox" id="bulkBugDeleteBranch"> Delete linked branch after close (only where a linked PR branch exists)</label>`;
 	h += `<label class="modal-check"><input type="checkbox" id="bulkBugBg" ${selected.length > 5 ? 'checked' : ''}> Run in background</label>`;
@@ -999,7 +994,7 @@ export function renderQueue() {
 		'<div class="list-wrap queue-wrap"><div class="list-card">' +
 		'<div class="list-head"><span class="filter-label">Queue</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><span class="ctrl-pill" id="queueSortPill">P1 → P3 · oldest</span><button class="btn btn--filter" id="filterBtn">Filter</button></div></div>' +
 		bulkBarHtml +
-		'<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none" title="Sort by status">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>' +
+		'<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>' +
 		html +
 		'</div></div>';
 	const headEl = document.getElementById('tableHead');

@@ -363,6 +363,7 @@ document.getElementById('configBtn').addEventListener('click', () => {
 	if (S.configSection === 'defaults') S.configSection = 'discovery';
 	else if (S.configSection === 'agent') S.configSection = 'automation';
 	else if (S.configSection === 'notify') S.configSection = 'notifications';
+	else if (S.configSection === 'tasks') S.configSection = 'discovery';
 	pushUrl();
 	render();
 });
