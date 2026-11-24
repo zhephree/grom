@@ -383,7 +383,7 @@
    leave snaps back) — gated to no-preference below. */
 .bug-row .row-action > :not(.is-off):not(:disabled):not(.is-busy),
 .bug-row .bulk-check {
-	opacity: 0.45;
+	opacity: 0.8;
 }
 @media (prefers-reduced-motion: no-preference) {
 	.bug-row:hover,
@@ -665,7 +665,7 @@
 .bug-row .row-bug .m {
 	font-family: var(--font-mono);
 	font-size: 11px;
-	color: var(--text-secondary);
+	color: var(--text-faint);
 }
 .bug-row .row-age .d {
 	font-size: 13px;
@@ -673,7 +673,7 @@
 	color: var(--text-primary);
 }
 .bug-row .row-age .d2 {
-	font-family: var(--font-sans);
+	font-family: var(--font-mono);
 	font-size: 11px;
 	color: var(--text-secondary);
 }

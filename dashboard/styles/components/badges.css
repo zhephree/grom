@@ -225,9 +225,9 @@
 	text-overflow: ellipsis;
 }
 .badge.st-open {
-	background: var(--gray-50);
+	background: var(--surface-raised-background);
 	border: 1px solid var(--border-default);
-	color: var(--text-muted);
+	color: var(--text-secondary);
 	white-space: nowrap;
 }
 
