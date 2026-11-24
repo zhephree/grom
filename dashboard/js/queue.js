@@ -13,7 +13,7 @@ import {
 } from './utils.js';
 import { getFilteredQueue, syncFilterPanel } from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
-import { render } from './app.js';
+import { render, renderBarMorph } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import {
 	load,
@@ -584,7 +584,7 @@ export function bindBugBulkBar() {
 	// also keeps checked/indeterminate in sync with the boxes)
 	document.getElementById('bugBulkClear')?.addEventListener('click', () => {
 		S.bulkSelectedBugs.clear();
-		render();
+		renderBarMorph();
 	});
 	document
 		.getElementById('bugBulkClose')
@@ -1026,7 +1026,7 @@ export function renderQueue() {
 		onSettle: () => {
 			// render() rebuilds the rows, so keep keyboard users on the same box
 			const label = document.activeElement?.getAttribute?.('aria-label');
-			render();
+			renderBarMorph();
 			updateChrome();
 			if (label) {
 				try {

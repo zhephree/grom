@@ -258,10 +258,17 @@
 }
 
 /* hover-reveal: same pattern as queue rows — actions appear on intent,
-   instantly (no fade window; see queue.css). */
+   instantly (no fade window; see queue.css). background eases in on
+   enter only, same :hover-transition trick as queue. */
 .pr-row .pr-action-slot > :not(.is-off):not(:disabled):not(.is-busy),
 .pr-row .bulk-check {
 	opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.pr-row:hover,
+	[data-pr-row]:hover {
+		transition: background-color 120ms ease;
+	}
 }
 .pr-row:hover .pr-action-slot > :not(.is-off):not(:disabled):not(.is-busy),
 .pr-row:focus-within

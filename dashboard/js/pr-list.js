@@ -9,7 +9,7 @@ import {
 	nextPrSort,
 } from './filters.js';
 import { pushUrl } from './router.js';
-import { render } from './app.js';
+import { render, renderBarMorph } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import {
 	load,
@@ -1010,7 +1010,7 @@ export function renderPRsList() {
 	// by attachDragSelect below (drag, shift+click, shift+arrows, keyboard)
 	document.getElementById('bulkClear')?.addEventListener('click', () => {
 		S.bulkSelected.clear();
-		render();
+		renderBarMorph();
 	});
 	document
 		.getElementById('bulkMergeBtn')
@@ -1093,7 +1093,7 @@ export function renderPRsList() {
 		onSettle: () => {
 			// render() rebuilds the rows, so keep keyboard users on the same box
 			const label = document.activeElement?.getAttribute?.('aria-label');
-			render();
+			renderBarMorph();
 			updateChrome();
 			if (label) {
 				try {

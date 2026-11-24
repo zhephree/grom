@@ -361,11 +361,19 @@
    :focus-within keeps keyboard users at full opacity; disabled controls
    stay dim. (desktop-first: row tap still navigates on touch.) */
 /* hover-reveal: rows read as content first, actions appear on intent.
-   opacity swaps instantly (no transition) — a fade window repaint-shimmers
-   in Safari and reads as a 1px bounce. */
+   opacity swaps instantly (a fade window repaint-shimmers in Safari).
+   background eases in on enter only (transition lives on :hover, so
+   leave snaps back) — gated to no-preference below. */
 .bug-row .row-action > :not(.is-off):not(:disabled):not(.is-busy),
 .bug-row .bulk-check {
 	opacity: 0.45;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.bug-row:hover,
+	[data-bug-row]:hover,
+	[data-repo-row]:hover {
+		transition: background-color 120ms ease;
+	}
 }
 .bug-row:hover .row-action > :not(.is-off):not(:disabled):not(.is-busy),
 .bug-row:focus-within .row-action > :not(.is-off):not(:disabled):not(.is-busy),

@@ -51,7 +51,7 @@ Non-goals:
 
 - Keep current hint vs actions structure. Stack both in one grid cell, flip `visibility` (never `display` mount/unmount).
 - `bulkCloseBtn` always in DOM. `openSelected.length===0` → `disabled` + dimmed, not removed. Metrics identical in all variants (pad `btn--bulk-close` to match).
-- Selection 0→N flips via the instant visibility swap — zero layout shift by construction. No nested `view-transition-name` on bulk bars: a nested size-morph group read as a bounce on selection renders. A bar-only morph transition is a possible follow-up, deliberately deferred.
+- Selection empty→active plays a one-shot rise+fade on the actions only (`renderBarMorph` in app.js adds `.is-arriving`; keyframes in skeleton.css, transform+opacity so no reflow). Fresh mounts with an already-active bar (filter keystrokes, poll refreshes) and the active→empty Clear never animate. No View Transitions involved: works in every browser, gated by `prefers-reduced-motion: no-preference`.
 
 ## 6. Edge cases / failure modes
 

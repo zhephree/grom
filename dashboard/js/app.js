@@ -54,6 +54,22 @@ function prefersReducedMotion() {
 	}
 }
 
+// A superseded transition rejects its promises — rapid clicks routinely
+// abort the in-flight one, which is fine, not an error. Quiet ready +
+// finished so only updateCallbackDone (a real render throw) stays loud.
+function quietAbort(t) {
+	try {
+		t?.ready?.then?.(
+			() => {},
+			() => {},
+		);
+		t?.finished?.then?.(
+			() => {},
+			() => {},
+		);
+	} catch {}
+}
+
 function withViewSwap(fn) {
 	// File view highlights code — a fade would flash the highlight pass.
 	if (S.view === 'file' || prefersReducedMotion()) {
@@ -63,9 +79,11 @@ function withViewSwap(fn) {
 	try {
 		const doc = typeof document !== 'undefined' ? document : null;
 		if (doc && typeof doc.startViewTransition === 'function') {
-			doc.startViewTransition(() => {
-				fn();
-			});
+			quietAbort(
+				doc.startViewTransition(() => {
+					fn();
+				}),
+			);
 			return;
 		}
 	} catch {}
@@ -97,17 +115,55 @@ export function render() {
 		S.selectedPR !== S._lastRenderPR ||
 		S.selectedBugId !== S._lastRenderBug ||
 		S.selectedRepo !== S._lastRenderRepo;
-	if (!navChanged) {
+	const paint = () => {
 		renderInner();
 		// GH #113: snapshot what the screen now shows for staleness diffing
 		noteRendered();
+		// selection tracker for renderBarMorph's empty → active flip.
+		// -1 (off-queue/prs) keeps the previous value.
+		const n = selCountForView();
+		if (n >= 0) _prevHadSel = n > 0;
+	};
+	if (!navChanged) {
+		paint();
 		return;
 	}
-	withViewSwap(() => {
-		renderInner();
-		// GH #113: snapshot what the screen now shows for staleness diffing
-		noteRendered();
-	});
+	withViewSwap(paint);
+}
+
+// Selection-only renders (bulk checkbox toggles, Clear) soften the bar's
+// empty → active flip with a one-shot arrive animation. Everything else
+// keeps using render() — filter keystrokes and poll refreshes must stay
+// instant, and fresh mounts with an already-active bar never animate.
+let _prevHadSel = false;
+
+function selCountForView() {
+	try {
+		if (S.view === 'prs') return S.bulkSelected.size;
+		if (S.view === 'queue') return S.bulkSelectedBugs.size;
+	} catch {}
+	return -1;
+}
+
+export function renderBarMorph() {
+	const hadSel = _prevHadSel === true;
+	render();
+	if (S.view !== 'queue' && S.view !== 'prs') return;
+	const bar = document.querySelector('.bulk-bar');
+	if (
+		!hadSel &&
+		bar &&
+		bar.classList.contains('is-active') &&
+		!prefersReducedMotion()
+	) {
+		bar.classList.remove('is-arriving');
+		void bar.offsetWidth;
+		bar.classList.add('is-arriving');
+		clearTimeout(window._bulkArriveTimer);
+		window._bulkArriveTimer = setTimeout(() => {
+			bar.classList.remove('is-arriving');
+		}, 320);
+	}
 }
 
 function renderInner() {

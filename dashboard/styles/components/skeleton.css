@@ -23,6 +23,11 @@
 	animation-timing-function: ease;
 }
 
+/* bulk-bar arrival: .is-arriving runs a one-shot rise+fade on the actions
+   only when the bar flips empty → active (wired by renderBarMorph). fresh
+   mounts with an already-active bar (filter keystrokes, poll refreshes)
+   never animate. transform-only, so no reflow. */
+
 /* bulk bars deliberately have no view-transition-name: they live inside
    the app-view snapshot on nav, and selection flips ride visibility
    (never display) so the bar never changes size — a nested size-morph
@@ -64,6 +69,21 @@
 	display: block;
 	font-size: 11px;
 	padding: 12px 28px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.bulk-bar.is-arriving .bulk-actions {
+		animation: bulk-arrive 140ms ease both;
+	}
+}
+
+@keyframes bulk-arrive {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 .skel-wrap {
@@ -201,8 +221,13 @@
 	.skel-box::after {
 		animation: none;
 	}
-	#app {
+	#app,
+	.bulk-bar {
 		view-transition-name: none;
+	}
+
+	.bulk-bar.is-arriving .bulk-actions {
+		animation: none;
 	}
 	::view-transition-group(*),
 	::view-transition-old(*),
@@ -218,7 +243,12 @@
 		background: CanvasText;
 		opacity: 0.15;
 	}
-	#app {
+	#app,
+	.bulk-bar {
 		view-transition-name: none;
+	}
+
+	.bulk-bar.is-arriving .bulk-actions {
+		animation: none;
 	}
 }
