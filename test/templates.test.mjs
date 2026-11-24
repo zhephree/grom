@@ -49,4 +49,9 @@ describe('templates', () => {
 		assert.equal(templates.getEffectivePrTemplate('o/r'), 'tmpl');
 		assert.equal(templates.getEffectiveIssueTemplate('o/r'), null);
 	});
+
+	it('built-in defaults mirror the no-template body sections', () => {
+		assert.match(templates.DEFAULT_PR_TEMPLATE, /## Summary[\s\S]*## Changes[\s\S]*## Testing/);
+		assert.match(templates.DEFAULT_ISSUES_TEMPLATE, /## Description[\s\S]*## Expected vs actual[\s\S]*## Repro/);
+	});
 });

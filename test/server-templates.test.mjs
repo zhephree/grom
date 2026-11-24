@@ -54,13 +54,14 @@ describe('server templates', () => {
 		try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
 	}));
 
-	it('GET missing templates returns null content', async () => {
+	it('GET includes built-in defaults alongside saved content', async () => {
 		const pr = await req('GET', '/api/templates/pr');
 		assert.equal(pr.status, 200);
 		assert.equal(pr.json.content, null);
+		assert.match(pr.json.defaultContent, /## Summary/);
 		const is = await req('GET', '/api/templates/issues');
-		assert.equal(is.status, 200);
 		assert.equal(is.json.content, null);
+		assert.match(is.json.defaultContent, /## Description/);
 	});
 
 	it('PUT then GET round-trips, empty deletes', async () => {

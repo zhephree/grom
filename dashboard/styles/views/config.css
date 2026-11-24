@@ -774,6 +774,23 @@ input.config-input {
 	grid-template-columns: 1fr 1fr;
 	margin-top: 10px;
 }
+.config__automation-stack {
+	display: grid;
+	gap: var(--config-grid-gap);
+	margin-top: 10px;
+}
+.config__tpl-preview {
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-input);
+	padding: 9px 12px;
+	margin-top: 6px;
+	min-height: 40px;
+}
+.config__tpl-preview:empty::before {
+	content: 'Nothing to preview yet';
+	color: var(--text-faint);
+	font-size: 12px;
+}
 .input--inherit {
 	border-style: dashed;
 }
@@ -842,9 +859,9 @@ details.config-card:not([open]) {
 	color: var(--text-primary);
 }
 .config-tab.active {
-	background: var(--black);
-	border-color: var(--black);
-	color: var(--white);
+	background: var(--nav-active-background);
+	border-color: var(--nav-active-background);
+	color: var(--nav-active-text-color);
 	font-weight: 700;
 }
 .config-overview {

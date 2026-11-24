@@ -31,6 +31,7 @@ export const S = {
 	configSnapshot: null,
 	configReposSearch: '',
 	configTab: 'overview',
+	automationTab: 'agents',
 	agentPresetsCache: { presets: {}, placeholders: [] },
 	lastGeneratedAt: null,
 	lastRefreshAt: null,
