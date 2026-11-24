@@ -337,6 +337,12 @@
 		padding: 12px 16px;
 	}
 }
+/* touch: row Review clears 44px without changing desktop density. */
+@media (pointer: coarse) {
+	.pr-row .pr-action-slot .btn {
+		min-height: 44px;
+	}
+}
 /* tablet cards only: meta cluster left, Review pinned right (phone keeps
    its stacked-button look from the 640 block). */
 @media (min-width: 641px) and (max-width: 1023px) {

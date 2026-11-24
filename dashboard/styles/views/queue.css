@@ -74,7 +74,12 @@
 	margin-top: 0;
 }
 .table-head .col-prio {
-	width: auto;
+	width: 20px;
+	font-size: 0;
+	justify-content: center;
+}
+.table-head .col-prio .sort-arrow {
+	font-size: 9px;
 }
 /* pr.css loads after layout.css and redefines bare .col-* widths for the
    PR table — scope the queue header back to its row widths so each header
@@ -178,6 +183,8 @@
 	display: flex;
 	justify-content: end;
 	flex-shrink: 0;
+	gap: 6px;
+	flex-wrap: nowrap;
 }
 .sec-flag {
 	display: flex;
@@ -230,6 +237,10 @@
 /* touch: the whole label is the target — clear 44px in the filter panel. */
 @media (pointer: coarse) {
 	.filter-check {
+		min-height: 44px;
+	}
+	.bug-row .row-action .btn,
+	.bug-row .row-action .btn-review {
 		min-height: 44px;
 	}
 }

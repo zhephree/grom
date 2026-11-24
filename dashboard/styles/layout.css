@@ -335,6 +335,9 @@
 	.topbar-right {
 		gap: 8px;
 	}
+	#cmdPaletteBtn {
+		display: none;
+	}
 	.queue-controls {
 		flex-wrap: wrap;
 		row-gap: 8px;
