@@ -1209,7 +1209,14 @@ export function wireConfigSection() {
 		syncAdv();
 	}
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
-		if (el.id === 'config-repos-search' || el.id === 'cfg-add-repo') return;
+		// template boxes save through their own button — keep them out of global dirty
+		if (
+			el.id === 'config-repos-search' ||
+			el.id === 'cfg-add-repo' ||
+			el.id === 'cfg-tpl-pr' ||
+			el.id === 'cfg-tpl-issues'
+		)
+			return;
 		el.addEventListener('input', markConfigDirty);
 		el.addEventListener('change', markConfigDirty);
 	});
@@ -1511,24 +1518,27 @@ export function wireConfigSection() {
 						r.json().catch(() => ({})),
 					),
 				]);
-				if (tplPr) {
+				if (tplPr && !tplPr.dataset.tplFilled) {
 					if (typeof prR.content === 'string')
 						tplPr.value = prR.content;
 					else if (typeof prR.defaultContent === 'string')
 						tplPr.value = prR.defaultContent;
+					tplPr.dataset.tplFilled = '1';
 				}
-				if (tplIssues) {
+				if (tplIssues && !tplIssues.dataset.tplFilled) {
 					if (typeof isR.content === 'string')
 						tplIssues.value = isR.content;
 					else if (typeof isR.defaultContent === 'string')
 						tplIssues.value = isR.defaultContent;
+					tplIssues.dataset.tplFilled = '1';
 				}
 				renderTplPreview();
 			} catch {}
 		})();
+		// no stopPropagation here: at-target capture listeners run first in
+		// Chrome and swallow same-node input listeners (preview would go dead)
 		[tplPr, tplIssues].forEach((el) => {
 			if (!el) return;
-			el.addEventListener('input', (e) => e.stopPropagation(), true);
 			el.addEventListener('input', renderTplPreview);
 		});
 		document
