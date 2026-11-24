@@ -12,6 +12,8 @@ import {
 	parseStatusFromLabels,
 	statusLabelFor,
 	otherStatusLabels,
+	AGENT_LABEL,
+	claimedByAgentFromLabels,
 } from '../lib/issues/status.mjs';
 import { getIssueStore } from '../lib/issues/store.mjs';
 import { readOverlay, writeOverlay, clearOverlay, resolveScmStatus } from '../lib/issues/overlay.mjs';
@@ -119,5 +121,54 @@ describe('issue statuses', () => {
 		store.closeIssue(b.id, { state: 'resolved' });
 		assert.equal(store.getIssue(b.id).status, 'resolved');
 		assert.ok(store.getIssue(b.id).closedAt);
+	});
+
+	it('agent claim: label parse, overlay round-trip, resolve precedence', () => {
+		assert.equal(AGENT_LABEL, 'agent');
+		assert.equal(claimedByAgentFromLabels(['agent']), true);
+		assert.equal(claimedByAgentFromLabels(['Agent']), true);
+		assert.equal(claimedByAgentFromLabels([{ name: 'agent' }]), true);
+		assert.equal(claimedByAgentFromLabels(['bug', 'status:in_progress']), false);
+		assert.equal(claimedByAgentFromLabels(null), false);
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-agent-'));
+		// overlay persists the flag beside the status
+		writeOverlay('a/b', 'gh-1', 'in_progress', { dataHome: tmp, claimedByAgent: true });
+		assert.equal(readOverlay('a/b', 'gh-1', { dataHome: tmp }).claimedByAgent, true);
+		writeOverlay('a/b', 'gh-1', 'in_progress', { dataHome: tmp });
+		assert.equal(readOverlay('a/b', 'gh-1', { dataHome: tmp }).claimedByAgent, false);
+		// resolve: labels win, else overlay; terminals never carry the claim
+		assert.equal(resolveScmStatus('a/b', 'gh-9', { status: 'open', labels: ['agent'] }).claimedByAgent, true);
+		writeOverlay('a/b', 'gh-9', 'in_progress', { dataHome: tmp, claimedByAgent: true });
+		assert.equal(resolveScmStatus('a/b', 'gh-9', { status: 'open', labels: ['bug'], dataHome: tmp }).claimedByAgent, true);
+		assert.equal(resolveScmStatus('a/b', 'gh-9', { status: 'open', labels: ['bug'], dataHome: tmp }).status, 'in_progress');
+		writeOverlay('a/b', 'gh-9', 'dismissed', { dataHome: tmp, claimedByAgent: true });
+		const term = resolveScmStatus('a/b', 'gh-9', { status: 'closed', labels: [], dataHome: tmp });
+		assert.equal(term.status, 'dismissed');
+		assert.equal(term.claimedByAgent, false);
+	});
+
+	it('store: claimedByAgent set on in_progress, cleared on exit', () => {
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-agent-store-'));
+		const store = getIssueStore('acme/app', { dataHome: tmp });
+		const a = store.createIssue({ title: 't' });
+		assert.equal(a.claimedByAgent ?? false, false);
+		store.updateIssue(a.id, { status: 'in_progress', claimedByAgent: true });
+		assert.equal(store.getIssue(a.id).claimedByAgent, true);
+		store.updateIssue(a.id, { claimedByAgent: false });
+		assert.equal(store.getIssue(a.id).claimedByAgent, false);
+		store.updateIssue(a.id, { claimedByAgent: true });
+		// any status away from in_progress drops the claim
+		store.updateIssue(a.id, { status: 'blocked' });
+		assert.equal(store.getIssue(a.id).claimedByAgent, false);
+		store.updateIssue(a.id, { status: 'in_progress', claimedByAgent: true });
+		store.updateIssue(a.id, { status: 'resolved' });
+		assert.equal(store.getIssue(a.id).claimedByAgent, false);
+		// close/reopen clear it too
+		store.updateIssue(a.id, { status: 'in_progress', claimedByAgent: true });
+		store.closeIssue(a.id, { state: 'resolved' });
+		assert.equal(store.getIssue(a.id).claimedByAgent, false);
+		store.reopenIssue(a.id);
+		assert.equal(store.getIssue(a.id).status, 'open');
+		assert.equal(store.getIssue(a.id).claimedByAgent, false);
 	});
 });

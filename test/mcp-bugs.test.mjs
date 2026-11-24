@@ -20,6 +20,12 @@ describe('mcp bugs validation', () => {
 		await assert.rejects(() => updateBug({ repo: 'a/b', id: 'gh-1' }, { config }), /at least one/);
 		await assert.rejects(() => commentBug({ repo: 'a/b', id: 'gh-1', body: '' }, { config }), /1\.\.20000/);
 		await assert.rejects(() => closeBug({ repo: 'a/b', id: 'gh-1', state: 'x' }, { config }), /resolved\|dismissed/);
+		// agent flag alone is a valid claim patch (validation level only —
+		// the handler would then call the provider)
+		const { validateArgs } = await import('../lib/mcp/protocol.mjs');
+		const { getTool } = await import('../lib/mcp/registry.mjs');
+		validateArgs(getTool('update_bug').inputSchema, { repo: 'a/b', id: 'gh-1', status: 'in_progress', agent: true });
+		assert.throws(() => validateArgs(getTool('update_bug').inputSchema, { repo: 'a/b', id: 'gh-1', status: 'in_progress', agent: 'yes' }));
 	});
 
 	it('scan ids are read-only neutral', async () => {

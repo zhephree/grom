@@ -87,4 +87,59 @@ describe('provider status updates', () => {
 		assert.equal(out._overlayFallback, true);
 		assert.equal(readOverlay('acme/app', 'bug_x', { dataHome: tmp }).status, 'in_progress');
 	});
+
+	it('agent claim rides the agent label on hosted trackers (dryRun)', async () => {
+		const { GithubBugs } = await import('../lib/bugs/github.mjs');
+		const gh = new GithubBugs({ repo: 'o/r' });
+		const claim = await gh.updateBug('o/r', 'gh-7', { status: 'in_progress', claimedByAgent: true }, { dryRun: true });
+		assert.match(claim.cmd, /--add-label agent/);
+		assert.equal(claim.claimedByAgent, true);
+		// status transition without the flag clears a stale claim
+		const move = await gh.updateBug('o/r', 'gh-7', { status: 'blocked' }, { dryRun: true });
+		assert.match(move.cmd, /--remove-label agent/);
+		const explicit = await gh.updateBug('o/r', 'gh-7', { status: 'in_progress', claimedByAgent: false }, { dryRun: true });
+		assert.match(explicit.cmd, /--remove-label agent/);
+		const terminal = await gh.updateBug('o/r', 'gh-7', { status: 'resolved' }, { dryRun: true });
+		assert.equal(terminal.claimedByAgent, false);
+		// non-boolean claimedByAgent is ignored (MCP schema + server coerce to boolean upstream);
+		// a status transition still clears a stale claim
+		const sloppy = await gh.updateBug('o/r', 'gh-7', { status: 'in_progress', claimedByAgent: 'yes' }, { dryRun: true });
+		assert.match(sloppy.cmd, /--remove-label agent/);
+		assert.equal(sloppy.claimedByAgent, false);
+
+		const { GitlabBugs } = await import('../lib/bugs/gitlab.mjs');
+		const gl = new GitlabBugs({ repo: 'o/r' });
+		const gclaim = await gl.updateBug('o/r', 'gl-9', { status: 'in_progress', claimedByAgent: true }, { dryRun: true });
+		assert.match(gclaim.cmd, /--label agent/);
+		const gmove = await gl.updateBug('o/r', 'gl-9', { status: 'blocked' }, { dryRun: true });
+		assert.match(gmove.cmd, /--unlabel agent/);
+
+		const { ForgejoBugs } = await import('../lib/bugs/forgejo.mjs');
+		const fj = new ForgejoBugs({ repo: 'o/r' });
+		const fclaim = await fj.updateBug('o/r', 'forgejo-3', { status: 'in_progress', claimedByAgent: true }, { dryRun: true });
+		assert.equal(fclaim.agent, 'add');
+		const fmove = await fj.updateBug('o/r', 'forgejo-3', { status: 'blocked' }, { dryRun: true });
+		assert.equal(fmove.agent, 'remove');
+		const fkeep = await fj.updateBug('o/r', 'forgejo-3', { title: 't' }, { dryRun: true });
+		assert.equal(fkeep.agent, 'keep');
+
+		const { DetailBugs } = await import('../lib/bugs/detail.mjs');
+		const d2 = new DetailBugs({ repo: 'o/r' });
+		const dclaim = await d2.updateBug('o/r', 'bug_abc', { status: 'in_progress', claimedByAgent: true }, { dryRun: true });
+		assert.equal(dclaim.claimedByAgent, true);
+	});
+
+	it('grom provider persists the agent flag end to end', async () => {
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-agent-prov-'));
+		const { GromBugs } = await import('../lib/bugs/grom.mjs');
+		const p = new GromBugs({ config: {}, repo: 'acme/app' });
+		const created = await p.createBug('acme/app', { title: 't' }, { dataHome: tmp });
+		assert.equal(created.claimedByAgent ?? false, false);
+		const claimed = await p.updateBug('acme/app', created.id, { status: 'in_progress', claimedByAgent: true }, { dataHome: tmp });
+		assert.equal(claimed.claimedByAgent, true);
+		assert.equal((await p.getBug('acme/app', created.id, { dataHome: tmp })).claimedByAgent, true);
+		assert.ok((await p.listBugs('acme/app', { dataHome: tmp })).some(b => b.id === created.id && b.claimedByAgent === true));
+		const moved = await p.updateBug('acme/app', created.id, { status: 'blocked' }, { dataHome: tmp });
+		assert.equal(moved.claimedByAgent ?? false, false);
+	});
 });

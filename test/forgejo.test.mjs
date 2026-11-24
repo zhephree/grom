@@ -92,19 +92,30 @@ describe('forgejo close routing (regression: forgejo ids must not fall through t
 
   it('real close PATCHes state=closed via the forgejo api', async () => {
     const origFetch = global.fetch;
-    let seen = null;
+    const seen = [];
     global.fetch = async (url, opts = {}) => {
-      seen = { url, opts };
-      return { ok: true, json: async () => ({ id: 42, state: 'closed' }) };
+      seen.push({ url, opts });
+      const u = String(url);
+      if (u.includes('/labels')) {
+        if (opts && opts.method === 'PUT') return { ok: true, json: async () => ({}) };
+        return { ok: true, json: async () => [{ id: 7, name: 'agent' }, { id: 1, name: 'bug' }] };
+      }
+      if (opts && opts.method === 'PATCH') return { ok: true, json: async () => ({ id: 42, state: 'closed' }) };
+      return { ok: true, json: async () => ({ id: 42, state: 'open', labels: [{ name: 'agent' }, { name: 'bug' }] }) };
     };
     try {
       const { closeBugAndIssues } = await import('../lib/close.mjs');
       const res = await closeBugAndIssues('forgejo-42', 'resolved', { config: forgejoConfig, repo: 'o/r' });
       assert.equal(res.source, 'forgejo');
-      assert.ok(seen.url.includes('/api/v1/repos/o/r/issues/42'), `unexpected url: ${seen.url}`);
-      assert.equal(seen.opts.method, 'PATCH');
-      assert.ok(String(seen.opts.body).includes('"closed"'), `unexpected body: ${seen.opts.body}`);
+      const patch = seen.find((s) => s.opts && s.opts.method === 'PATCH');
+      assert.ok(patch, 'expected a PATCH close call');
+      assert.ok(patch.url.includes('/api/v1/repos/o/r/issues/42'), `unexpected url: ${patch.url}`);
+      assert.ok(String(patch.opts.body).includes('"closed"'), `unexpected body: ${patch.opts.body}`);
       assert.equal(res.forgejoResult.closed, true);
+      // closing drops the agent claim: label set rewritten without it
+      const put = seen.find((s) => s.opts && s.opts.method === 'PUT' && String(s.url).includes('/issues/42/labels'));
+      assert.ok(put, 'expected agent-label cleanup call');
+      assert.deepEqual(JSON.parse(String(put.opts.body)).labels, [1]);
     } finally {
       global.fetch = origFetch;
     }
