@@ -84,6 +84,7 @@ function goConfig(section) {
 	S.configSection = section;
 	S.configRepo = null;
 	S.configTab = 'overview';
+	if (section === 'automation') S.automationTab = 'agents';
 	pushUrl();
 	render();
 }
