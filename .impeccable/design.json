@@ -1,0 +1,291 @@
+{
+	"schemaVersion": 2,
+	"generatedAt": "2026-11-24T00:00:00.000Z",
+	"title": "Design System: grom",
+	"extensions": {
+		"colorMeta": {
+			"ink": {
+				"role": "primary",
+				"displayName": "Ink",
+				"canonical": "#111111",
+				"tonalRamp": [
+					"oklch(0.15 0 0)",
+					"oklch(0.25 0 0)",
+					"oklch(0.35 0 0)",
+					"oklch(0.45 0 0)",
+					"oklch(0.55 0 0)",
+					"oklch(0.70 0 0)",
+					"oklch(0.85 0 0)",
+					"oklch(0.95 0 0)"
+				]
+			},
+			"paper": {
+				"role": "neutral",
+				"displayName": "Paper",
+				"canonical": "#ffffff",
+				"tonalRamp": [
+					"oklch(0.20 0 0)",
+					"oklch(0.32 0 0)",
+					"oklch(0.44 0 0)",
+					"oklch(0.56 0 0)",
+					"oklch(0.68 0 0)",
+					"oklch(0.80 0 0)",
+					"oklch(0.90 0 0)",
+					"oklch(0.98 0 0)"
+				]
+			},
+			"signal-blue": {
+				"role": "secondary",
+				"displayName": "Signal Blue",
+				"canonical": "#2563eb",
+				"tonalRamp": [
+					"oklch(0.25 0.09 262)",
+					"oklch(0.35 0.12 262)",
+					"oklch(0.45 0.15 262)",
+					"oklch(0.55 0.18 262)",
+					"oklch(0.62 0.19 262)",
+					"oklch(0.75 0.13 262)",
+					"oklch(0.87 0.07 262)",
+					"oklch(0.95 0.03 262)"
+				]
+			},
+			"alert-red": {
+				"role": "tertiary",
+				"displayName": "Alert Red",
+				"canonical": "#dc2626",
+				"tonalRamp": [
+					"oklch(0.25 0.09 25)",
+					"oklch(0.35 0.13 25)",
+					"oklch(0.45 0.17 25)",
+					"oklch(0.55 0.20 25)",
+					"oklch(0.63 0.21 25)",
+					"oklch(0.75 0.14 25)",
+					"oklch(0.87 0.07 25)",
+					"oklch(0.95 0.03 25)"
+				]
+			},
+			"caution-amber": {
+				"role": "tertiary",
+				"displayName": "Caution Amber",
+				"canonical": "#f59e0b",
+				"tonalRamp": [
+					"oklch(0.28 0.07 70)",
+					"oklch(0.38 0.09 70)",
+					"oklch(0.48 0.11 70)",
+					"oklch(0.58 0.13 70)",
+					"oklch(0.68 0.14 70)",
+					"oklch(0.80 0.11 70)",
+					"oklch(0.90 0.07 70)",
+					"oklch(0.96 0.04 70)"
+				]
+			},
+			"ok-green": {
+				"role": "tertiary",
+				"displayName": "Ok Green",
+				"canonical": "#059669",
+				"tonalRamp": [
+					"oklch(0.25 0.06 155)",
+					"oklch(0.35 0.08 155)",
+					"oklch(0.45 0.10 155)",
+					"oklch(0.55 0.12 155)",
+					"oklch(0.65 0.13 155)",
+					"oklch(0.78 0.10 155)",
+					"oklch(0.88 0.06 155)",
+					"oklch(0.95 0.03 155)"
+				]
+			},
+			"progress-violet": {
+				"role": "tertiary",
+				"displayName": "Progress Violet",
+				"canonical": "#7c3aed",
+				"tonalRamp": [
+					"oklch(0.25 0.09 293)",
+					"oklch(0.35 0.13 293)",
+					"oklch(0.45 0.17 293)",
+					"oklch(0.55 0.20 293)",
+					"oklch(0.63 0.21 293)",
+					"oklch(0.75 0.14 293)",
+					"oklch(0.87 0.07 293)",
+					"oklch(0.95 0.03 293)"
+				]
+			}
+		},
+		"typographyMeta": {
+			"display": {
+				"displayName": "Display",
+				"purpose": "Bug and PR detail page titles only."
+			},
+			"headline": {
+				"displayName": "Headline",
+				"purpose": "Rendered markdown h1 and config section titles."
+			},
+			"title": {
+				"displayName": "Title",
+				"purpose": "Row titles in list views, card headings."
+			},
+			"body": {
+				"displayName": "Body",
+				"purpose": "UI prose and rendered markdown; the dashboard lives at 10–13px."
+			},
+			"label": {
+				"displayName": "Label",
+				"purpose": "Uppercase table column heads, field labels, control captions."
+			},
+			"mono-id": {
+				"displayName": "Mono ID",
+				"purpose": "Issue IDs, branch names, SHAs, timestamps, literal config values."
+			}
+		},
+		"shadows": [
+			{
+				"name": "control-rest-primary",
+				"value": "0 1px 2px rgba(0,0,0,0.15), 0 4px 12px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.14)",
+				"purpose": "Primary/CTA buttons at rest — layered drop plus inset top highlight."
+			},
+			{
+				"name": "control-rest-secondary",
+				"value": "0 1px 2px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.95)",
+				"purpose": "Secondary buttons and selects at rest — softer, because they're paper."
+			},
+			{
+				"name": "control-press",
+				"value": "inset 0 2px 4px rgba(0,0,0,0.18)",
+				"purpose": "The :active state on any dimensional control, paired with translateY(1px)."
+			},
+			{
+				"name": "overlay",
+				"value": "0 8px 24px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.08)",
+				"purpose": "Modal boxes and the floating task bar."
+			}
+		],
+		"motion": [
+			{
+				"name": "ease-standard",
+				"value": "120ms ease",
+				"purpose": "Default for all control state transitions (background, border, color, shadow)."
+			},
+			{
+				"name": "drawer-ease",
+				"value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+				"purpose": "Modal drawer expand/collapse; max-height 260ms, transform 300ms, opacity 160ms."
+			},
+			{
+				"name": "pr-gen-glow",
+				"value": "1.6s ease-in-out infinite",
+				"purpose": "Violet→blue border/ring pulse while AI generates PR/issue text."
+			},
+			{
+				"name": "refresh-sweep",
+				"value": "60s linear forwards",
+				"purpose": "Conic-gradient countdown ring sweep on the refresh button; matches REFRESH_INTERVAL_MS."
+			}
+		],
+		"breakpoints": [
+			{ "name": "rail-stack", "value": "980px" },
+			{ "name": "wrap", "value": "640px" },
+			{ "name": "trim-gutters", "value": "375px" }
+		]
+	},
+	"components": [
+		{
+			"name": "Primary Button",
+			"kind": "button",
+			"refersTo": "button-primary",
+			"description": "Ink CTA — the one filled action per region; 12px machined press.",
+			"html": "<button class=\"ds-btn-primary\">Merge</button>",
+			"css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font: 600 13px 'Space Grotesk', system-ui, sans-serif; color: #ffffff; background: linear-gradient(to bottom, rgba(255,255,255,0.12), rgba(0,0,0,0.07)), #111111; border: 1px solid #000000; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.15), 0 4px 12px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.14); cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background 120ms ease; } .ds-btn-primary:hover { background: linear-gradient(to bottom, rgba(255,255,255,0.12), rgba(0,0,0,0.07)), #222222; border-color: #000000; box-shadow: 0 1px 2px rgba(0,0,0,0.16), 0 6px 16px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.14); } .ds-btn-primary:active { transform: translateY(1px); box-shadow: inset 0 2px 4px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.06); } .ds-btn-primary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+		},
+		{
+			"name": "Secondary Button",
+			"kind": "button",
+			"refersTo": "button-secondary",
+			"description": "Paper-family default button; softer shadow, same 1px press.",
+			"html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+			"css": ".ds-btn-secondary { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font: 600 13px 'Space Grotesk', system-ui, sans-serif; color: #111111; background: linear-gradient(to bottom, #ffffff, #f9fafb), #ffffff; border: 1px solid #d6d9dd; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.95); cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background 120ms ease; } .ds-btn-secondary:hover { background: linear-gradient(to bottom, #ffffff, #f9fafb), #f9fafb; border-color: #c8ccd2; box-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 3px 10px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.95); } .ds-btn-secondary:active { transform: translateY(1px); box-shadow: inset 0 1.5px 3px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.55); } .ds-btn-secondary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+		},
+		{
+			"name": "Danger Button",
+			"kind": "button",
+			"refersTo": "button-danger",
+			"description": "Alert-red destructive action — saturation allowed because it's small and consequential.",
+			"html": "<button class=\"ds-btn-danger\">Close bug</button>",
+			"css": ".ds-btn-danger { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font: 600 13px 'Space Grotesk', system-ui, sans-serif; color: #ffffff; background: linear-gradient(to bottom, rgba(255,255,255,0.12), rgba(0,0,0,0.08)), #dc2626; border: 1px solid #c01d1d; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.16), 0 4px 12px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.16); cursor: pointer; transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease, background 120ms ease; } .ds-btn-danger:hover { background: linear-gradient(to bottom, rgba(255,255,255,0.12), rgba(0,0,0,0.08)), #c81e1e; box-shadow: 0 1px 2px rgba(0,0,0,0.16), 0 6px 16px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.16); } .ds-btn-danger:active { transform: translateY(1px); box-shadow: inset 0 2px 4px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.08); } .ds-btn-danger:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+		},
+		{
+			"name": "Text Input",
+			"kind": "input",
+			"refersTo": "input",
+			"description": "8px-radius paper field; mono for literal values, global blue focus ring.",
+			"html": "<input class=\"ds-input\" value=\"~/tools/grom\" aria-label=\"Path\">",
+			"css": ".ds-input { width: 100%; padding: 9px 12px; font: 400 13px 'JetBrains Mono', monospace; color: #111111; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; box-sizing: border-box; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input:hover { border-color: #d1d5db; } .ds-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(17,17,17,0.08); } .ds-input:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+		},
+		{
+			"name": "Nav Pill",
+			"kind": "nav",
+			"refersTo": "nav-pill-active",
+			"description": "Topbar navigation; active state is an ink pill with paper text.",
+			"html": "<nav class=\"ds-nav\"><button class=\"ds-nav-pill is-active\">Queue</button><button class=\"ds-nav-pill\">PRs</button></nav>",
+			"css": ".ds-nav { display: flex; gap: 4px; } .ds-nav-pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; font: 600 13px 'Space Grotesk', system-ui, sans-serif; color: #4b5563; background: transparent; border: 1px solid transparent; border-radius: 999px; cursor: pointer; transition: background 120ms ease, color 120ms ease; } .ds-nav-pill:hover { color: #111111; } .ds-nav-pill.is-active { background: #111111; color: #ffffff; } .ds-nav-pill:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }"
+		},
+		{
+			"name": "Priority Badge",
+			"kind": "chip",
+			"refersTo": "badge-p1",
+			"description": "6px-radius priority tag — P1 alert-red, P2 ink, P3 amber wash.",
+			"html": "<span class=\"ds-badge-p1\">P1</span> <span class=\"ds-badge-p3\">P3</span>",
+			"css": ".ds-badge-p1, .ds-badge-p3 { display: inline-block; text-align: center; font: 700 11px 'Space Grotesk', system-ui, sans-serif; letter-spacing: 0.04em; border-radius: 6px; padding: 4px 8px; } .ds-badge-p1 { background: #dc2626; color: #ffffff; } .ds-badge-p3 { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }"
+		},
+		{
+			"name": "Status Chip",
+			"kind": "chip",
+			"refersTo": "badge-p3",
+			"description": "Pill-shaped issue status — wash + border + deep text; the in-progress agent spinner rides inline.",
+			"html": "<span class=\"ds-status-chip\">in review</span> <span class=\"ds-status-chip is-agent\">in progress</span>",
+			"css": ".ds-status-chip { display: inline-flex; align-items: center; white-space: nowrap; font: 600 10px 'Space Grotesk', system-ui, sans-serif; letter-spacing: 0.03em; line-height: 14px; padding: 2px 7px; border-radius: 999px; background: #f5f3ff; border: 1px solid #ddd6fe; color: #4c1d95; } .ds-status-chip.is-agent { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }"
+		},
+		{
+			"name": "Card",
+			"kind": "card",
+			"refersTo": "card",
+			"description": "Flat 14px container — hairline border, no shadow at rest, split by an inner header rule.",
+			"html": "<section class=\"ds-card\"><header class=\"ds-card-h\"><h3>Deploy</h3></header><div class=\"ds-card-b\">live · 4f2a1c</div></section>",
+			"css": ".ds-card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 14px; overflow: hidden; font-family: 'Space Grotesk', system-ui, sans-serif; color: #111111; } .ds-card-h { padding: 12px 14px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; gap: 10px; } .ds-card-h h3 { margin: 0; font-size: 13px; font-weight: 700; } .ds-card-b { padding: 14px; font-size: 13px; color: #374151; }"
+		}
+	],
+	"narrative": {
+		"northStar": "The Dispatch Board",
+		"overview": "grom's dashboard is a dispatch board: everything passes through one surface, ranked and routed. Density is the feature, not a compromise — fixed-width columns, mono issue IDs, 11–13px type, rows separated by hairlines instead of floating as cards. Color is spent only where it carries meaning: priority, status, failure, focus. The base is achromatic (ink on paper), and near-black is the action color, so emphasis never has to compete with hue.\n\nThe second half of the system is how controls feel. Buttons, selects, and switches are machined and pressable: a top-to-bottom gradient, an inset highlight along the upper edge, a border darkened a few percent, and a 1px press on `:active`. Structure around them stays flat — surfaces separate with 1px hairlines and tonal steps, and a shadow always means either an interactive control or a floating layer, never decoration.\n\nThe confirmed anti-reference is marketing-dashboard polish: hero gradients, decorative charts, and spacious card grids that push the queue below the fold. Dark mode is first-class, not an afterthought — every fixed light wash ships with a paired dark override in the same change.",
+		"keyCharacteristics": [
+			"Achromatic base — ink (`#111111`) on paper (`#ffffff`); hue appears only as state",
+			"Dense information design — 11–13px type, fixed-width table columns, hairline separators",
+			"Semantic washes — pale fill + matching border + deepened text for status; full-saturation fills only on small badges",
+			"Flat structure, lifted controls — cards and rows are shadowless at rest",
+			"Machined controls — gradient fill, inset top highlight, 1px press",
+			"Light and dark are equal citizens — paired overrides, hand-tuned dark washes",
+			"Space Grotesk for all UI prose; JetBrains Mono strictly for IDs, code, SHAs, timestamps"
+		],
+		"rules": [
+			{ "name": "The Ink Rule", "body": "Near-black is grom's accent. When a control needs emphasis it goes ink-on-paper before it goes colored; hue is spent only on state the user must act on.", "section": "colors" },
+			{ "name": "The Wash Rule", "body": "Status color appears as a pale wash + matching 1px border + deepened text. Full-saturation fills are permitted only on small badges (P1, conflict, blocked) where the small area earns them.", "section": "colors" },
+			{ "name": "The Mono Rule", "body": "Mono carries IDs, code, SHAs, timestamps, and literal config values — never body copy, captions, or headings.", "section": "typography" },
+			{ "name": "The Flat-By-Default Rule", "body": "Cards and rows are flat at rest. A shadow means either an interactive control or a floating layer — never decoration.", "section": "elevation" }
+		],
+		"dos": [
+			"**Do** keep the base achromatic — ink on paper — and reach for hue only for state, focus, or links.",
+			"**Do** keep lists dense: 11–13px type, fixed column widths, hairline separators, rows over cards.",
+			"**Do** pair every fixed light wash with a `:root[data-theme='dark']` override in the same change.",
+			"**Do** reserve shadows for controls and floating layers; separate structure with 1px borders and tonal steps.",
+			"**Do** use JetBrains Mono for IDs, SHAs, timestamps, code, and literal config values only.",
+			"**Do** honor `prefers-reduced-motion` and `forced-colors` — existing components already carry these patterns; match them.",
+			"**Do** use the single global focus ring: 2px signal-blue outline, 2px offset."
+		],
+		"donts": [
+			"**Don't** add hero sections, decorative gradients, or chart garnish — marketing-dashboard polish is the anti-reference.",
+			"**Don't** flood large surfaces with saturated color; washes + borders carry status, saturation is for small badges.",
+			"**Don't** set body copy, captions, or headings in mono.",
+			"**Don't** invent a per-component focus treatment or a second accent hue.",
+			"**Don't** write raw hex or inline styles in component files — semantic tokens from `tokens.css` only.",
+			"**Don't** add a shadow to a card or row at rest."
+		]
+	}
+}
