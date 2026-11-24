@@ -1072,3 +1072,15 @@ details.config-card > summary:hover {
 	margin-top: 2px;
 	overflow-wrap: anywhere;
 }
+
+/* touch: config tabs are the whole navigation on tablet — clear 44px. */
+@media (pointer: coarse) {
+	.config-rail-item {
+		min-height: 44px;
+	}
+	.config-tab {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+	}
+}

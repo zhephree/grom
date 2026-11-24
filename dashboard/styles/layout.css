@@ -2,6 +2,10 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	/* content-driven wrap: the action cluster wraps to its own line when a
+	   single row can't hold it — never clipped, at any width. */
+	flex-wrap: wrap;
+	row-gap: 8px;
 	padding: 14px 28px;
 	border-bottom: 1px solid var(--border-soft);
 	background: var(--surface-background);
@@ -14,11 +18,15 @@
 .topbar-left {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
+	row-gap: 8px;
 	gap: 18px;
 }
 .topbar-right {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
+	row-gap: 8px;
 	gap: 12px;
 }
 .brand {
@@ -293,19 +301,38 @@
 	display: none;
 }
 
-/* Phase 2 — responsive: wrap instead of scroll. 640px tablet gate,
+/* tablet band (641–1023): tighten the header so brand + nav + repo select
+   hold one line and the action cluster wraps cleanly below instead of
+   clipping — same wrap, tighter gaps than desktop. */
+@media (max-width: 1023px) {
+	.topbar {
+		padding: 12px 20px;
+	}
+	.topbar-left {
+		gap: 12px;
+	}
+	.topbar-right {
+		gap: 8px;
+	}
+	.repo-select {
+		max-width: 200px;
+	}
+}
+/* touch: primary controls clear 44px without changing desktop density. */
+@media (pointer: coarse) {
+	.nav-pill {
+		min-height: 44px;
+	}
+}
+/* Phase 2 — responsive: wrap instead of scroll. 640px phone gate,
    375px phone trims side padding to the mobile token. */
 @media (max-width: 640px) {
 	.topbar {
-		flex-wrap: wrap;
-		row-gap: 8px;
 		min-height: 0;
 		padding: 10px 16px;
 	}
 	.topbar-left,
 	.topbar-right {
-		flex-wrap: wrap;
-		row-gap: 8px;
 		gap: 8px;
 	}
 	.queue-controls {

@@ -182,3 +182,24 @@ export function showToast(msg, ms = 2500) {
 	clearTimeout(el._t);
 	el._t = setTimeout(() => el.classList.remove('is-visible'), ms);
 }
+
+// The topbar wraps its action cluster to its own line when one row can't
+// hold it, so its real height varies with viewport and counts. Every
+// sticky offset keys off --header-height — track the actual box or
+// sticky heads tuck under the taller header. The observer is held at
+// module scope: an unreferenced ResizeObserver can be GC'd before the
+// nav counts land and re-wrap the bar.
+let _headerRO = null;
+export function observeHeaderHeight() {
+	const topbar = document.querySelector('.topbar');
+	if (!topbar || typeof ResizeObserver === 'undefined') return;
+	const sync = () =>
+		document.documentElement.style.setProperty(
+			'--header-height',
+			`${topbar.offsetHeight}px`,
+		);
+	if (_headerRO) _headerRO.disconnect();
+	_headerRO = new ResizeObserver(sync);
+	_headerRO.observe(topbar);
+	sync();
+}

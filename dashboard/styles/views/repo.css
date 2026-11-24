@@ -132,6 +132,12 @@
 .repo-row:focus-within .btn--open {
 	opacity: 1;
 }
+/* touch: no hover intent to reveal on — the Open button rests full opacity. */
+@media (hover: none) {
+	.repo-row .btn--open {
+		opacity: 1;
+	}
+}
 
 /* Phase 2 — repo rows collapse to name-over-meta below the tablet gate;
    the absolute path truncates instead of forcing scroll. */

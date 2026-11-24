@@ -13,7 +13,7 @@ import {
 	syncGlobalRepoFromLocation,
 	topBug,
 } from './repo-focus.js';
-import { updateChrome, showToast } from './chrome.js';
+import { updateChrome, showToast, observeHeaderHeight } from './chrome.js';
 import { renderQueue } from './queue.js';
 import { renderPRsList } from './pr-list.js';
 import { renderPR, clearPrDetailPolls } from './pr-detail.js';
@@ -461,6 +461,7 @@ if (S.pendingGlobalRepo) setGlobalRepo(S.pendingGlobalRepo); // seed focus + fil
 replaceUrl();
 render();
 setupDockObservers();
+observeHeaderHeight();
 load();
 refreshAutofixRunning();
 refreshTasks();

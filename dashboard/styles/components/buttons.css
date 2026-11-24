@@ -182,3 +182,17 @@
 		animation: none;
 	}
 }
+
+/* touch: primary controls clear the 44px target without changing desktop
+   density. size-modified minis stay compact — they sit inside rows and
+   panels whose own hit zones already carry the target. */
+@media (pointer: coarse) {
+	.btn:not(.btn--tiny):not(.btn--mini) {
+		min-height: 44px;
+	}
+	.btn-review {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+}
