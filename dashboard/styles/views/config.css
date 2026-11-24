@@ -842,9 +842,9 @@ details.config-card:not([open]) {
 	color: var(--text-primary);
 }
 .config-tab.active {
-	background: var(--black);
-	border-color: var(--black);
-	color: var(--white);
+	background: var(--nav-active-background);
+	border-color: var(--nav-active-background);
+	color: var(--nav-active-text-color);
 	font-weight: 700;
 }
 .config-overview {
