@@ -237,6 +237,9 @@
 	color: var(--blue-600);
 	white-space: nowrap;
 }
+.badge.st-in_progress.is-agent grom-rattle {
+	margin-right: 4px;
+}
 
 .badge.st-blocked {
 	background: var(--red-600);

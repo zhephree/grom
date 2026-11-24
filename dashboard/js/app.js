@@ -1,4 +1,5 @@
 // app.js — entry: render() dispatch, global wiring, boot (GH #115: split from dashboard/index.html).
+import './rattle.js';
 import { S, $app } from './state.js';
 import {
 	parseUrl,

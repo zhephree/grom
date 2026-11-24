@@ -89,13 +89,25 @@ const SCAN_STATUS_LABEL = {
 	promoted: 'Promoted',
 	'pr-open': 'PR open',
 };
-export function statusBadge(status) {
+export function statusBadge(status, bug) {
 	const raw = String(status ?? '')
 		.trim()
 		.toLowerCase();
 	if (SCAN_STATUS_LABEL[raw])
 		return `<span class="badge st-${raw.replace(/-/g, '')}">${SCAN_STATUS_LABEL[raw]}</span>`;
 	const n = normStatus(status);
+	const agent =
+		bug != null &&
+		(bug.claimedByAgent === true ||
+			(Array.isArray(bug.labels) &&
+				bug.labels.some(
+					(l) =>
+						String(typeof l === 'string' ? l : l?.name || '')
+							.trim()
+							.toLowerCase() === 'agent',
+				)));
+	if (n === 'in_progress' && agent)
+		return `<span class="badge st-in_progress is-agent" title="Agent working"><grom-rattle preset="dots" aria-hidden="true"></grom-rattle>${STATUS_LABEL[n]}</span>`;
 	return `<span class="badge st-${n}">${STATUS_LABEL[n]}</span>`;
 }
 // Queue IDs in one voice: GH-123, GL-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,

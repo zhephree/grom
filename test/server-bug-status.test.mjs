@@ -97,6 +97,25 @@ describe('server bug status routes', () => {
     assert.equal(p.json.issue.status, 'open');
   });
 
+  it('agent flag rides the status route and clears on human transition', async () => {
+    const c = await post('/api/issues/create', { repo: 'o/grom', title: 'agent wip' });
+    assert.equal(c.status, 201);
+    const id = c.json.issue.id;
+    assert.equal(c.json.issue.claimedByAgent ?? false, false);
+    const s = await post(`/api/bugs/${id}/status`, { repo: 'o/grom', status: 'in_progress', agent: true });
+    assert.equal(s.status, 200);
+    assert.equal(s.json.bug.status, 'in_progress');
+    assert.equal(s.json.bug.claimedByAgent, true);
+    // queue reads go through the provider — flag survives the round trip
+    const g = await req('GET', `/api/bugs/${id}?repo=o/grom`);
+    assert.equal(g.status, 200);
+    assert.equal(g.json.claimedByAgent, true);
+    // non-boolean agent is ignored; a human transition clears the claim
+    const h = await post(`/api/bugs/${id}/status`, { repo: 'o/grom', status: 'open', agent: 'yes' });
+    assert.equal(h.status, 200);
+    assert.equal(h.json.bug.claimedByAgent ?? false, false);
+  });
+
   it('routes by bug id, not repo primary: grom id on detail-primary repo hits the store', async () => {
     const c = await post('/api/issues/create', { repo: 'o/det', title: 'union bug' });
     assert.equal(c.status, 201);

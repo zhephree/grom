@@ -84,9 +84,12 @@ that.
 **Claim the bug when you start work.** The moment you begin work on any bug
 (any source except `scan` — findings have no status; promote one first),
 mark it `in_progress` so the queue shows it's taken. MCP: `update_bug` with
-`{repo, id, status: "in_progress"}`. The CLI has no `bug update --status`,
-so use the MCP for this (or `POST /api/bugs/:id/status` against a running
-`grom serve`). Claim first, then work — don't wait until the fix is ready.
+`{repo, id, status: "in_progress", agent: true}` — the `agent` flag marks the
+claim as agent-made and the dashboard shows a working indicator on the pill.
+The CLI has no `bug update --status`,
+so use the MCP for this (or `POST /api/bugs/:id/status` with `{status, agent: true}` against a running
+`grom serve`). Claim first, then work — don't wait until the fix is ready. A
+human transition to any other status clears the flag automatically.
 
 ### 1. List the queue
 

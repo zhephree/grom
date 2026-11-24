@@ -1,0 +1,11 @@
+grom-rattle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	line-height: 1;
+	font-variant-emoji: text;
+}
+grom-rattle > span {
+	display: inline-block;
+	white-space: pre;
+}
