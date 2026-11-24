@@ -646,6 +646,11 @@
 	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 }
+/* rows paint the generic ring inset — outset clips under overflow-x: clip
+   and the sticky table head, leaving a stray hairline instead of a ring. */
+.bug-row[tabindex]:focus-visible {
+	outline-offset: -2px;
+}
 
 /* 375px overflow guard — dropdowns live outside #app so no clipping. */
 .bug-row {

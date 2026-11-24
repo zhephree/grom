@@ -288,6 +288,11 @@
 		opacity: 1;
 	}
 }
+/* rows paint the generic ring inset — outset clips under overflow-x: clip
+   and the sticky table head, leaving a stray hairline instead of a ring. */
+.pr-row[tabindex]:focus-visible {
+	outline-offset: -2px;
+}
 
 /* Phase 2 — PR rows stack like queue cards below the 1024 tablet gate
    (the branch column collapses to uselessness before the row does).

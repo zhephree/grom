@@ -451,7 +451,23 @@ window.addEventListener('keydown', (e) => {
 					_prev.focus();
 				} catch {}
 			}
+			return;
 		}
+		// Esc doubles as the visible back button. Guards: an earlier handler
+		// already consumed it, a drag gesture is live (band shown — Esc only
+		// cancels the selection), or focus is in text entry.
+		if (e.defaultPrevented) return;
+		if (document.querySelector('.ds-band[data-shown]')) return;
+		const t = e.target;
+		if (
+			t &&
+			(t.tagName === 'INPUT' ||
+				t.tagName === 'TEXTAREA' ||
+				t.tagName === 'SELECT' ||
+				t.isContentEditable)
+		)
+			return;
+		document.getElementById('backBtn')?.click();
 	}
 });
 

@@ -35,6 +35,39 @@ import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 let queueDrag = null;
 // the shift-click/drag anchor must survive render() rebuilding the rows
 let queueAnchorKey = null;
+// vim-style row surfing — document listener bound once; rows re-render often
+let queueKeysBound = false;
+
+function isQueueEditableTarget(t) {
+	return (
+		t &&
+		(t.tagName === 'INPUT' ||
+			t.tagName === 'TEXTAREA' ||
+			t.tagName === 'SELECT' ||
+			t.isContentEditable)
+	);
+}
+
+function focusQueueRowAt(rows, i) {
+	const row = rows[i];
+	if (row) row.focus();
+}
+
+function bindQueueRowKeys() {
+	if (queueKeysBound) return;
+	queueKeysBound = true;
+	document.addEventListener('keydown', (e) => {
+		if (e.key !== 'j' && e.key !== 'k') return;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (isQueueEditableTarget(e.target)) return;
+		if (document.querySelector('#modal.open')) return;
+		if (e.target?.closest?.('[data-bug-row]')) return;
+		const rows = $app.querySelectorAll('[data-bug-row]');
+		if (!rows.length) return;
+		e.preventDefault();
+		rows[0].focus();
+	});
+}
 
 function loadComboHist(key) {
 	try {
@@ -979,7 +1012,7 @@ export function renderQueue() {
 				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
 			}
 		}
-		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" title="${esc(prio)} · ${esc(keyRef)} · ${esc(b.title)}">
+		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" tabindex="0" role="link" title="${esc(prio)} · ${esc(keyRef)} · ${esc(b.title)}">
       <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(prio)} ${esc(bugId)}"></label>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${b.isSecurityVulnerability ? '<span class="badge sec">SEC</span>' : ''}${autofixHtml}</div></div>
       <div class="row-id" title="${esc(b.id)}">${esc(keyRef)}</div>
@@ -1092,6 +1125,30 @@ export function bindQueueEvents() {
 			render();
 		}),
 	);
+	$app.querySelectorAll('[data-bug-row]').forEach((el) =>
+		el.addEventListener('keydown', (e) => {
+			if (e.target !== el) return;
+			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				S.selectedBugId = el.dataset.bugRow;
+				S.view = 'bug';
+				pushUrl();
+				render();
+				return;
+			}
+			const dir =
+				e.key === 'ArrowDown' || e.key === 'j'
+					? 1
+					: e.key === 'ArrowUp' || e.key === 'k'
+						? -1
+						: 0;
+			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+				return;
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-bug-row]')];
+			focusQueueRowAt(rows, rows.indexOf(el) + dir);
+		}),
+	);
+	bindQueueRowKeys();
 	$app.querySelectorAll('[data-pr][data-repo]').forEach((el) =>
 		el.addEventListener('click', (e) => {
 			e.stopPropagation();
@@ -1187,4 +1244,28 @@ export function bindRepoBugEvents() {
 			render();
 		}),
 	);
+	$app.querySelectorAll('[data-bug-row]').forEach((el) =>
+		el.addEventListener('keydown', (e) => {
+			if (e.target !== el) return;
+			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				S.selectedBugId = el.dataset.bugRow;
+				S.view = 'bug';
+				pushUrl();
+				render();
+				return;
+			}
+			const dir =
+				e.key === 'ArrowDown' || e.key === 'j'
+					? 1
+					: e.key === 'ArrowUp' || e.key === 'k'
+						? -1
+						: 0;
+			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+				return;
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-bug-row]')];
+			focusQueueRowAt(rows, rows.indexOf(el) + dir);
+		}),
+	);
+	bindQueueRowKeys();
 }

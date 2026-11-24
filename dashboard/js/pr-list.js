@@ -30,6 +30,39 @@ import { skeletonFor } from './skeleton.js';
 // one enhancer per rendered PR list; destroyed at the top of renderPRsList()
 let prDrag = null;
 let prAnchorKey = null;
+// vim-style row surfing — document listener bound once; rows re-render often
+let prKeysBound = false;
+
+function isPrEditableTarget(t) {
+	return (
+		t &&
+		(t.tagName === 'INPUT' ||
+			t.tagName === 'TEXTAREA' ||
+			t.tagName === 'SELECT' ||
+			t.isContentEditable)
+	);
+}
+
+function focusPrRowAt(rows, i) {
+	const row = rows[i];
+	if (row) row.focus();
+}
+
+function bindPrRowKeys() {
+	if (prKeysBound) return;
+	prKeysBound = true;
+	document.addEventListener('keydown', (e) => {
+		if (e.key !== 'j' && e.key !== 'k') return;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (isPrEditableTarget(e.target)) return;
+		if (document.querySelector('#modal.open')) return;
+		if (e.target?.closest?.('[data-pr-row]')) return;
+		const rows = $app.querySelectorAll('[data-pr-row]');
+		if (!rows.length) return;
+		e.preventDefault();
+		rows[0].focus();
+	});
+}
 
 export function bulkKey(pr) {
 	return `${pr.repo}:${pr.number}`;
@@ -880,7 +913,7 @@ export function renderPRsList() {
 					: '';
 
 			h +=
-				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
+				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}" tabindex="0" role="link">` +
 				`<label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}"></label>` +
 				`<span class="mono pr-num">#${pr.number}</span>` +
 				`<span class="mono pr-repo" title="${esc(pr.repo)}">${esc(pr.repo.split('/')[1] || pr.repo)}</span>` +
@@ -1073,6 +1106,32 @@ export function renderPRsList() {
 			render();
 		}),
 	);
+	$app.querySelectorAll('[data-pr-row]').forEach((row) =>
+		row.addEventListener('keydown', (e) => {
+			if (e.target !== row) return;
+			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				const [repo, num] = row.dataset.prRow.split(':');
+				S.selectedRepo = repo;
+				S.selectedPR = num;
+				S.view = 'pr';
+				pushUrl();
+				render();
+				return;
+			}
+			const dir =
+				e.key === 'ArrowDown' || e.key === 'j'
+					? 1
+					: e.key === 'ArrowUp' || e.key === 'k'
+						? -1
+						: 0;
+			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+				return;
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-pr-row]')];
+			focusPrRowAt(rows, rows.indexOf(row) + dir);
+		}),
+	);
+	bindPrRowKeys();
 	if (S.globalRepo != null) mountCreatePrSlot(S.globalRepo, 'createPrSlot');
 	prDrag = attachDragSelect($app.querySelector('.list-card'), {
 		rows: () => [...$app.querySelectorAll('[data-pr-row]')],
