@@ -61,6 +61,7 @@
 		<link rel="stylesheet" href="/styles/components/modals.css" />
 		<link rel="stylesheet" href="/styles/components/banners.css" />
 		<link rel="stylesheet" href="/styles/components/misc.css" />
+		<link rel="stylesheet" href="/styles/components/rattle.css" />
 		<link rel="stylesheet" href="/styles/utilities.css" />
 		<style>
 			.tester-wrap {
@@ -88,6 +89,10 @@
 				background: var(--page-background);
 				gap: 20px;
 				min-height: 400px;
+			}
+			.tester-controls.is-hidden,
+			.tester-preview.is-hidden {
+				display: none;
 			}
 			.tester-card {
 				background: var(--surface-background);
@@ -152,6 +157,41 @@
 				color: var(--text-muted);
 				line-height: 14px;
 			}
+			.rattle-lab-grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+				gap: 8px;
+			}
+			.rattle-lab-cell {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 4px;
+				padding: 8px 4px;
+				border: 1px solid var(--border-default);
+				border-radius: 8px;
+				background: var(--surface-background);
+				font-size: 18px;
+				cursor: pointer;
+			}
+			.rattle-lab-cell.is-active {
+				border-color: var(--link-color);
+			}
+			.rattle-lab-cell span {
+				font-family: 'JetBrains Mono', monospace;
+				font-size: 9px;
+				color: var(--text-faint);
+			}
+			.rattle-lab-markup {
+				font-family: 'JetBrains Mono', monospace;
+				font-size: 11px;
+				color: var(--text-primary);
+				background: var(--surface-muted-background);
+				border: 1px solid var(--border-default);
+				border-radius: 8px;
+				padding: 9px 12px;
+				overflow-wrap: anywhere;
+			}
 		</style>
 	</head>
 	<body>
@@ -164,19 +204,15 @@
 				<span class="meta" style="margin-left: 12px"
 					>components tester</span
 				>
-				<span
-					class="mono"
-					style="
-						font-size: 11px;
-						color: var(--text-faint);
-						background: var(--surface-muted-background);
-						border: 1px solid var(--border-default);
-						border-radius: 999px;
-						padding: 3px 8px;
-						margin-left: 8px;
-					"
-					>modal lab</span
+				<select
+					id="labSwitch"
+					class="filter-select"
+					aria-label="Component lab"
+					style="margin-left: 8px"
 				>
+					<option value="modal">modal lab</option>
+					<option value="rattle">rattle lab</option>
+				</select>
 			</div>
 			<div class="topbar-right">
 				<span class="meta">/components</span>
@@ -193,7 +229,7 @@
 		</header>
 
 		<div class="tester-wrap">
-			<aside class="tester-controls">
+			<aside class="tester-controls" id="modalControls">
 				<div>
 					<div class="tester-head"><h1>Modal lab</h1></div>
 					<div class="tester-sub">
@@ -536,8 +572,106 @@ a1b2c3d → f7e8d9c</textarea>
 					`1EH-0` top-right.
 				</div>
 			</aside>
+			<aside class="tester-controls is-hidden" id="rattleControls">
+				<div>
+					<div class="tester-head"><h1>Rattle lab</h1></div>
+					<div class="tester-sub">
+						Pick a preset, tweak it live. The preview uses the real
+						<strong>&lt;grom-rattle&gt;</strong> element — the same
+						one the In Progress pill uses. No API calls.
+					</div>
+				</div>
 
-			<main class="tester-preview">
+				<div class="control-group">
+					<div class="control-group__title">Spinner</div>
+					<label class="field-col"
+						><span class="field-label">Preset</span>
+						<select id="rctlPreset" class="filter-select"></select>
+					</label>
+					<label class="field-col"
+						><span
+							class="field-label"
+							style="
+								display: flex;
+								justify-content: space-between;
+							"
+							><span>Interval</span
+							><span
+								id="rvalInterval"
+								class="mono"
+								style="color: var(--text-muted)"
+								>80ms</span
+							></span
+						><input
+							type="range"
+							id="rctlInterval"
+							min="20"
+							max="500"
+							step="10"
+							value="80"
+					/></label>
+					<label class="field-col"
+						><span
+							class="field-label"
+							style="
+								display: flex;
+								justify-content: space-between;
+							"
+							><span>Size</span
+							><span
+								id="rvalSize"
+								class="mono"
+								style="color: var(--text-muted)"
+								>32px</span
+							></span
+						><input
+							type="range"
+							id="rctlSize"
+							min="12"
+							max="72"
+							step="2"
+							value="32"
+					/></label>
+					<label class="modal-check"
+						><input type="checkbox" id="rctlPaused" /> Paused</label
+					>
+					<label class="field-col"
+						><span class="field-label">Label (aria)</span
+						><input
+							id="rctlLabel"
+							class="filter-input"
+							placeholder="Agent working"
+					/></label>
+				</div>
+
+				<div class="control-group">
+					<div class="control-group__title">Show in</div>
+					<label class="modal-check"
+						><input type="checkbox" id="rctlShowPill" checked />
+						Status pill</label
+					>
+					<label class="modal-check"
+						><input
+							type="checkbox"
+							id="rctlShowStandalone"
+							checked
+						/>
+						Standalone</label
+					>
+					<label class="modal-check"
+						><input type="checkbox" id="rctlShowGallery" checked />
+						All-presets gallery</label
+					>
+				</div>
+
+				<div class="hint">
+					Changing preset resets the interval to that preset's
+					default. Honors prefers-reduced-motion — freeze it via
+					devtools rendering to check the static frame.
+				</div>
+			</aside>
+
+			<main class="tester-preview" id="modalPreview">
 				<div class="tester-card">
 					<div
 						style="
@@ -602,6 +736,111 @@ a1b2c3d → f7e8d9c</textarea>
 							>Merge PR — github — #402</span
 						>
 					</div>
+				</div>
+			</main>
+			<main class="tester-preview is-hidden" id="rattlePreview">
+				<div class="tester-card" id="rattleStandaloneCard">
+					<div
+						style="
+							font-family: 'JetBrains Mono', monospace;
+							font-size: 10px;
+							font-weight: 700;
+							letter-spacing: 0.08em;
+							text-transform: uppercase;
+							color: var(--text-faint);
+						"
+					>
+						Preview
+					</div>
+					<div
+						style="
+							font-size: 22px;
+							font-weight: 700;
+							font-family:
+								Space Grotesk,
+								system-ui,
+								sans-serif;
+							margin: 6px 0 8px;
+						"
+					>
+						Rattle sandbox
+					</div>
+					<div class="tester-sub" style="margin-bottom: 16px">
+						Live <span class="mono">&lt;grom-rattle&gt;</span> —
+						sidebar changes apply instantly via attributes.
+					</div>
+					<div
+						id="rattleStage"
+						style="
+							display: flex;
+							align-items: center;
+							justify-content: center;
+							min-height: 96px;
+							border: 1px dashed var(--border-default);
+							border-radius: 8px;
+						"
+					>
+						<grom-rattle
+							id="rattlePrev"
+							preset="dots"
+							aria-hidden="true"
+						></grom-rattle>
+					</div>
+				</div>
+				<div class="tester-card" id="rattlePillCard">
+					<div
+						style="
+							font-family: 'JetBrains Mono', monospace;
+							font-size: 10px;
+							font-weight: 700;
+							letter-spacing: 0.08em;
+							text-transform: uppercase;
+							color: var(--text-faint);
+							margin-bottom: 8px;
+						"
+					>
+						In context — status pill
+					</div>
+					<div
+						id="rattlePillStage"
+						style="display: flex; gap: 10px; flex-wrap: wrap"
+					></div>
+					<div class="hint" style="margin-top: 12px">
+						Same markup as the queue's agent-claimed In Progress
+						pill.
+					</div>
+				</div>
+				<div class="tester-card">
+					<div
+						style="
+							font-family: 'JetBrains Mono', monospace;
+							font-size: 10px;
+							font-weight: 700;
+							letter-spacing: 0.08em;
+							text-transform: uppercase;
+							color: var(--text-faint);
+							margin-bottom: 8px;
+						"
+					>
+						Markup
+					</div>
+					<div class="rattle-lab-markup" id="rattleMarkup"></div>
+				</div>
+				<div class="tester-card" id="rattleGalleryCard">
+					<div
+						style="
+							font-family: 'JetBrains Mono', monospace;
+							font-size: 10px;
+							font-weight: 700;
+							letter-spacing: 0.08em;
+							text-transform: uppercase;
+							color: var(--text-faint);
+							margin-bottom: 8px;
+						"
+					>
+						All presets — click to select
+					</div>
+					<div id="rattleGallery" class="rattle-lab-grid"></div>
 				</div>
 			</main>
 		</div>

@@ -1,6 +1,8 @@
 // components-tester.js — modal lab for /components (fake, no API)
-import { esc, ansiToHtml } from './utils.js';
+import { esc, ansiToHtml, statusBadge } from './utils.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
+import { PRESET_NAMES, getPreset } from './rattle-presets.js';
+import './rattle.js';
 
 const $ = (s) => document.getElementById(s);
 
@@ -208,6 +210,157 @@ function toggleTheme() {
 }
 $('themeToggle')?.addEventListener('click', toggleTheme);
 updateThemeButton();
+
+// ---- rattle lab ----
+function rattleState() {
+	return {
+		preset: $('rctlPreset')?.value || 'dots',
+		interval: Number.parseInt($('rctlInterval')?.value || '80', 10) || 80,
+		size: Number.parseInt($('rctlSize')?.value || '32', 10) || 32,
+		paused: !!$('rctlPaused')?.checked,
+		label: $('rctlLabel')?.value?.trim() || '',
+	};
+}
+
+function paintRattle(el, s, fontSize) {
+	if (!el) return;
+	el.setAttribute('preset', s.preset);
+	el.setAttribute('interval', String(s.interval));
+	if (s.paused) el.setAttribute('paused', '');
+	else el.removeAttribute('paused');
+	if (s.label) el.setAttribute('label', s.label);
+	else el.removeAttribute('label');
+	if (fontSize) el.style.fontSize = fontSize + 'px';
+}
+
+function updateRattlePreview() {
+	const s = rattleState();
+	paintRattle($('rattlePrev'), s, s.size);
+	const pill = $('rattlePillStage');
+	if (pill) {
+		pill.innerHTML = statusBadge('in_progress', { claimedByAgent: true });
+		const g = pill.querySelector('grom-rattle');
+		if (g) {
+			paintRattle(g, { ...s, label: '' });
+			g.style.fontSize = '13px';
+		}
+	}
+	const iv = $('rvalInterval');
+	if (iv) iv.textContent = s.interval + 'ms';
+	const sz = $('rvalSize');
+	if (sz) sz.textContent = s.size + 'px';
+	const m = $('rattleMarkup');
+	if (m)
+		m.textContent =
+			`<grom-rattle preset="${s.preset}" interval="${s.interval}"` +
+			(s.paused ? ' paused' : '') +
+			(s.label ? ` label="${s.label}"` : '') +
+			'></grom-rattle>';
+	$('rattleStandaloneCard')?.classList.toggle(
+		'is-hidden',
+		!$('rctlShowStandalone')?.checked,
+	);
+	$('rattlePillCard')?.classList.toggle(
+		'is-hidden',
+		!$('rctlShowPill')?.checked,
+	);
+	$('rattleGalleryCard')?.classList.toggle(
+		'is-hidden',
+		!$('rctlShowGallery')?.checked,
+	);
+	document
+		.querySelectorAll('#rattleGallery .rattle-lab-cell')
+		.forEach((c) => {
+			c.classList.toggle('is-active', c.dataset.preset === s.preset);
+		});
+}
+
+function buildRattleGallery() {
+	const gal = $('rattleGallery');
+	if (!gal || gal.dataset.built) return;
+	gal.dataset.built = '1';
+	for (const name of PRESET_NAMES) {
+		const cell = document.createElement('div');
+		cell.className = 'rattle-lab-cell';
+		cell.dataset.preset = name;
+		cell.title = name;
+		const r = document.createElement('grom-rattle');
+		r.setAttribute('preset', name);
+		r.setAttribute('aria-hidden', 'true');
+		const lab = document.createElement('span');
+		lab.textContent = name;
+		cell.append(r, lab);
+		cell.addEventListener('click', () => {
+			const sel = $('rctlPreset');
+			if (sel) sel.value = name;
+			syncRattleInterval();
+			updateRattlePreview();
+		});
+		gal.append(cell);
+	}
+}
+
+function syncRattleInterval() {
+	const p = getPreset($('rctlPreset')?.value);
+	const slider = $('rctlInterval');
+	if (slider) slider.value = String(p.interval);
+}
+
+function setLab(lab) {
+	const isRattle = lab === 'rattle';
+	$('modalControls')?.classList.toggle('is-hidden', isRattle);
+	$('modalPreview')?.classList.toggle('is-hidden', isRattle);
+	$('rattleControls')?.classList.toggle('is-hidden', !isRattle);
+	$('rattlePreview')?.classList.toggle('is-hidden', !isRattle);
+	const sel = $('labSwitch');
+	if (sel && sel.value !== lab) sel.value = lab;
+	try {
+		const u = new URL(location.href);
+		u.searchParams.set('lab', lab);
+		history.replaceState(null, '', u);
+	} catch {}
+}
+
+// rattle lab wiring
+['rctlInterval', 'rctlSize'].forEach((id) => {
+	$(id)?.addEventListener('input', updateRattlePreview);
+});
+['rctlPaused', 'rctlShowPill', 'rctlShowStandalone', 'rctlShowGallery'].forEach(
+	(id) => {
+		$(id)?.addEventListener('change', updateRattlePreview);
+	},
+);
+$('rctlLabel')?.addEventListener('input', updateRattlePreview);
+$('rctlPreset')?.addEventListener('change', () => {
+	syncRattleInterval();
+	updateRattlePreview();
+});
+$('labSwitch')?.addEventListener('change', (e) =>
+	setLab(e.target.value === 'rattle' ? 'rattle' : 'modal'),
+);
+
+// rattle lab init
+(function initRattleLab() {
+	const sel = $('rctlPreset');
+	if (sel) {
+		for (const name of PRESET_NAMES) {
+			const o = document.createElement('option');
+			o.value = name;
+			o.textContent = name;
+			if (name === 'dots') o.selected = true;
+			sel.append(o);
+		}
+	}
+	syncRattleInterval();
+	buildRattleGallery();
+	updateRattlePreview();
+	let lab = 'modal';
+	try {
+		const q = new URLSearchParams(location.search).get('lab');
+		if (q === 'rattle') lab = 'rattle';
+	} catch {}
+	setLab(lab);
+})();
 
 // animation tweaks — live CSS variables for the drawer
 function applyDrawerTweaks() {
