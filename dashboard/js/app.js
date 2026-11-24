@@ -41,11 +41,73 @@ import { initGlobalNew } from './global-new.js';
 import './palette.js';
 import './sound.js';
 import { isPaletteOpen } from './command-palette.js';
+import { skeletonFor } from './skeleton.js';
+
+function prefersReducedMotion() {
+	try {
+		return (
+			typeof window.matchMedia === 'function' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		);
+	} catch {
+		return false;
+	}
+}
+
+function withViewSwap(fn) {
+	// File view highlights code — a fade would flash the highlight pass.
+	if (S.view === 'file' || prefersReducedMotion()) {
+		fn();
+		return;
+	}
+	try {
+		const doc = typeof document !== 'undefined' ? document : null;
+		if (doc && typeof doc.startViewTransition === 'function') {
+			doc.startViewTransition(() => {
+				fn();
+			});
+			return;
+		}
+	} catch {}
+	// Fallback: one short fade on #app.
+	try {
+		fn();
+		const appEl = document.getElementById('app');
+		if (!appEl) return;
+		appEl.classList.remove('is-entering');
+		void appEl.offsetWidth;
+		appEl.classList.add('is-entering');
+		clearTimeout(window._appEnterTimer);
+		window._appEnterTimer = setTimeout(() => {
+			appEl.classList.remove('is-entering');
+		}, 220);
+	} catch {
+		try {
+			fn();
+		} catch {}
+	}
+}
 
 export function render() {
-	renderInner();
-	// GH #113: snapshot what the screen now shows for staleness diffing
-	noteRendered();
+	// Background refresh renders (autofix/task polls, filter keystrokes,
+	// post-action re-renders) repaint the same view — transitioning those
+	// would shift the list under the cursor. Only navigate swaps transition.
+	const navChanged =
+		S.view !== S._lastRenderView ||
+		S.selectedPR !== S._lastRenderPR ||
+		S.selectedBugId !== S._lastRenderBug ||
+		S.selectedRepo !== S._lastRenderRepo;
+	if (!navChanged) {
+		renderInner();
+		// GH #113: snapshot what the screen now shows for staleness diffing
+		noteRendered();
+		return;
+	}
+	withViewSwap(() => {
+		renderInner();
+		// GH #113: snapshot what the screen now shows for staleness diffing
+		noteRendered();
+	});
 }
 
 function renderInner() {
@@ -161,7 +223,7 @@ function renderInner() {
 		return;
 	}
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
+		$app.innerHTML = skeletonFor(S.view === 'prs' ? 'prs' : 'queue');
 		return;
 	}
 	if (S.view === 'queue') renderQueue();

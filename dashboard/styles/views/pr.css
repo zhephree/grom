@@ -257,11 +257,11 @@
 	color: var(--text-muted);
 }
 
-/* hover-reveal: same pattern as queue rows — actions appear on intent. */
+/* hover-reveal: same pattern as queue rows — actions appear on intent,
+   instantly (no fade window; see queue.css). */
 .pr-row .pr-action-slot > :not(.is-off):not(:disabled):not(.is-busy),
 .pr-row .bulk-check {
 	opacity: 0.45;
-	transition: opacity 120ms ease;
 }
 .pr-row:hover .pr-action-slot > :not(.is-off):not(:disabled):not(.is-busy),
 .pr-row:focus-within

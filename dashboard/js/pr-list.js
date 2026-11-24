@@ -25,6 +25,7 @@ import { isPrAutofixing } from './autofix.js';
 import { mountCreatePrSlot } from './branches.js';
 import { setGlobalRepo } from './repo-focus.js';
 import { attachDragSelect } from './drag-select.js';
+import { skeletonFor } from './skeleton.js';
 
 // one enhancer per rendered PR list; destroyed at the top of renderPRsList()
 let prDrag = null;
@@ -581,7 +582,7 @@ export function renderPRsList() {
 	prDrag = null;
 	hideStatusPop();
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
+		$app.innerHTML = skeletonFor('prs');
 		return;
 	}
 	const wasSearchFocused =
@@ -701,15 +702,14 @@ export function renderPRsList() {
 				? '<span class="spinner"></span> Merging…'
 				: 'Merge selected →') +
 			'</button>';
-		if (openSelected.length)
-			h +=
-				'<button class="btn danger btn--bulk-close" id="bulkCloseBtn" ' +
-				(S.bulkClosing ? 'disabled' : '') +
-				'>' +
-				(S.bulkClosing
-					? '<span class="spinner"></span> Closing…'
-					: bulkCloseLabel + ' selected') +
-				'</button>';
+		h +=
+			'<button class="btn danger btn--bulk-close" id="bulkCloseBtn" ' +
+			(!openSelected.length || S.bulkClosing ? 'disabled' : '') +
+			'>' +
+			(S.bulkClosing
+				? '<span class="spinner"></span> Closing…'
+				: bulkCloseLabel + ' selected') +
+			'</button>';
 		h += '</div>';
 	}
 	h +=

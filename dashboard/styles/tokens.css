@@ -151,6 +151,8 @@
 	--task-lift: 0px;
 	--toast-lift: 0px;
 	--bottom-pad: 32px;
+	--ease-premium: 140ms ease;
+	--motion-fast: 120ms;
 
 	/* semantic — reference raw only */
 	--page-background: var(--white);

@@ -35,6 +35,7 @@ import {
 } from './scan-categories.js';
 import { checkAuth } from './auth.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+import { skeletonFor } from './skeleton.js';
 
 export function cfgLabel(t) {
 	return `<label class="config-label">${t}</label>`;
@@ -188,7 +189,7 @@ export async function renderConfig() {
 	document
 		.getElementById('app')
 		.setAttribute('data-config-density', 'linear');
-	$app.innerHTML = `<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane"><div class="meta">Loading config…</div></div></div>`;
+	$app.innerHTML = skeletonFor('config');
 	try {
 		const r = await fetch('/api/config');
 		const j = await r.json();

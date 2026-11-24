@@ -107,4 +107,5 @@ export const S = {
 	},
 	prFilterPanelOpen: false,
 	_themeMql: null,
+	_skeletonUntil: 0,
 };

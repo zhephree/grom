@@ -1,5 +1,6 @@
 // bug-detail.js — bug detail view (autofix, close/reopen) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
+import { skeletonFor } from './skeleton.js';
 import {
 	esc,
 	safeAttachmentUrl,
@@ -739,7 +740,7 @@ export function openBugReopenModal(bugId, repo) {
 export async function renderBug() {
 	const bugId = S.selectedBugId;
 	const myGen = ++S.bugPollGen;
-	$app.innerHTML = `<div class="bug-detail__topbar"><button class="btn" id="backBtn">← Queue</button></div><div class="bug-detail__loading"><div class="card"><div class="card-b">Loading bug ${esc(bugId)}…</div></div></div>`;
+	$app.innerHTML = `<div class="bug-detail__topbar"><button class="btn" id="backBtn">← Queue</button></div>${skeletonFor('bug')}`;
 	document.getElementById('backBtn').addEventListener('click', () => {
 		S.view = 'queue';
 		pushUrl();

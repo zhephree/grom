@@ -1,0 +1,224 @@
+/* skeleton.css — premium loading shells (B track). whisper-quiet:
+   neutral washes + existing file-skel timing, no stagger, no glow. */
+
+#app {
+	view-transition-name: app-view;
+}
+
+#app.is-entering {
+	animation: app-enter var(--ease-premium) both;
+}
+
+@keyframes app-enter {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+::view-transition-group(app-view) {
+	animation-duration: 140ms;
+	animation-timing-function: ease;
+}
+
+/* bulk bars deliberately have no view-transition-name: they live inside
+   the app-view snapshot on nav, and selection flips ride visibility
+   (never display) so the bar never changes size — a nested size-morph
+   group here read as a bounce. */
+
+/* stable counts so — → number never shifts the nav/strip */
+#queueCount,
+#reposCount,
+#prsCount,
+#stripBugCount,
+#stripPrCount {
+	display: inline-block;
+	min-width: 3ch;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+#diffFileCount,
+#diffAddCount,
+#diffDelCount {
+	display: inline-block;
+	min-width: 7ch;
+	font-variant-numeric: tabular-nums;
+}
+
+/* stable bulk bar: hint + actions stacked in one grid cell, visibility only */
+.bulk-bar--queue,
+.bulk-bar {
+	min-height: 44px;
+}
+
+.bulk-bar .btn--bulk-close {
+	min-width: 120px;
+}
+
+/* skeletons */
+.skel-live {
+	color: var(--text-faint);
+	display: block;
+	font-size: 11px;
+	padding: 12px 28px 0;
+}
+
+.skel-wrap {
+	padding: 0 0 8px;
+}
+
+.skel-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 28px;
+	background: var(--list-background);
+}
+
+.skel-row + .skel-row {
+	border-top: 1px solid var(--border-default);
+}
+
+.skel-box {
+	background: var(--surface-raised-background);
+	border-radius: var(--radius-small);
+	display: block;
+	height: 12px;
+	overflow: hidden;
+	position: relative;
+	min-width: 24px;
+}
+
+.skel-box::after {
+	animation: skel-sweep 2.4s ease-in-out infinite;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		var(--border-default),
+		transparent
+	);
+	border-radius: inherit;
+	content: '';
+	inset: 0;
+	position: absolute;
+	transform: translateX(-100%);
+}
+
+.skel-box--sm {
+	height: 10px;
+}
+
+.skel-box--repo {
+	width: 72px;
+	flex: none;
+}
+
+.skel-box--id {
+	width: 64px;
+	flex: none;
+}
+
+.skel-box--title {
+	flex: 1;
+}
+
+.skel-box--meta {
+	width: 96px;
+	flex: none;
+}
+
+.skel-box--pill {
+	width: 56px;
+	height: 20px;
+	border-radius: var(--radius-pill);
+	flex: none;
+}
+
+.skel-card {
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--card-border-radius);
+	margin: 0 24px 16px;
+	padding: 18px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.skel-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px 24px;
+}
+
+@keyframes skel-sweep {
+	0% {
+		transform: translateX(-100%);
+	}
+	100% {
+		transform: translateX(100%);
+	}
+}
+
+/* shared entrances ride one easing */
+.toast,
+.modal-box,
+.stale-banner,
+.task-bar {
+	transition-timing-function: ease;
+}
+
+.modal-box {
+	transition:
+		opacity var(--ease-premium),
+		transform var(--ease-premium);
+}
+
+.toast.is-visible {
+	animation: app-enter var(--ease-premium) both;
+}
+
+:root[data-theme='dark'] .skel-box {
+	background: var(--surface-muted-background);
+}
+
+:root[data-theme='dark'] .skel-box::after {
+	background: linear-gradient(
+		90deg,
+		transparent,
+		var(--border-default),
+		transparent
+	);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#app.is-entering,
+	.toast.is-visible,
+	.skel-box::after {
+		animation: none;
+	}
+	#app {
+		view-transition-name: none;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.skel-box,
+	.skel-box::after {
+		animation: none;
+		background: CanvasText;
+		opacity: 0.15;
+	}
+	#app {
+		view-transition-name: none;
+	}
+}

@@ -21,10 +21,11 @@ import { bindRepoBugEvents } from './queue.js';
 import { openAddRepoModal } from './diagnostics.js';
 import { openDeployModal } from './pr-detail.js';
 import { attachQuickDeploy } from './quick-actions.js';
+import { skeletonFor } from './skeleton.js';
 
 export function renderReposList() {
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
+		$app.innerHTML = skeletonFor('queue');
 		return;
 	}
 	let h =
