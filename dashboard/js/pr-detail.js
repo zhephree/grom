@@ -17,7 +17,6 @@ import {
 	prLinkedBugIdOf,
 	linkifyIssues,
 	linkifyFileRefs,
-	reviewBadgeHtml,
 	normalizeMergeConfigClient,
 	getMergeCfg,
 	closeResultSummaryHtml,
@@ -203,12 +202,6 @@ export async function renderPR() {
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
 		const isDraft = !!pr.isDraft;
 		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
-		const ciDisplay =
-			pr.ci === 'unknown'
-				? 'no checks'
-				: ciOk
-					? 'CI passing'
-					: 'CI ' + pr.ci;
 		const _mergeCfg = getMergeCfg(repo);
 		const _blockedByReview =
 			_mergeCfg.blockOnChangesRequested &&
@@ -220,7 +213,7 @@ export async function renderPR() {
 			pr.mergeable !== 'CONFLICTING' &&
 			!_blockedByReview;
 		// a background merge dispatched from a hold-to-confirm is in flight —
-		// keep both merge buttons disabled and the rail on "merging" until the
+		// keep the rail merge disabled and the rail on "merging" until the
 		// server reports the PR merged
 		const mergePending = !isMerged && isPrMergePending(repo, prNum);
 		const mergeBtnClass = `btn merge-btn${
@@ -233,20 +226,18 @@ export async function renderPR() {
 		const mergeBtnLabel = mergePending ? 'Merging…' : 'Merge';
 		const mergeBtnDisabled = mergePending || !canMerge;
 		// action toolbar under the title — mirrors the bug toolbar (view link,
-		// lifecycle actions, primary last). The rail stepper keeps its own copies.
+		// lifecycle actions). the commit lives in the rail stepper only.
 		const _tbState =
 			String(pr.state || 'OPEN').toUpperCase() === 'DECLINED'
 				? 'CLOSED'
 				: String(pr.state || 'OPEN').toUpperCase();
 		const _tbCloseLabel = _scm === 'bitbucket' ? 'Decline' : 'Close';
-		const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
-		const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
 		if (isMerged) {
 			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><span class="pr-detail__toolbar-meta">merged</span></div>`;
 		} else if (_tbState === 'CLOSED') {
 			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn primary" id="reopenBtnTop">Reopen</button></div>`;
 		} else {
-			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn btn--danger-secondary" id="closeBtnTop" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button><button class="${mergeBtnClass}" id="mergeBtnTop" ${mergeBtnDisabled ? 'disabled' : ''}>${mergePending ? `<span class="spinner pr__spinner"></span>${mergeBtnLabel}` : mergeBtnLabel}</button><span class="pr-detail__toolbar-meta">${mergePending ? 'merging…' : `${esc(ciDisplay)} · ${esc(pr.mergeable || 'unknown')}${_reviewSuffix}`}</span></div>`;
+			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn btn--danger-secondary" id="closeBtnTop" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button></div>`;
 		}
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';
@@ -709,19 +700,6 @@ export async function renderPR() {
 			repo,
 			isDisabled: () => !closeEnabled,
 		});
-		document
-			.getElementById('mergeBtnTop')
-			?.addEventListener('click', () =>
-				openMergeModal(repo, prNum, _linkedBug),
-			);
-		if (!mergePending)
-			attachQuickMerge(document.getElementById('mergeBtnTop'), {
-				repo,
-				pr: prNum,
-				isDisabled: () => !canMerge,
-				getOptions: holdMergeOptions,
-				onDispatched: holdMergeDispatched,
-			});
 		document
 			.getElementById('closeBtnTop')
 			?.addEventListener('click', () =>

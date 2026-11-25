@@ -2053,70 +2053,12 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-detail__toolbar .pr-detail__toolbar-push {
 	margin-left: 0;
 }
-.pr-detail__toolbar .merge-btn {
-	width: auto;
-}
-/* toolbar Merge is the shortcut — rail step 1 owns the primary. same
-   machined secondary treatment as the button family, state for state. */
-.pr-detail__toolbar .merge-btn:not(:disabled):not(.is-blocked) {
-	background:
-		linear-gradient(
-			to bottom,
-			var(--button-secondary-gradient-top),
-			var(--button-secondary-gradient-bottom)
-		),
-		var(--button-background-color);
-	border-color: var(--button-secondary-border-color);
-	border-color: color-mix(
-		in oklch,
-		var(--button-secondary-border-color)
-			calc(100% - var(--button-secondary-border-mix)),
-		black
-	);
-	box-shadow: var(--button-secondary-shadow);
-	color: var(--text-primary);
-	transition:
-		transform 120ms ease,
-		box-shadow 120ms ease,
-		border-color 120ms ease,
-		background 120ms ease;
-}
-.pr-detail__toolbar .merge-btn:not(:disabled):not(.is-blocked):hover {
-	border-color: color-mix(
-		in oklch,
-		var(--button-secondary-border-color)
-			calc(100% - var(--button-secondary-border-hover-mix)),
-		black
-	);
-	box-shadow: var(--button-secondary-shadow-hover);
-	background:
-		linear-gradient(
-			to bottom,
-			var(--button-secondary-gradient-top),
-			var(--button-secondary-gradient-bottom)
-		),
-		var(--button-background-hover-color);
-}
-.pr-detail__toolbar .merge-btn:not(:disabled):not(.is-blocked):active {
-	transform: translateY(1px);
-	box-shadow: var(--button-secondary-shadow-active);
-	border-color: color-mix(
-		in oklch,
-		var(--button-secondary-border-color)
-			calc(100% - var(--button-secondary-border-active-mix)),
-		black
-	);
-}
-@media (prefers-reduced-motion: reduce) {
-	.pr-detail__toolbar .merge-btn {
-		transition: none;
-		transform: none !important;
-	}
-}
-@media (forced-colors: active) {
-	.pr-detail__toolbar .merge-btn {
-		box-shadow: none;
-		border: 1px solid CanvasText;
+/* cluster rhythm: nav · destructive · status read as three groups.
+   16px between View and Close on desktop (8 gap + 8 margin); wrapping
+   rows keep DOM order so clusters stack intact at 390px. */
+@media (min-width: 641px) {
+	.pr-detail__toolbar #closeBtnTop {
+		margin-left: auto;
 	}
 }
 .pr-detail__toolbar-meta {
