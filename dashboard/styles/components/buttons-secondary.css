@@ -11,7 +11,7 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger),
+	):not(.danger):not(.warn):not(.btn--danger):not(.btn--danger-secondary),
 .btn--filter,
 .btn--clear,
 .btn--tiny,
@@ -56,9 +56,9 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger):hover:not(:disabled):not(
-		.is-off
-	):not(.is-busy),
+	):not(.danger):not(.warn):not(.btn--danger):not(
+		.btn--danger-secondary
+	):hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--filter:hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--clear:hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--tiny:hover:not(:disabled):not(.is-off):not(.is-busy),
@@ -100,9 +100,9 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger):active:not(:disabled):not(
-		.is-off
-	):not(.is-busy),
+	):not(.danger):not(.warn):not(.btn--danger):not(
+		.btn--danger-secondary
+	):active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--filter:active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--clear:active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--tiny:active:not(:disabled):not(.is-off):not(.is-busy),

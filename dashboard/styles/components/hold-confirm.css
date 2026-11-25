@@ -29,7 +29,8 @@
 }
 
 /* danger buttons: white fill keeps the red text as the only danger cue */
-.btn.danger.btn--hold {
+.btn.danger.btn--hold,
+.btn--danger-secondary.btn--hold {
 	--hold-fill-bg: var(--white);
 	--hold-fill-fg: var(--red-800);
 }

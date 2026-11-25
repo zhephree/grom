@@ -1134,7 +1134,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	flex-wrap: wrap;
 	row-gap: 6px;
 	justify-content: space-between;
-	padding: 8px 14px;
+	padding: 10px 14px;
 	background: var(--surface-background);
 	cursor: pointer;
 }
@@ -2121,7 +2121,7 @@ the white-button hover (light bg, dark text) in both themes. */
 }
 .pr-detail__toolbar-meta {
 	color: var(--text-muted);
-	font-family: Space Grotesk;
+	font-family: JetBrains Mono;
 	font-size: 11px;
 	margin-left: auto;
 }

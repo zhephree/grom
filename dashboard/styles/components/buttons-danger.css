@@ -95,3 +95,87 @@
 		border: 1px solid CanvasText;
 	}
 }
+
+/* Secondary danger — destructive but not primary (PR toolbar Close/Decline).
+   Same machined-secondary geometry, only text + border go red (Wash Rule).
+   Solid .btn.danger above stays for destructive primaries and confirmations. */
+.btn--danger-secondary {
+	border-radius: var(--button-secondary-radius);
+	border-color: var(--red-200);
+	color: var(--red-600);
+	background:
+		linear-gradient(
+			to bottom,
+			var(--button-secondary-gradient-top),
+			var(--button-secondary-gradient-bottom)
+		),
+		var(--button-background-color);
+	box-shadow: var(--button-secondary-shadow);
+	transition:
+		transform 120ms ease,
+		box-shadow 120ms ease,
+		border-color 120ms ease,
+		background 120ms ease;
+}
+
+.btn--danger-secondary:hover:not(:disabled):not(.is-off):not(.is-busy) {
+	border-color: var(--red-400);
+	background:
+		linear-gradient(
+			to bottom,
+			var(--button-secondary-gradient-top),
+			var(--button-secondary-gradient-bottom)
+		),
+		var(--red-50);
+	box-shadow: var(--button-secondary-shadow-hover);
+}
+
+.btn--danger-secondary:active:not(:disabled):not(.is-off):not(.is-busy) {
+	transform: translateY(1px);
+	box-shadow: var(--button-secondary-shadow-active);
+	border-color: var(--red-400);
+}
+
+.btn--danger-secondary:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+
+/* disabled wins last — same as solid danger (drop motion, hold color) */
+.btn--danger-secondary:disabled,
+.btn--danger-secondary.is-off,
+.btn--danger-secondary.is-busy {
+	box-shadow: none;
+	transform: none;
+}
+
+:root[data-theme='dark'] .btn--danger-secondary {
+	color: var(--red-400);
+	border-color: var(--red-800);
+}
+
+:root[data-theme='dark']
+	.btn--danger-secondary:hover:not(:disabled):not(.is-off):not(.is-busy) {
+	border-color: var(--red-600);
+	background:
+		linear-gradient(
+			to bottom,
+			var(--button-secondary-gradient-top),
+			var(--button-secondary-gradient-bottom)
+		),
+		var(--diff-del-dark);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.btn--danger-secondary {
+		transition: none;
+		transform: none !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.btn--danger-secondary {
+		box-shadow: none;
+		border: 1px solid CanvasText;
+	}
+}
