@@ -327,7 +327,7 @@ export async function renderPR() {
 						: `Checks \u00b7 ${rollup.length} passing`;
 			h += `<div class="${cardCls}"><div class="check-card-head">${esc(headerText)}${isFail ? `<span class="check-flag check-flag--fail">fail</span>` : isPending ? `<span class="check-flag check-flag--pending">pending</span>` : ''}${rollup.length ? `<span class="check-ci">${esc(pr.ci || 'unknown')}</span>` : ''}</div>`;
 			if (!rollup.length) {
-				h += `<div class="check-empty">None reported</div>`;
+				h += `<div class="check-empty">None reported by ${_hostLabel}</div>`;
 			} else {
 				const orderForCheck = (c) => {
 					const s = (c.conclusion || c.state || '').toUpperCase();
@@ -426,7 +426,7 @@ export async function renderPR() {
 			h += `</div>`;
 		}
 		const _deployShaNote = repoState.deployedSha
-			? esc(repoState.deployedSha) + ' ✓'
+			? 'SHA ' + esc(repoState.deployedSha) + ' ✓'
 			: 'unknown — last run Oct 21';
 		if (!isMerged && pr.mergeable === 'CONFLICTING') {
 			// paint busy when a start is in flight or optimistic state says running —
