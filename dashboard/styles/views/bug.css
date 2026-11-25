@@ -271,14 +271,14 @@
 	box-sizing: border-box;
 	max-width: 100%;
 	min-width: 0;
-	padding: 24px;
+	padding: 16px;
 }
 .bug-detail__card-head {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	margin-bottom: 12px;
+	margin-bottom: 8px;
 	min-width: 0;
 }
 .bug-detail__card-title {
@@ -387,10 +387,11 @@
 .bug-detail__next-steps {
 	background: transparent;
 	border: none;
+	border-top: 1px solid var(--border-default);
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	padding: 0;
+	padding: 12px 0 0;
 }
 .bug-detail__pr-open-pill {
 	background: var(--green-50);
@@ -434,7 +435,7 @@
 }
 .bug-detail__autofix-status {
 	color: var(--text-muted);
-	font-family: Space Grotesk;
+	font-family: JetBrains Mono;
 	font-size: 11px;
 }
 .bug-detail__autofix-spinner {
@@ -628,6 +629,9 @@
 	padding: 10px 14px;
 	cursor: pointer;
 	list-style: none;
+}
+.bug-timeline-head:hover {
+	background: var(--surface-muted-background);
 }
 .bug-timeline-head::-webkit-details-marker {
 	display: none;
