@@ -211,6 +211,13 @@ export function scmRepoUrl(repo, scm, host) {
 	if (s === 'forgejo') return `https://${host || 'codeberg.org'}/${repo}`;
 	return `https://github.com/${repo}`;
 }
+export function scmIssuesUrl(repo, scm, host) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab') return `https://${host || 'gitlab.com'}/${repo}/-/issues`;
+	if (s === 'bitbucket') return `https://bitbucket.org/${repo}/issues`;
+	if (s === 'forgejo') return `https://${host || 'codeberg.org'}/${repo}/issues`;
+	return `https://github.com/${repo}/issues`;
+}
 export function scmIssueUrl(repo, n, scm, host) {
 	const s = String(scm || 'github').toLowerCase();
 	if (s === 'gitlab')

@@ -492,6 +492,17 @@
 	line-height: 16px;
 	padding: 14px 16px;
 }
+/* terminal bugs keep the bar as a docked head row — no idle nag */
+.bug-detail__autofix-bar.is-terminal #autoFix-body {
+	display: none;
+}
+/* stacked regime: the bar flows beneath the rail instead of
+   floating over facts mid-scroll (placed after the base sticky rule) */
+@media (max-width: 640px) {
+	.bug-detail__autofix-bar {
+		position: static;
+	}
+}
 .bug-detail__check-mark {
 	align-items: center;
 	background: var(--green-600);
