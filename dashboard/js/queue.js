@@ -636,9 +636,7 @@ export function openBulkBugModal(action) {
 		}
 	}
 	if (!selected.length) {
-		showToast(
-			action === 'reopen' ? 'No bugs selected' : 'No bugs selected',
-		);
+		showToast('No bugs selected');
 		return;
 	}
 	const box = document.getElementById('modalBox');

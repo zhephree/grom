@@ -207,10 +207,7 @@ function tone(ctx, { type, from, to, at, dur, gain }) {
 }
 
 function playNow(ctx, kind, pack, volume) {
-	const notes = presetNotes(
-		kind,
-		pack === 'playful' ? 'playful' : 'subtle',
-	);
+	const notes = presetNotes(kind, pack === 'playful' ? 'playful' : 'subtle');
 	if (!notes.length) return false;
 	for (const n of notes) tone(ctx, { ...n, gain: n.gain * volume });
 	return true;
@@ -366,13 +363,15 @@ export function playKind(kind, repo) {
 				var old = ctx;
 				if (old) {
 					var cp = old.close();
-					if (cp && typeof cp.catch === 'function') cp.catch(() => {});
+					if (cp && typeof cp.catch === 'function')
+						cp.catch(() => {});
 				}
 			} catch {}
 			_ctx = null;
 			const fresh = getCtx();
 			if (!fresh) return false;
-			if (fresh.state === 'running') return playNow(fresh, kind, p.pack, p.volume);
+			if (fresh.state === 'running')
+				return playNow(fresh, kind, p.pack, p.volume);
 			const r2 = fresh.resume();
 			if (r2 && typeof r2.then === 'function')
 				r2.then(() => {
@@ -424,7 +423,8 @@ export function playKind(kind, repo) {
 				// resume() hanging pending forever (observed in Safari) — fall back
 				setTimeout(() => {
 					try {
-						if (ctx.state !== 'running' && _ctx === ctx) playFresh();
+						if (ctx.state !== 'running' && _ctx === ctx)
+							playFresh();
 					} catch {}
 				}, 800);
 			} else {

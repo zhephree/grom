@@ -99,7 +99,7 @@
 	min-width: 0;
 }
 .row-repo .r1 {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 13px;
 	font-weight: 700;
 	line-height: 16px;
@@ -136,7 +136,7 @@
 	text-overflow: ellipsis;
 }
 .row-bug .m {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 500;
 	color: var(--text-muted);
@@ -165,23 +165,24 @@
 	flex-direction: column;
 	gap: 2px;
 	flex-shrink: 0;
-	align-items: end;
+	align-items: flex-end;
 }
 .row-age .d {
 	font-size: 13px;
 	font-weight: 700;
 	color: var(--text-primary);
+	font-variant-numeric: tabular-nums;
 }
 .row-age .d2 {
-	font-family: Space Grotesk;
-	font-size: 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
 	font-weight: 500;
-	color: var(--text-faint);
+	color: var(--text-secondary);
 }
 .row-action {
 	width: 210px;
 	display: flex;
-	justify-content: end;
+	justify-content: flex-end;
 	flex-shrink: 0;
 	gap: 6px;
 	flex-wrap: nowrap;
@@ -192,7 +193,7 @@
 	gap: 4px;
 }
 .sec-flag .meta {
-	font-size: 10px;
+	font-size: 11px;
 	color: var(--banner-error-text-color);
 }
 /* filter panel */
@@ -203,7 +204,7 @@
 	border-bottom: 1px solid var(--border-default);
 	gap: 16px;
 	flex-wrap: wrap;
-	align-items: start;
+	align-items: flex-start;
 }
 .filter-panel.is-visible {
 	display: flex;
@@ -218,8 +219,8 @@
 	min-width: 180px;
 }
 .filter-label {
-	font-family: Space Grotesk;
-	font-size: 10px;
+	font-family: var(--font-sans);
+	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
@@ -341,7 +342,7 @@
 }
 
 .meta--exploitable {
-	font-size: 10px;
+	font-size: 11px;
 	color: var(--banner-error-text-color);
 }
 
@@ -466,7 +467,7 @@
 
 /* generated fallbacks — exact declarations moved from inline style="" */
 .queue__only-btn {
-	font-size: 10px;
+	font-size: 11px;
 	padding: 1px 5px;
 }
 .btn--mini.is-off,
@@ -587,7 +588,7 @@
 	border-radius: 4px;
 }
 .attach-thumb__name {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	max-width: 100px;
 	white-space: nowrap;
@@ -669,7 +670,7 @@
 .bug-row .row-bug .m {
 	font-family: var(--font-mono);
 	font-size: 11px;
-	color: var(--text-faint);
+	color: var(--text-muted);
 }
 .bug-row .row-age .d {
 	font-size: 13px;
@@ -737,8 +738,8 @@
 	text-align: left;
 }
 .strip-label {
-	font-family: Space Grotesk;
-	font-size: 10px;
+	font-family: var(--font-sans);
+	font-size: 11px;
 	font-weight: 700;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
@@ -763,8 +764,8 @@
 	font-weight: 400;
 }
 .strip-scope {
-	font-family: 'JetBrains Mono';
-	font-size: 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
 	color: var(--text-faint);
 }
 .strip-sep {
@@ -789,8 +790,8 @@
 	fill: var(--border-default);
 }
 .strip-meta {
-	font-family: 'JetBrains Mono';
-	font-size: 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
 	color: var(--text-muted);
 	white-space: nowrap;
 }
@@ -803,7 +804,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 }
 .strip-ci-item--pass {
@@ -838,14 +839,14 @@
 	min-width: 0;
 }
 .strip-next-prio {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 700;
 	color: var(--red-600);
 	flex-shrink: 0;
 }
 .strip-next-repo {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	color: var(--text-muted);
 	flex-shrink: 0;
@@ -895,4 +896,27 @@
 		flex: 1 1 100%;
 		justify-content: flex-start;
 	}
+}
+/* dark twins for the fixed light washes above — same change, no raw hex. */
+:root[data-theme='dark'] .bug-row.is-selected,
+:root[data-theme='dark'] .queue-row.is-selected {
+	background: var(--selected-dark-background);
+}
+:root[data-theme='dark'] .bug-row.is-autofix,
+:root[data-theme='dark'] .bug-row.is-draft,
+:root[data-theme='dark'] .queue-row.is-autofix,
+:root[data-theme='dark'] .queue-row.is-draft,
+:root[data-theme='dark'] .bug-row.is-autofix.is-selected,
+:root[data-theme='dark'] .bug-row.is-draft.is-selected,
+:root[data-theme='dark'] .queue-row.is-autofix.is-selected,
+:root[data-theme='dark'] .queue-row.is-draft.is-selected {
+	background: var(--warn-dark-background);
+}
+:root[data-theme='dark'] .bug-row.is-conflict,
+:root[data-theme='dark'] .queue-row.is-conflict,
+:root[data-theme='dark'] .bug-row.is-conflict.is-selected,
+:root[data-theme='dark'] .queue-row.is-conflict.is-selected,
+:root[data-theme='dark'] .bug-row.sec,
+:root[data-theme='dark'] .pr-inline-head.is-conflict {
+	background: var(--diff-del-dark);
 }

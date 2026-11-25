@@ -1,6 +1,12 @@
 // filters.js — queue + PR filter state, filtering, panel sync (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
-import { prLinkedIssueIdsOf, labelKeys, esc, normStatus, statusRank } from './utils.js';
+import {
+	prLinkedIssueIdsOf,
+	labelKeys,
+	esc,
+	normStatus,
+	statusRank,
+} from './utils.js';
 import { isPrSettled, getPrMergeFailure } from './overview-store.js';
 import { isPrAutofixing } from './autofix.js';
 import { render } from './app.js';
@@ -88,13 +94,15 @@ export function getFilteredQueue() {
 	else if (S.filterState.sort === 'status_asc')
 		q.sort(
 			(a, b) =>
-				statusRank(a.status || a.state) - statusRank(b.status || b.state) ||
+				statusRank(a.status || a.state) -
+					statusRank(b.status || b.state) ||
 				(a.createdAt || 0) - (b.createdAt || 0),
 		);
 	else if (S.filterState.sort === 'status_desc')
 		q.sort(
 			(a, b) =>
-				statusRank(b.status || b.state) - statusRank(a.status || a.state) ||
+				statusRank(b.status || b.state) -
+					statusRank(a.status || a.state) ||
 				(b.createdAt || 0) - (a.createdAt || 0),
 		);
 	else if (S.filterState.sort === 'priority_desc') {
@@ -282,9 +290,19 @@ export function syncQueueSortHeaders() {
 	const dirFor = (v) => {
 		if (v === 'priority') return 'ascending';
 		if (v === 'priority_desc') return 'descending';
-		if (v === 'age_asc' || v === 'title_asc' || v === 'repo' || v === 'status_asc')
+		if (
+			v === 'age_asc' ||
+			v === 'title_asc' ||
+			v === 'repo' ||
+			v === 'status_asc'
+		)
 			return 'ascending';
-		if (v === 'age_desc' || v === 'title_desc' || v === 'repo_desc' || v === 'status_desc')
+		if (
+			v === 'age_desc' ||
+			v === 'title_desc' ||
+			v === 'repo_desc' ||
+			v === 'status_desc'
+		)
 			return 'descending';
 		return 'none';
 	};
@@ -877,7 +895,14 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	if (S.globalRepo) setGlobalRepo(null);
 	S.filterState = {
 		prios: new Set(['P1', 'P2', 'P3', 'none']),
-		sources: new Set(['detail', 'github', 'gitlab', 'forgejo', 'scan', 'grom']),
+		sources: new Set([
+			'detail',
+			'github',
+			'gitlab',
+			'forgejo',
+			'scan',
+			'grom',
+		]),
 		statuses: new Set([
 			'open',
 			'in_progress',

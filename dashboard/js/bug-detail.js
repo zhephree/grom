@@ -149,7 +149,15 @@ export function openEditGromModal(bug, repo) {
 			existingWrap.innerHTML = '';
 			return;
 		}
-		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur.map((a) => { const u = safeAttachmentUrl(a.url); const img = u ? `<img src="${esc(u)}" alt="${esc(a.filename)}">` : ''; return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`; }).join('')}</div>`;
+		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur
+			.map((a) => {
+				const u = safeAttachmentUrl(a.url);
+				const img = u
+					? `<img src="${esc(u)}" alt="${esc(a.filename)}">`
+					: '';
+				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`;
+			})
+			.join('')}</div>`;
 		existingWrap.querySelectorAll('[data-existing-rm]').forEach((btn) => {
 			btn.addEventListener('click', () => {
 				window._gromEditRemove.push(btn.dataset.existingRm);
@@ -178,7 +186,9 @@ export function openEditGromModal(bug, repo) {
 		attachPreviews.innerHTML = staged
 			.map((s) => {
 				const u = safeAttachmentUrl(s.url);
-				const img = u ? `<img src="${esc(u)}" alt="${esc(s.filename)}">` : '';
+				const img = u
+					? `<img src="${esc(u)}" alt="${esc(s.filename)}">`
+					: '';
 				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`;
 			})
 			.join('');
@@ -653,7 +663,9 @@ export function openBugReopenModal(bugId, repo) {
 			if (id.startsWith('gl-')) return 'gitlab';
 			if (id.startsWith('forgejo-')) return 'forgejo';
 			return 'detail';
-		} catch { return 'detail'; }
+		} catch {
+			return 'detail';
+		}
 	})();
 	const box = document.getElementById('modalBox');
 	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Reopen ${esc(bugId)}?`, `provider: ${_srcReopen}`)}<div class="pr-action-stack"><label class="field-col"><span class="field-label">Reason (optional — posted as a comment before reopen)</span><textarea id="bugReopenReason" class="config-input pr-action-text"></textarea></label><label class="modal-check"><input type="checkbox" id="bugReopenBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugReopenCancel">Cancel</button><button class="btn primary" id="bugReopenDo">Reopen</button></div></div>`;
@@ -903,10 +915,7 @@ export async function renderBug() {
 		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn btn--caret" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Edit more actions">Edit</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
 		: '';
 	h += `<div class="bug-detail__toolbar"><button class="btn" id="backBtn">← Queue</button>${linkedShown[0]?.url ? `<a class="btn bug-detail__toolbar-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}</div>`;
-	const renderedMd = linkifyFileRefs(
-		mdToHtml(bug.summary || ''),
-		repoName,
-	);
+	const renderedMd = linkifyFileRefs(mdToHtml(bug.summary || ''), repoName);
 	const isScanDetail =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const evidenceHtml =
@@ -941,7 +950,14 @@ export async function renderBug() {
 	}
 	const attachments = raw.attachments || bug.attachments || [];
 	const attachmentsHtml = attachments.length
-		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments.map((a) => { const u = safeAttachmentUrl(a.url); if (!u) return `<span class="attach-gallery__item"><span class="attach-gallery__name">${esc(a.filename)}</span></span>`; return `<a class="attach-gallery__item" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`; }).join('')}</div></div>`
+		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments
+				.map((a) => {
+					const u = safeAttachmentUrl(a.url);
+					if (!u)
+						return `<span class="attach-gallery__item"><span class="attach-gallery__name">${esc(a.filename)}</span></span>`;
+					return `<a class="attach-gallery__item" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`;
+				})
+				.join('')}</div></div>`
 		: '';
 	if (attachmentsHtml) gromHtml += attachmentsHtml;
 	const gromBeforeTimeline = gromHtml
@@ -951,11 +967,13 @@ export async function renderBug() {
 		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
 		: '';
 	const labelsHtmlOut = labelsHtml(bug.labels);
-	const labelsRowHtml = labelsHtmlOut ? `<div class="bug-detail__property"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>` : '';
+	const labelsRowHtml = labelsHtmlOut
+		? `<div class="bug-detail__property"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>`
+		: '';
 	// grom-54: canonical reference (KEY-SRC-N or owner/repo#id) — what the
 	// copy button writes, so pasted refs are unambiguous
 	const canonRef = canonicalBugRef(bug.id, repoName);
-	h += `<div class="bug-detail-layout bug-detail__layout"><div class="bug-detail__main"><div class="bug-detail__card"><div class="bug-detail__card-head"><span class="bug-detail__card-title">Description</span>${linkedShown[0]?.url ? `<a class="bug-detail__card-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ↗</a>` : ''}</div><div class="markdown bug-detail__description">${renderedMd || '<span class="bug-detail__empty-description">No description yet</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div id="wt-out" class="stream bug-detail__worktree-out"></div></div><div class="bug-detail-rail bug-detail__rail"><div class="bug-detail__properties"><span class="bug-detail__section-label">Properties</span><div class="bug-detail__property"><span class="filter-label">ID</span><div class="bug-detail__id-row"><span class="pr__mono-text bug-id-trunc" title="${esc(canonRef)}">${esc(canonRef.length > 28 ? canonRef.slice(0, 16) + '…' + canonRef.slice(-6) : canonRef)}</span><button type="button" class="bug-detail__copy-btn" id="bugCopyBtn" aria-label="Copy bug reference">⧉</button></div></div><div class="bug-detail__property"><span class="filter-label">Status</span><span class="prop-labels">${statusBadge(bug.status || bug.state || 'open', bug)}</span></div>${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__property"><span class="filter-label">File</span>${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__property"><span class="filter-label">Introduced</span><span class="bug-detail__mono-muted">${introducedHtml}</span></div>` : ''}<div class="bug-detail__property"><span class="filter-label">Linked issue</span>${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div><div class="bug-detail__property"><span class="filter-label">Age</span><span class="pr__muted-text">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div class="bug-detail__property"><span class="filter-label">Repo</span><a class="pr__link" href="${esc(scmRepoUrl(repoName, _bugScm, _bugHost))}" target="_blank">${esc(repoName)} ↗</a></div>${labelsRowHtml}</div><div class="bug-detail__next-steps" id="nextStepsCard"><span class="bug-detail__section-label">Next steps</span>${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : (_isClosedBug ? '' : `<div class="bug-detail__no-pr-note" title="Auto-fix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Auto-fix will open one.</div>`)}${lifecycleHtml}</div></div></div>`;
+	h += `<div class="bug-detail-layout bug-detail__layout"><div class="bug-detail__main"><div class="bug-detail__card"><div class="bug-detail__card-head"><span class="bug-detail__card-title">Description</span>${linkedShown[0]?.url ? `<a class="bug-detail__card-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ↗</a>` : ''}</div><div class="markdown bug-detail__description">${renderedMd || '<span class="bug-detail__empty-description">No description yet</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div id="wt-out" class="stream bug-detail__worktree-out"></div></div><div class="bug-detail-rail bug-detail__rail"><div class="bug-detail__properties"><span class="bug-detail__section-label">Properties</span><div class="bug-detail__property"><span class="filter-label">ID</span><div class="bug-detail__id-row"><span class="pr__mono-text bug-id-trunc" title="${esc(canonRef)}">${esc(canonRef.length > 28 ? canonRef.slice(0, 16) + '…' + canonRef.slice(-6) : canonRef)}</span><button type="button" class="bug-detail__copy-btn" id="bugCopyBtn" aria-label="Copy bug reference">⧉</button></div></div><div class="bug-detail__property"><span class="filter-label">Status</span><span class="prop-labels">${statusBadge(bug.status || bug.state || 'open', bug)}</span></div>${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__property"><span class="filter-label">File</span>${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__property"><span class="filter-label">Introduced</span><span class="bug-detail__mono-muted">${introducedHtml}</span></div>` : ''}<div class="bug-detail__property"><span class="filter-label">Linked issue</span>${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div><div class="bug-detail__property"><span class="filter-label">Age</span><span class="pr__muted-text">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div class="bug-detail__property"><span class="filter-label">Repo</span><a class="pr__link" href="${esc(scmRepoUrl(repoName, _bugScm, _bugHost))}" target="_blank">${esc(repoName)} ↗</a></div>${labelsRowHtml}</div><div class="bug-detail__next-steps" id="nextStepsCard"><span class="bug-detail__section-label">Next steps</span>${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : _isClosedBug ? '' : `<div class="bug-detail__no-pr-note" title="Auto-fix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Auto-fix will open one.</div>`}${lifecycleHtml}</div></div></div>`;
 	h += `<div class="bug-detail__autofix-bar${_isClosedBug ? ' is-terminal' : ''}"><div class="bug-detail__autofix-head" id="autoFix-header"><span class="bug-detail__section-label">Autofix</span><span class="bug-detail__autofix-status" id="autoFix-status">idle</span><span class="bug-detail__autofix-spinner" id="autoFix-spinner"><span class="spinner pr__spinner--sm"></span></span><span class="bug-detail__autofix-step" id="autoFix-step"></span><span class="bug-detail__toolbar-meta" title="Worktree ~/.cache/grom/worktrees/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} — created on demand">agent: <span data-agent-cmd>opencode</span> · …/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id.slice(0, 8))}</span><button class="bug-detail__autofix-kill" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">⏹</button><button type="button" class="bug-detail__autofix-toggle" id="autoFix-toggle" aria-label="Collapse autofix log">−</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream bug-detail__autofix-log"></div><div class="bug-detail__autofix-idle" id="autoFix-idle">No run yet — press Auto-fix above to start.</div></div></div>`;
 	$app.innerHTML = h;
 	scheduleDockUpdate();
@@ -1339,7 +1357,8 @@ export async function renderBug() {
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) {
 				hdrSpinner.classList.add('is-visible');
-				hdrSpinner.innerHTML = '<span class="bug-detail__check-mark">✓</span>';
+				hdrSpinner.innerHTML =
+					'<span class="bug-detail__check-mark">✓</span>';
 			}
 			if (hdrStatus) hdrStatus.textContent = 'done';
 			if (hdrStep) {
@@ -1448,7 +1467,10 @@ export async function renderBug() {
 			const r = await fetch(`/api/autofix/${encodeURIComponent(bug.id)}`);
 			if (!r.ok) {
 				// grace period: job file may not be visible for a few seconds after POST, don't flicker to idle
-				const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
+				const startedAt =
+					window._autoFixStartedBugId === expectedBugId
+						? window._autoFixStartedAt || 0
+						: 0;
 				if (startedAt && Date.now() - startedAt < 30000) {
 					// keep showing warming up / running, retry shortly
 					setAutoFixRunning(true);
@@ -1608,7 +1630,10 @@ export async function renderBug() {
 				if (isStaleBug()) return;
 				const hasJob = j.pid || (j.log && j.log.length);
 				if (!hasJob) {
-					const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
+					const startedAt =
+						window._autoFixStartedBugId === expectedBugId
+							? window._autoFixStartedAt || 0
+							: 0;
 					if (startedAt && Date.now() - startedAt < 30000) {
 						setBugActionButtons('running');
 						if (!isStaleBug()) {

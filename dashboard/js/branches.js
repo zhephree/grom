@@ -10,11 +10,7 @@ import {
 	attachIssueAutocomplete,
 	detachIssueAutocomplete,
 } from './issue-autocomplete.js';
-import {
-	openDrawer,
-	closeDrawer,
-	modalHeaderHtml,
-} from './modal-drawer.js';
+import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 
 export async function ensureBranches(repo, opts = {}) {
 	const force = !!opts.force;
@@ -265,11 +261,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		.sort((a, b) => (b.lastCommitAt || 0) - (a.lastCommitAt || 0));
 	const fresh = branches.filter((b) => !b.hasOpenPr);
 	const withPr = branches.filter((b) => b.hasOpenPr);
-	let scm = (
-		data.scm ||
-		getRepoScmHost(repo).scm ||
-		'github'
-	).toLowerCase();
+	let scm = (data.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
 	const isBitbucket = scm === 'bitbucket';
 	let def = data.defaultBranch || 'main';
 	const opt = (b, sel) =>
@@ -280,7 +272,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	let repoPickerHtml = '';
 	if (needsRepoPicker) {
 		const repos = (S.overview?.repos || []).map((r) => r.repo).sort();
-		const repoOpts = repos.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+		const repoOpts = repos
+			.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`)
+			.join('');
 		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createPrRepo" class="filter-select" aria-label="Repository"><option value="">Select repo…</option>${repoOpts}</select>`;
 	}
 	const box = document.getElementById('modalBox');
@@ -330,38 +324,70 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			repo = newRepo;
 			currentRepoHolder = newRepo;
 			if (!newRepo) {
-				if (headSel) { headSel.innerHTML = '<option value="" disabled>Select repo first</option>'; headSel.disabled = true; }
-				if (baseSel) { baseSel.innerHTML = '<option value="" disabled>Select repo first</option>'; baseSel.disabled = true; }
-				if (bodyElPr) { detachIssueAutocomplete(bodyElPr); attachIssueAutocomplete(bodyElPr, ''); }
+				if (headSel) {
+					headSel.innerHTML =
+						'<option value="" disabled>Select repo first</option>';
+					headSel.disabled = true;
+				}
+				if (baseSel) {
+					baseSel.innerHTML =
+						'<option value="" disabled>Select repo first</option>';
+					baseSel.disabled = true;
+				}
+				if (bodyElPr) {
+					detachIssueAutocomplete(bodyElPr);
+					attachIssueAutocomplete(bodyElPr, '');
+				}
 				refreshWarningAndGen();
 				return;
 			}
 			if (headSel) headSel.disabled = true;
 			if (baseSel) baseSel.disabled = true;
-			if (headSel) headSel.innerHTML = '<option>Loading branches…</option>';
+			if (headSel)
+				headSel.innerHTML = '<option>Loading branches…</option>';
 			if (baseSel) baseSel.innerHTML = '<option>Loading…</option>';
 			try {
 				const freshData = await ensureBranches(newRepo);
 				data = freshData;
-				const br = (freshData.branches || []).slice().sort((a,b)=>(b.lastCommitAt||0)-(a.lastCommitAt||0));
-				const fr = br.filter((b)=>!b.hasOpenPr);
-				const wp = br.filter((b)=>b.hasOpenPr);
-				const newScm = (freshData.scm || getRepoScmHost(newRepo).scm || 'github').toLowerCase();
+				const br = (freshData.branches || [])
+					.slice()
+					.sort(
+						(a, b) => (b.lastCommitAt || 0) - (a.lastCommitAt || 0),
+					);
+				const fr = br.filter((b) => !b.hasOpenPr);
+				const wp = br.filter((b) => b.hasOpenPr);
+				const newScm = (
+					freshData.scm ||
+					getRepoScmHost(newRepo).scm ||
+					'github'
+				).toLowerCase();
 				// update outer vars used by warning/gen/create
 				scm = newScm;
 				def = freshData.defaultBranch || 'main';
-				const newHeadOpts = `<optgroup label="Recent branches">${fr.map((b)=>opt(b,false)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup><optgroup label="With open PR (deprioritized)">${wp.map((b)=>opt(b,false)).join('') || '<option value="" disabled>none</option>'}</optgroup>`;
-				const newBaseOpts = `<optgroup label="Branches">${br.map((b)=>opt(b, b.name===def)).join('')}</optgroup>`;
-				if (headSel) { headSel.innerHTML = newHeadOpts; headSel.disabled = false; }
-				if (baseSel) { baseSel.innerHTML = newBaseOpts; baseSel.disabled = false; }
+				const newHeadOpts = `<optgroup label="Recent branches">${fr.map((b) => opt(b, false)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup><optgroup label="With open PR (deprioritized)">${wp.map((b) => opt(b, false)).join('') || '<option value="" disabled>none</option>'}</optgroup>`;
+				const newBaseOpts = `<optgroup label="Branches">${br.map((b) => opt(b, b.name === def)).join('')}</optgroup>`;
+				if (headSel) {
+					headSel.innerHTML = newHeadOpts;
+					headSel.disabled = false;
+				}
+				if (baseSel) {
+					baseSel.innerHTML = newBaseOpts;
+					baseSel.disabled = false;
+				}
 				const baseVal2 = baseSel.value || def;
-				const better2 = fr.map((b)=>b.name).find((n)=>n && n!==baseVal2);
+				const better2 = fr
+					.map((b) => b.name)
+					.find((n) => n && n !== baseVal2);
 				if (better2 && headSel) headSel.value = better2;
-				if (bodyElPr) { detachIssueAutocomplete(bodyElPr); attachIssueAutocomplete(bodyElPr, newRepo); }
+				if (bodyElPr) {
+					detachIssueAutocomplete(bodyElPr);
+					attachIssueAutocomplete(bodyElPr, newRepo);
+				}
 				const pill = box.querySelector('.modal-provider-pill');
 				if (pill) pill.textContent = `provider: ${newScm}`;
 			} catch (e) {
-				if (headSel) headSel.innerHTML = `<option value="" disabled>Failed to load branches</option>`;
+				if (headSel)
+					headSel.innerHTML = `<option value="" disabled>Failed to load branches</option>`;
 				showToast(e.message || String(e));
 			}
 			refreshWarningAndGen();
@@ -380,7 +406,11 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	const updateCreatePrWarning = () => {
 		const warnEl = document.getElementById('createPrWarn');
 		if (!warnEl) return 'ok';
-		if (needsRepoPicker && !repo) { warnEl.className = `create-pr-warn is-error`; warnEl.textContent = 'Select a repo'; return 'error'; }
+		if (needsRepoPicker && !repo) {
+			warnEl.className = `create-pr-warn is-error`;
+			warnEl.textContent = 'Select a repo';
+			return 'error';
+		}
 		const h = document.getElementById('createPrHead')?.value || '';
 		const b = document.getElementById('createPrBase')?.value || '';
 		const set = (kind, text) => {
@@ -588,10 +618,15 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			const bodyEl = document.getElementById('createPrBody');
 			titleEl.classList.add('is-generating');
 			if (bodyEl) bodyEl.classList.add('is-generating');
-			openDrawer(`<div class="busy-row"><span class="spinner spinner--sm"></span><span data-pr-gen-status>Generating title + body…</span></div>`);
+			openDrawer(
+				`<div class="busy-row"><span class="spinner spinner--sm"></span><span data-pr-gen-status>Generating title + body…</span></div>`,
+			);
 			// one-shot request, server kills the agent at 120s — update the
 			// label so a slow cold-start doesn't look hung, no action needed.
-			const statusEl = () => document.getElementById('modalDrawerInner')?.querySelector('[data-pr-gen-status]');
+			const statusEl = () =>
+				document
+					.getElementById('modalDrawerInner')
+					?.querySelector('[data-pr-gen-status]');
 			const statusTimer = setInterval(() => {
 				const el = statusEl();
 				if (el)
@@ -620,9 +655,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				closeDrawer({ clear: true });
 			} catch (e) {
 				openDrawer(
-					ansiToHtml(
-						'Generate failed: ' + (e.message || String(e)),
-					),
+					ansiToHtml('Generate failed: ' + (e.message || String(e))),
 					{ log: true },
 				);
 				showToast(
@@ -690,7 +723,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				// existingUrl is server-supplied: esc() alone still allows a
 				// javascript: href, so only link http(s) and fall back to text.
 				const rawExistingUrl = String(j.existingUrl || '').trim();
-				const safeExistingUrl = /^https?:\/\//i.test(rawExistingUrl) ? rawExistingUrl : null;
+				const safeExistingUrl = /^https?:\/\//i.test(rawExistingUrl)
+					? rawExistingUrl
+					: null;
 				openDrawer(
 					`<div>A PR already exists for this branch — ${safeExistingUrl ? `<a href="${esc(safeExistingUrl)}" target="_blank" rel="noopener">View PR${j.existingNumber ? ' #' + esc(String(j.existingNumber)) : ''}</a>` : esc(j.error || 'duplicate')}</div>`,
 					{ log: true },

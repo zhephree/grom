@@ -213,9 +213,11 @@ export function scmRepoUrl(repo, scm, host) {
 }
 export function scmIssuesUrl(repo, scm, host) {
 	const s = String(scm || 'github').toLowerCase();
-	if (s === 'gitlab') return `https://${host || 'gitlab.com'}/${repo}/-/issues`;
+	if (s === 'gitlab')
+		return `https://${host || 'gitlab.com'}/${repo}/-/issues`;
 	if (s === 'bitbucket') return `https://bitbucket.org/${repo}/issues`;
-	if (s === 'forgejo') return `https://${host || 'codeberg.org'}/${repo}/issues`;
+	if (s === 'forgejo')
+		return `https://${host || 'codeberg.org'}/${repo}/issues`;
 	return `https://github.com/${repo}/issues`;
 }
 export function scmIssueUrl(repo, n, scm, host) {
@@ -334,10 +336,7 @@ export function linkifyFileRefs(html, repo) {
 		(_, pre, file, line) =>
 			`${pre}<a href="/repos/${String(repo).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(file)}&line=${line}" data-nav-file data-repo="${esc(repo)}" data-path="${esc(file)}" data-line="${line}">${esc(file)}:${line}</a>`,
 	);
-	s = s.replace(
-		/\u0000FILETAG(\d+)\u0000/g,
-		(_, n) => tags[Number(n)] || '',
-	);
+	s = s.replace(/\u0000FILETAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;
 }
 export function reviewBadgeHtml(decision) {
