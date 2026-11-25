@@ -108,6 +108,9 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+.repo-path--tail {
+	display: none;
+}
 .repo-meta {
 	font-family: Space Grotesk;
 	font-size: 11px;
@@ -152,6 +155,12 @@
 	}
 	.repo-path {
 		flex: 1 1 120px;
+	}
+	.repo-row .repo-path--full {
+		display: none;
+	}
+	.repo-row .repo-path--tail {
+		display: inline;
 	}
 }
 .notice {

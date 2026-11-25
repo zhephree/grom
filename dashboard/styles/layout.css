@@ -271,6 +271,9 @@
 	position: sticky;
 	top: var(--header-height);
 	align-self: flex-start;
+	/* own compositor layer so sticky text doesn't re-rasterize every
+	   scroll frame (subpixel shimmer, visible in Safari) */
+	will-change: transform;
 }
 .footer {
 	padding: 12px 28px;

@@ -17,6 +17,9 @@
 	position: sticky;
 	top: var(--header-height);
 	align-self: flex-start;
+	/* own compositor layer so sticky text doesn't re-rasterize every
+	   scroll frame (subpixel shimmer, visible in Safari) */
+	will-change: transform;
 }
 .autofix-banner {
 	display: flex;
@@ -419,10 +422,12 @@
 	border: 1px solid var(--border-default);
 	bottom: 24px;
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
-	margin: 16px 24px 32px;
+	margin: 16px 24px 24px;
 	overflow: hidden;
 	position: sticky;
 	z-index: 5;
+	/* own compositor layer — same subpixel shimmer as the sticky rails */
+	will-change: transform;
 }
 .bug-detail__autofix-head {
 	align-items: center;

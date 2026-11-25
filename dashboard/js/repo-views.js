@@ -23,6 +23,16 @@ import { openDeployModal } from './pr-detail.js';
 import { attachQuickDeploy } from './quick-actions.js';
 import { skeletonFor } from './skeleton.js';
 
+// mobile cards show the path tail — every checkout shares the same
+// $HOME prefix, so the leaf carries the information.
+function repoPathTail(path) {
+	const segs = String(path || '')
+		.split('/')
+		.filter(Boolean);
+	if (segs.length < 2) return path || 'no path';
+	return '…/' + segs.slice(-2).join('/');
+}
+
 export function renderReposList() {
 	if (!S.overview) {
 		$app.innerHTML = skeletonFor('queue');
@@ -48,7 +58,7 @@ export function renderReposList() {
 		const bugsLabel = enabled
 			? `${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name">${esc(r.repo)}</span><span class="mono repo-path" title="${esc(r.path || '')}">${esc(r.path || 'no path')}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
+		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(r.path || 'no path')}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
 	}
 	h += '</div>';
 	// diagnostics sections — gaps / ignored / scan roots
