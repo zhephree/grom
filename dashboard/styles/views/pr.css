@@ -1131,6 +1131,8 @@ the white-button hover (light bg, dark text) in both themes. */
 .file-block-head {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
+	row-gap: 6px;
 	justify-content: space-between;
 	padding: 8px 14px;
 	background: var(--surface-background);
@@ -1171,6 +1173,8 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-size: 12px;
 	font-weight: 700;
 	color: var(--text-primary);
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .file-block.is-conflicted .file-name {
 	color: var(--red-800);
@@ -1351,12 +1355,14 @@ the white-button hover (light bg, dark text) in both themes. */
 	flex-direction: column;
 	flex: 1;
 	gap: 10px;
+	min-width: 0;
 }
 .pr-detail__header-meta {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
+	min-width: 0;
 }
 .pr-detail__repo-pill {
 	align-items: center;
@@ -1407,6 +1413,8 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-weight: 700;
 	letter-spacing: -0.03em;
 	line-height: 26px;
+	overflow-wrap: anywhere;
+	word-break: break-word;
 }
 .pr-detail__desc-card {
 	background: var(--surface-background);

@@ -379,7 +379,6 @@ label.switch.is-disabled {
 	gap: 24px;
 	padding: 20px 28px 32px;
 	background: var(--surface-muted-background);
-	align-items: flex-start;
 }
 .detail-main {
 	flex: 1;
@@ -396,6 +395,8 @@ label.switch.is-disabled {
 }
 .panel-head {
 	display: flex;
+	flex-wrap: wrap;
+	row-gap: 8px;
 	align-items: center;
 	justify-content: space-between;
 	padding: 12px 14px;

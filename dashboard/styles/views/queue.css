@@ -652,12 +652,11 @@
 	outline-offset: -2px;
 }
 
-/* 375px overflow guard — dropdowns live outside #app so no clipping. */
+/* 375px overflow guard lives at the sources now (min-width/max-width on the
+   flex chains, self-clipping rows) — #app must not clip, it breaks sticky
+   compositing in Safari and makes the rails judder while scrolling. */
 .bug-row {
 	min-width: 0;
-}
-#app {
-	overflow-x: clip;
 }
 
 /* queue meta in mono + secondary for AA (was muted/faint ~3.8:1).
