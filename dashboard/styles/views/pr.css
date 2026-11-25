@@ -1409,10 +1409,10 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-detail__title {
 	color: var(--text-primary);
 	font-family: Space Grotesk;
-	font-size: 20px;
+	font-size: 22px;
 	font-weight: 700;
 	letter-spacing: -0.03em;
-	line-height: 26px;
+	line-height: 28px;
 	overflow-wrap: anywhere;
 	word-break: break-word;
 }

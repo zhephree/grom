@@ -1199,9 +1199,6 @@ export async function renderBug() {
 			}
 		});
 	document
-		.getElementById('bugReopenBtnTop')
-		?.addEventListener('click', () => openBugReopenModal(bug.id, repoName));
-	document
 		.getElementById('bugReopenBtn')
 		?.addEventListener('click', () => openBugReopenModal(bug.id, repoName));
 	// conversation timeline — lazy, read-only, capped at 100 (mirrors PR timeline)
@@ -1285,7 +1282,6 @@ export async function renderBug() {
 		const btn = document.getElementById('autoFixBtn');
 		const closePrimary = document.getElementById('bugClosePrimary');
 		const closeArrow = document.getElementById('bugCloseArrow');
-		const reopenTop = document.getElementById('bugReopenBtnTop');
 		const reopenRail = document.getElementById('bugReopenBtn');
 		const promote = document.getElementById('scanPromoteBtn');
 		const gromPromote = document.getElementById('gromPromoteBtn');
@@ -1303,7 +1299,6 @@ export async function renderBug() {
 		const setClose = (disabled) => {
 			setEl(closePrimary, disabled);
 			setEl(closeArrow, disabled);
-			setEl(reopenTop, disabled);
 			setEl(reopenRail, disabled);
 		};
 		if (mode === 'running') {
