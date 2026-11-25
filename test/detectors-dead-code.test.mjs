@@ -180,7 +180,7 @@ describe('dead-code extensionless entry scripts', () => {
 });
 
 describe('dead-code vendored code', () => {
-  it('skips vendor/ exports entirely (scan-dead-code-ce4ae9, scan-dead-code-d1825c, scan-dead-code-12feb4, scan-dead-code-7ebbd7, scan-dead-code-d6516b, scan-dead-code-536514, scan-dead-code-d905e9, scan-dead-code-cebebf, scan-dead-code-49c65c, scan-dead-code-87c36c, scan-dead-code-5c56cc, scan-dead-code-c18fc3, scan-dead-code-8585e8, scan-dead-code-ee2204, scan-dead-code-82f53c, scan-dead-code-896533, scan-dead-code-52d161, scan-dead-code-83114d, scan-dead-code-631c99, scan-dead-code-3210ba, scan-dead-code-22583e, scan-dead-code-b5194e, scan-dead-code-3ee2c4)', async () => {
+  it('skips vendor/ exports entirely (scan-dead-code-ce4ae9, scan-dead-code-d1825c, scan-dead-code-12feb4, scan-dead-code-7ebbd7, scan-dead-code-d6516b, scan-dead-code-536514, scan-dead-code-d905e9, scan-dead-code-cebebf, scan-dead-code-49c65c, scan-dead-code-87c36c, scan-dead-code-5c56cc, scan-dead-code-c18fc3, scan-dead-code-8585e8, scan-dead-code-ee2204, scan-dead-code-82f53c, scan-dead-code-896533, scan-dead-code-52d161, scan-dead-code-83114d, scan-dead-code-631c99, scan-dead-code-3210ba, scan-dead-code-22583e, scan-dead-code-b5194e, scan-dead-code-3ee2c4, scan-dead-code-360e2a)', async () => {
     // dashboard/vendor/twinkleplop is third-party bundle output — its
     // exports are library API, not ours to prune. the detector flagged
     // ANY/ASCII/CONTROL/PRINT/PUNCT/SPACE/WORD/etc from core.compiler.js and
@@ -188,7 +188,7 @@ describe('dead-code vendored code', () => {
     // file imports them; deleting them would corrupt the vendor bundle.
     const dir = await initRepo({
       'dashboard/vendor/twinkleplop/core.compiler.js': 'export { o as ALNUM, e as ANY, a as ASCII, c as CONTROL, r as PRINT, d as PUNCT, c as SPACE, i as WORD };\n',
-      'dashboard/vendor/twinkleplop/core.production.js': 'export { p as FRAME_BRACKET_PAREN, s as FRAME_KIND_BRACKET, f as FRAME_KIND_PAREN, i as FRAME_KIND_TOP, zi as GRAMMAR_EXTENSION_CATEGORIES, Ri as GRAMMAR_EXTENSION_DOWNGRADES, e as OVERLAY_LINE_MODE, d as OVERLAY_VERBATIM, a as RUN_EMITTING, n as RUN_NONE, t as RUN_TOKENLESS, r as SIGNAL_TERNARY_COLON, b as build_annotation_extractor, Pa as collect_claims_per_pass, J as debug_enabled, Qr as disassemble_rules };\n',
+      'dashboard/vendor/twinkleplop/core.production.js': 'export { p as FRAME_BRACKET_PAREN, s as FRAME_KIND_BRACKET, f as FRAME_KIND_PAREN, i as FRAME_KIND_TOP, zi as GRAMMAR_EXTENSION_CATEGORIES, Ri as GRAMMAR_EXTENSION_DOWNGRADES, e as OVERLAY_LINE_MODE, d as OVERLAY_VERBATIM, a as RUN_EMITTING, n as RUN_NONE, t as RUN_TOKENLESS, r as SIGNAL_TERNARY_COLON, b as build_annotation_extractor, Pa as collect_claims_per_pass, J as debug_enabled, Qr as disassemble_rules, Tt as escape_html };\n',
       'dashboard/js/app.js': 'export function appDead() {}\n',
     });
     try {
