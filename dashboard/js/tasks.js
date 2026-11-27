@@ -48,18 +48,22 @@ export function taskProgress(t) {
 }
 export function taskProgressText(t) {
 	const p = taskProgress(t);
-	if (p.total > 1) return `${p.done}/${p.total}`;
+	if (p.total > 1)
+		return `${p.done}/${p.total}${p.failed ? ` · ${p.failed} failed` : ''}${p.current && isTaskActive(t) ? ` · now: ${p.current}` : ''}`;
 	if (t.status === 'queued') return 'queued';
-	if (isTaskActive(t)) return 'running…';
+	if (isTaskActive(t)) return p.current ? `now: ${p.current}` : 'running…';
+	if (t.status === 'failed' && p.failed)
+		return `failed${p.total > 1 ? ` ${p.failed}/${p.total}` : ''}`;
 	return t.status;
 }
 export function taskProgressBucket(t) {
 	const p = taskProgress(t);
 	if (!p.total) return isTaskActive(t) ? 0 : 100;
-	return Math.min(100, Math.max(0, Math.round((p.done / p.total) * 10) * 10));
+	return Math.min(100, Math.max(0, Math.round((p.done / p.total) * 100)));
 }
 export function taskSubject(t) {
 	const items = t.items || [];
+	if (t.label && !items.length) return t.label;
 	if (t.repo && t.pr) return `${t.repo}#${t.pr}`;
 	if (items.length) {
 		const f = items[0];
@@ -81,14 +85,17 @@ export function taskSubject(t) {
 	if (p.total > 1) return `${p.total} bugs`;
 	return '';
 }
-export function trackBackgroundTask(taskId, type, label) {
+export function trackBackgroundTask(taskId, type, label, opts = {}) {
+	const total = Number(opts.total) || 0;
 	S._optimisticTasks.set(taskId, {
 		ts: Date.now(),
 		job: {
 			id: taskId,
 			type,
 			status: 'queued',
-			progress: { total: 0, done: 0, succeeded: 0, failed: 0 },
+			progress: { total, done: 0, succeeded: 0, failed: 0 },
+			items: opts.items || [],
+			label,
 			startedAt: new Date().toISOString(),
 		},
 	});
@@ -189,6 +196,17 @@ export async function refreshTasks() {
 					tasksSettled = true;
 				}
 			}
+			if (
+				t.status === 'done' ||
+				t.status === 'failed' ||
+				t.status === 'cancelled' ||
+				t.status === 'dead'
+			) {
+				if (!S._taskSettledAt.has(t.id))
+					S._taskSettledAt.set(t.id, Date.now());
+			} else {
+				S._taskSettledAt.delete(t.id);
+			}
 			S._taskPrevStatus.set(t.id, t.status);
 			// a hold-dispatched background merge stops being "pending" once the
 			// task settles — success is covered by the prune path above, but a
@@ -230,7 +248,7 @@ export async function refreshTasks() {
 }
 export function taskRowHtml(t) {
 	const active = isTaskActive(t);
-	const bucket = taskProgressBucket(t);
+	const pct = taskProgressBucket(t);
 	const dot =
 		t.status === 'failed'
 			? 'dot dot--fail'
@@ -238,14 +256,57 @@ export function taskRowHtml(t) {
 				? 'dot dot--live'
 				: 'dot';
 	const canKill = active && t.source === 'task';
-	let h = `<div class="task-bar__row${active ? '' : ' is-done'}">`;
-	h += `<div class="task-bar__row-top"><span class="${dot}"></span><span class="task-bar__type">${esc(taskTypeLabel(t))}</span><span class="task-bar__subject">${esc(taskSubject(t))}</span><span class="task-bar__prog">${esc(taskProgressText(t))}</span></div>`;
-	h += `<div class="task-bar__track"><div class="task-bar__fill task-bar__fill--p${bucket}"></div></div>`;
-	const err = (t.items || []).find((i) => i.status === 'failed' && i.error);
-	if (err && !active)
-		h += `<div class="task-bar__err">${esc((err.repo ? err.repo + (err.pr ? '#' + err.pr : '') + ': ' : '') + (err.error || 'failed'))}</div>`;
-	else if (t.reason && !active && t.status !== 'done')
-		h += `<div class="task-bar__err">${esc(t.status)} — ${esc(t.reason)}</div>`;
+	const p = taskProgress(t);
+	const rowState =
+		t.status === 'failed' ? 'is-failed' : active ? 'is-running' : 'is-done';
+	const fillClass =
+		t.status === 'failed' ? 'is-failed' : active ? 'is-running' : 'is-done';
+	let h = `<div class="task-bar__row ${rowState}" data-task-row="${esc(t.id)}">`;
+	h += `<div class="task-bar__row-top"><span class="${dot}"></span><span class="task-bar__type">${esc(taskTypeLabel(t))}</span><span class="task-bar__subject" title="${esc(taskSubject(t))}">${esc(taskSubject(t))}</span><span class="task-bar__prog">${esc(taskProgressText(t))}</span></div>`;
+	h += `<div class="task-bar__track"><div class="task-bar__fill ${fillClass}" style="width:${pct}%"></div></div>`;
+	if (p.current && active)
+		h += `<div class="task-bar__current">now: ${esc(p.current)}</div>`;
+	if ((t.items || []).length > 1) {
+		const items = t.items;
+		const summary = `${items.length} items — ${items.filter((i) => i.status === 'done').length} done${p.failed ? ` · ${p.failed} failed` : ''}`;
+		h += `<details class="task-bar__items"><summary>${esc(summary)}</summary><div class="task-bar__items-list">`;
+		for (const it of items) {
+			const idot =
+				it.status === 'failed'
+					? 'dot dot--fail'
+					: it.status === 'done'
+						? 'dot'
+						: 'dot dot--live';
+			const label =
+				(it.repo
+					? it.repo +
+						(it.pr ? '#' + it.pr : it.bugId ? '·' + it.bugId : '')
+					: it.bugId || it.pr || '') || 'item';
+			h += `<div class="task-bar__item"><span class="${idot}"></span><span class="mono">${esc(label)}</span><span class="task-bar__item-status">${esc(it.status || '')}</span>${it.error ? `<span class="task-bar__item-err" title="${esc(it.error)}">${esc(it.error)}</span>` : ''}</div>`;
+		}
+		h += '</div></details>';
+	} else {
+		const err = (t.items || []).find(
+			(i) => i.status === 'failed' && i.error,
+		);
+		if (err && !active)
+			h += `<div class="task-bar__err" title="${esc(err.error || 'failed')}">${esc((err.repo ? err.repo + (err.pr ? '#' + err.pr : '') + ': ' : '') + (err.error || 'failed'))}</div>`;
+		else if (t.reason && !active && t.status !== 'done')
+			h += `<div class="task-bar__err">${esc(t.status)} — ${esc(t.reason)}</div>`;
+	}
+	if (p.succeeded || p.failed) {
+		if (!active && p.total > 1)
+			h += `<div class="task-bar__counts">${esc(String(p.succeeded))} succeeded · ${esc(String(p.failed))} failed</div>`;
+	}
+	if (t.startedAt) {
+		try {
+			const s = new Date(t.startedAt);
+			const e = t.endedAt ? new Date(t.endedAt) : null;
+			const dur = e ? ` · ${Math.round((e - s) / 1000)}s` : '';
+			const rel = `${Math.round((Date.now() - s) / 60000)}m ago`;
+			h += `<div class="task-bar__time" title="${esc(s.toLocaleString())}">${esc(rel)}${dur}</div>`;
+		} catch {}
+	}
 	h += '<div class="task-bar__actions">';
 	if (canKill)
 		h += `<button class="btn btn--tiny" data-task="kill" data-id="${esc(t.id)}">Kill</button>`;
@@ -256,11 +317,25 @@ export function taskRowHtml(t) {
 	return h;
 }
 let _taskBarExitTimer = null;
+let _taskBarSettleTimer = null;
 export function renderTaskBar() {
 	const bar = document.getElementById('taskBar');
 	if (!bar) return;
+	const now = Date.now();
+	for (const [id, ts] of [...S._taskSettledAt.entries()]) {
+		if (now - ts > 30000) S._taskSettledAt.delete(id);
+	}
 	const active = S.tasksCache.filter(isTaskActive);
-	if (!active.length) {
+	const recent = S.tasksCache.filter(
+		(t) => !isTaskActive(t) && S._taskSettledAt.has(t.id),
+	);
+	const visible = [...active, ...recent];
+	const hasFailure = visible.some((t) => t.status === 'failed');
+	if (!visible.length) {
+		if (_taskBarSettleTimer) {
+			clearTimeout(_taskBarSettleTimer);
+			_taskBarSettleTimer = null;
+		}
 		if (bar.classList.contains('is-visible')) {
 			bar.classList.remove('is-visible');
 			bar.classList.add('is-exiting');
@@ -285,11 +360,31 @@ export function renderTaskBar() {
 	bar.classList.remove('is-exiting');
 	bar.classList.add('is-visible');
 	bar.classList.toggle('is-expanded', S.taskBarExpanded);
-	const f = active[0];
-	const head = `<span class="spinner spinner--sm"></span><span class="task-bar__title">${active.length} running · ${esc(taskTypeLabel(f))} ${esc(taskProgressText(f))}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}</span>`;
-	let h = `<div class="task-bar__head">${head}<button class="task-bar__toggle" data-task="toggle">${S.taskBarExpanded ? 'Collapse' : 'Expand'}</button></div>`;
+	if (!active.length && recent.length && !_taskBarSettleTimer) {
+		_taskBarSettleTimer = setTimeout(() => {
+			_taskBarSettleTimer = null;
+			renderTaskBar();
+		}, 30000);
+	}
+	if (active.length && _taskBarSettleTimer) {
+		clearTimeout(_taskBarSettleTimer);
+		_taskBarSettleTimer = null;
+	}
+	const f = active[0] || recent[0];
+	const headIcon = active.length
+		? '<span class="spinner spinner--sm"></span>'
+		: hasFailure
+			? '<span class="dot dot--fail"></span>'
+			: '<span class="dot"></span>';
+	const headText = active.length
+		? `${active.length} running · ${esc(taskTypeLabel(f))} ${esc(taskProgressText(f))}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}`
+		: hasFailure
+			? `completed with failures · ${recent.length} finished`
+			: `${recent.length} finished`;
+	const head = `${headIcon}<span class="task-bar__title">${headText}</span>`;
+	let h = `<div class="task-bar__head">${head}<button class="task-bar__toggle" data-task="toggle" aria-expanded="${S.taskBarExpanded ? 'true' : 'false'}">${S.taskBarExpanded ? 'Collapse' : 'Expand'}</button></div>`;
 	h += '<div class="task-bar__drawer">';
-	for (const t of active) h += taskRowHtml(t);
+	for (const t of visible) h += taskRowHtml(t);
 	h += `<div class="task-bar__foot"><button class="task-bar__toggle" data-task="all">View all →</button></div></div>`;
 	bar.innerHTML = h;
 	scheduleDockUpdate();
@@ -339,15 +434,58 @@ export async function renderTasksView() {
 	S.configSection = 'tasks';
 	const active = S.tasksCache.filter(isTaskActive);
 	const done = S.tasksCache.filter((t) => !isTaskActive(t));
+	const failed = S.tasksCache.filter((t) => t.status === 'failed').length;
+	const allTypes = [
+		...new Set(S.tasksCache.map((t) => t.type).filter(Boolean)),
+	].sort();
+	const f = S.tasksFilter || { q: '', status: 'all', type: 'all' };
+	const q = (f.q || '').toLowerCase();
+	let filtered = [...active, ...done].filter((t) => {
+		if (q) {
+			const hay =
+				`${t.type || ''} ${taskSubject(t)} ${taskTypeLabel(t)} ${t.status || ''}`.toLowerCase();
+			if (!hay.includes(q)) return false;
+		}
+		if (f.status !== 'all') {
+			if (f.status === 'running' && !isTaskActive(t)) return false;
+			if (f.status === 'failed' && t.status !== 'failed') return false;
+			if (f.status === 'done' && t.status !== 'done') return false;
+		}
+		if (f.type !== 'all' && t.type !== f.type) return false;
+		return true;
+	});
 	let h =
 		'<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane">';
-	h += `<div class="config-section-head"><h2>Tasks</h2><div class="meta">${active.length} running · ${done.length} done</div></div>`;
+	h += `<div class="config-section-head"><h2>Tasks</h2><div class="meta">${active.length} running${failed ? ` · <span style="color:var(--red-600)">${failed} failed</span>` : ''} · ${done.length} done</div></div>`;
+	h += `<div class="tasks-stats"><div class="tasks-stat"><span class="tasks-stat__num">${active.length}</span><span class="tasks-stat__label">Running</span></div><div class="tasks-stat is-failed"><span class="tasks-stat__num">${failed}</span><span class="tasks-stat__label">Failed</span></div><div class="tasks-stat is-muted"><span class="tasks-stat__num">${done.length}</span><span class="tasks-stat__label">Done</span></div></div>`;
 	h +=
-		'<div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear done</button></div></div><div class="task-list">';
-	for (const t of [...active, ...done]) h += taskRowHtml(t);
-	if (!S.tasksCache.length)
-		h +=
-			'<div class="load-fail">No tasks yet — background bulk merges, deploys and autofix/watch runs show up here.</div>';
+		'<div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear done</button></div></div>';
+	h += `<div class="tasks-filters"><div class="tasks-filter-row"><input id="tasksSearch" class="filter-input tasks-filter__search" placeholder="Search tasks, repos, PRs" value="${esc(f.q || '')}" aria-label="Search tasks"><div class="tasks-filter__pills" role="group" aria-label="Filter by status">`;
+	for (const opt of [
+		['all', 'All'],
+		['running', 'Running'],
+		['failed', 'Failed'],
+		['done', 'Done'],
+	]) {
+		h += `<button class="pill ${f.status === opt[0] ? 'pill--active' : 'pill--muted'}" data-tasks-filter="status" data-value="${opt[0]}">${opt[1]}</button>`;
+	}
+	h +=
+		'</div><div class="tasks-filter__pills" role="group" aria-label="Filter by type">';
+	h += `<button class="pill ${f.type === 'all' ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="all">All types</button>`;
+	for (const tp of allTypes) {
+		h += `<button class="pill ${f.type === tp ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="${esc(tp)}">${esc(tp)}</button>`;
+	}
+	h += '</div></div></div><div class="task-list">';
+	if (!filtered.length) {
+		if (!S.tasksCache.length)
+			h +=
+				'<div class="tasks-empty"><div class="tasks-empty__icon">◈</div><div class="tasks-empty__title">No tasks yet</div><div class="meta">Background bulk merges, deploys and autofix/watch runs show up here.</div></div>';
+		else
+			h +=
+				'<div class="load-fail">No tasks match filters — try clearing search or pills.</div>';
+	} else {
+		for (const tt of filtered) h += taskRowHtml(tt);
+	}
 	h += '</div></div></div></div>';
 	$app.innerHTML = h;
 	renderConfigRail();
@@ -392,7 +530,7 @@ export async function taskLog(id) {
 	clearTaskLogPoll();
 	_taskLogId = id;
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Task log</h3><div class="mono modal-sub">${esc(id)}</div><div class="modal-row"><button class="btn btn--slim" data-task="close-modal">Close</button></div><div class="stream modal-output is-visible" id="taskLogOut">Loading…</div></div>`;
+	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Task log</h3><div class="mono modal-sub">${esc(id)}</div><div class="modal-row"><button class="btn btn--slim" data-task="copy-log">Copy</button><button class="btn btn--slim" data-task="close-modal">Close</button></div><div class="stream modal-output is-visible" id="taskLogOut" role="log" aria-live="polite">Loading…</div></div>`;
 	document.getElementById('modal').classList.add('open');
 	const fetchLog = async () => {
 		try {
@@ -403,10 +541,14 @@ export async function taskLog(id) {
 			if (!r.ok) throw new Error(j.error || 'log failed');
 			const o = document.getElementById('taskLogOut');
 			if (!o || _taskLogId !== id) return;
+			const atBottom =
+				o.scrollTop + o.clientHeight >= o.scrollHeight - 40;
 			o.textContent =
 				(j.truncated ? '(truncated to last 200KB)\n' : '') +
 				(j.log || '(empty)');
-			o.scrollTop = o.scrollHeight;
+			if (atBottom) o.scrollTop = o.scrollHeight;
+			const t = S.tasksCache.find((x) => x.id === id);
+			if (t && !isTaskActive(t)) clearTaskLogPoll();
 		} catch (e) {
 			const o = document.getElementById('taskLogOut');
 			if (o && _taskLogId === id) o.textContent = 'Failed: ' + e.message;
@@ -422,6 +564,11 @@ export async function taskLog(id) {
 			!o ||
 			_taskLogId !== id
 		) {
+			clearTaskLogPoll();
+			return;
+		}
+		const t = S.tasksCache.find((x) => x.id === id);
+		if (t && !isTaskActive(t)) {
 			clearTaskLogPoll();
 			return;
 		}
@@ -472,6 +619,16 @@ document.addEventListener('click', (e) => {
 	} else if (a === 'close-modal') {
 		clearTaskLogPoll();
 		document.getElementById('modal').classList.remove('open');
+	} else if (a === 'copy-log') {
+		const o = document.getElementById('taskLogOut');
+		if (o) {
+			try {
+				navigator.clipboard.writeText(o.textContent || '');
+				showToast('Log copied');
+			} catch {
+				showToast('Copy failed');
+			}
+		}
 	} else if (a === 'kill' && el.dataset.id) {
 		taskKill(el.dataset.id);
 	} else if (a === 'log' && el.dataset.id) {
@@ -484,6 +641,27 @@ document.addEventListener('click', (e) => {
 		S.view = 'pr';
 		pushUrl();
 		render();
+	}
+});
+
+// tasks filters — delegated so re-renders keep working
+document.addEventListener('input', (e) => {
+	if (e.target && e.target.id === 'tasksSearch') {
+		S.tasksFilter.q = e.target.value;
+		if (S.view === 'tasks') renderTasksView();
+	}
+});
+document.addEventListener('click', (e) => {
+	const pill =
+		e.target && e.target.closest
+			? e.target.closest('[data-tasks-filter]')
+			: null;
+	if (pill) {
+		const k = pill.dataset.tasksFilter;
+		const v = pill.dataset.value;
+		if (k === 'status') S.tasksFilter.status = v;
+		if (k === 'type') S.tasksFilter.type = v;
+		if (S.view === 'tasks') renderTasksView();
 	}
 });
 

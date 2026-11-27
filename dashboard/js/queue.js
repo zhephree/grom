@@ -808,6 +808,7 @@ export function openBulkBugModal(action) {
 					j.taskId,
 					isClose ? 'bulk-bug-close' : 'bulk-bug-reopen',
 					`Bulk ${isClose ? 'close' : 'reopen'} of ${selected.length} bugs`,
+					{ total: selected.length },
 				);
 				return;
 			}

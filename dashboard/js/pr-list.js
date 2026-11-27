@@ -238,6 +238,9 @@ export function openBulkMergeModal() {
 					j.taskId,
 					'bulk-merge',
 					`Bulk merge of ${selected.length} PRs`,
+					{
+						total: selected.length,
+					},
 				);
 				return;
 			}
@@ -513,6 +516,9 @@ export function openBulkCloseModal() {
 					j.taskId,
 					'bulk-close',
 					`${label} of ${selected.length} PRs`,
+					{
+						total: selected.length,
+					},
 				);
 				return;
 			}
