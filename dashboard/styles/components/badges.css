@@ -363,3 +363,11 @@
 	color: var(--nav-active-text-color);
 	border-color: transparent;
 }
+/* touch: icon-only utility clears the 44px target like the other
+   topbar controls, without changing desktop density. */
+@media (pointer: coarse) {
+	.config-btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
+}

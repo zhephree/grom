@@ -97,3 +97,62 @@ describe('dashboard autofix grace is per-bug', () => {
     assert.equal(gates.length, 2);
   });
 });
+
+// Detail action contract (2026-11-29 critique): bug-detail used native
+// dialogs where queue/PR use drawer + toast, and the repo pill was a
+// click-only span. Static pins — native dialogs only fire on click
+// paths no node test can drive, so source pins are the only guard.
+// backBtn keeps its shared id on purpose: app.js:480 clicks it as the
+// cross-view back contract (every view renders exactly one).
+describe('dashboard bug view action contract', () => {
+  it('uses drawer + toast, never native dialogs', () => {
+    assert.ok(!/[^a-zA-Z]alert\(/.test(JS), 'no native alert()');
+    assert.ok(!/[^a-zA-Z]confirm\(/.test(JS), 'no native confirm()');
+    assert.ok(!/[^a-zA-Z]prompt\(/.test(JS), 'no native prompt()');
+    assert.ok(
+      JS.includes('Retry promote'),
+      'failed promote must offer an inline retry',
+    );
+    assert.ok(
+      JS.includes('autoFixKillDo'),
+      'kill must confirm through the drawer, not confirm()',
+    );
+  });
+
+  it('repo pill is a real button', () => {
+    assert.ok(
+      JS.includes('<button type="button" class="bug-detail__repo-pill"'),
+      'repo pill must be natively focusable',
+    );
+    assert.ok(
+      JS.includes('aria-label="Open repo '),
+      'repo pill must name its target',
+    );
+  });
+
+  it('close menu flips inside the viewport instead of clipping', () => {
+    // right-aligned .dropdown opened from a wrap-row start overhangs
+    // the viewport's left edge on phones. measured on every open,
+    // class only — same pattern as the sort-menu card flip.
+    assert.ok(
+      JS.includes("classList.toggle('is-flip'"),
+      'close menu must flip against the viewport on open',
+    );
+    const splitsCss = fs.readFileSync(
+      path.join(
+        __dirname,
+        '..',
+        'dashboard/styles/components/splits.css',
+      ),
+      'utf8',
+    );
+    assert.ok(
+      splitsCss.includes('.dropdown.is-flip'),
+      'flipped alignment must be class-driven in CSS',
+    );
+    assert.ok(
+      splitsCss.includes('max-width: calc(100vw - 32px)'),
+      'menus must be capped to the viewport so a flip never trades a left cut for a right one',
+    );
+  });
+});

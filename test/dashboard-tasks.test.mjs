@@ -64,4 +64,16 @@ describe('dashboard task queue surface', () => {
 		assert.match(JS, /const canKill = active && t\.source === 'task';/);
 		assert.match(JS, /t\.type === 'scan' && t\.category/);
 	});
+
+	it('progress.current objects never interpolate raw', () => {
+		const taskJs = fs.readFileSync(path.join(JS_DIR, 'tasks.js'), 'utf8');
+		assert.match(taskJs, /export function taskCurrentText\(current\)/);
+		assert.match(taskJs, /current\.pr/);
+		assert.match(taskJs, /current\.bugId/);
+		assert.ok(
+			!/\$\{p\.current\}/.test(taskJs),
+			'now: lines must go through taskCurrentText, never raw ${p.current}',
+		);
+		assert.match(taskJs, /esc\(now\)/);
+	});
 });

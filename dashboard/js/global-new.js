@@ -16,16 +16,18 @@ export function initGlobalNew() {
 		btn.setAttribute('aria-expanded', 'false');
 		if (returnFocus) btn.focus();
 	}
-	function open() {
+	function open(moveFocus) {
 		menu.classList.remove('is-hidden');
 		menu.classList.add('is-open');
 		btn.setAttribute('aria-expanded', 'true');
-		menu.querySelector('[data-global-new]')?.focus();
+		// keyboard open only — a mouse open leaves focus on the trigger
+		// so no focus ring appears for pointer users
+		if (moveFocus) menu.querySelector('[data-global-new]')?.focus();
 	}
 
 	btn.addEventListener('click', (e) => {
 		e.stopPropagation();
-		if (menu.classList.contains('is-hidden')) open();
+		if (menu.classList.contains('is-hidden')) open(e.detail === 0);
 		else close();
 	});
 
@@ -36,6 +38,24 @@ export function initGlobalNew() {
 	document.addEventListener('keydown', (e) => {
 		if (e.key === 'Escape' && !menu.classList.contains('is-hidden'))
 			close(true);
+	});
+
+	menu.addEventListener('keydown', (e) => {
+		const items = [...menu.querySelectorAll('[data-global-new]')];
+		const idx = items.indexOf(document.activeElement);
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			(items[idx + 1] || items[0])?.focus();
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			(items[idx - 1] || items[items.length - 1])?.focus();
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			items[0]?.focus();
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			items[items.length - 1]?.focus();
+		}
 	});
 
 	menu.querySelectorAll('[data-global-new]').forEach((el) => {

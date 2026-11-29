@@ -46,12 +46,28 @@ export function taskProgress(t) {
 		current: p.current || null,
 	};
 }
+// progress.current arrives as { repo, pr? } / { repo, bugId? } from the
+// task runner (lib/tasks/run.mjs) — never interpolate it raw or rows
+// read "now: [object Object]". Render it like item labels do.
+export function taskCurrentText(current) {
+	if (current == null) return '';
+	if (typeof current === 'string') return current;
+	if (typeof current === 'object') {
+		const repo = current.repo || '';
+		if (current.pr) return `${repo}#${current.pr}`;
+		if (current.bugId)
+			return repo ? `${repo}·${current.bugId}` : String(current.bugId);
+		if (repo) return String(repo);
+	}
+	return '';
+}
 export function taskProgressText(t) {
 	const p = taskProgress(t);
+	const now = isTaskActive(t) ? taskCurrentText(p.current) : '';
 	if (p.total > 1)
-		return `${p.done}/${p.total}${p.failed ? ` · ${p.failed} failed` : ''}${p.current && isTaskActive(t) ? ` · now: ${p.current}` : ''}`;
+		return `${p.done}/${p.total}${p.failed ? ` · ${p.failed} failed` : ''}${now ? ` · now: ${now}` : ''}`;
 	if (t.status === 'queued') return 'queued';
-	if (isTaskActive(t)) return p.current ? `now: ${p.current}` : 'running…';
+	if (isTaskActive(t)) return now ? `now: ${now}` : 'running…';
 	if (t.status === 'failed' && p.failed)
 		return `failed${p.total > 1 ? ` ${p.failed}/${p.total}` : ''}`;
 	return t.status;
@@ -264,8 +280,10 @@ export function taskRowHtml(t) {
 	let h = `<div class="task-bar__row ${rowState}" data-task-row="${esc(t.id)}">`;
 	h += `<div class="task-bar__row-top"><span class="${dot}"></span><span class="task-bar__type">${esc(taskTypeLabel(t))}</span><span class="task-bar__subject" title="${esc(taskSubject(t))}">${esc(taskSubject(t))}</span><span class="task-bar__prog">${esc(taskProgressText(t))}</span></div>`;
 	h += `<div class="task-bar__track"><div class="task-bar__fill ${fillClass}" style="width:${pct}%"></div></div>`;
-	if (p.current && active)
-		h += `<div class="task-bar__current">now: ${esc(p.current)}</div>`;
+	if (p.current && active) {
+		const now = taskCurrentText(p.current);
+		if (now) h += `<div class="task-bar__current">now: ${esc(now)}</div>`;
+	}
 	if ((t.items || []).length > 1) {
 		const items = t.items;
 		const summary = `${items.length} items — ${items.filter((i) => i.status === 'done').length} done${p.failed ? ` · ${p.failed} failed` : ''}`;

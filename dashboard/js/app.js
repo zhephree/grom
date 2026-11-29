@@ -12,8 +12,16 @@ import {
 	setGlobalRepo,
 	syncGlobalRepoFromLocation,
 	topBug,
+	initRepoMenu,
+	initRepoSelectMenu,
 } from './repo-focus.js';
-import { updateChrome, showToast, observeHeaderHeight } from './chrome.js';
+import {
+	updateChrome,
+	showToast,
+	observeHeaderHeight,
+	initMobileNav,
+} from './chrome.js';
+import { initContextMenu, initThumbBar } from './context-menu.js';
 import { renderQueue } from './queue.js';
 import { renderPRsList } from './pr-list.js';
 import { renderPR, clearPrDetailPolls } from './pr-detail.js';
@@ -306,7 +314,7 @@ window.addEventListener('popstate', (e) => {
 });
 document.getElementById('refreshBtn').addEventListener('click', async () => {
 	const btn = document.getElementById('refreshBtn');
-	const prev = btn.textContent;
+	const prev = btn.innerHTML;
 	btn.textContent = '⟳ Refreshing…';
 	btn.disabled = true;
 	btn.classList.add('is-refreshing');
@@ -323,7 +331,7 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 	} catch {
 		markRefreshFailed();
 	} finally {
-		btn.textContent = prev;
+		btn.innerHTML = prev;
 		btn.disabled = false;
 		btn.classList.remove('is-refreshing');
 	}
@@ -381,7 +389,8 @@ document.getElementById('globalRepoSelect').addEventListener('change', (e) => {
 	setGlobalRepo(e.target.value || null);
 });
 // queue strip navigation
-document.getElementById('stripMetrics').addEventListener('click', () => {
+document.getElementById('stripMetricsLink')?.addEventListener('click', (e) => {
+	e.preventDefault();
 	S.view = 'queue';
 	pushUrl();
 	render();
@@ -401,8 +410,9 @@ const openStripNext = () => {
 	pushUrl();
 	render();
 };
-document.getElementById('stripNext').addEventListener('click', openStripNext);
-document.getElementById('stripNextOpen').addEventListener('click', (e) => {
+document.getElementById('stripNext')?.addEventListener('click', openStripNext);
+document.getElementById('thumbBar')?.addEventListener('click', openStripNext);
+document.getElementById('thumbNextOpen')?.addEventListener('click', (e) => {
 	e.stopPropagation();
 	openStripNext();
 });
@@ -478,6 +488,11 @@ replaceUrl();
 render();
 setupDockObservers();
 observeHeaderHeight();
+initMobileNav();
+initRepoMenu();
+initRepoSelectMenu();
+initContextMenu();
+initThumbBar();
 load();
 refreshAutofixRunning();
 refreshTasks();

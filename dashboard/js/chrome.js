@@ -6,6 +6,7 @@ import { isPrSettled } from './overview-store.js';
 import { renderHeaderSelector, topBug, setGlobalRepo } from './repo-focus.js';
 import { renderDiagnosticsBanner } from './diagnostics.js';
 import { updateRefreshRing } from './refresh-ring.js';
+import { updateContextMenu } from './context-menu.js';
 
 export function updateChrome() {
 	if (!S.overview) return;
@@ -90,28 +91,54 @@ export function updateChrome() {
 		})
 		.join('');
 	const prioLabel = `P1×${pCounts.P1} P2×${pCounts.P2} P3×${pCounts.P3}`;
-	document
-		.getElementById('stripPrioBar')
-		.setAttribute('aria-label', `${qScoped.length} bugs: ${prioLabel}`);
 	document.getElementById('stripPrioText').textContent = prioLabel;
 	document.getElementById('stripPrioText').title = prioLabel;
 	document.getElementById('stripCi').innerHTML =
 		`<span class="strip-ci-item strip-ci-item--pass" aria-hidden="true"><span class="ci-dot ci-dot--pass"></span>${ciCounts.pass}</span>` +
 		`<span class="strip-ci-item strip-ci-item--pending" aria-hidden="true"><span class="ci-dot ci-dot--pending"></span>${ciCounts.pending}</span>` +
 		`<span class="strip-ci-item strip-ci-item--fail" aria-hidden="true"><span class="ci-dot ci-dot--fail"></span>${ciCounts.fail}</span>`;
-	document
-		.getElementById('stripCi')
-		.setAttribute(
-			'aria-label',
-			`CI: ${ciCounts.pass} passing, ${ciCounts.pending} pending, ${ciCounts.fail} failing`,
-		);
+	const ciSr = document.getElementById('stripCiSr');
+	if (ciSr)
+		ciSr.textContent = `CI: ${ciCounts.pass} passing, ${ciCounts.pending} pending, ${ciCounts.fail} failing`;
 	const next = topBug();
+	const stripNext = document.getElementById('stripNext');
+	if (stripNext) {
+		if (next) {
+			const prio = next.priority || 'P?';
+			stripNext.setAttribute(
+				'aria-label',
+				`Next up: ${prio} ${next.title} in ${next.repo.split('/')[1]}`,
+			);
+		} else if (focused) {
+			stripNext.setAttribute(
+				'aria-label',
+				`No pending bugs in ${shortName}`,
+			);
+		} else {
+			stripNext.setAttribute('aria-label', 'No pending bugs');
+		}
+	}
 	const nextBody = document.getElementById('stripNextBody');
+	const thumbBody = document.getElementById('thumbNextBody');
+	const thumbOpen = document.getElementById('thumbNextOpen');
+	let nextHtml = '';
+	let nextEmpty = '';
 	if (next) {
 		const shortRepo = next.repo.split('/')[1];
-		nextBody.innerHTML = `<span class="strip-next-prio">${esc(next.priority || 'P?')}</span><span class="strip-next-repo">${esc(shortRepo)}</span><span class="strip-next-title">${esc(next.title)}</span>`;
+		nextHtml = `<span class="strip-next-prio">${esc(next.priority || 'P?')}</span><span class="strip-next-repo">${esc(shortRepo)}</span><span class="strip-next-title">${esc(next.title)}</span>`;
 	} else if (focused) {
-		nextBody.innerHTML = `<span class="strip-next-empty">No pending bugs in ${esc(shortName)}</span><button class="btn btn--slim" id="clearFocusBtn">Clear focus</button>`;
+		nextEmpty = `<span class="strip-next-empty">No pending bugs in ${esc(shortName)}</span>`;
+	} else {
+		nextEmpty = `<span class="strip-next-empty">No pending bugs</span>`;
+	}
+	if (nextHtml) {
+		nextBody.innerHTML = nextHtml;
+		if (thumbBody) thumbBody.innerHTML = nextHtml;
+	} else if (focused) {
+		nextBody.innerHTML =
+			nextEmpty +
+			`<button class="btn btn--slim" id="clearFocusBtn">Clear focus</button>`;
+		if (thumbBody) thumbBody.innerHTML = nextEmpty;
 		document
 			.getElementById('clearFocusBtn')
 			?.addEventListener('click', (e) => {
@@ -119,8 +146,11 @@ export function updateChrome() {
 				setGlobalRepo(null);
 			});
 	} else {
-		nextBody.innerHTML = `<span class="strip-next-empty">No pending bugs</span>`;
+		nextBody.innerHTML = nextEmpty;
+		if (thumbBody) thumbBody.innerHTML = nextEmpty;
 	}
+	if (thumbOpen) thumbOpen.style.display = next ? '' : 'none';
+	if (thumbBody) thumbBody.style.display = next || focused ? '' : '';
 	updateRefreshRing();
 	document.getElementById('footerLeft').textContent = focused
 		? `${qScoped.length} of ${S.overview.queue.length} bugs · focused on ${shortName}`
@@ -153,6 +183,59 @@ export function updateChrome() {
 			.getElementById('configBtn')
 			?.setAttribute('aria-current', 'page');
 	}
+	// mobile nav sync — label, counts, fail badge, active
+	const mobileLabel = document.getElementById('mobileNavLabel');
+	if (mobileLabel) {
+		const map = {
+			queue: 'Queue',
+			repos: 'Repos',
+			repo: 'Repos',
+			prs: 'PRs',
+			pr: 'PRs',
+			config: 'Config',
+		};
+		mobileLabel.textContent = map[S.view] || 'Queue';
+	}
+	const mq = document.getElementById('mobileQueueCount');
+	if (mq) mq.textContent = String(qScoped.length);
+	const mr = document.getElementById('mobileReposCount');
+	if (mr) mr.textContent = String(S.overview.repos.length);
+	const mp = document.getElementById('mobilePrsCount');
+	if (mp) mp.textContent = totalPRs + ' open';
+	const mFail = document.getElementById('mobilePrsFailBadge');
+	if (mFail) {
+		if (ciCounts.fail > 0) {
+			mFail.textContent = '● ' + ciCounts.fail;
+			mFail.title =
+				ciCounts.fail +
+				' PR' +
+				(ciCounts.fail === 1 ? '' : 's') +
+				' with failing CI';
+			mFail.classList.add('is-visible');
+		} else {
+			mFail.classList.remove('is-visible');
+			mFail.title = '';
+		}
+	}
+	const viewToNav = {
+		queue: 'queue',
+		repos: 'repos',
+		repo: 'repos',
+		prs: 'prs',
+		pr: 'prs',
+		config: 'config',
+	};
+	const activeNav = viewToNav[S.view] || 'queue';
+	document
+		.querySelectorAll('#mobileNavMenu [data-mobile-nav]')
+		.forEach((el) => {
+			if (el.dataset.mobileNav === activeNav)
+				el.setAttribute('aria-current', 'true');
+			else el.removeAttribute('aria-current');
+		});
+	try {
+		updateContextMenu();
+	} catch {}
 	// show/hide chrome
 	const isQueue = S.view === 'queue';
 	const navStatsEverywhere = S.configData?.ui?.showNavStats !== false;
@@ -181,6 +264,79 @@ export function showToast(msg, ms = 2500) {
 	el.classList.add('is-visible');
 	clearTimeout(el._t);
 	el._t = setTimeout(() => el.classList.remove('is-visible'), ms);
+}
+
+export function initMobileNav() {
+	const btn = document.getElementById('mobileNavBtn');
+	const menu = document.getElementById('mobileNavMenu');
+	const wrap = document.getElementById('mobileNavWrap');
+	if (!btn || !menu || !wrap) return;
+
+	function close(returnFocus) {
+		menu.classList.add('is-hidden');
+		menu.classList.remove('is-open');
+		btn.setAttribute('aria-expanded', 'false');
+		if (returnFocus) btn.focus();
+	}
+	function open(moveFocus) {
+		menu.classList.remove('is-hidden');
+		menu.classList.add('is-open');
+		btn.setAttribute('aria-expanded', 'true');
+		// APG menu-button: focus only moves into the menu on keyboard
+		// open (click detail === 0) — a mouse open leaves focus on the
+		// trigger so no focus ring appears for pointer users
+		if (!moveFocus) return;
+		const first =
+			menu.querySelector('[data-mobile-nav][aria-current="true"]') ||
+			menu.querySelector('[data-mobile-nav]');
+		try {
+			first?.focus();
+		} catch {}
+	}
+	btn.addEventListener('click', (e) => {
+		e.stopPropagation();
+		if (menu.classList.contains('is-hidden')) open(e.detail === 0);
+		else close();
+	});
+	menu.querySelectorAll('[data-mobile-nav]').forEach((el) => {
+		el.addEventListener('click', (e) => {
+			e.stopPropagation();
+			close();
+			const v = el.dataset.mobileNav;
+			if (v === 'queue') document.getElementById('navQueue')?.click();
+			else if (v === 'repos')
+				document.getElementById('navRepos')?.click();
+			else if (v === 'prs') document.getElementById('navPRs')?.click();
+			else if (v === 'config')
+				document.getElementById('configBtn')?.click();
+		});
+	});
+	document.addEventListener('click', (e) => {
+		if (!wrap.contains(e.target)) close();
+	});
+	document.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape' && !menu.classList.contains('is-hidden')) {
+			e.stopPropagation();
+			close(true);
+		}
+	});
+	menu.addEventListener('keydown', (e) => {
+		const items = [...menu.querySelectorAll('[data-mobile-nav]')];
+		const idx = items.indexOf(document.activeElement);
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			(items[idx + 1] || items[0])?.focus();
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			(items[idx - 1] || items[items.length - 1])?.focus();
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			items[0]?.focus();
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			items[items.length - 1]?.focus();
+		}
+	});
 }
 
 // The topbar wraps its action cluster to its own line when one row can't

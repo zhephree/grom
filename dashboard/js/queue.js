@@ -10,8 +10,17 @@ import {
 	normBugId,
 	statusBadge,
 	keyedBugRef,
+	listHeadHtml,
 } from './utils.js';
-import { getFilteredQueue, syncFilterPanel } from './filters.js';
+import {
+	getFilteredQueue,
+	syncFilterPanel,
+	activeQueueFilters,
+	filterChipHtml,
+	setQueueSort,
+	QUEUE_SORT_VALUES,
+	QUEUE_SORT_LABELS,
+} from './filters.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render, renderBarMorph } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
@@ -33,6 +42,8 @@ import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 
 // one enhancer per rendered queue list; destroyed at the top of renderQueue()
 let queueDrag = null;
+// chips collapse past 4 — expanded state survives re-renders until toggled
+let showAllChips = false;
 // the shift-click/drag anchor must survive render() rebuilding the rows
 let queueAnchorKey = null;
 // vim-style row surfing — document listener bound once; rows re-render often
@@ -53,15 +64,116 @@ function focusQueueRowAt(rows, i) {
 	if (row) row.focus();
 }
 
+let kbdOverlayPrevFocus = null;
+export function openShortcutOverlay() {
+	const box = document.getElementById('modalBox');
+	const modal = document.getElementById('modal');
+	if (!box || !modal) return;
+	kbdOverlayPrevFocus =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
+	const rows = [
+		[
+			'<kbd>j</kbd> <kbd>k</kbd> / <kbd>↑</kbd> <kbd>↓</kbd>',
+			'Move between rows',
+		],
+		['<kbd>Enter</kbd>', 'Open the focused row'],
+		['<kbd>Space</kbd>', 'Select the focused row'],
+		['<kbd>Shift</kbd> + <kbd>↑</kbd> <kbd>↓</kbd>', 'Extend selection'],
+		['<kbd>/</kbd>', 'Focus search'],
+		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
+		['<kbd>?</kbd>', 'This panel'],
+		['drag from a checkbox', 'Select a range of rows'],
+		['<kbd>⌘K</kbd>', 'Command palette'],
+	];
+	box.innerHTML =
+		'<div class="modal-pad"><h3 class="modal-title">Keyboard shortcuts</h3><div class="modal-stack">' +
+		rows
+			.map(
+				([keys, what]) =>
+					`<div class="kbd-row"><span class="kbd-keys">${keys}</span><span>${what}</span></div>`,
+			)
+			.join('') +
+		'</div><div class="modal-row"><button class="btn" id="kbdOverlayClose">Close</button></div></div>';
+	modal.classList.add('open');
+	document.getElementById('kbdOverlayClose')?.focus();
+	document.getElementById('kbdOverlayClose').onclick = () =>
+		closeShortcutOverlay();
+}
+export function closeShortcutOverlay() {
+	document.getElementById('modal')?.classList.remove('open');
+	if (kbdOverlayPrevFocus && kbdOverlayPrevFocus.isConnected) {
+		try {
+			kbdOverlayPrevFocus.focus({ preventScroll: true });
+		} catch {}
+		kbdOverlayPrevFocus = null;
+	}
+}
+document.addEventListener('click', (e) => {
+	if (
+		e.target === document.getElementById('modal') &&
+		document.getElementById('kbdOverlayClose')
+	)
+		closeShortcutOverlay();
+});
+document.addEventListener('keydown', (e) => {
+	if (e.key !== 'Escape') return;
+	if (!document.getElementById('kbdOverlayClose')) return;
+	if (!document.getElementById('modal')?.classList.contains('open')) return;
+	closeShortcutOverlay();
+});
+
+// harden (P0): queue rows navigate only on explicit open affordances
+// (title text, Open button, keyboard Enter). Clicks from controls,
+// the bulk checkbox cell, or a pointer that moved (text selection,
+// drag-select slips) must not leave the queue and lose scroll +
+// selection state. Positions are per-element: render() rebuilds rows
+// every refresh, so a WeakMap needs no cleanup. Shared with pr-list.js
+// — one row contract everywhere.
+const _rowPressPos = new WeakMap();
+export function trackRowPress(el) {
+	el.addEventListener('pointerdown', (e) => {
+		_rowPressPos.set(el, { x: e.clientX, y: e.clientY });
+	});
+}
+export function isRowOpenClick(e, el) {
+	if (e.defaultPrevented) return false;
+	if (e.target.closest('button, a, input, select, textarea, .bulk-check-hit'))
+		return false;
+	const p = _rowPressPos.get(el);
+	if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) return false;
+	return true;
+}
+function openRowBug(el) {
+	S.selectedBugId = el.dataset.bugRow;
+	S.view = 'bug';
+	pushUrl();
+	render();
+}
+
 function bindQueueRowKeys() {
 	if (queueKeysBound) return;
 	queueKeysBound = true;
 	document.addEventListener('keydown', (e) => {
-		if (e.key !== 'j' && e.key !== 'k') return;
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		if (isQueueEditableTarget(e.target)) return;
 		if (document.querySelector('#modal.open')) return;
+		if (e.key === '?') {
+			e.preventDefault();
+			openShortcutOverlay();
+			return;
+		}
+		if (e.key === '/') {
+			e.preventDefault();
+			document.getElementById('filterSearch')?.focus();
+			return;
+		}
+		if (e.key !== 'j' && e.key !== 'k') return;
 		if (e.target?.closest?.('[data-bug-row]')) return;
+		// topbar focus (palette, refresh, nav) is an explicit context —
+		// don't yank it into the queue on a stray keystroke
+		if (e.target?.closest?.('.topbar')) return;
 		const rows = $app.querySelectorAll('[data-bug-row]');
 		if (!rows.length) return;
 		e.preventDefault();
@@ -580,14 +692,13 @@ export function bugBulkBarHtml() {
 	if (S.globalRepo)
 		h += `<button class="btn primary btn--new-issue" id="newIssueBtn">+ New issue</button>`;
 	h += `<label class="bulk-select"><input type="checkbox" id="bugBulkSelectAll" ${allFilteredSelected ? 'checked' : ''}> <span class="strong">Select all</span> <span class="bulk-meta">· ${all.length} filtered · ${filteredSelectedCount} / ${selectedCount} selected</span></label>`;
-	h += '<div class="bulk-side">';
+	h += '<div class="bulk-side" title="Bugs close directly — no deploy gate">';
 	h += '<div class="bulk-actions">';
 	h += `<span class="bulk-count">${selectedCount} selected</span>`;
 	h += '<button class="btn btn--bulk-clear" id="bugBulkClear">Clear</button>';
 	h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
 	h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
 	h += '</div>';
-	h += '<span class="bulk-hint">no deploy gate for bugs</span>';
 	h += '</div>';
 	h += '</div>';
 	return h;
@@ -665,8 +776,9 @@ export function openBulkBugModal(action) {
 		(bySrc[src] = bySrc[src] || []).push(b);
 	}
 	const srcKeys = Object.keys(bySrc);
-	if (srcKeys.length > 1) {
-		h += `<div class="notice notice--warn notice--pad"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Mixed sources — ${esc(srcKeys.join(', '))} — filter queue by source first; server will reject mixed bulk requests (MIXED_SOURCES)</span></div>`;
+	const isMixed = srcKeys.length > 1;
+	if (isMixed) {
+		h += `<div class="notice notice--warn notice--pad"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Mixed sources — ${esc(srcKeys.join(', '))} — bulk ${isClose ? 'close' : 'reopen'} needs one source. Go back and filter the queue by source first.</span></div>`;
 	}
 	let shown = 0;
 	for (const [src, bugs] of Object.entries(bySrc)) {
@@ -686,7 +798,7 @@ export function openBulkBugModal(action) {
 	if (isClose)
 		h += `<label class="modal-check"><input type="checkbox" id="bulkBugDeleteBranch"> Delete linked branch after close (only where a linked PR branch exists)</label>`;
 	h += `<label class="modal-check"><input type="checkbox" id="bulkBugBg" ${selected.length > 5 ? 'checked' : ''}> Run in background</label>`;
-	h += `</div><div class="modal-row modal-row--spaced"><button class="btn" id="bulkBugCancel">Cancel</button><button class="btn ${isClose ? 'btn--destructive' : 'primary'}" id="bulkBugDo">${isClose ? `Close ${selected.length} bugs` : `Reopen ${selected.length} bugs`}</button></div></div>`;
+	h += `</div><div class="modal-row modal-row--spaced"><button class="btn" id="bulkBugCancel">Cancel</button><button class="btn ${isClose ? 'btn--destructive' : 'primary'}" id="bulkBugDo"${isMixed ? ' disabled title="Mixed sources — filter the queue to one source to continue"' : ''}>${isClose ? `Close ${selected.length} bugs` : `Reopen ${selected.length} bugs`}</button></div></div>`;
 	box.innerHTML = h;
 	const _modalBulkBug = document.getElementById('modal');
 	_modalBulkBug.classList.add('is-drawer');
@@ -1008,25 +1120,57 @@ export function renderQueue() {
 					? `<a class="btn btn--promoted" href="${esc(url)}" target="_blank">Promoted → #${esc(num)} ↗</a><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`
 					: `<span class="mini-pill mini-pill--done">Promoted</span><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
 			} else if (isStaged) {
-				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
+				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}" title="Promote files this as a tracker issue" aria-label="Promote as tracker issue">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
 			}
 		}
-		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" tabindex="0" role="link" title="${esc(prio)} · ${esc(keyRef)} · ${esc(b.title)}">
+		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" tabindex="0" role="group" aria-label="${esc(`${prio} ${keyRef}: ${b.title} — activate to open`)}" title="${esc(prio)} · ${esc(keyRef)} · ${esc(b.title)}">
       <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(prio)} ${esc(bugId)}"></label>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${b.isSecurityVulnerability ? '<span class="badge sec">SEC</span>' : ''}${autofixHtml}</div></div>
-      <div class="row-id" title="${esc(b.id)}">${esc(keyRef)}</div>
+      <div class="row-id" title="${esc(b.id)}">${esc(keyRef)}${hasPR ? `<button type="button" class="row-pr-link" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" title="Open PR #${hit.pr.number} in ${esc(hit.repo)}">PR #${hit.pr.number}</button>` : ''}</div>
       <div class="row-bug"><div class="t">${esc(b.title)}</div>${b.filePath || scanMeta ? `<div class="m">${esc((b.filePath || '') + scanMeta)}</div>` : ''}${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
       <div class="row-status">${statusBadge(b.status || b.state || 'open', b)}</div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>
-      <div class="row-action row-action--queue">${hasPR ? `<button class="btn btn--pr" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}">PR #${hit.pr.number} →</button>` : scanActions}<button class="btn-review${isAutofix ? ' is-busy' : ''}" data-bug-open="${esc(b.id)}" ${isAutofix ? 'disabled title="autofix running — check jobs/logs"' : ''}>${hit ? `View bug →` : `Open →`}</button></div>
+      <div class="row-action row-action--queue">${hasPR ? '' : scanActions}<button class="btn-review${isAutofix ? ' is-busy' : ''}" data-bug-open="${esc(b.id)}" ${isAutofix ? 'disabled title="autofix running — check jobs/logs"' : ''}>Open →</button></div>
     </div>`;
 	}
 	filterPanel?.remove();
+	const activeChips = activeQueueFilters();
+	if (activeChips.length <= 8) showAllChips = false;
+	const shownChips =
+		!showAllChips && activeChips.length > 8
+			? activeChips.slice(0, 8)
+			: activeChips;
+	const sortMenuItems = [...QUEUE_SORT_VALUES]
+		.map(
+			(v) =>
+				`<button type="button" role="menuitemradio" aria-checked="${v === S.filterState.sort}" data-queue-sort="${v}">${esc(QUEUE_SORT_LABELS[v] || v)}</button>`,
+		)
+		.join('');
+	const sortControl = `<div class="sort-menu-wrap"><button type="button" class="ctrl-pill ctrl-pill--btn" id="queueSortPill" title="Sort bugs" aria-haspopup="menu" aria-expanded="false">P1 → P3 · oldest</button><div class="dropdown is-hidden" id="queueSortMenu" role="menu" aria-label="Sort bugs">${sortMenuItems}</div></div>`;
+	const kbdBtn = `<button type="button" class="btn btn--mini kbd-head-btn" id="kbdOverlayBtn" aria-label="Show all keyboard shortcuts" title="Keyboard shortcuts: j/k move · Enter open · Space select · / search">?</button>`;
+	const chipsToggle =
+		activeChips.length > 8
+			? `<button type="button" class="filter-chip filter-chip--more" id="chipsExpand" aria-expanded="${showAllChips}">${showAllChips ? 'Show less' : `+${activeChips.length - 8} more`}</button>`
+			: '';
 	$app.innerHTML =
 		'<div class="list-wrap queue-wrap"><div class="list-card">' +
-		'<div class="list-head"><span class="filter-label">Queue</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><span class="ctrl-pill" id="queueSortPill">P1 → P3 · oldest</span><button class="btn btn--filter" id="filterBtn">Filter</button></div></div>' +
+		listHeadHtml({
+			title: 'Queue',
+			sortLabel: 'Sort:',
+			sortControl,
+			filterId: 'filterBtn',
+			filterLabel: 'Filter',
+			filterActive: activeChips.length,
+			actions: kbdBtn,
+		}) +
+		(activeChips.length
+			? '<div class="active-filters" id="activeFilters" role="group" aria-label="Active filters">' +
+				shownChips.map(filterChipHtml).join('') +
+				chipsToggle +
+				'</div>'
+			: '') +
 		bulkBarHtml +
-		'<div class="table-head" id="tableHead"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>' +
+		'<div class="table-head" id="tableHead" role="row"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" aria-label="Sort by priority" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>' +
 		html +
 		'</div></div>';
 	const headEl = document.getElementById('tableHead');
@@ -1035,6 +1179,9 @@ export function renderQueue() {
 	bindBugBulkBar();
 	bindQueueEvents();
 	bindBugBulkEvents();
+	document
+		.getElementById('kbdOverlayBtn')
+		?.addEventListener('click', openShortcutOverlay);
 	queueDrag = attachDragSelect($app.querySelector('.queue-wrap .list-card'), {
 		rows: () => [...$app.querySelectorAll('[data-bug-row]')],
 		boxOf: (row) => row.querySelector('[data-bug-bulk]'),
@@ -1116,14 +1263,13 @@ export function bindQueueEvents() {
 			render();
 		}),
 	);
-	$app.querySelectorAll('[data-bug-row]').forEach((el) =>
-		el.addEventListener('click', () => {
-			S.selectedBugId = el.dataset.bugRow;
-			S.view = 'bug';
-			pushUrl();
-			render();
-		}),
-	);
+	$app.querySelectorAll('[data-bug-row]').forEach((el) => {
+		trackRowPress(el);
+		el.addEventListener('click', (e) => {
+			if (!isRowOpenClick(e, el)) return;
+			openRowBug(el);
+		});
+	});
 	$app.querySelectorAll('[data-bug-row]').forEach((el) =>
 		el.addEventListener('keydown', (e) => {
 			if (e.target !== el) return;
@@ -1134,12 +1280,78 @@ export function bindQueueEvents() {
 				render();
 				return;
 			}
+			// Space toggles bulk on the focused row — the mouse-free
+			// equivalent of clicking its checkbox.
+			if (
+				(e.key === ' ' || e.key === 'Spacebar') &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				!e.altKey
+			) {
+				e.preventDefault();
+				const id = el.dataset.bugRow;
+				if (S.bulkSelectedBugs.has(id)) S.bulkSelectedBugs.delete(id);
+				else {
+					S.bulkSelectedBugs.add(id);
+					queueAnchorKey = id;
+				}
+				const label = el.getAttribute('aria-label');
+				renderBarMorph();
+				updateChrome();
+				if (label) {
+					try {
+						document
+							.querySelector(
+								`[aria-label="${CSS.escape(label)}"]`,
+							)
+							?.focus({ preventScroll: true });
+					} catch {}
+				}
+				return;
+			}
 			const dir =
 				e.key === 'ArrowDown' || e.key === 'j'
 					? 1
 					: e.key === 'ArrowUp' || e.key === 'k'
 						? -1
 						: 0;
+			// Shift+arrows extends the bulk range from the anchor —
+			// the keyboard equivalent of drag-select.
+			if (dir && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				e.preventDefault();
+				const rows = [...$app.querySelectorAll('[data-bug-row]')];
+				const curIdx = rows.indexOf(el);
+				const nextIdx = curIdx + dir;
+				if (nextIdx < 0 || nextIdx >= rows.length) return;
+				const anchorId = queueAnchorKey ?? el.dataset.bugRow;
+				const anchorIdx = rows.findIndex(
+					(r) => r.dataset.bugRow === anchorId,
+				);
+				const lo = Math.min(
+					anchorIdx < 0 ? curIdx : anchorIdx,
+					nextIdx,
+				);
+				const hi = Math.max(
+					anchorIdx < 0 ? curIdx : anchorIdx,
+					nextIdx,
+				);
+				for (let i = lo; i <= hi; i++)
+					S.bulkSelectedBugs.add(rows[i].dataset.bugRow);
+				queueAnchorKey = anchorId;
+				const label = rows[nextIdx].getAttribute('aria-label');
+				renderBarMorph();
+				updateChrome();
+				if (label) {
+					try {
+						document
+							.querySelector(
+								`[aria-label="${CSS.escape(label)}"]`,
+							)
+							?.focus({ preventScroll: true });
+					} catch {}
+				}
+				return;
+			}
 			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
 				return;
 			e.preventDefault();
@@ -1158,6 +1370,80 @@ export function bindQueueEvents() {
 			render();
 		}),
 	);
+	// sort menu (pill as anchor): same open/close/keyboard contract
+	// as the other menus — focus moves in only on keyboard open
+	{
+		const btn = document.getElementById('queueSortPill');
+		const menu = document.getElementById('queueSortMenu');
+		if (btn && menu) {
+			const close = (returnFocus) => {
+				menu.classList.add('is-hidden');
+				btn.setAttribute('aria-expanded', 'false');
+				if (returnFocus) btn.focus();
+			};
+			const open = (moveFocus) => {
+				menu.classList.remove('is-hidden');
+				btn.setAttribute('aria-expanded', 'true');
+				// flip to left-aligned when right-aligned would stick out
+				// past the card — .list-card clips overflow, so measure
+				// against it on every open (class only, no inline styles).
+				const card = btn.closest('.list-card');
+				if (card) {
+					const mr = menu.getBoundingClientRect();
+					const cr = card.getBoundingClientRect();
+					menu.classList.toggle('is-flip', mr.left < cr.left + 4);
+				}
+				if (!moveFocus) return;
+				const cur =
+					menu.querySelector('[aria-checked="true"]') ||
+					menu.querySelector('[role="menuitemradio"]');
+				cur?.focus();
+			};
+			btn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				if (menu.classList.contains('is-hidden')) open(e.detail === 0);
+				else close(true);
+			});
+			menu.addEventListener('click', (e) => {
+				const item = e.target.closest('[data-queue-sort]');
+				if (!item) return;
+				e.stopPropagation();
+				setQueueSort(item.dataset.queueSort);
+				document.getElementById('queueSortPill')?.focus();
+			});
+			document.addEventListener('click', (e) => {
+				if (menu.classList.contains('is-hidden')) return;
+				if (btn.contains(e.target) || menu.contains(e.target)) return;
+				close(false);
+			});
+			document.addEventListener('keydown', (e) => {
+				if (menu.classList.contains('is-hidden')) return;
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					close(true);
+					return;
+				}
+				if (!menu.contains(document.activeElement)) return;
+				const items = [
+					...menu.querySelectorAll('[role="menuitemradio"]'),
+				];
+				if (!items.length) return;
+				let idx = items.indexOf(document.activeElement);
+				if (e.key === 'ArrowDown') idx = (idx + 1) % items.length;
+				else if (e.key === 'ArrowUp')
+					idx = (idx - 1 + items.length) % items.length;
+				else if (e.key === 'Home') idx = 0;
+				else if (e.key === 'End') idx = items.length - 1;
+				else return;
+				e.preventDefault();
+				items[idx]?.focus();
+			});
+		}
+	}
+	document.getElementById('chipsExpand')?.addEventListener('click', () => {
+		showAllChips = !showAllChips;
+		render();
+	});
 	$app.querySelectorAll('[data-scan-promote]').forEach((el) =>
 		el.addEventListener('click', async (e) => {
 			e.stopPropagation();
@@ -1177,8 +1463,8 @@ export function bindQueueEvents() {
 				await load();
 				render();
 			} catch (err) {
-				alert('Promote failed: ' + err.message);
-				el.textContent = 'Promote';
+				showToast('Promote failed: ' + err.message);
+				el.textContent = 'Retry promote';
 				el.disabled = false;
 			}
 		}),
@@ -1188,30 +1474,55 @@ export function bindQueueEvents() {
 			e.stopPropagation();
 			const id = el.dataset.scanDismiss,
 				repo = el.dataset.scanRepo;
-			if (!confirm('Dismiss ' + id + '?')) return;
-			el.textContent = 'Dismissing…';
-			el.disabled = true;
-			try {
-				const r = await fetch('/api/scan/dismiss', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ repo, findingId: id }),
-				});
-				const j = await r.json();
-				if (!r.ok) throw new Error(j.error || 'failed');
-				if (pruneBugFromOverview(id)) {
-					render();
-					updateChrome();
+			// drawer confirm (same modal-as-drawer as bulk close) —
+			// no native dialog, focus returns to the row on cancel.
+			const box = document.getElementById('modalBox');
+			const _m = document.getElementById('modal');
+			const returnFocus = () => {
+				try {
+					el.focus({ preventScroll: true });
+				} catch {}
+			};
+			box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Dismiss ${esc(id)}?</h3><div class="mono modal-sub">The finding stays in scan history — it just leaves the queue.</div><div class="modal-row modal-row--spaced"><button class="btn" id="scanDismissCancel">Cancel</button><button class="btn btn--destructive" id="scanDismissDo">Dismiss</button></div></div>`;
+			_m.classList.add('is-drawer');
+			_m.classList.add('open');
+			document.getElementById('scanDismissCancel').onclick = () => {
+				closeDrawer({ clear: true });
+				_m.classList.remove('is-drawer');
+				_m.classList.remove('open');
+				returnFocus();
+			};
+			document.getElementById('scanDismissDo').onclick = async () => {
+				document.getElementById('scanDismissDo').disabled = true;
+				document.getElementById('scanDismissDo').textContent =
+					'Dismissing…';
+				try {
+					const r = await fetch('/api/scan/dismiss', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ repo, findingId: id }),
+					});
+					const j = await r.json();
+					if (!r.ok) throw new Error(j.error || 'failed');
+					closeDrawer({ clear: true });
+					_m.classList.remove('is-drawer');
+					_m.classList.remove('open');
+					if (pruneBugFromOverview(id)) {
+						render();
+						updateChrome();
+					}
+					showToast('Dismissed ' + id);
+					load().then(() => {
+						render();
+					});
+				} catch (err) {
+					closeDrawer({ clear: true });
+					_m.classList.remove('is-drawer');
+					_m.classList.remove('open');
+					showToast('Dismiss failed: ' + err.message);
+					returnFocus();
 				}
-				showToast('Dismissed ' + id);
-				load().then(() => {
-					render();
-				});
-			} catch (err) {
-				alert('Dismiss failed: ' + err.message);
-				el.textContent = 'Dismiss';
-				el.disabled = false;
-			}
+			};
 		}),
 	);
 }
@@ -1235,14 +1546,13 @@ export function bindRepoBugEvents() {
 			render();
 		}),
 	);
-	$app.querySelectorAll('[data-bug-row]').forEach((el) =>
-		el.addEventListener('click', () => {
-			S.selectedBugId = el.dataset.bugRow;
-			S.view = 'bug';
-			pushUrl();
-			render();
-		}),
-	);
+	$app.querySelectorAll('[data-bug-row]').forEach((el) => {
+		trackRowPress(el);
+		el.addEventListener('click', (e) => {
+			if (!isRowOpenClick(e, el)) return;
+			openRowBug(el);
+		});
+	});
 	$app.querySelectorAll('[data-bug-row]').forEach((el) =>
 		el.addEventListener('keydown', (e) => {
 			if (e.target !== el) return;
@@ -1253,12 +1563,78 @@ export function bindRepoBugEvents() {
 				render();
 				return;
 			}
+			// Space toggles bulk on the focused row — the mouse-free
+			// equivalent of clicking its checkbox.
+			if (
+				(e.key === ' ' || e.key === 'Spacebar') &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				!e.altKey
+			) {
+				e.preventDefault();
+				const id = el.dataset.bugRow;
+				if (S.bulkSelectedBugs.has(id)) S.bulkSelectedBugs.delete(id);
+				else {
+					S.bulkSelectedBugs.add(id);
+					queueAnchorKey = id;
+				}
+				const label = el.getAttribute('aria-label');
+				renderBarMorph();
+				updateChrome();
+				if (label) {
+					try {
+						document
+							.querySelector(
+								`[aria-label="${CSS.escape(label)}"]`,
+							)
+							?.focus({ preventScroll: true });
+					} catch {}
+				}
+				return;
+			}
 			const dir =
 				e.key === 'ArrowDown' || e.key === 'j'
 					? 1
 					: e.key === 'ArrowUp' || e.key === 'k'
 						? -1
 						: 0;
+			// Shift+arrows extends the bulk range from the anchor —
+			// the keyboard equivalent of drag-select.
+			if (dir && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				e.preventDefault();
+				const rows = [...$app.querySelectorAll('[data-bug-row]')];
+				const curIdx = rows.indexOf(el);
+				const nextIdx = curIdx + dir;
+				if (nextIdx < 0 || nextIdx >= rows.length) return;
+				const anchorId = queueAnchorKey ?? el.dataset.bugRow;
+				const anchorIdx = rows.findIndex(
+					(r) => r.dataset.bugRow === anchorId,
+				);
+				const lo = Math.min(
+					anchorIdx < 0 ? curIdx : anchorIdx,
+					nextIdx,
+				);
+				const hi = Math.max(
+					anchorIdx < 0 ? curIdx : anchorIdx,
+					nextIdx,
+				);
+				for (let i = lo; i <= hi; i++)
+					S.bulkSelectedBugs.add(rows[i].dataset.bugRow);
+				queueAnchorKey = anchorId;
+				const label = rows[nextIdx].getAttribute('aria-label');
+				renderBarMorph();
+				updateChrome();
+				if (label) {
+					try {
+						document
+							.querySelector(
+								`[aria-label="${CSS.escape(label)}"]`,
+							)
+							?.focus({ preventScroll: true });
+					} catch {}
+				}
+				return;
+			}
 			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
 				return;
 			e.preventDefault();

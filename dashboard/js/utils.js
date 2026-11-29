@@ -89,12 +89,22 @@ const SCAN_STATUS_LABEL = {
 	promoted: 'Promoted',
 	'pr-open': 'PR open',
 };
+// scan findings never reach the shared workflow, so their pills carry
+// their own plain-language explainer (onboard: staged vs promoted)
+const SCAN_STATUS_TIP = {
+	staged: 'Found by scan — not filed anywhere yet',
+	promoted: 'Filed as a tracker issue',
+	'pr-open': 'A pull request is open for this finding',
+};
 export function statusBadge(status, bug) {
 	const raw = String(status ?? '')
 		.trim()
 		.toLowerCase();
-	if (SCAN_STATUS_LABEL[raw])
-		return `<span class="badge st-${raw.replace(/-/g, '')}">${SCAN_STATUS_LABEL[raw]}</span>`;
+	if (SCAN_STATUS_LABEL[raw]) {
+		const label = SCAN_STATUS_LABEL[raw];
+		const tip = SCAN_STATUS_TIP[raw] || label;
+		return `<span class="badge st-${raw.replace(/-/g, '')}" title="${esc(tip)}" aria-label="${esc(`${label}: ${tip}`)}">${label}</span>`;
+	}
 	const n = normStatus(status);
 	const agent =
 		bug != null &&
@@ -846,4 +856,20 @@ export function canonicalBugRef(bugId, repo) {
 	const s = String(bugId || '');
 	if (s.startsWith('bug_') || /^scan-/i.test(s) || !repo) return s;
 	return `${repo}#${s}`;
+}
+
+// Shared list-head pattern (queue + PRs): title, sort control,
+// filter button. Controls differ per view; order, classes and
+// aria shapes stay identical so both lists read as one surface.
+export function listHeadHtml({
+	title,
+	sortLabel,
+	sortControl,
+	filterId,
+	filterLabel,
+	filterActive,
+	actions = '',
+}) {
+	const activeNote = filterActive ? `, ${filterActive} active` : '';
+	return `<div class="list-head"><span class="filter-label">${esc(title)}</span><div class="list-head-right"><span class="list-sort-label">${esc(sortLabel)}</span>${sortControl}<button class="btn btn--filter" id="${esc(filterId)}" aria-label="Show filters${activeNote}">${esc(filterLabel)}${filterActive ? ` (${filterActive})` : ''}</button>${actions}</div></div>`;
 }

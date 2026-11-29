@@ -184,7 +184,9 @@
 .pr-action-slot > * {
 	flex-shrink: 0;
 }
-/* queue-style sortable column header — buttons reuse shared .col-head */
+/* queue-style sortable column header — buttons reuse shared .col-head.
+   static, not sticky: the list strip owns the sticky slot, and a second
+   sticky bar at the same offset collides with it on scroll. */
 .pr-table-head {
 	display: flex;
 	align-items: center;
@@ -192,10 +194,8 @@
 	padding: 10px 24px 6px;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
-	position: sticky;
-	top: var(--header-height);
-	z-index: 5;
 }
+/* checkbox-alignment spacer, not a column — no label, no semantics. */
 .col-check {
 	width: 20px;
 	flex: none;
@@ -342,6 +342,17 @@
 	.pr-row {
 		padding: 12px 16px;
 	}
+	/* collapse the reserved button-row height when idle — desktop keeps
+	   the visibility-reserve (no shift on select), but on phone the bar
+	   wraps, so the hidden tall cell becomes its own empty row with the
+	   tiny hint floating in it. display (not visibility) on mobile. */
+	.bulk-bar .bulk-actions {
+		display: none;
+	}
+	.bulk-bar.is-active .bulk-actions {
+		display: flex;
+		visibility: visible;
+	}
 }
 /* touch: row Review clears 44px without changing desktop density. */
 @media (pointer: coarse) {
@@ -430,14 +441,6 @@
 	font-size: 11px;
 	opacity: 0.6;
 }
-.bulk-some {
-	font-family: Space Grotesk;
-	font-size: 11px;
-	color: var(--text-faint);
-}
-.bulk-bar.is-active .bulk-some {
-	color: var(--white-fade-55);
-}
 .bulk-actions {
 	display: flex;
 	gap: 8px;
@@ -460,9 +463,6 @@
 }
 .bulk-bar.is-active .bulk-actions {
 	visibility: visible;
-}
-.bulk-bar.is-active .bulk-hint {
-	visibility: hidden;
 }
 .bulk-count {
 	font-family: Space Grotesk;
@@ -488,11 +488,6 @@
 }
 .btn--bulk-close {
 	padding: 6px 14px;
-}
-.bulk-hint {
-	font-family: Space Grotesk;
-	font-size: 11px;
-	color: var(--text-faint);
 }
 .filter-panel--inner {
 	padding: 12px 14px;
@@ -603,6 +598,21 @@
 	width: 20px;
 	height: 20px;
 	flex-shrink: 0;
+}
+/* 44px hit, 20px visual: label padding adds 12px each side, negative
+   margin pulls layout back so rows stay dense (Queue parity). */
+.pr-row .bulk-check-hit {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 12px;
+	margin: -12px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+.pr-row .bulk-check:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
 }
 .bulk-check--warn {
 	accent-color: var(--amber-500);
@@ -1295,7 +1305,6 @@ the white-button hover (light bg, dark text) in both themes. */
 	margin-bottom: 12px;
 	max-height: 240px;
 	overflow: auto;
-	overflow: hidden;
 }
 .pr__spinner--sm {
 	border-width: 2px;
@@ -2068,12 +2077,23 @@ the white-button hover (light bg, dark text) in both themes. */
 	margin-left: auto;
 }
 
-/* status hover detail — floating card for signals behind the worst-of pill */
+/* status detail — tap-pinned dialog, not a hover card: one centered
+   card, pure CSS positioning (no JS geometry, no inline styles), so
+   touch, keyboard and SR share the on-demand path. */
 .pr-status[data-di] {
-	cursor: help;
+	cursor: pointer;
+	position: relative;
+}
+.pr-status[data-di]:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+	border-radius: var(--radius-small);
 }
 .status-pop {
 	position: fixed;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
 	z-index: 90;
 	display: none;
 	background: var(--surface-background);
@@ -2081,11 +2101,33 @@ the white-button hover (light bg, dark text) in both themes. */
 	border-radius: var(--box-border-radius, 12px);
 	box-shadow: 0 8px 28px var(--overlay-shadow);
 	padding: 10px 12px;
-	min-width: 220px;
-	max-width: 320px;
+	min-width: 240px;
+	max-width: min(340px, calc(100vw - 32px));
+	max-height: calc(100vh - 32px);
+	overflow: auto;
 }
 .status-pop.is-open {
 	display: block;
+}
+.status-pop-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 6px;
+}
+.status-pop-title {
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--text-secondary);
+}
+.status-pop-close {
+	flex: none;
+	min-height: 44px;
+}
+.status-pop-close:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
 }
 .status-pop-row {
 	display: flex;
@@ -2096,6 +2138,17 @@ the white-button hover (light bg, dark text) in both themes. */
 }
 .status-pop-row + .status-pop-row {
 	margin-top: 4px;
+}
+/* visible tap affordance on pinnable pills — CSS triangle, not a
+   glyph, so it never reads as text to AT (aria-hidden in markup). */
+.status-caret {
+	width: 0;
+	height: 0;
+	flex: none;
+	margin-left: 6px;
+	border-left: 4px solid transparent;
+	border-right: 4px solid transparent;
+	border-top: 5px solid var(--text-muted);
 }
 .status-pop-label {
 	flex: none;

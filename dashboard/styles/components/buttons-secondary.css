@@ -20,7 +20,6 @@
 .btn--open,
 .btn--open-strong:not(.is-ready):not(.is-conflict),
 .btn--mini,
-.btn--pr,
 .btn--review-pr:not(.is-warn):not(.is-conflict),
 .btn--diag,
 .btn--add,
@@ -69,7 +68,6 @@
 		.is-off
 	):not(.is-busy),
 .btn--mini:hover:not(:disabled):not(.is-off):not(.is-busy),
-.btn--pr:hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--review-pr:hover:not(.is-warn):not(.is-conflict):not(:disabled):not(
 		.is-off
 	):not(.is-busy),
@@ -113,7 +111,6 @@
 		.is-off
 	):not(.is-busy),
 .btn--mini:active:not(:disabled):not(.is-off):not(.is-busy),
-.btn--pr:active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--review-pr:active:not(.is-warn):not(.is-conflict):not(:disabled):not(
 		.is-off
 	):not(.is-busy),
@@ -139,7 +136,6 @@
 .btn--open:focus-visible,
 .btn--open-strong:focus-visible,
 .btn--mini:focus-visible,
-.btn--pr:focus-visible,
 .btn--review-pr:focus-visible,
 .btn--diag:focus-visible,
 .btn--add:focus-visible,
@@ -172,7 +168,6 @@
 	.btn--tiny,
 	.btn--slim,
 	.btn--mini,
-	.btn--pr,
 	.btn--copy,
 	.btn--open,
 	.btn--open-strong,
@@ -189,7 +184,6 @@
 	.btn,
 	.btn--filter,
 	.btn--mini,
-	.btn--pr,
 	.btn--copy,
 	.btn--open {
 		box-shadow: none;

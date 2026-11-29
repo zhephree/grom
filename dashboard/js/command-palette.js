@@ -596,11 +596,6 @@ if (cmdBtn) {
 		cmdBtn.title = mac
 			? 'Command palette (\u2318K)'
 			: 'Command palette (Ctrl+K)';
-		cmdBtn.setAttribute(
-			'aria-label',
-			mac
-				? 'Open command palette (Cmd+K)'
-				: 'Open command palette (Ctrl+K)',
-		);
+		cmdBtn.setAttribute('aria-label', 'Command palette');
 	} catch {}
 }

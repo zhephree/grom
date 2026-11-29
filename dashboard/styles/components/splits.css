@@ -101,6 +101,7 @@
 	top: calc(100% + 4px);
 	right: 0;
 	min-width: 220px;
+	max-width: calc(100vw - 32px);
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--card-border-radius);
@@ -109,6 +110,14 @@
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
+}
+/* viewport flip: a right-aligned menu opened from a wrap-row start
+   overhangs the viewport's left edge on phones (same cut the sort
+   menus had inside .list-card). toggled in JS on every open,
+   measured against the viewport — class only, no inline styles. */
+.dropdown.is-flip {
+	left: 0;
+	right: auto;
 }
 
 .dropdown.is-open {

@@ -1,6 +1,7 @@
 .btn {
 	border: 1px solid var(--border-default);
 	background: var(--button-background-color);
+	color: var(--text-primary);
 	border-radius: var(--radius-pill);
 	padding: 7px 14px;
 	font-size: 13px;
@@ -60,7 +61,6 @@
 .btn--open,
 .btn--promote,
 .btn--promoted,
-.btn--pr,
 .btn--mini,
 .btn--tiny,
 .btn--slim,

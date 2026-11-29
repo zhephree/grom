@@ -859,7 +859,7 @@ export async function renderBug() {
 		? `${esc(bug.introducedIn.sha || '').slice(0, 7)} by ${esc(bug.introducedIn.author || '')}`
 		: '';
 	let h = '';
-	h += `<div class="bug-detail__header"><div class="bug-detail__header-main"><div class="bug-detail__header-meta">${badgeHtml}${statusBadge(bug.status || bug.state || 'open', bug)}<span class="bug-detail__repo-pill" id="bugRepoBtn"><span class="bug-detail__repo-dot"></span><span class="bug-detail__repo-name">${esc(repoName)}</span></span><span class="bug-detail__file-meta">${esc(bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file')} · ${esc(age)} · ${esc(fmtAge(bug.createdAt))}</span></div><div class="bug-detail__title">${esc(bug.title || 'Bug')}</div><div class="bug-detail__header-meta"><span class="bug-detail__id" title="${esc(bug.id)}">${esc(canonicalBugRef(bug.id, repoName))}</span>${introducedHtml ? `<span class="bug-detail__id-sep">·</span><span class="bug-detail__introduced">introduced ${introducedHtml}</span>` : ''}</div></div></div>`;
+	h += `<div class="bug-detail__header"><div class="bug-detail__header-main"><div class="bug-detail__header-meta">${badgeHtml}${statusBadge(bug.status || bug.state || 'open', bug)}<button type="button" class="bug-detail__repo-pill" id="bugRepoBtn" aria-label="Open repo ${esc(repoName)}"><span class="bug-detail__repo-dot" aria-hidden="true"></span><span class="bug-detail__repo-name">${esc(repoName)}</span></button><span class="bug-detail__file-meta">${esc(bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file')} · ${esc(age)} · ${esc(fmtAge(bug.createdAt))}</span></div><div class="bug-detail__title">${esc(bug.title || 'Bug')}</div><div class="bug-detail__header-meta"><span class="bug-detail__id" title="${esc(bug.id)}">${esc(canonicalBugRef(bug.id, repoName))}</span>${introducedHtml ? `<span class="bug-detail__id-sep">·</span><span class="bug-detail__introduced">introduced ${introducedHtml}</span>` : ''}</div></div></div>`;
 	const isScanBug =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const _isAutofixing = S.autofixRunning.has(bug.id);
@@ -984,7 +984,34 @@ export async function renderBug() {
 				await navigator.clipboard.writeText(canonRef || '');
 				showToast('Copied ✓', 1500);
 			} catch {
-				prompt('Copy bug reference', canonRef || '');
+				// clipboard denied — drawer with selectable text, same
+				// modal-as-drawer as scan dismiss, never a native popup.
+				const box = document.getElementById('modalBox');
+				const _m = document.getElementById('modal');
+				box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Copy bug reference</h3><div class="mono modal-sub">Clipboard was denied — select and copy manually.</div><div class="mono modal-sub" id="bugCopyRef">${esc(canonRef || '')}</div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCopyCancel">Close</button><button class="btn primary" id="bugCopyRetry">Try again</button></div></div>`;
+				_m.classList.add('is-drawer');
+				_m.classList.add('open');
+				const done = (ok) => {
+					closeDrawer({ clear: true });
+					_m.classList.remove('is-drawer');
+					_m.classList.remove('open');
+					try {
+						document
+							.getElementById('bugCopyBtn')
+							?.focus({ preventScroll: true });
+					} catch {}
+					if (ok) showToast('Copied ✓', 1500);
+				};
+				document.getElementById('bugCopyCancel').onclick = () =>
+					done(false);
+				document.getElementById('bugCopyRetry').onclick = async () => {
+					try {
+						await navigator.clipboard.writeText(canonRef || '');
+						done(true);
+					} catch {
+						showToast('Copy failed — select the reference above');
+					}
+				};
 			}
 		});
 	// fill in which agent Auto-fix will run (per-repo > defaults > opencode)
@@ -1049,8 +1076,8 @@ export async function renderBug() {
 				await load();
 				renderBug();
 			} catch (e) {
-				alert('Promote failed: ' + e.message);
-				btn.textContent = 'Promote to issue';
+				showToast('Promote failed: ' + e.message);
+				btn.textContent = 'Retry promote';
 				btn.disabled = false;
 			}
 		});
@@ -1110,6 +1137,13 @@ export async function renderBug() {
 		menu.classList.toggle('is-hidden', !show);
 		menu.classList.toggle('is-open', show);
 		arrow.setAttribute('aria-expanded', show ? 'true' : 'false');
+		// flip against the viewport when right-aligned would stick out
+		// past its left edge (phone widths, wrap-row start) — the same
+		// cut the sort menus had inside .list-card.
+		if (show) {
+			const r = menu.getBoundingClientRect();
+			menu.classList.toggle('is-flip', r.left < 4);
+		}
 	};
 	document.addEventListener('click', window._bugMenuOutsideHandler);
 	const _closeArrow = document.getElementById('bugCloseArrow');
@@ -1275,8 +1309,8 @@ export async function renderBug() {
 				await load();
 				renderBug();
 			} catch (e) {
-				alert('Force PR failed: ' + e.message);
-				btn.textContent = 'Force PR';
+				showToast('Force PR failed: ' + e.message);
+				btn.textContent = 'Retry Force PR';
 				btn.disabled = false;
 			}
 		});
@@ -1936,37 +1970,68 @@ export async function renderBug() {
 			apply();
 		};
 	})();
-	// kill handlers (top and header)
+	// kill handlers (top and header) — drawer confirm (same modal-as-drawer
+	// as scan dismiss), never a native popup; focus returns to Kill on cancel.
 	async function handleKillAutoFix(e) {
 		if (e) e.stopPropagation();
-		if (!confirm('Kill autofix for ' + bug.id + '?')) return;
-		const killBtn = document.getElementById('autoFixKill');
-		if (killBtn) {
-			killBtn.textContent = '…';
-			killBtn.disabled = true;
-		}
-		try {
-			const r = await fetch(
-				`/api/autofix/${encodeURIComponent(bug.id)}/kill`,
-				{ method: 'POST' },
-			);
-			const j = await r.json();
-			if (!r.ok) throw new Error(j.error || 'failed');
-			showToast('Killed — was ' + (j.killed ? 'running' : 'not running'));
-			setBugActionButtons('killed');
-			setAutoFixRunning(false);
-			if (autoFixPoll) clearTimeout(autoFixPoll);
-			autoFixPoll = null;
-			window._bugAutoFixPoll = null;
-			await load();
-			renderBug();
-		} catch (e) {
-			alert('Kill failed: ' + e.message);
+		const box = document.getElementById('modalBox');
+		const _m = document.getElementById('modal');
+		const returnFocus = () => {
+			try {
+				document
+					.getElementById('autoFixKill')
+					?.focus({ preventScroll: true });
+			} catch {}
+		};
+		box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Stop autofix?</h3><div class="mono modal-sub">Kills the run for ${esc(bug.id)} — partial work stays in the worktree.</div><div class="modal-row modal-row--spaced"><button class="btn" id="autoFixKillCancel">Cancel</button><button class="btn btn--destructive" id="autoFixKillDo">Stop</button></div></div>`;
+		_m.classList.add('is-drawer');
+		_m.classList.add('open');
+		document.getElementById('autoFixKillCancel').onclick = () => {
+			closeDrawer({ clear: true });
+			_m.classList.remove('is-drawer');
+			_m.classList.remove('open');
+			returnFocus();
+		};
+		document.getElementById('autoFixKillDo').onclick = async () => {
+			document.getElementById('autoFixKillDo').disabled = true;
+			document.getElementById('autoFixKillDo').textContent = 'Stopping…';
+			const killBtn = document.getElementById('autoFixKill');
 			if (killBtn) {
-				killBtn.textContent = '⏹';
-				killBtn.disabled = false;
+				killBtn.textContent = '…';
+				killBtn.disabled = true;
 			}
-		}
+			try {
+				const r = await fetch(
+					`/api/autofix/${encodeURIComponent(bug.id)}/kill`,
+					{ method: 'POST' },
+				);
+				const j = await r.json();
+				if (!r.ok) throw new Error(j.error || 'failed');
+				closeDrawer({ clear: true });
+				_m.classList.remove('is-drawer');
+				_m.classList.remove('open');
+				showToast(
+					'Killed — was ' + (j.killed ? 'running' : 'not running'),
+				);
+				setBugActionButtons('killed');
+				setAutoFixRunning(false);
+				if (autoFixPoll) clearTimeout(autoFixPoll);
+				autoFixPoll = null;
+				window._bugAutoFixPoll = null;
+				await load();
+				renderBug();
+			} catch (e) {
+				closeDrawer({ clear: true });
+				_m.classList.remove('is-drawer');
+				_m.classList.remove('open');
+				showToast('Kill failed: ' + e.message);
+				returnFocus();
+				if (killBtn) {
+					killBtn.textContent = '⏹';
+					killBtn.disabled = false;
+				}
+			}
+		};
 	}
 	document
 		.getElementById('autoFixKill')

@@ -142,6 +142,21 @@ export const QUEUE_SORT_VALUES = new Set([
 	'status_desc',
 ]);
 
+// Human labels for the sort order, in the cycle/menu order: priority
+// workflow first, then recency, repo, title, status.
+export const QUEUE_SORT_LABELS = {
+	priority: 'P1 → P3 · oldest',
+	priority_desc: 'P3 → P1 · newest',
+	age_asc: 'Oldest first',
+	age_desc: 'Newest first',
+	repo: 'Repo A→Z',
+	repo_desc: 'Repo Z→A',
+	title_asc: 'Title A→Z',
+	title_desc: 'Title Z→A',
+	status_asc: 'Status open → dismissed',
+	status_desc: 'Status dismissed → open',
+};
+
 export const PR_SORT_VALUES = new Set([
 	'updated_desc',
 	'updated_asc',
@@ -158,6 +173,37 @@ export const PR_SORT_VALUES = new Set([
 	'status_asc',
 	'status_desc',
 ]);
+
+// Human labels for the sort menu, in the same order as PR_SORT_VALUES:
+// recency first, then repo, number, signals, title, attention state.
+export const PR_SORT_LABELS = {
+	updated_desc: 'Newest first',
+	updated_asc: 'Oldest first',
+	repo: 'Repo A→Z',
+	repo_desc: 'Repo Z→A',
+	number_desc: 'PR # high→low',
+	number_asc: 'PR # low→high',
+	ci: 'Healthiest checks first',
+	mergeable: 'Ready to merge first',
+	risk_asc: 'Risk: low → high',
+	risk_desc: 'Risk: high → low',
+	title: 'Title A→Z',
+	title_desc: 'Title Z→A',
+	status_asc: 'Needs attention first',
+	status_desc: 'Clean first',
+};
+
+// Menu groups for the sort pill — same values, same order, chunked so
+// the 14-item wall scans as six short decisions. The default
+// (Newest first) and the value order stay exactly as they were.
+export const PR_SORT_GROUPS = [
+	{ label: 'Recency', values: ['updated_desc', 'updated_asc'] },
+	{ label: 'Repo', values: ['repo', 'repo_desc'] },
+	{ label: 'Number', values: ['number_desc', 'number_asc'] },
+	{ label: 'Signals', values: ['ci', 'mergeable', 'risk_asc', 'risk_desc'] },
+	{ label: 'Title', values: ['title', 'title_desc'] },
+	{ label: 'Attention', values: ['status_asc', 'status_desc'] },
+];
 
 // worst-of rank mirroring the row status pill (low = needs attention first)
 export function prStatusRank(pr) {
@@ -244,6 +290,156 @@ export function syncPrSortHeaders() {
 	});
 	const sel = document.getElementById('prSort');
 	if (sel) sel.value = cur;
+	// pill menu (heads are quick-toggles, pill is the chooser — same
+	// pair as the Queue; the native select is gone)
+	const pill = document.getElementById('prSortPill');
+	if (pill) pill.textContent = PR_SORT_LABELS[cur] || 'Newest first';
+	const menu = document.getElementById('prSortMenu');
+	if (menu) {
+		menu.querySelectorAll('[data-pr-sort]').forEach((item) => {
+			item.setAttribute(
+				'aria-checked',
+				String(item.dataset.prSort === cur),
+			);
+		});
+	}
+}
+
+// Active PR filters as chips — same contract as activeQueueFilters:
+// one chip per applied restriction, × clears just that dimension.
+export function activePrFilters() {
+	const chips = [];
+	if (!S.overview) return chips;
+	const shortRepo = (r) =>
+		String(r || '')
+			.split('/')
+			.pop() || r;
+	if (S.globalRepo)
+		chips.push({
+			dim: 'focus',
+			key: S.globalRepo,
+			label: `Focus: ${shortRepo(S.globalRepo)}`,
+			clear: 'Clear repo focus',
+		});
+	else if (S.prFilterState.repos?.size) {
+		const all = [...new Set(S.overview.repos.map((r) => r.repo))];
+		const sel = [...S.prFilterState.repos]
+			.filter((r) => all.includes(r))
+			.sort();
+		if (sel.length && sel.length < all.length)
+			for (const r of sel)
+				chips.push({
+					dim: 'repo',
+					key: r,
+					label: shortRepo(r),
+					clear: `Show all repos (remove ${shortRepo(r)})`,
+				});
+	}
+	if (S.prFilterState.state?.size && S.prFilterState.state.size < 3)
+		for (const s of [...S.prFilterState.state].sort())
+			chips.push({
+				dim: 'state',
+				key: s,
+				label: `State: ${s.toLowerCase()}`,
+				clear: `Remove ${s.toLowerCase()} state filter`,
+			});
+	if (S.prFilterState.ci?.size && S.prFilterState.ci.size < 4)
+		for (const c of [...S.prFilterState.ci].sort())
+			chips.push({
+				dim: 'ci',
+				key: c,
+				label: `Checks: ${c}`,
+				clear: `Remove ${c} checks filter`,
+			});
+	if (S.prFilterState.mergeable?.size && S.prFilterState.mergeable.size < 3)
+		for (const m of [...S.prFilterState.mergeable].sort())
+			chips.push({
+				dim: 'mergeable',
+				key: m,
+				label: `Mergeable: ${MERGEABLE_DISPLAY[m] || m.toLowerCase()}`,
+				clear: `Remove ${MERGEABLE_DISPLAY[m] || m.toLowerCase()} mergeable filter`,
+			});
+	if (S.prFilterState.review?.size)
+		for (const r of [...S.prFilterState.review].sort())
+			chips.push({
+				dim: 'review',
+				key: r,
+				label: `Review: ${r === 'NO_REVIEW' ? 'no review' : r.toLowerCase()}`,
+				clear: 'Remove review filter',
+			});
+	if (S.prFilterState.risk?.size && S.prFilterState.risk.size < 3)
+		for (const r of [...S.prFilterState.risk].sort())
+			chips.push({
+				dim: 'risk',
+				key: r,
+				label: `Risk: ${r}`,
+				clear: `Remove ${r} risk filter`,
+			});
+	if (S.prFilterState.linked && S.prFilterState.linked !== 'all')
+		chips.push({
+			dim: 'linked',
+			key: S.prFilterState.linked,
+			label:
+				S.prFilterState.linked === 'with'
+					? 'With linked bug'
+					: 'Without linked bug',
+			clear: 'Show all PRs regardless of linked bug',
+		});
+	if (S.prFilterState.search)
+		chips.push({
+			dim: 'search',
+			key: '',
+			label: `"${S.prFilterState.search}"`,
+			clear: 'Clear search',
+		});
+	return chips;
+}
+
+export function clearPrFilter(dim, key) {
+	const st = S.prFilterState;
+	switch (dim) {
+		case 'focus':
+			setGlobalRepo(null);
+			break;
+		case 'repo':
+			st.repos.delete(key);
+			break;
+		case 'state':
+			st.state.delete(key);
+			break;
+		case 'ci':
+			st.ci.delete(key);
+			break;
+		case 'mergeable':
+			st.mergeable.delete(key);
+			break;
+		case 'review':
+			st.review.delete(key);
+			break;
+		case 'risk':
+			if (!st.risk) st.risk = new Set(['low', 'medium', 'high']);
+			st.risk.delete(key);
+			break;
+		case 'linked':
+			st.linked = 'all';
+			{
+				const el = document.getElementById('prFilterLinked');
+				if (el) el.value = 'all';
+			}
+			break;
+		case 'search':
+			st.search = '';
+			{
+				const el = document.getElementById('prFilterSearch');
+				if (el) el.value = '';
+			}
+			break;
+		default:
+			return;
+	}
+	replaceUrl();
+	render();
+	syncPRFilterPanel();
 }
 
 export function nextQueueSort(col) {
@@ -327,24 +523,13 @@ export function syncQueueSortHeaders() {
 	});
 	const pill = document.getElementById('queueSortPill');
 	if (pill) {
-		const labels = {
-			priority: 'P1 \u2192 P3 \u00B7 oldest',
-			priority_desc: 'P3 \u2192 P1 \u00B7 newest',
-			age_asc: 'Oldest first',
-			age_desc: 'Newest first',
-			repo: 'Repo A\u2192Z',
-			repo_desc: 'Repo Z\u2192A',
-			title_asc: 'Title A\u2192Z',
-			title_desc: 'Title Z\u2192A',
-			status_asc: 'Status open \u2192 dismissed',
-			status_desc: 'Status dismissed \u2192 open',
-		};
+		const labels = QUEUE_SORT_LABELS;
 		pill.textContent = labels[cur] || labels.priority;
 		pill.setAttribute(
 			'title',
 			'Sort: ' +
 				(labels[cur] || labels.priority) +
-				' \u2014 click a column header to change',
+				' — activate for sort options',
 		);
 	}
 	const sel = document.getElementById('filterSort');
@@ -532,7 +717,218 @@ export function syncFilterPanel() {
 		syncQueueSortHeaders();
 	} catch {}
 }
+// --- Active-filter summary (queue list head) ---
+// One chip per applied restriction, each with × to clear just that
+// dimension. Sort is excluded — the sort pill already shows it.
+const QUEUE_PRIO_ALL = ['P1', 'P2', 'P3', 'none'];
+const QUEUE_SOURCE_ALL = [
+	'detail',
+	'github',
+	'gitlab',
+	'forgejo',
+	'scan',
+	'grom',
+];
+const QUEUE_STATUS_ALL = [
+	'open',
+	'in_progress',
+	'blocked',
+	'in_review',
+	'resolved',
+	'dismissed',
+];
+const QUEUE_STATUS_DISPLAY = {
+	open: 'Open',
+	in_progress: 'In progress',
+	blocked: 'Blocked',
+	in_review: 'In review',
+	resolved: 'Resolved',
+	dismissed: 'Dismissed',
+};
+
+export function activeQueueFilters() {
+	const chips = [];
+	if (!S.overview) return chips;
+	const shortRepo = (r) =>
+		String(r || '')
+			.split('/')
+			.pop() || r;
+	// repo focus wins over panel multi-select in getFilteredQueue
+	if (S.globalRepo)
+		chips.push({
+			dim: 'focus',
+			key: S.globalRepo,
+			label: `Focus: ${shortRepo(S.globalRepo)}`,
+			clear: 'Clear repo focus',
+		});
+	else if (S.filterState.repos?.size) {
+		const all = [...new Set(S.overview.queue.map((b) => b.repo))];
+		const sel = [...S.filterState.repos]
+			.filter((r) => all.includes(r))
+			.sort();
+		if (sel.length && sel.length < all.length)
+			for (const r of sel)
+				chips.push({
+					dim: 'repo',
+					key: r,
+					label: shortRepo(r),
+					clear: `Show all repos (remove ${shortRepo(r)})`,
+				});
+	}
+	if (S.filterState.prios && S.filterState.prios.size < QUEUE_PRIO_ALL.length)
+		for (const p of [...S.filterState.prios].sort())
+			chips.push({
+				dim: 'prio',
+				key: p,
+				label: `Priority: ${p}`,
+				clear: `Remove ${p} priority filter`,
+			});
+	if (
+		S.filterState.sources &&
+		S.filterState.sources.size < QUEUE_SOURCE_ALL.length
+	)
+		for (const s of [...S.filterState.sources].sort())
+			chips.push({
+				dim: 'source',
+				key: s,
+				label: `Source: ${s}`,
+				clear: `Remove ${s} source filter`,
+			});
+	if (
+		S.filterState.statuses &&
+		S.filterState.statuses.size < QUEUE_STATUS_ALL.length
+	)
+		for (const s of [...S.filterState.statuses].sort())
+			chips.push({
+				dim: 'status',
+				key: s,
+				label: `Status: ${QUEUE_STATUS_DISPLAY[s] || s}`,
+				clear: `Remove ${QUEUE_STATUS_DISPLAY[s] || s} status filter`,
+			});
+	if (S.filterState.labels?.size)
+		for (const k of [...S.filterState.labels].sort())
+			chips.push({
+				dim: 'label',
+				key: k,
+				label: k,
+				clear: `Remove label filter ${k}`,
+			});
+	if (S.filterState.secOnly)
+		chips.push({
+			dim: 'secOnly',
+			key: '',
+			label: 'Security only',
+			clear: 'Show all bugs',
+		});
+	else if (S.filterState.excludeSec)
+		chips.push({
+			dim: 'excludeSec',
+			key: '',
+			label: 'Hiding security',
+			clear: 'Show security bugs',
+		});
+	if (S.filterState.search)
+		chips.push({
+			dim: 'search',
+			key: '',
+			label: `"${S.filterState.search}"`,
+			clear: 'Clear search',
+		});
+	return chips;
+}
+
+export function filterChipHtml(c) {
+	return `<span class="filter-chip"><span class="filter-chip__label">${esc(c.label)}</span><button type="button" class="filter-chip__x" data-clear-filter="${esc(c.dim)}" data-clear-key="${esc(c.key)}" aria-label="${esc(c.clear)}" title="${esc(c.clear)}">×</button></span>`;
+}
+
+export function clearQueueFilter(dim, key) {
+	switch (dim) {
+		case 'focus':
+			setGlobalRepo(null);
+			break;
+		case 'repo': {
+			const allRepos = [
+				...new Set((S.overview?.queue || []).map((b) => b.repo)),
+			];
+			const next = new Set(
+				[...(S.filterState.repos || [])].filter(
+					(r) => r !== key && allRepos.includes(r),
+				),
+			);
+			S.filterState.repos.clear();
+			if (next.size && next.size < allRepos.length)
+				next.forEach((r) => S.filterState.repos.add(r));
+			break;
+		}
+		case 'prio': {
+			S.filterState.prios.delete(key);
+			if (!S.filterState.prios.size)
+				S.filterState.prios = new Set(QUEUE_PRIO_ALL);
+			document
+				.querySelectorAll('[data-filter-prio]')
+				.forEach(
+					(cb) =>
+						(cb.checked = S.filterState.prios.has(
+							cb.dataset.filterPrio,
+						)),
+				);
+			break;
+		}
+		case 'source': {
+			S.filterState.sources.delete(key);
+			if (!S.filterState.sources.size)
+				S.filterState.sources = new Set(QUEUE_SOURCE_ALL);
+			document
+				.querySelectorAll('[data-filter-source]')
+				.forEach(
+					(cb) =>
+						(cb.checked = S.filterState.sources.has(
+							cb.dataset.filterSource,
+						)),
+				);
+			break;
+		}
+		case 'status': {
+			S.filterState.statuses.delete(key);
+			if (!S.filterState.statuses.size)
+				S.filterState.statuses = new Set(QUEUE_STATUS_ALL);
+			document
+				.querySelectorAll('[data-filter-status]')
+				.forEach(
+					(cb) =>
+						(cb.checked = S.filterState.statuses.has(
+							cb.dataset.filterStatus,
+						)),
+				);
+			break;
+		}
+		case 'label':
+			S.filterState.labels.delete(key);
+			break;
+		case 'secOnly':
+			S.filterState.secOnly = false;
+			document.getElementById('filterSecOnly').checked = false;
+			break;
+		case 'excludeSec':
+			S.filterState.excludeSec = false;
+			document.getElementById('filterExcludeSec').checked = false;
+			break;
+		case 'search':
+			S.filterState.search = '';
+			document.getElementById('filterSearch').value = '';
+			break;
+		default:
+			return;
+	}
+	render();
+	syncFilterPanel();
+}
 // --- PR filters & sorting ---
+export const MERGEABLE_DISPLAY = {
+	MERGEABLE: 'ready to merge',
+	CONFLICTING: 'has conflicts',
+	UNKNOWN: 'unknown',
+};
 export function normalizeMergeable(v) {
 	const s = String(v || 'UNKNOWN').toUpperCase();
 	if (s === 'CONFLICTING') return 'CONFLICTING';
@@ -586,7 +982,9 @@ export function getFilteredPRs() {
 	) {
 		all = all.filter((pr) => {
 			const r = String(pr.risk || '').toLowerCase();
-			if (!r) return false;
+			// unrated risk never hides a PR — unknown is not low, and a
+			// dispatcher must see it to judge it.
+			if (!r) return true;
 			return S.prFilterState.risk.has(r);
 		});
 	}
@@ -820,6 +1218,20 @@ document.addEventListener('click', (e) => {
 	panel.classList.toggle('is-visible', isHidden);
 	if (isHidden) syncFilterPanel();
 });
+// active-filter chips: × clears just that dimension (scoped per list —
+// queue chips and PR chips share markup but clear through their own fn)
+document.addEventListener('click', (e) => {
+	const btn = e.target.closest('[data-clear-filter]');
+	if (!btn) return;
+	if (btn.closest('#activePrFilters')) {
+		e.preventDefault();
+		clearPrFilter(btn.dataset.clearFilter, btn.dataset.clearKey || '');
+		return;
+	}
+	if (!btn.closest('#activeFilters')) return;
+	e.preventDefault();
+	clearQueueFilter(btn.dataset.clearFilter, btn.dataset.clearKey || '');
+});
 document.querySelectorAll('[data-filter-source]').forEach((cb) => {
 	cb.addEventListener('change', () => {
 		const s = cb.dataset.filterSource;
@@ -930,7 +1342,8 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 	document.getElementById('filterSecOnly').checked = false;
 	document.getElementById('filterExcludeSec').checked = false;
 	document.getElementById('filterSearch').value = '';
-	document.getElementById('filterSort').value = 'priority';
+	document.getElementById('filterSort') &&
+		(document.getElementById('filterSort').value = 'priority');
 	document
 		.querySelectorAll('[data-filter-repo]')
 		.forEach((cb) => (cb.checked = true));

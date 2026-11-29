@@ -249,7 +249,7 @@ Borders are always 1px hairlines — there are no 2px outlines and no double bor
 ### Navigation
 - **Topbar:** sticky, 64px min-height, 1px bottom hairline, paper background. Brand is 16px/700, -0.03em.
 - **Nav pills:** fully rounded, 13px/600, muted text at rest; active = ink fill with paper text. Count badges sit in a raised-gray pill (mono 11px/600); the active count uses a 18% white overlay.
-- **Mobile treatment:** at 640px the topbar wraps rather than scrolls; nav pills keep their shape.
+- **Mobile treatment:** at 640px the topbar folds to two rows (brand + nav, then actions); the nav scrolls inside its row and its counts hide (the queue strip repeats them), pills keep their shape.
 
 ### Signature Component: Queue Rows
 The list row is grom's real hero: fixed-width columns, 12px 14px padding, 1px hairline separators, hover → paper-muted, title 14px/700 with a mono 11px meta line beneath. State rides as a 3px left stripe + wash with fixed precedence (conflict/autofix/draft beat selected), and every wash has a hand-tuned dark twin (`#26141f`, `#2b2214`, `#1a2b4d`). Rows are clickable end-to-end; the only interactive cells are the bulk-select grab zone and the action column.

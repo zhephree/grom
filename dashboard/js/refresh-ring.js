@@ -4,9 +4,15 @@ import { S } from './state.js';
 export const REFRESH_INTERVAL_MS = 60000;
 const BASE_LABEL = 'Refresh, auto-refreshes every 60 seconds';
 
+function getBtns() {
+	if (typeof document === 'undefined') return [];
+	return [
+		document.getElementById('refreshBtn'),
+		document.getElementById('thumbRefreshBtn'),
+	].filter(Boolean);
+}
 function getBtn() {
-	if (typeof document === 'undefined') return null;
-	return document.getElementById('refreshBtn');
+	return getBtns()[0] || null;
 }
 
 // @property (custom-property animation) support gates the smooth sweep;
@@ -26,8 +32,7 @@ function setTicking(btn, on) {
 export function resetRefreshClock() {
 	S.lastRefreshAt = Date.now();
 	S.refreshFailed = false;
-	const btn = getBtn();
-	if (btn) setTicking(btn, true);
+	for (const btn of getBtns()) setTicking(btn, true);
 	updateRefreshRing();
 }
 
@@ -35,43 +40,44 @@ export function markRefreshFailed() {
 	S.refreshFailed = true;
 	// hold the ring at full until the next successful refresh
 	S.lastRefreshAt = Date.now() - REFRESH_INTERVAL_MS;
-	const btn = getBtn();
-	if (btn) setTicking(btn, false);
+	for (const btn of getBtns()) setTicking(btn, false);
 	updateRefreshRing();
 }
 
 export function updateRefreshRing() {
-	const btn = getBtn();
-	if (!btn) return;
+	const btns = getBtns();
+	if (!btns.length) return;
 	const now = Date.now();
 	const base = typeof S.lastRefreshAt === 'number' ? S.lastRefreshAt : now;
 	const elapsed = Math.max(0, now - base);
 	const p = Math.min(1, elapsed / REFRESH_INTERVAL_MS);
-	btn.style.setProperty('--refresh-p', p.toFixed(3));
-	btn.classList.toggle('is-failed', !!S.refreshFailed);
 	let refreshedSec = null;
 	if (S.lastGeneratedAt) {
 		const t = new Date(S.lastGeneratedAt).getTime();
 		if (!Number.isNaN(t))
 			refreshedSec = Math.max(0, Math.round((now - t) / 1000));
 	}
-	if (S.refreshFailed) {
+	for (const btn of btns) {
+		btn.style.setProperty('--refresh-p', p.toFixed(3));
+		btn.classList.toggle('is-failed', !!S.refreshFailed);
+		if (S.refreshFailed) {
+			btn.title =
+				refreshedSec == null
+					? 'refresh failed — retrying…'
+					: `refresh failed — retrying… (last refresh ${refreshedSec}s ago)`;
+			btn.setAttribute('aria-label', `${BASE_LABEL} — retrying`);
+			continue;
+		}
+		const autoInSec = Math.max(
+			0,
+			Math.round((REFRESH_INTERVAL_MS - elapsed) / 1000),
+		);
 		btn.title =
 			refreshedSec == null
-				? 'refresh failed — retrying…'
-				: `refresh failed — retrying… (last refresh ${refreshedSec}s ago)`;
-		btn.setAttribute('aria-label', `${BASE_LABEL} — retrying`);
-		return;
+				? `${BASE_LABEL} · auto in ${autoInSec}s`
+				: `refreshed ${refreshedSec}s ago · auto in ${autoInSec}s`;
+		// static label — per-second updates would spam screen readers
+		if (btn.getAttribute('aria-label') !== BASE_LABEL)
+			btn.setAttribute('aria-label', BASE_LABEL);
 	}
-	const autoInSec = Math.max(
-		0,
-		Math.round((REFRESH_INTERVAL_MS - elapsed) / 1000),
-	);
-	btn.title =
-		refreshedSec == null
-			? `${BASE_LABEL} · auto in ${autoInSec}s`
-			: `refreshed ${refreshedSec}s ago · auto in ${autoInSec}s`;
-	// static label — per-second updates would spam screen readers
-	if (btn.getAttribute('aria-label') !== BASE_LABEL)
-		btn.setAttribute('aria-label', BASE_LABEL);
 }
