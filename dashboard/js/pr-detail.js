@@ -1,6 +1,7 @@
 // pr-detail.js — PR detail view (diff, conflicts, merge/deploy/actions) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+import { icon } from './icons.js';
 import {
 	esc,
 	fmtAge,
@@ -444,7 +445,7 @@ export async function renderPR() {
 			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn">◐</span><div class="draft-main"><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div></div></div>`;
 		}
 		if (isMerged) {
-			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div></div></div>`;
+			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">${icon('check')}</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div></div></div>`;
 		} else {
 			// last merge attempt failed (recorded by openMergeModal) — flag it here
 			// so it's still visible after the modal closes
@@ -490,7 +491,7 @@ export async function renderPR() {
 		// same treatment as the merged/closed steps. deployEnabled only
 		// gates the buttons; the check reflects this PR's own deploy.
 		const _deployed = isMerged && isDeployed(repo, prNum);
-		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}">${_deployed ? '✓' : '2'}</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
+		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}">${_deployed ? icon('check') : '2'}</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
 		const closeEnabled =
 			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
 		// no linked bug, no close step — the card would be permanently disabled
@@ -515,7 +516,7 @@ export async function renderPR() {
 					(S.overview ? !_bugKnownOpen : false)
 				: false;
 			if (_bugClosed) {
-				h += `<div class="rail-step is-disabled"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title is-muted">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · Closed ✓</div><button class="btn merge-btn is-blocked" id="railClose" disabled>Closed ✓</button></div></div>`;
+				h += `<div class="rail-step is-disabled"><span class="step-num step-num--ok">${icon('check')}</span><div class="rail-step-main"><div class="rail-step-title is-muted">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · Closed ✓</div><button class="btn merge-btn is-blocked" id="railClose" disabled>Closed ✓</button></div></div>`;
 			} else {
 				h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug ? _linkedBug : 'Closes ' + _linkedIssues.map((n) => '#' + n).join(' '))}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
 			}
@@ -1621,7 +1622,7 @@ export async function renderPR() {
 			const activeFile = initialFile || files[0] || '';
 			// build modal
 			let html = `<div class="pr-detail__conflict-modal">`;
-			html += `<div class="pr-detail__conflict-modal-head"><div class="pr-detail__conflict-modal-title-wrap"><div class="pr-detail__conflict-modal-title">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono pr-detail__conflict-modal-sub">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn pr-detail__conflict-close" id="conflictDetailClose">✕</button></div>`;
+			html += `<div class="pr-detail__conflict-modal-head"><div class="pr-detail__conflict-modal-title-wrap"><div class="pr-detail__conflict-modal-title">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono pr-detail__conflict-modal-sub">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn pr-detail__conflict-close" id="conflictDetailClose">${icon('x')}</button></div>`;
 			if (files.length > 1) {
 				html += `<div class="pr-detail__conflict-tabs">`;
 				for (const f of files) {
@@ -2162,7 +2163,7 @@ export function openMergeModal(repo, pr, bugId) {
 				const chk = document.getElementById('check-merge');
 				if (chk) {
 					chk.classList.add('done');
-					chk.innerHTML = ansiToHtml('✓');
+					chk.innerHTML = icon('check');
 				}
 				try {
 					prunePrFromOverview(repo, pr);
@@ -2400,7 +2401,7 @@ export function openDeployModal(repo) {
 					markDeployed(repo, S.selectedPR);
 			} catch {}
 			openDrawer(
-				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">✓</span> Deployed ✓</div>` +
+				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">${icon('check')}</span> Deployed ✓</div>` +
 					ansiToHtml(all),
 				{ log: true },
 			);
@@ -2691,7 +2692,7 @@ export function openCloseModal(bugId, repo) {
 				updateChrome();
 			} catch {}
 			openDrawer(
-				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">✓</span> Closed ✓</div>` +
+				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">${icon('check')}</span> Closed ✓</div>` +
 					ansiToHtml(JSON.stringify(j, null, 2)),
 				{ log: true },
 			);

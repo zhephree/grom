@@ -1,6 +1,7 @@
 // config.js — config views (rail, sections, save) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
 import { esc, mdToHtml, normalizeMergeConfigClient } from './utils.js';
+import { icon } from './icons.js';
 import {
 	THEME_KEY,
 	resolveTheme,
@@ -1050,7 +1051,7 @@ export function updateNotifyFields() {
 		const headerRows = [...headers, ['', '']]
 			.map(
 				([hk, hv]) =>
-					`<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="Header name" class="config-input"><input value="${esc(typeof hv === 'string' ? hv : JSON.stringify(hv ?? ''))}" placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">✕</button></div>`,
+					`<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="Header name" class="config-input"><input value="${esc(typeof hv === 'string' ? hv : JSON.stringify(hv ?? ''))}" placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">${icon('x')}</button></div>`,
 			)
 			.join('');
 		html = `${cfgLabel('Endpoint URL', 'cfg-notify-webhook-url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="config__webhook-grid"><div>${cfgLabel('Method', 'cfg-notify-webhook-method')}<select id="cfg-notify-webhook-method" class="config-input">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => `<option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div>${cfgLabel('Headers', 'cfg-notify-headers-add')}<div id="cfg-notify-headers" role="group" aria-label="Webhook headers">${headerRows}</div><button class="btn btn--slim" id="cfg-notify-headers-add">Add header</button><label class="modal-check"><input type="checkbox" id="cfg-notify-headers-show"${notifyShowSecrets ? ' checked' : ''}> Show values</label></div></div><div class="repo__section--spaced">${cfgLabel('Body template (blank = JSON payload)', 'cfg-notify-webhook-body')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input config__textarea--short">${esc(body)}</textarea></div>`;
@@ -2469,7 +2470,9 @@ function wireNotifyExtras(pane) {
 				row.innerHTML =
 					'<input placeholder="Header name" aria-label="Header name" class="config-input"><input placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="' +
 					(notifyShowSecrets ? 'text' : 'password') +
-					'" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">✕</button>';
+					'" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">' +
+					icon('x') +
+					'</button>';
 				box.appendChild(row);
 				stashNotifyBranch();
 				markConfigDirty();

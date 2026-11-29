@@ -1,7 +1,10 @@
 // diff.js — fast single-pass unified-diff renderer (GH #116).
-// Pure module: no imports, no DOM access, so it runs under node for tests.
+// Pure string builder (no DOM access), runs under node for tests; only
+// dependency is the shared pure icon helper.
 // Markup matches the old hand-rolled renderDiff/renderDiffLines exactly;
 // only the file-block id prefix changed (df-N, deterministic counter).
+
+import { icon } from './icons.js';
 
 const ESC_MAP = {
 	'&': '&amp;',
@@ -128,7 +131,7 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 			inner = renderLines(f.lines, 0, undefined);
 		}
 		out.push(
-			`<div class="file-block${isConflicted ? ' is-conflicted' : ''}" data-diff-file="${escDiff(f.name)}"><div class="file-block-head is-open" data-toggle="${id}"><div class="queue-controls-actions"><span class="file-glyph${isConflicted ? ' is-warn' : ''}">${isConflicted ? '⚠' : ''}</span><span class="mono file-name">${escDiff(f.name)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${f.adds} −${f.dels}</span></div><span class="mono file-link">View on GitHub</span></div><div id="${id}"><pre class="file-pre">${inner}</pre>${more}</div></div>`,
+			`<div class="file-block${isConflicted ? ' is-conflicted' : ''}" data-diff-file="${escDiff(f.name)}"><div class="file-block-head is-open" data-toggle="${id}"><div class="queue-controls-actions"><span class="file-glyph${isConflicted ? ' is-warn' : ''}">${isConflicted ? icon('warning') : ''}</span><span class="mono file-name">${escDiff(f.name)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${f.adds} −${f.dels}</span></div><span class="mono file-link">View on GitHub</span></div><div id="${id}"><pre class="file-pre">${inner}</pre>${more}</div></div>`,
 		);
 	}
 	return out.join('');
@@ -182,7 +185,7 @@ export function markConflictedFiles(container, conflictedSet) {
 		const glyph = block.querySelector('.file-glyph');
 		if (glyph) {
 			glyph.classList.add('is-warn');
-			glyph.textContent = '⚠';
+			glyph.innerHTML = icon('warning');
 		}
 		const fileName = block.querySelector('.file-name');
 		if (fileName && !fileName.querySelector('.mini-flag')) {

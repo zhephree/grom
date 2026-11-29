@@ -156,3 +156,103 @@ describe('dashboard bug view action contract', () => {
     );
   });
 });
+
+// Toolbar weighting + touch + rail gate (2026-11-29 rescore follow-up):
+// Auto-fix (CTA chain) is the single primary; scan Promote keeps its
+// own promote skin without `primary` (queue parity); micro-controls
+// clear 44px on coarse pointers; the rail gate lives at the 980px
+// system gate in this file because it loads after utilities.css.
+describe('dashboard bug toolbar weighting', () => {
+  const bugCss = fs.readFileSync(
+    path.join(__dirname, '..', 'dashboard/styles/views/bug.css'),
+    'utf8',
+  );
+
+  it('scan Promote is not a second primary next to Auto-fix', () => {
+    assert.ok(
+      !JS.includes('btn primary btn--promote'),
+      'Promote must not compete with the Auto-fix CTA',
+    );
+    assert.ok(
+      JS.includes('btn btn--promote'),
+      'Promote keeps its own skin, minus primary weight',
+    );
+  });
+
+  it('copy/kill/collapse clear 44px on touch', () => {
+    assert.ok(
+      bugCss.includes('.bug-detail__autofix-kill,\n\t.bug-detail__autofix-toggle'),
+      'kill and collapse must share the coarse 44px rule',
+    );
+    assert.ok(
+      bugCss.includes('.bug-detail__copy-btn'),
+      'copy button must be covered by the coarse rule',
+    );
+  });
+
+  it('rail stacks at the 980px system gate', () => {
+    assert.ok(
+      bugCss.includes('@media (max-width: 980px)'),
+      'rail gate must match the system gate, not sit at 640',
+    );
+  });
+});
+
+// Close/status split + consistency trio (2026-11-29 rescore follow-up):
+// the toolbar answers "is it over" (fixed Close verb, terminal-only
+// menu); workflow statuses live in the rail as a segmented control.
+// Trio: no inline handlers, no raw-hex token fallback, SHA in mono.
+describe('dashboard bug close/status split', () => {
+  it('close menu carries terminal states only', () => {
+    assert.ok(
+      !JS.includes('data-status="'),
+      'statuses must not share the close menu',
+    );
+    assert.ok(
+      JS.includes('data-state="resolved"') &&
+        JS.includes('data-state="dismissed"'),
+      'menu keeps exactly Resolved + Dismissed',
+    );
+    assert.ok(
+      !JS.includes('Close · '),
+      'primary is a fixed verb, never last-used state',
+    );
+  });
+
+  it('workflow statuses live in the rail as a segmented group', () => {
+    assert.ok(
+      JS.includes('data-rail-status="${v}"') &&
+        JS.includes("'in_progress'") &&
+        JS.includes("'blocked'") &&
+        JS.includes("'in_review'") &&
+        JS.includes("'open'"),
+      'rail must offer all four workflow statuses',
+    );
+    assert.ok(
+      JS.includes('role="group" aria-label="Workflow status"'),
+      'segmented control must announce itself as a group',
+    );
+    assert.ok(
+      JS.includes('applyWorkflowStatus(item.dataset.railStatus'),
+      'rail and the old menu path must share one applier',
+    );
+  });
+
+  it('consistency trio holds', () => {
+    // .onclick property assignment is the file's drawer pattern —
+    // the finding was inline onclick="..." HTML attributes.
+    assert.ok(!/onclick="/.test(JS), 'no inline handlers');
+    const bugCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/views/bug.css'),
+      'utf8',
+    );
+    assert.ok(
+      !bugCss.includes('--border, #333'),
+      'no raw-hex token fallback',
+    );
+    assert.ok(
+      JS.includes('<span class="mono">${esc(bug.introducedIn.sha'),
+      'SHA renders in mono per the Mono Rule',
+    );
+  });
+});

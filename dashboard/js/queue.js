@@ -1,5 +1,6 @@
 // queue.js — queue view + bug bulk bar/modal (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
+import { icon } from './icons.js';
 import {
 	esc,
 	safeAttachmentUrl,
@@ -232,7 +233,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		: `New issue in ${esc(repo)}`;
 	box.innerHTML =
 		`<div class="modal-pad create-issue-modal__form">${modalHeaderHtml(headerTitle, `provider: grom`)}` +
-		`<div class="modal-stack">${repoPickerHtml}<div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">✨ Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
+		`<div class="modal-stack">${repoPickerHtml}<div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">${icon('sparkles')} Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images"></textarea><div class="attach-zone" id="attachZone"><div class="attach-drop" id="attachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="attachPickBtn">Attach images</button><input type="file" id="attachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="attachPreviews"></div><div class="attach-error meta" id="attachError"></div></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="createIssueAssignee" class="filter-input" placeholder="name" list="createIssueAssigneeList" autocomplete="off"><datalist id="createIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="createIssueMilestone" class="filter-input" placeholder="v1.1"></label></div>` +
@@ -337,7 +338,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 				const img = u
 					? `<img src="${esc(u)}" alt="${esc(s.filename)}">`
 					: '';
-				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`;
+				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">${icon('x')}</button></div>`;
 			})
 			.join('');
 		attachPreviews.querySelectorAll('[data-staged-rm]').forEach((btn) => {
@@ -936,9 +937,9 @@ export function openBulkBugModal(action) {
 			for (const rr of results) {
 				const lbl = `${esc(rr.bugId || '')}`;
 				if (rr.ok)
-					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : rr.alreadyOpen ? 'already open' : isClose ? 'closed ✓' : 'reopened ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : rr.alreadyOpen ? 'already open' : isClose ? 'closed ✓' : 'reopened ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });

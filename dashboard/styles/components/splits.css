@@ -67,7 +67,7 @@
 	width: 1px;
 	background: var(--button-split-divider-shadow);
 	box-shadow: 1px 0 0 var(--button-split-divider-highlight);
-	border-radius: 1px;
+	border-radius: var(--radius-small);
 	pointer-events: none;
 }
 

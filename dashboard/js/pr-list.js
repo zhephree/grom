@@ -1,6 +1,7 @@
 // pr-list.js — PR list view + bulk merge/close modals (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
 import { esc, ciDot, fmtAge, fmtDate, listHeadHtml } from './utils.js';
+import { icon } from './icons.js';
 import {
 	getFilteredPRs,
 	syncPRFilterPanel,
@@ -349,9 +350,9 @@ export function openBulkMergeModal() {
 				const ok = rr.ok;
 				const label = `${esc(rr.repo)}#${esc(String(rr.pr))}`;
 				if (ok)
-					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(rr.error || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(rr.error || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });
@@ -618,9 +619,9 @@ export function openBulkCloseModal() {
 				const ok = rr.ok;
 				const lbl = `${esc(rr.repo || '')}#${esc(String(rr.pr || ''))}`;
 				if (ok)
-					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });
@@ -974,7 +975,7 @@ export function renderPRsList() {
 					: isConflict
 						? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
 						: mergeFail
-							? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
+							? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
 							: autoQueued
 								? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
 								: pr.ci === 'fail'

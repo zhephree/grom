@@ -1,0 +1,70 @@
+// icons.js — shared line-drawing SVG icon set (no emoji / no text-symbol glyphs).
+//
+// Single source of truth so output is consistent and a different icon set can
+// be swapped in by editing ONE table (ICON_SET) — no call sites change.
+//
+// House style (applied to every icon in `icon()`, independent of the set):
+//   viewBox 0 0 16 16, fill=none, stroke=currentColor, rounded caps/joins,
+//   aria-hidden + focusable=false (decorative; meaning lives in the label).
+//
+// To swap icon sets: replace the inner markup / viewBox in ICON_SET entries.
+// Keep names stable (`check`, `x`, `circle-x`, `warning`, `lock`, `sparkles`)
+// so callers keep working. A future external `.svg`-file set only needs to
+// re-export `icon()` with the same names; nothing else changes.
+
+/** @typedef {{ viewBox?: string, inner: string, strokeWidth?: number }} IconDef */
+
+/** @type {Record<string, IconDef>} */
+export const ICON_SET = {
+	// plain check (replaces ✓ when used as an icon)
+	check: { inner: '<path d="m4 8.5 3.5 3.5L12 5"/>', strokeWidth: 1.8 },
+	// plain X (replaces ✕ / ✗ when used as an icon)
+	x: { inner: '<path d="m4 4 8 8M12 4l-8 8"/>', strokeWidth: 1.8 },
+	// circled X (replaces ⊘ when used as an icon)
+	'circle-x': {
+		inner: '<circle cx="8" cy="8" r="6.5"/><path d="m5.5 5.5 5 5M10.5 5.5l-5 5"/>',
+		strokeWidth: 1.6,
+	},
+	// warning triangle (replaces ⚠ when used as an icon)
+	warning: {
+		inner: '<path d="M8 2.5 14.5 13.5h-13z"/><path d="M8 7v3"/><path d="M8 11.6v.4"/>',
+		strokeWidth: 1.6,
+	},
+	// padlock (replaces 🔒 when used as an icon)
+	lock: {
+		inner: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
+		strokeWidth: 1.6,
+	},
+	// sparkle (replaces ✨ when used as an icon)
+	sparkles: {
+		inner: '<path d="M8 2.5 9.2 6.8 13.5 8 9.2 9.2 8 13.5 6.8 9.2 2.5 8 6.8 6.8z"/>',
+		strokeWidth: 1.4,
+	},
+};
+
+const DEFAULT_VIEWBOX = '0 0 16 16';
+const DEFAULT_STROKE_WIDTH = 1.6;
+
+/**
+ * Render an icon as an inline SVG string.
+ * @param {string} name key in ICON_SET
+ * @param {{size?: number, strokeWidth?: number, className?: string}} [opts]
+ * @returns {string} trusted HTML (no user data)
+ */
+export function icon(name, opts = {}) {
+	const def = ICON_SET[name];
+	if (!def) return '';
+	const size = opts.size ?? 16;
+	const w = opts.strokeWidth ?? def.strokeWidth ?? DEFAULT_STROKE_WIDTH;
+	const viewBox = def.viewBox ?? DEFAULT_VIEWBOX;
+	const cls =
+		'icon icon--' + name + (opts.className ? ' ' + opts.className : '');
+	return (
+		`<svg class="${cls}" viewBox="${viewBox}" width="${size}" height="${size}" ` +
+		`fill="none" stroke="currentColor" stroke-width="${w}" ` +
+		`stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">` +
+		`${def.inner}</svg>`
+	);
+}
+
+export const ICON_NAMES = Object.keys(ICON_SET);

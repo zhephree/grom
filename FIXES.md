@@ -2,6 +2,12 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-11-29 — task bar covered modals/+ menu; emoji icons moved to shared SVG set (grom-65, grom-66)
+
+grom-66: `.task-bar` sat at `z-index: 55`, above `.modal` (50) and above the topbar/thumb-bar stacking contexts (20/30) that contain the `.dropdown` (56) menus — so the floating bar painted over open modals and the `+` menu, worst on mobile where the thumb-bar `+` menu lives under the bar. one-property fix: bar to `z-index: 15`, still above page content, now below topbar, thumb-bar, modals, dropdowns, toasts. verified with live-browser screenshots (playwright + chromium against `grom serve`): desktop `+ New` menu and New issue modal both paint above the visible bar, mobile thumb-bar `+` menu opens over the bar pill, bar still floats above the thumb bar when nothing is open. standing rule in AGENTS.md: never raise the bar above an overlay layer, fix the overlap instead.
+
+grom-65: emoji and bare unicode glyphs (🔒 ✨ ⚠ ✓ ✕ ✗ ⊘) were used as UI icons with no shared system. added `dashboard/js/icons.js`: `icon(name)` returning house-style inline SVG (16px viewBox, fill none, stroke currentColor, rounded caps, `aria-hidden`) over one swappable `ICON_SET` registry (`check`, `x`, `circle-x`, `warning`, `lock`, `sparkles`), so a future icon set is a single-table edit. converted all icon uses across index.html, bug-detail, queue, branches, pr-list, pr-detail, diff, config. deliberately left: text punctuation (→ · …), `✓` inside `showToast` strings (textContent can't paint svg), `ansiToHtml` log `✗`, css `content`, dev-only `components.html`/`components-tester.js`, and `grom-rattle` spinner frames. full suite 635 tests, 632 pass — the 3 fails are pre-existing on clean HEAD (labelsHtml arity, autofix-grace regex, status-badge preset), unrelated to this change.
+
 ## 2026-11-22 — per-repo scan overrides skipped security/a11y/defects
 
 The per-repo Scan tab only ever listed `doc-drift` and `dead-code`. `getScanConfig` had merged `repos[repo].scan.categories` generically since the new categories landed, so the backend was fine — the dashboard table built its rows from `['doc-drift', 'dead-code', ...globalCats filtered to exclude doc-drift, dead-code, security, a11y, defects]`, i.e. an exclusion list that swallowed exactly the three categories the feature was added for. Overriding `security` per repo meant hand-editing config JSON.

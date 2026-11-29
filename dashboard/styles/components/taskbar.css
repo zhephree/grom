@@ -9,7 +9,8 @@
 	border: 1px solid var(--border-default);
 	border-radius: var(--card-border-radius);
 	box-shadow: 0 8px 28px var(--overlay-shadow);
-	z-index: 55;
+	/* float above page content but below topbar, thumb-bar, modals, menus, toasts */
+	z-index: 15;
 	display: none;
 	overflow: hidden;
 	transition:

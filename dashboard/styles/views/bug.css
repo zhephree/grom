@@ -328,8 +328,10 @@
 	width: min(240px, 100%);
 }
 
-/* Phase 2 — rail stacks below the content column under the tablet gate. */
-@media (max-width: 640px) {
+/* rail stacks + un-sticks below the 980px system gate (utilities.css
+   also targets this, but this file loads later and wins ties — so the
+   gate has to live here too, not just at 640). */
+@media (max-width: 980px) {
 	.bug-detail__layout {
 		flex-direction: column;
 	}
@@ -363,6 +365,18 @@
 	flex-direction: column;
 	gap: 8px;
 }
+/* workflow status segmented control — statuses live with the Status
+   property; terminal close stays in the toolbar. checked look mirrors
+   the sort menuitemradio contract. */
+.seg-control {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.seg-control .btn[aria-pressed='true'] {
+	background: var(--surface-hover-background);
+	font-weight: 700;
+}
 .bug-detail__id-row {
 	align-items: center;
 	display: flex;
@@ -374,9 +388,11 @@
 	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
+	flex-shrink: 0;
 	font: inherit;
 	font-size: 10px;
 	padding: 2px 6px;
+	white-space: nowrap;
 }
 .bug-detail__empty-value {
 	color: var(--text-faint);
@@ -466,10 +482,11 @@
 	display: none;
 	flex-shrink: 0;
 	font-size: 10px;
+	gap: 4px;
 	height: 20px;
 	justify-content: center;
 	line-height: 1;
-	width: 20px;
+	padding: 0 6px;
 }
 .bug-detail__autofix-toggle {
 	align-items: center;
@@ -485,6 +502,22 @@
 	height: 20px;
 	justify-content: center;
 	width: 20px;
+}
+/* touch: copy/kill/collapse clear 44px without changing desktop
+   density — same coarse-pointer rule as the queue/PR bulk checks. */
+@media (pointer: coarse) {
+	.bug-detail__copy-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		min-width: 44px;
+	}
+	.bug-detail__autofix-kill,
+	.bug-detail__autofix-toggle {
+		min-height: 44px;
+		min-width: 44px;
+	}
 }
 .bug-detail__autofix-log {
 	display: none;
@@ -515,7 +548,7 @@
 	border-radius: 999px;
 	color: var(--white);
 	display: flex;
-	font-size: 9px;
+	font-size: 10px;
 	height: 12px;
 	justify-content: center;
 	width: 12px;
@@ -671,7 +704,7 @@
 	margin-bottom: 8px;
 }
 .grom-card {
-	border: 1px solid var(--border, #333);
+	border: 1px solid var(--border-default);
 	border-radius: 8px;
 	padding: 8px 10px;
 }
