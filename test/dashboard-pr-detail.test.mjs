@@ -122,9 +122,9 @@ describe('dashboard pr detail minors and red-flag follow-ups', () => {
 	it('repo pill is a real button, not a clickable span', () => {
 		assert.ok(
 			JS.includes(
-				'<button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label="Open repo">',
+				'<button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label="Open repo ${esc(repo)}"',
 			),
-			'repo pill must be keyboard-operable with a name',
+			'repo pill must be keyboard-operable with a named destination',
 		);
 		assert.ok(
 			!JS.includes('<span class="pr-detail__repo-pill"'),
@@ -198,8 +198,8 @@ describe('dashboard pr detail round-2 follow-ups', () => {
 
 	it('pre-merge rail collapses deploy and close to one note', () => {
 		assert.ok(
-			JS.includes('Deploy and close unlock after merge'),
-			'collapsed note must name both gated steps',
+			JS.includes('Deploy${_deployWhere} and close unlock after merge'),
+			'collapsed note must name both gated steps plus the target',
 		);
 		assert.ok(
 			JS.includes('if (!isMerged && !_bugClosed)'),
@@ -345,5 +345,58 @@ describe('dashboard pr detail round-3 follow-ups', () => {
 			!prCss.includes('.pr-detail__toolbar-push {\n\t\tdisplay: none;'),
 			'push link must stay in the row',
 		);
+	});
+});
+
+describe('dashboard pr detail round-4 follow-ups', () => {
+	it('draft card speaks per provider', () => {
+		assert.ok(JS.includes('This PR is marked as draft'));
+		assert.ok(JS.includes('gh pr ready ${pr.number}'));
+		assert.ok(JS.includes("_scm === 'github' ? 'GitHub blocks merge"));
+	});
+
+	it('close-issue state defaults to resolved', () => {
+		assert.ok(
+			JS.includes('<option value="resolved" selected>'),
+			'resolve must be the pre-selected happy path',
+		);
+	});
+
+	it('deploy note never hardcodes a date', () => {
+		assert.ok(JS.includes('no successful run recorded'));
+		assert.ok(JS.includes('last run '));
+		assert.ok(!JS.includes('Oct 21'));
+	});
+
+	it('conflicted checks fold to their header row', () => {
+		assert.ok(JS.includes('const _checksFolded = '));
+		assert.ok(JS.includes('else if (!_checksFolded)'));
+	});
+});
+
+describe('dashboard pr detail round-5 follow-ups', () => {
+	it('conflict modal close is a named control', () => {
+		assert.ok(JS.includes('id="conflictDetailClose" aria-label="Close conflicts dialog"'));
+	});
+
+	it('repo pill names its destination', () => {
+		assert.ok(JS.includes('aria-label="Open repo ${esc(repo)}"'));
+		assert.ok(!JS.includes('aria-label="Open repo">'));
+	});
+
+	it('rail names the bitbucket auto-merge absence', () => {
+		assert.ok(JS.includes('const _railAutoScm'));
+		assert.ok(JS.includes("Auto-merge isn't supported on ${_scm}."));
+	});
+
+	it('pre-merge note names the deploy target', () => {
+		assert.ok(JS.includes('deployInfo?.host'));
+		assert.ok(JS.includes('Deploy${_deployWhere} and close unlock after merge'));
+	});
+
+	it('conflicted checks stay folded to the header', () => {
+		assert.ok(JS.includes('const _checksFolded = '));
+		const card = JS.slice(JS.indexOf('const cardCls ='));
+		assert.ok(card.includes("is-dim"));
 	});
 });

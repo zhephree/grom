@@ -166,7 +166,7 @@ export async function renderPR() {
 		const _linkedIssues = prLinkedIssueIdsOf(pr);
 		let h = '';
 		h += `<div class="pr-detail__header"><div class="pr-detail__header-main">`;
-		h += `<div class="pr-detail__header-meta"><button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label="Open repo"><span class="pr-detail__repo-dot"></span>${esc(repo)}</button><span class="pr-detail__branch-meta" title="Worktree ${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))} — created on demand">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
+		h += `<div class="pr-detail__header-meta"><button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label="Open repo ${esc(repo)}"><span class="pr-detail__repo-dot"></span>${esc(repo)}</button><span class="pr-detail__branch-meta" title="Worktree ${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))} — created on demand">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
 			if (!_linkedIssues.length) return '';
 			return (
 				' · ' +
@@ -343,9 +343,13 @@ export async function renderPR() {
 						? 'Checks \u00b7 pending'
 						: `Checks \u00b7 ${rollup.length} passing`;
 			h += `<div class="${cardCls}"><div class="check-card-head">${esc(headerText)}${isFail ? `<span class="check-flag check-flag--fail">fail</span>` : isPending ? `<span class="check-flag check-flag--pending">pending</span>` : ''}${rollup.length ? `<span class="check-ci">${esc(pr.ci || 'unknown')}</span>` : ''}</div>`;
-			if (!rollup.length) {
+			// folded to the header row while conflicted: dimmed and
+			// unactionable, the conflict card below owns the repair.
+			// the header already carries the ci verdict.
+			const _checksFolded = pr.mergeable === 'CONFLICTING';
+			if (!_checksFolded && !rollup.length) {
 				h += `<div class="check-empty">None reported by ${_hostLabel}</div>`;
-			} else {
+			} else if (!_checksFolded) {
 				const orderForCheck = (c) => {
 					const s = (c.conclusion || c.state || '').toUpperCase();
 					if (s === 'FAILURE' || s === 'FAILED' || s === 'ERROR')
@@ -447,7 +451,9 @@ export async function renderPR() {
 		}
 		const _deployShaNote = repoState.deployedSha
 			? 'SHA ' + esc(repoState.deployedSha) + ' ' + icon('check')
-			: 'unknown — last run Oct 21';
+			: repoState.lastRun?.at
+				? 'last run ' + esc(fmtAge(repoState.lastRun.at))
+				: 'unknown — no successful run recorded';
 		if (!isMerged && pr.mergeable === 'CONFLICTING') {
 			// order hint: the checks repair stands down while conflicted
 			// (see above), so say why this button is the one to press.
@@ -464,7 +470,7 @@ export async function renderPR() {
 			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err" role="img" aria-label="Conflicts must be resolved">${icon('warning')}</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body">${prStartFailCard(repo, prNum, 'conflict')}</div>${_alsoFailing ? '<div class="pr-detail__conflict-hint">Fix the conflict first — failing checks re-run after.</div>' : ''}<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix conflict'}</button></div></div></div>`;
 		}
 		if (!isMerged && isDraft) {
-			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn" role="img" aria-label="Draft, not ready for review">${icon('half')}</span><div class="draft-main"><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div></div></div>`;
+			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn" role="img" aria-label="Draft, not ready for review">${icon('half')}</span><div class="draft-main"><div class="draft-note">${_scm === 'github' ? 'GitHub blocks merge until this PR is marked <b>Ready for review</b>.' : 'This PR is marked as draft — mark it <b>Ready for review</b> to merge.'}</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button>${_scm === 'github' ? `<div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div>` : ''}</div></div>`;
 		}
 		if (isMerged) {
 			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok" role="img" aria-label="Step 1 of 3: merged">${icon('check')}</span><div class="rail-step-title">Merged</div></div><div class="rail-step-main"><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div>` : ''}</div></div>`;
@@ -502,7 +508,18 @@ export async function renderPR() {
 					})();
 					h += `<div id="railStep1" class="rail-step rail-step--col ${pr.ci === 'fail' ? 'is-warn' : 'is-waiting'}"><div class="field-grid"><span class="step-num step-num--warn step-num--bordered" role="img" aria-label="Auto-merge queued">${icon('clock')}</span><div class="rail-step-title">${pr.ci === 'fail' ? `Checks failing · PR #${pr.number} — auto-merge queued` : `Auto-merge queued · PR #${pr.number}`}</div></div><div class="rail-step-main"><div class="rail-step-ci">${pr.ci === 'fail' ? `push a fix or cancel below — merges automatically when green${_autoWhen ? ` · queued ${_autoWhen}` : ''}` : `waiting for checks — merges automatically when green${_autoWhen ? ` · queued ${_autoWhen}` : ''}`}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash --auto">gh pr merge ${pr.number} --squash --auto</div>` : ''}</div></div><button class="btn" id="cancelAutoMergeBtn">Cancel auto-merge</button></div>`;
 				} else {
-					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${['github', 'gitlab', 'forgejo'].includes(_scm) && !ciOk && !isDraft && pr.mergeable !== 'CONFLICTING' && !_blockedByReview ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}</div>`;
+					// auto-merge checkbox only exists where the provider queues;
+					// elsewhere the rail names the absence like the modal does.
+					const _railAutoScm = [
+						'github',
+						'gitlab',
+						'forgejo',
+					].includes(_scm);
+					const _railAutoSlot =
+						!isDraft &&
+						pr.mergeable !== 'CONFLICTING' &&
+						!_blockedByReview;
+					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${_railAutoScm && !ciOk && _railAutoSlot ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}${!_railAutoScm && _railAutoSlot ? `<div class="meta">Auto-merge isn't supported on ${_scm}.</div>` : ''}</div>`;
 				}
 			} catch {
 				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button></div>`;
@@ -535,8 +552,13 @@ export async function renderPR() {
 		// pre-merge both cards are dead weight (deploy needs a merge, close
 		// needs a deploy), so they collapse to one slim note until step 1
 		// completes. a bug closed elsewhere keeps its green card either way.
+		// the note names the deploy target so the dispatch decision happens
+		// before the merge click, not after.
+		const _deployWhere = repoState.deployInfo?.host
+			? ` to ${repoState.deployInfo.host}`
+			: '';
 		if (!isMerged && !_bugClosed) {
-			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? 'Deploy and close unlock after merge' : 'Deploy unlocks after merge'}</div></div></div>`;
+			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? `Deploy${_deployWhere} and close unlock after merge` : `Deploy${_deployWhere} unlocks after merge`}</div></div></div>`;
 		} else {
 			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main"><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
 			if (_bugClosed) {
@@ -1724,7 +1746,7 @@ export async function renderPR() {
 			const activeFile = initialFile || files[0] || '';
 			// build modal
 			let html = `<div class="pr-detail__conflict-modal">`;
-			html += `<div class="pr-detail__conflict-modal-head"><div class="pr-detail__conflict-modal-title-wrap"><div class="pr-detail__conflict-modal-title">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono pr-detail__conflict-modal-sub">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn pr-detail__conflict-close" id="conflictDetailClose">${icon('x')}</button></div>`;
+			html += `<div class="pr-detail__conflict-modal-head"><div class="pr-detail__conflict-modal-title-wrap"><div class="pr-detail__conflict-modal-title">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono pr-detail__conflict-modal-sub">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn pr-detail__conflict-close" id="conflictDetailClose" aria-label="Close conflicts dialog">${icon('x')}</button></div>`;
 			if (files.length > 1) {
 				html += `<div class="pr-detail__conflict-tabs">`;
 				for (const f of files) {
@@ -2850,7 +2872,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 	const box = document.getElementById('modalBox');
 	const linkedRow =
 		action === 'close'
-			? `<label class="modal-check${bugId ? '' : ' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId ? '' : 'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId ? '' : 'disabled'}><option value="dismissed">Dismiss (won't fix)</option><option value="resolved">Resolve (fixed)</option></select>`
+			? `<label class="modal-check${bugId ? '' : ' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId ? '' : 'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId ? '' : 'disabled'}><option value="resolved" selected>Resolve (fixed)</option><option value="dismissed">Dismiss (won't fix)</option></select>`
 			: '';
 	const branchRow =
 		action === 'close'
