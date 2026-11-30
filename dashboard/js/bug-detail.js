@@ -37,6 +37,7 @@ import {
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
+import { openShortcutOverlay, bugShortcutRows } from './queue.js';
 import {
 	load,
 	pruneBugFromOverview,
@@ -1310,7 +1311,7 @@ export async function renderBug() {
 			if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented)
 				return;
 			const k = e.key.toLowerCase();
-			if (k !== 'a' && k !== 'c') return;
+			if (k !== 'a' && k !== 'c' && k !== '?') return;
 			const t = e.target;
 			if (
 				t &&
@@ -1322,6 +1323,11 @@ export async function renderBug() {
 				return;
 			const m = document.getElementById('modal');
 			if (m && m.classList.contains('open')) return;
+			if (k === '?') {
+				e.preventDefault();
+				openShortcutOverlay(bugShortcutRows());
+				return;
+			}
 			const btn = document.getElementById(
 				k === 'a' ? 'autoFixBtn' : 'bugClosePrimary',
 			);

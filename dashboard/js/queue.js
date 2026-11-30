@@ -66,7 +66,27 @@ function focusQueueRowAt(rows, i) {
 }
 
 let kbdOverlayPrevFocus = null;
-export function openShortcutOverlay() {
+// view-specific rows share the same overlay shell — detail views pass
+// their own list, queue/pr-list keep the default below.
+export function bugShortcutRows() {
+	return [
+		['<kbd>A</kbd>', 'Auto-fix this bug'],
+		['<kbd>C</kbd>', 'Close this bug'],
+		['<kbd>?</kbd>', 'This panel'],
+		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
+		['<kbd>⌘K</kbd>', 'Command palette'],
+	];
+}
+export function prShortcutRows() {
+	return [
+		['<kbd>M</kbd>', 'Merge this PR'],
+		['<kbd>C</kbd>', 'Close this PR'],
+		['<kbd>?</kbd>', 'This panel'],
+		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
+		['<kbd>⌘K</kbd>', 'Command palette'],
+	];
+}
+export function openShortcutOverlay(customRows) {
 	const box = document.getElementById('modalBox');
 	const modal = document.getElementById('modal');
 	if (!box || !modal) return;
@@ -74,7 +94,7 @@ export function openShortcutOverlay() {
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: null;
-	const rows = [
+	const rows = customRows || [
 		[
 			'<kbd>j</kbd> <kbd>k</kbd> / <kbd>↑</kbd> <kbd>↓</kbd>',
 			'Move between rows',

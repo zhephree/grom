@@ -359,6 +359,10 @@
 	.pr-row .pr-action-slot .btn {
 		min-height: 44px;
 	}
+	.pr-detail__conflict-nav .btn--pg {
+		min-height: 44px;
+		min-width: 44px;
+	}
 }
 /* tablet cards only: meta cluster left, Review pinned right (phone keeps
    its stacked-button look from the 640 block). */
@@ -657,6 +661,9 @@
 .check-card.is-pending {
 	border-color: var(--amber-200);
 }
+.check-card.is-dim {
+	opacity: 0.55;
+}
 .check-card-head {
 	font-family: Space Grotesk;
 	font-size: 11px;
@@ -935,6 +942,12 @@
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+}
+/* rail header rows: badge + title share one row, vertically centered.
+   scoped — the shared .field-grid (forms, diagnostics) keeps its own
+   top-aligned rhythm. */
+.rail-step .field-grid {
+	align-items: center;
 }
 .step-num--dark {
 	background: var(--black);
@@ -1376,6 +1389,7 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-detail__repo-pill {
 	align-items: center;
 	background: var(--button-primary-background-color);
+	border: 0;
 	border-radius: 999px;
 	color: var(--button-primary-text-color);
 	cursor: pointer;
@@ -2059,17 +2073,65 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 8px;
 	padding: 8px 24px;
 }
+/* responsive contract: context (back, view link) left, actions right.
+   on narrow the groups dissolve into one shared row (see below). */
+.pr-detail__toolbar .toolbar-nav,
+.pr-detail__toolbar .toolbar-actions {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
+}
+.pr-detail__toolbar .toolbar-actions {
+	margin-left: auto;
+}
 .pr-detail__toolbar .pr-detail__toolbar-push {
 	margin-left: 0;
 }
 /* cluster rhythm: nav · destructive · status read as three groups.
    16px between View and Close on desktop (8 gap + 8 margin); wrapping
    rows keep DOM order so clusters stack intact at 390px. */
-@media (min-width: 641px) {
-	.pr-detail__toolbar #closeBtnTop {
-		margin-left: auto;
+/* narrow: one non-wrapping row, spread evenly — same contract as the
+   bug toolbar. the groups flatten (display: contents) so back shares
+   the row instead of owning one; the View-on-host link hides because
+   the description card keeps its own raw link. */
+@media (max-width: 640px) {
+	.pr-detail__toolbar {
+		padding: 8px 16px;
+		flex-wrap: nowrap;
+		gap: 6px;
+	}
+	.pr-detail__toolbar .toolbar-nav,
+	.pr-detail__toolbar .toolbar-actions {
+		display: contents;
+	}
+	/* the host link stays in the row, shortened (btn-long hides the
+	   host name) — the desc card keeps the full raw link. */
+	.pr-detail__toolbar .toolbar-nav > *,
+	.pr-detail__toolbar .toolbar-actions > * {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	/* back stays a fixed 44px exit — the id-qualified selector beats
+	   .toolbar-nav > .btn outright so the floor holds. */
+	.pr-detail__toolbar .toolbar-nav > * {
+		flex: none;
+	}
+	.pr-detail__toolbar .toolbar-nav > .btn[id='backBtn'] {
+		min-width: 44px;
+	}
+	.pr-detail__toolbar .btn {
+		justify-content: center;
+		white-space: nowrap;
+		padding: 7px 8px;
+		font-size: 12px;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 }
+/* (wide placement lives in the base .toolbar-actions rule above —
+   margin-left: auto pins the actions right of the nav cluster.) */
 .pr-detail__toolbar-meta {
 	color: var(--text-muted);
 	font-family: JetBrains Mono;

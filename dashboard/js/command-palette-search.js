@@ -64,7 +64,7 @@ export function rankCommands(commands, q, mru) {
 		if (base < 0) continue;
 		let s = base;
 		if (mru.has(c.id)) s += 15;
-		out.push({ ...c, kind: 'cmd', sub: '', score: s });
+		out.push({ ...c, kind: 'cmd', sub: c.sub || '', score: s });
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
 	// empty query is the discovery view — show every command so theme/palette

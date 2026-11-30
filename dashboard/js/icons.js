@@ -64,6 +64,21 @@ export const ICON_SET = {
 		inner: '<path d="M8 2.5v11M4.8 9.8 8 13l3.2-3.2"/>',
 		strokeWidth: 1.8,
 	},
+	// filled dot (replaces ● / · when used as a status icon)
+	dot: {
+		inner: '<circle cx="8" cy="8" r="4" fill="currentColor" stroke="none"/>',
+		strokeWidth: 1.6,
+	},
+	// clock (replaces ◷ merge-pending/auto-merge waiting markers)
+	clock: {
+		inner: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 2"/>',
+		strokeWidth: 1.6,
+	},
+	// half circle (replaces ◐ draft markers)
+	half: {
+		inner: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" stroke="none"/>',
+		strokeWidth: 1.6,
+	},
 };
 
 const DEFAULT_VIEWBOX = '0 0 16 16';

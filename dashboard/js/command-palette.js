@@ -10,6 +10,11 @@ import { THEME_KEY, applyTheme, resolveTheme } from './theme.js';
 import { PALETTE_KEY, applyPalette, resolvePalette } from './palette.js';
 import { markConfigDirty, renderConfigSection } from './config.js';
 import {
+	openShortcutOverlay,
+	bugShortcutRows,
+	prShortcutRows,
+} from './queue.js';
+import {
 	getSources,
 	pushMRU,
 	highlightMatch,
@@ -311,9 +316,98 @@ function getStaticCommands() {
 			id: 'toggle-navstats',
 			title: 'Toggle queue stats strip',
 			hint: '',
-			run: toggleNavStats,
+			run: () => toggleNavStats,
 		},
+		...getViewCommands(),
 	];
+}
+
+// Context-aware entries for the focused view: the same actions as the
+// single-key shortcuts, so the palette (⌘K, always visible in the
+// topbar) is the discoverable path. Listed only while their button
+// exists and is enabled; run() re-guards in case state changed.
+function getViewCommands() {
+	const out = [];
+	const live = (id) => {
+		const el = document.getElementById(id);
+		return el && !el.disabled ? el : null;
+	};
+	if (S.view === 'bug') {
+		out.push(
+			{
+				id: 'bug-autofix',
+				title: 'Auto-fix this bug',
+				sub: 'This bug',
+				hint: 'A',
+				run: () => {
+					const btn = live('autoFixBtn');
+					if (btn) btn.click();
+					else showToast('Auto-fix is not available right now');
+				},
+			},
+			{
+				id: 'bug-close',
+				title: 'Close this bug',
+				sub: 'This bug',
+				hint: 'C',
+				run: () => {
+					const btn = live('bugClosePrimary');
+					if (btn) btn.click();
+					else showToast('Close is not available right now');
+				},
+			},
+			{
+				id: 'bug-shortcuts',
+				title: 'Show bug keyboard shortcuts',
+				sub: 'This bug',
+				hint: '?',
+				run: () => openShortcutOverlay(bugShortcutRows()),
+			},
+		);
+	}
+	if (S.view === 'pr') {
+		out.push(
+			{
+				id: 'pr-merge',
+				title: 'Merge this PR',
+				sub: 'This PR',
+				hint: 'M',
+				run: () => {
+					const btn = live('mergeBtn2');
+					if (btn) btn.click();
+					else showToast('Merge is not available right now');
+				},
+			},
+			{
+				id: 'pr-close',
+				title: 'Close this PR',
+				sub: 'This PR',
+				hint: 'C',
+				run: () => {
+					const btn = live('closeBtnTop');
+					if (btn) btn.click();
+					else showToast('Close is not available right now');
+				},
+			},
+			{
+				id: 'pr-shortcuts',
+				title: 'Show PR keyboard shortcuts',
+				sub: 'This PR',
+				hint: '?',
+				run: () => openShortcutOverlay(prShortcutRows()),
+			},
+		);
+	}
+	return out.filter((c) => {
+		// shortcut entries always list (they explain themselves); action
+		// entries only list while their button is live and enabled
+		if (c.id.endsWith('-shortcuts')) return true;
+		if (c.id.startsWith('bug-'))
+			return !!live(
+				c.id === 'bug-autofix' ? 'autoFixBtn' : 'bugClosePrimary',
+			);
+		return !!live(c.id === 'pr-merge' ? 'mergeBtn2' : 'closeBtnTop');
+	});
 }
 
 function runs() {
