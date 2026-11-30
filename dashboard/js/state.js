@@ -61,6 +61,7 @@ export const S = {
 	_optimisticTasks: new Map(),
 	_taskPrevStatus: new Map(),
 	_taskSettledAt: new Map(),
+	_dismissedTasks: new Set(),
 	taskBarExpanded: false,
 	tasksFilter: { q: '', status: 'all', type: 'all' },
 	_lastRenderView: null,

@@ -118,12 +118,43 @@ export function trackBackgroundTask(taskId, type, label, opts = {}) {
 	showToast(label + ' — started in background');
 	refreshTasks();
 }
+export const TASK_BAR_RECENT_MS = 30000;
+function taskEndedRecently(t) {
+	if (!t || !t.endedAt) return false;
+	const ms = Date.now() - new Date(t.endedAt).getTime();
+	return ms >= 0 && ms < TASK_BAR_RECENT_MS;
+}
+function isTaskDismissed(id) {
+	try {
+		return S._dismissedTasks && S._dismissedTasks.has(id);
+	} catch {
+		return false;
+	}
+}
+export function dismissTaskLocal(id) {
+	try {
+		if (!S._dismissedTasks) S._dismissedTasks = new Set();
+		S._dismissedTasks.add(id);
+		const arr = [...S._dismissedTasks].slice(-200);
+		S._dismissedTasks = new Set(arr);
+		localStorage.setItem('grom:dismissedTasks', JSON.stringify(arr));
+	} catch {}
+	S._taskSettledAt.delete(id);
+}
+try {
+	const raw = localStorage.getItem('grom:dismissedTasks');
+	if (raw) {
+		const arr = JSON.parse(raw);
+		if (Array.isArray(arr)) S._dismissedTasks = new Set(arr.slice(-200));
+	}
+} catch {}
+if (!S._dismissedTasks) S._dismissedTasks = new Set();
 export async function refreshTasks() {
 	try {
 		const r = await fetch('/api/tasks');
 		if (!r.ok) return;
 		const data = await r.json();
-		let server = data.tasks || [];
+		let server = (data.tasks || []).filter((t) => !isTaskDismissed(t.id));
 		const now = Date.now();
 		for (const [k, e] of S._optimisticTasks.entries()) {
 			if (now - e.ts > 30000) S._optimisticTasks.delete(k);
@@ -218,8 +249,15 @@ export async function refreshTasks() {
 				t.status === 'cancelled' ||
 				t.status === 'dead'
 			) {
-				if (!S._taskSettledAt.has(t.id))
-					S._taskSettledAt.set(t.id, Date.now());
+				// Only surface recently-settled tasks in the floating bar.
+				// Ancient terminal tasks (first seen long after endedAt) must
+				// not resurrect the bar on every 5s poll — only fresh
+				// transitions or tasks that ended within the grace window.
+				const transitioned = prev && prev !== t.status;
+				if (transitioned || taskEndedRecently(t)) {
+					if (!S._taskSettledAt.has(t.id))
+						S._taskSettledAt.set(t.id, Date.now());
+				}
 			} else {
 				S._taskSettledAt.delete(t.id);
 			}
@@ -331,6 +369,8 @@ export function taskRowHtml(t) {
 	h += `<button class="btn btn--tiny" data-task="log" data-id="${esc(t.id)}">View log</button>`;
 	if (t.repo && t.pr)
 		h += `<button class="btn btn--tiny" data-task="open-pr" data-repo="${esc(t.repo)}" data-pr="${esc(t.pr)}">Open PR</button>`;
+	if (!active)
+		h += `<button class="btn btn--tiny" data-task="dismiss" data-id="${esc(t.id)}">Dismiss</button>`;
 	h += '</div></div>';
 	return h;
 }
@@ -341,11 +381,16 @@ export function renderTaskBar() {
 	if (!bar) return;
 	const now = Date.now();
 	for (const [id, ts] of [...S._taskSettledAt.entries()]) {
-		if (now - ts > 30000) S._taskSettledAt.delete(id);
+		if (now - ts > TASK_BAR_RECENT_MS) S._taskSettledAt.delete(id);
 	}
-	const active = S.tasksCache.filter(isTaskActive);
+	const active = S.tasksCache.filter(
+		(t) => isTaskActive(t) && !isTaskDismissed(t.id),
+	);
 	const recent = S.tasksCache.filter(
-		(t) => !isTaskActive(t) && S._taskSettledAt.has(t.id),
+		(t) =>
+			!isTaskActive(t) &&
+			!isTaskDismissed(t.id) &&
+			S._taskSettledAt.has(t.id),
 	);
 	const visible = [...active, ...recent];
 	const hasFailure = visible.some((t) => t.status === 'failed');
@@ -382,7 +427,7 @@ export function renderTaskBar() {
 		_taskBarSettleTimer = setTimeout(() => {
 			_taskBarSettleTimer = null;
 			renderTaskBar();
-		}, 30000);
+		}, TASK_BAR_RECENT_MS);
 	}
 	if (active.length && _taskBarSettleTimer) {
 		clearTimeout(_taskBarSettleTimer);
@@ -403,7 +448,7 @@ export function renderTaskBar() {
 	let h = `<div class="task-bar__head">${head}<button class="task-bar__toggle" data-task="toggle" aria-expanded="${S.taskBarExpanded ? 'true' : 'false'}">${S.taskBarExpanded ? 'Collapse' : 'Expand'}</button></div>`;
 	h += '<div class="task-bar__drawer">';
 	for (const t of visible) h += taskRowHtml(t);
-	h += `<div class="task-bar__foot"><button class="task-bar__toggle" data-task="all">View all →</button></div></div>`;
+	h += `<div class="task-bar__foot"><button class="task-bar__toggle" data-task="dismiss-all">Dismiss all</button><button class="task-bar__toggle" data-task="all">View all →</button></div></div>`;
 	bar.innerHTML = h;
 	scheduleDockUpdate();
 }
@@ -477,7 +522,7 @@ export async function renderTasksView() {
 	h += `<div class="config-section-head"><h2>Tasks</h2><div class="meta">${active.length} running${failed ? ` · <span style="color:var(--red-600)">${failed} failed</span>` : ''} · ${done.length} done</div></div>`;
 	h += `<div class="tasks-stats"><div class="tasks-stat"><span class="tasks-stat__num">${active.length}</span><span class="tasks-stat__label">Running</span></div><div class="tasks-stat is-failed"><span class="tasks-stat__num">${failed}</span><span class="tasks-stat__label">Failed</span></div><div class="tasks-stat is-muted"><span class="tasks-stat__num">${done.length}</span><span class="tasks-stat__label">Done</span></div></div>`;
 	h +=
-		'<div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear done</button></div></div>';
+		'<div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear finished</button></div></div>';
 	h += `<div class="tasks-filters"><div class="tasks-filter-row"><input id="tasksSearch" class="filter-input tasks-filter__search" placeholder="Search tasks, repos, PRs" value="${esc(f.q || '')}" aria-label="Search tasks"><div class="tasks-filter__pills" role="group" aria-label="Filter by status">`;
 	for (const opt of [
 		['all', 'All'],
@@ -593,16 +638,73 @@ export async function taskLog(id) {
 		await fetchLog();
 	}, 1000);
 }
-export async function taskPrune() {
+export async function taskDismiss(id) {
+	if (!id) return;
+	dismissTaskLocal(id);
+	S.tasksCache = S.tasksCache.filter((t) => t.id !== id);
+	renderTaskBar();
+	if (S.view === 'tasks') renderTasksView();
 	try {
-		const r = await fetch('/api/tasks/prune', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: '{}',
+		await fetch('/api/tasks/' + encodeURIComponent(id), {
+			method: 'DELETE',
 		});
-		const j = await r.json();
-		if (!r.ok) throw new Error(j.error || 'prune failed');
-		showToast(`Cleared ${j.removed || 0} done tasks`);
+	} catch {}
+	refreshTasks();
+}
+export async function taskDismissVisible() {
+	const ids = S.tasksCache
+		.filter((t) => !isTaskActive(t) && S._taskSettledAt.has(t.id))
+		.map((t) => t.id);
+	if (!ids.length) {
+		// nothing recent — dismiss every finished task so the bar stays shut
+		for (const t of S.tasksCache.filter((t) => !isTaskActive(t)))
+			dismissTaskLocal(t.id);
+	} else {
+		for (const id of ids) dismissTaskLocal(id);
+	}
+	S.tasksCache = S.tasksCache.filter((t) => !isTaskDismissed(t.id));
+	renderTaskBar();
+	if (S.view === 'tasks') renderTasksView();
+	for (const id of ids) {
+		try {
+			await fetch('/api/tasks/' + encodeURIComponent(id), {
+				method: 'DELETE',
+			});
+		} catch {}
+	}
+	refreshTasks();
+}
+export async function taskPrune() {
+	const finished = S.tasksCache.filter((t) => !isTaskActive(t));
+	for (const t of finished) dismissTaskLocal(t.id);
+	S.tasksCache = S.tasksCache.filter((t) => isTaskActive(t));
+	renderTaskBar();
+	if (S.view === 'tasks') renderTasksView();
+	try {
+		const owned = finished.filter((t) => t.source === 'task');
+		let removed = 0;
+		for (const t of owned) {
+			try {
+				const r = await fetch(
+					'/api/tasks/' + encodeURIComponent(t.id),
+					{ method: 'DELETE' },
+				);
+				if (r.ok) removed++;
+			} catch {}
+		}
+		// belt-and-braces: prune anything older than now on the server too
+		try {
+			await fetch('/api/tasks/prune', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ maxAgeDays: 0 }),
+			});
+		} catch {}
+		showToast(
+			removed
+				? `Cleared ${removed} finished task${removed === 1 ? '' : 's'}`
+				: 'Finished tasks dismissed',
+		);
 	} catch (e) {
 		showToast('Clear failed: ' + e.message);
 	}
@@ -649,6 +751,10 @@ document.addEventListener('click', (e) => {
 		}
 	} else if (a === 'kill' && el.dataset.id) {
 		taskKill(el.dataset.id);
+	} else if (a === 'dismiss' && el.dataset.id) {
+		taskDismiss(el.dataset.id);
+	} else if (a === 'dismiss-all') {
+		taskDismissVisible();
 	} else if (a === 'log' && el.dataset.id) {
 		taskLog(el.dataset.id);
 	} else if (a === 'prune') {
