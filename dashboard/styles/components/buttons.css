@@ -196,3 +196,20 @@
 		min-height: 44px;
 	}
 }
+/* narrow: back buttons shed their text label and keep the arrow —
+   the toolbar keeps its exit without spending a row on it. the
+   aria-label carries the accessible name either way. same contract
+   for long button suffixes (Promote[ to issue]): short on narrow,
+   full on wide. */
+@media (max-width: 640px) {
+	[id='backBtn'] .btn-label {
+		display: none;
+	}
+	[id='backBtn'] {
+		min-width: 44px;
+		justify-content: center;
+	}
+	.btn .btn-long {
+		display: none;
+	}
+}

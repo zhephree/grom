@@ -40,6 +40,30 @@ export const ICON_SET = {
 		inner: '<path d="M8 2.5 9.2 6.8 13.5 8 9.2 9.2 8 13.5 6.8 9.2 2.5 8 6.8 6.8z"/>',
 		strokeWidth: 1.4,
 	},
+	// copy sheets (replaces ⧉ when used as an icon)
+	copy: {
+		inner: '<rect x="5.8" y="5.8" width="6.7" height="6.7" rx="1.5"/><path d="M10.5 5.8V4.3a1.8 1.8 0 0 0-1.8-1.8H4.3a1.8 1.8 0 0 0-1.8 1.8v4.4a1.8 1.8 0 0 0 1.8 1.8h1.5"/>',
+		strokeWidth: 1.6,
+	},
+	// stop square (replaces ⏹ when used as an icon)
+	stop: {
+		inner: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.5"/>',
+		strokeWidth: 1.6,
+	},
+	// chevrons (replace ＋/− collapse glyphs and ▼▲ carets as icons)
+	'chevron-down': {
+		inner: '<path d="m4 6 4 4 4-4"/>',
+		strokeWidth: 1.8,
+	},
+	'chevron-up': {
+		inner: '<path d="m4 10 4-4 4 4"/>',
+		strokeWidth: 1.8,
+	},
+	// down arrow (replaces ↓ when used as an icon; → · … stay as text)
+	'arrow-down': {
+		inner: '<path d="M8 2.5v11M4.8 9.8 8 13l3.2-3.2"/>',
+		strokeWidth: 1.8,
+	},
 };
 
 const DEFAULT_VIEWBOX = '0 0 16 16';

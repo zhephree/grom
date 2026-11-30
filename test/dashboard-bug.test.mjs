@@ -168,15 +168,10 @@ describe('dashboard bug toolbar weighting', () => {
     'utf8',
   );
 
-  it('scan Promote is not a second primary next to Auto-fix', () => {
-    assert.ok(
-      !JS.includes('btn primary btn--promote'),
-      'Promote must not compete with the Auto-fix CTA',
-    );
-    assert.ok(
-      JS.includes('btn btn--promote'),
-      'Promote keeps its own skin, minus primary weight',
-    );
+  it('scan Promote is secondary next to the Auto-fix CTA', () => {
+    // btn--promote rides the CTA chain (same white as .primary), so the
+    // class had to go entirely — not just the redundant `primary`.
+    assert.ok(!JS.includes('btn--promote'), 'no second CTA on the toolbar');
   });
 
   it('copy/kill/collapse clear 44px on touch', () => {
@@ -253,6 +248,283 @@ describe('dashboard bug close/status split', () => {
     assert.ok(
       JS.includes('<span class="mono">${esc(bug.introducedIn.sha'),
       'SHA renders in mono per the Mono Rule',
+    );
+  });
+});
+
+// Icon rule (AGENTS.md standing rule, 2026-11-29): UI glyphs are
+// line-drawing SVGs from icons.js, never Unicode glyphs. Toast
+// textContent (✓), log output, and text punctuation (→ · … ↗) stay
+// exempt — so this pins the icon positions, not every checkmark.
+describe('dashboard bug icons use the shared set', () => {
+  it('no Unicode glyphs in icon positions', () => {
+    for (const g of ['⧉', '⏹', '＋', '−', '↓', '⊘', '✕', '✗', '⚠', '✨', '🔒']) {
+      assert.ok(!JS.includes(g), `banned icon glyph must be gone: ${g}`);
+    }
+    // 'Reopened ✓'/'already fixed' drawer+toast copy stays exempt
+    // (status text, same class as toast textContent — not a control icon).
+    for (const s of ["'Done ✓'", "'Already fixed ✓'"]) {
+      assert.ok(!JS.includes(s), `button glyph must use icon(): ${s}`);
+    }
+  });
+
+  it('copy/kill/toggle/log render through icon()', () => {
+    for (const n of [
+      "icon('copy')",
+      "icon('stop')",
+      "'chevron-down'",
+      "'chevron-up'",
+      "icon('arrow-down')",
+    ]) {
+      assert.ok(JS.includes(n), `expected ${n} in bug detail`);
+    }
+    assert.ok(
+      JS.includes('toggle.innerHTML = icon('),
+      'collapse toggle must swap SVGs, not glyph text',
+    );
+  });
+});
+
+// Toolbar contract + two-axis flip + agent cache + token radii
+// (2026-11-29 rescore follow-up: both P1s and both P2s).
+describe('dashboard bug toolbar contract and flip', () => {
+  it('toolbar splits nav from actions', () => {
+    assert.ok(JS.includes('toolbar-nav'), 'nav group must exist');
+    assert.ok(JS.includes('toolbar-actions'), 'actions group must exist');
+    const bugCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/views/bug.css'),
+      'utf8',
+    );
+    assert.ok(
+      bugCss.includes('.toolbar-actions'),
+      'actions group must own the right-aligned cluster',
+    );
+  });
+
+  it('close and more menus flip on both axes', () => {
+    assert.ok(
+      JS.includes("classList.toggle('is-above'"),
+      'menus must flip vertically near the fold',
+    );
+    const splitsCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/components/splits.css'),
+      'utf8',
+    );
+    assert.ok(
+      splitsCss.includes('.dropdown.is-above'),
+      'above-anchor positioning must be class-driven',
+    );
+  });
+
+  it('agent command is cached per repo', () => {
+    assert.ok(
+      JS.includes('_agentCmdCache'),
+      'config fetch must be cached, not per-render',
+    );
+  });
+
+  it('radii ride the token ladder', () => {
+    const bugCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/views/bug.css'),
+      'utf8',
+    );
+    assert.ok(
+      !/border-radius: \d+px/.test(bugCss),
+      'no literal radii — tokens only',
+    );
+    const splitsCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/components/splits.css'),
+      'utf8',
+    );
+    assert.ok(
+      !splitsCss.includes('border-radius: 1px'),
+      'split divider uses the radius token',
+    );
+  });
+});
+
+// Narrow toolbar (2026-11-29): back buttons shed their text label below
+// 640px and keep the arrow — the toolbar keeps its exit without
+// spending a row on it. Labels wrap in .btn-label everywhere back
+// buttons render; the aria-label carries the accessible name.
+describe('dashboard back button narrow rule', () => {
+  it('every back button wraps its label', () => {
+    for (const [file, n] of [
+      ['dashboard/js/bug-detail.js', 3],
+      ['dashboard/js/pr-list.js', 1],
+      ['dashboard/js/repo-views.js', 3],
+    ]) {
+      const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+      const hits = src.match(/<span class="btn-label">(Queue|Repos)<\/span>/g) || [];
+      assert.equal(
+        hits.length,
+        n,
+        `${file} must wrap all ${n} back labels (found ${hits.length})`,
+      );
+      assert.ok(
+        !src.includes('id="backBtn">← Queue</button>') &&
+          !src.includes('id="backBtn">← Repos</button>'),
+        `${file} must not render a bare text back button`,
+      );
+    }
+  });
+
+  it('narrow CSS hides the label and keeps a 44px arrow target', () => {
+    const css = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/components/buttons.css'),
+      'utf8',
+    );
+    assert.ok(
+      css.includes("[id='backBtn'] .btn-label"),
+      'label-hide rule must exist at the narrow gate',
+    );
+    assert.ok(
+      css.includes('min-width: 44px'),
+      'icon-only back must keep a touch-sized target',
+    );
+  });
+
+  it('bug toolbar actions flow inline on narrow', () => {
+    const bugCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/views/bug.css'),
+      'utf8',
+    );
+    assert.ok(
+      bugCss.includes('.toolbar-actions'),
+      'actions group must own the cluster',
+    );
+  });
+});
+
+  it('promote shortens on narrow without losing its name', () => {
+    assert.ok(
+      JS.includes('aria-label="Promote to issue">Promote<span class="btn-long">'),
+      'toolbar promote must carry full name + shortable suffix',
+    );
+    const css = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/components/buttons.css'),
+      'utf8',
+    );
+    assert.ok(
+      css.includes('.btn .btn-long'),
+      'long suffix must hide at the narrow gate',
+    );
+  });
+
+  it('toolbar actions spread evenly on narrow', () => {
+    const bugCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/views/bug.css'),
+      'utf8',
+    );
+    assert.ok(
+      bugCss.includes('display: contents'),
+      'groups must flatten so back shares the row',
+    );
+    assert.ok(
+      bugCss.includes('flex-wrap: nowrap'),
+      'toolbar must hold one row on narrow',
+    );
+    assert.ok(
+      bugCss.includes('.toolbar-actions > .btn-group'),
+      'each action must take an equal share',
+    );
+    assert.ok(
+      bugCss.includes(".toolbar-nav > .btn[id='backBtn']"),
+      'back must stay fixed so it never scrunches its neighbors',
+    );
+  });
+
+// Priority batch (2026-11-29 rescore-3 follow-up: apex, More label+flip,
+// keyboard, provenance, token/minor cleanup).
+describe('dashboard bug priority batch', () => {
+  it('Auto-fix is the single toolbar primary', () => {
+    assert.ok(
+      JS.includes('btn primary af-btn'),
+      'Auto-fix must carry the toolbar apex',
+    );
+    assert.ok(!JS.includes('btn--promote'), 'no second CTA on the toolbar');
+  });
+
+  it('overflow trigger is honestly labeled More', () => {
+    assert.ok(
+      JS.includes('aria-label="More actions">More</button>'),
+      'trigger must name the menu, not one child',
+    );
+    assert.ok(
+      !JS.includes('aria-label="Edit more actions"'),
+      'old Edit mislabel must be gone',
+    );
+  });
+
+  it('both toolbar menus flip on both axes', () => {
+    const flips = JS.match(/menu\.classList\.toggle\('is-flip'/g) || [];
+    assert.ok(
+      flips.length >= 2,
+      `close + More must each measure horizontal flip (found ${flips.length})`,
+    );
+  });
+
+  it('single-key dispatch with typing and modal guards', () => {
+    assert.ok(JS.includes('_bugKeysInit'), 'handler must register once');
+    assert.ok(
+      JS.includes("k === 'a' ? 'autoFixBtn' : 'bugClosePrimary'"),
+      'a must drive Auto-fix, c must drive Close',
+    );
+    assert.ok(
+      JS.includes("t.tagName === 'TEXTAREA'"),
+      'typing must swallow the shortcut',
+    );
+    assert.ok(
+      JS.includes("m.classList.contains('open')"),
+      'open modal must swallow the shortcut',
+    );
+  });
+
+  it('rail folds provenance and drops the duplicate age', () => {
+    assert.ok(JS.includes('Provenance'), 'provenance group must exist');
+    assert.ok(
+      !JS.includes('filter-label">Linked issue'),
+      'linked issue must live inside provenance',
+    );
+    assert.ok(
+      !JS.includes('filter-label">Age</span>'),
+      'age row must go — the header already carries it',
+    );
+    const bugCss = fs.readFileSync(
+      path.join(__dirname, '..', 'dashboard/styles/views/bug.css'),
+      'utf8',
+    );
+    assert.ok(
+      bugCss.includes('.bug-detail__prov'),
+      'provenance stack must own its layout',
+    );
+  });
+
+  it('legacy token aliases are gone where used', () => {
+    for (const f of [
+      'dashboard/styles/views/bug.css',
+      'dashboard/styles/components/splits.css',
+    ]) {
+      const css = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+      assert.ok(
+        !css.includes('card-border-radius') &&
+          !css.includes('box-border-radius'),
+        `${f} must use the radius-* ladder directly`,
+      );
+    }
+  });
+
+  it('truncation preserves the disambiguating tail', () => {
+    assert.ok(
+      JS.includes("'…' + canonRef.slice(-27)"),
+      'long refs must keep their tail, not their head',
+    );
+  });
+
+  it('no homedir paths leak into tooltips', () => {
+    assert.ok(
+      !JS.includes('~/.cache'),
+      'worktree tooltip must not expose the cache path',
     );
   });
 });

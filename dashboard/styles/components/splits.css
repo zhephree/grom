@@ -104,7 +104,7 @@
 	max-width: calc(100vw - 32px);
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
-	border-radius: var(--card-border-radius);
+	border-radius: var(--radius-card);
 	box-shadow: 0 8px 28px var(--overlay-shadow);
 	z-index: 56;
 	display: flex;
@@ -118,6 +118,12 @@
 .dropdown.is-flip {
 	left: 0;
 	right: auto;
+}
+/* vertical flip: a menu opened near the bottom edge grows past the
+   fold — pin it above the anchor instead. composes with .is-flip. */
+.dropdown.is-above {
+	top: auto;
+	bottom: calc(100% + 4px);
 }
 
 .dropdown.is-open {

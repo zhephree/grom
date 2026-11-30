@@ -1394,6 +1394,18 @@ export function bindQueueEvents() {
 					const cr = card.getBoundingClientRect();
 					menu.classList.toggle('is-flip', mr.left < cr.left + 4);
 				}
+				// vertical flip against the viewport — tall grouped menu
+				// near the fold pins above the pill instead. composes
+				// with .is-flip; class only, no inline styles.
+				menu.classList.toggle('is-above', false);
+				{
+					const r = menu.getBoundingClientRect();
+					menu.classList.toggle(
+						'is-above',
+						r.bottom > window.innerHeight - 4 &&
+							r.top > r.height + 8,
+					);
+				}
 				if (!moveFocus) return;
 				const cur =
 					menu.querySelector('[aria-checked="true"]') ||

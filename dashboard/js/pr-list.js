@@ -745,7 +745,7 @@ export function renderPRsList() {
 	const allFilteredSelected =
 		all.length > 0 && all.every((pr) => S.bulkSelected.has(bulkKey(pr)));
 	let h =
-		'<div class="list-toolbar"><button class="btn" id="backBtn">← Queue</button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span></div></div>';
+		'<div class="list-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span></div></div>';
 	h += '<div class="list-wrap">';
 	if (S.globalRepo != null) h += `<div id="createPrSlot"></div>`;
 	h += '<div class="list-card">';
@@ -1077,6 +1077,16 @@ export function renderPRsList() {
 				const mr = prMenu.getBoundingClientRect();
 				const cr = card.getBoundingClientRect();
 				prMenu.classList.toggle('is-flip', mr.left < cr.left + 4);
+			}
+			// vertical flip against the viewport — same contract as the
+			// queue sort menu. composes with .is-flip.
+			prMenu.classList.toggle('is-above', false);
+			{
+				const r = prMenu.getBoundingClientRect();
+				prMenu.classList.toggle(
+					'is-above',
+					r.bottom > window.innerHeight - 4 && r.top > r.height + 8,
+				);
 			}
 			if (!moveFocus) return;
 			const cur =

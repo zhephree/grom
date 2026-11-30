@@ -39,7 +39,7 @@ export function renderReposList() {
 		return;
 	}
 	let h =
-		'<div class="page-toolbar"><button class="btn" id="backBtn">← Queue</button></div><div class="page-stack"><div class="list-card">';
+		'<div class="page-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button></div><div class="page-stack"><div class="list-card">';
 	h +=
 		'<div class="list-head"><span class="filter-label">Repos · ' +
 		S.overview.repos.length +
@@ -195,7 +195,7 @@ export function renderReposList() {
 export function renderRepo() {
 	const r = S.overview.repos.find((x) => x.repo === S.selectedRepo);
 	if (!r) {
-		$app.innerHTML = `<div class="repo-missing"><div class="empty-card"><h1 class="empty-title">Repo not found</h1><p class="empty-sub">“${esc(S.selectedRepo || '')}” isn’t in the overview — it may have been removed, renamed, or never discovered.</p><button class="btn primary" id="backBtn" aria-label="Return to queue">← Queue</button></div></div>`;
+		$app.innerHTML = `<div class="repo-missing"><div class="empty-card"><h1 class="empty-title">Repo not found</h1><p class="empty-sub">“${esc(S.selectedRepo || '')}” isn’t in the overview — it may have been removed, renamed, or never discovered.</p><button class="btn primary" id="backBtn" aria-label="Return to queue">← <span class="btn-label">Queue</span></button></div></div>`;
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'queue';
 			pushUrl();
@@ -209,7 +209,7 @@ export function renderRepo() {
 		(pr) => String(pr.state).toUpperCase() === 'OPEN',
 	);
 	const prCount = openPRsOnly.length;
-	let h = `<div class="detail-head"><button class="btn" id="backBtn">← Repos</button><span class="detail-title">${esc(r.repo)}</span><span class="detail-sub">· ${bugCount} bug${bugCount === 1 ? '' : 's'} · ${prCount} PR${prCount === 1 ? '' : 's'}</span></div>`;
+	let h = `<div class="detail-head"><button class="btn" id="backBtn" aria-label="Back to repos">← <span class="btn-label">Repos</span></button><span class="detail-title">${esc(r.repo)}</span><span class="detail-sub">· ${bugCount} bug${bugCount === 1 ? '' : 's'} · ${prCount} PR${prCount === 1 ? '' : 's'}</span></div>`;
 	h += `<div class="repo-detail-layout repo-detail-body">`;
 	// Left: lists
 	h += `<div class="detail-main">`;
