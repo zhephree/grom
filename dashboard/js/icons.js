@@ -59,6 +59,9 @@ export const ICON_SET = {
 		inner: '<path d="m4 10 4-4 4 4"/>',
 		strokeWidth: 1.8,
 	},
+	// plus / minus (collapse affordance — folded shows plus, open shows minus)
+	plus: { inner: '<path d="M8 3v10M3 8h10"/>', strokeWidth: 1.8 },
+	minus: { inner: '<path d="M3 8h10"/>', strokeWidth: 1.8 },
 	// down arrow (replaces ↓ when used as an icon; → · … stay as text)
 	'arrow-down': {
 		inner: '<path d="M8 2.5v11M4.8 9.8 8 13l3.2-3.2"/>',
