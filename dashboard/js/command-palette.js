@@ -18,6 +18,10 @@ import {
 	getSources,
 	pushMRU,
 	highlightMatch,
+	expandListCap,
+	isListExpanded,
+	isFocusQuery,
+	resetListCap,
 } from './command-palette-search.js';
 
 let open = false;
@@ -50,7 +54,7 @@ function setTheme(v) {
 	const ui = ensureUi();
 	ui.theme = v;
 	try {
-		localStorage.setItem(THEME_KEY, 'system');
+		localStorage.setItem(THEME_KEY, v);
 	} catch {}
 	applyTheme(resolveTheme());
 	markConfigDirty();
@@ -236,7 +240,7 @@ function getStaticCommands() {
 		{
 			id: 'grom-next',
 			title: 'Open next bug',
-			hint: '↵',
+			hint: '',
 			run: () => {
 				const b = topBug();
 				if (b) goBug(b);
@@ -425,9 +429,11 @@ function rowHtml(e, pos) {
 		? esc(e.sub || '')
 		: highlightMatch(e.sub || '', query);
 	return (
-		'<button role="option" id="cmd-item-' +
+		'<button role="option" tabindex="-1" id="cmd-item-' +
 		pos +
 		'" aria-selected="' +
+		(pos === activeIdx) +
+		'" aria-current="' +
 		(pos === activeIdx) +
 		'" data-cmd-pos="' +
 		pos +
@@ -453,8 +459,11 @@ function renderList() {
 	flat = [];
 	let h = '';
 	let capped = false;
+	let reposCapped = false;
+	let loadingAny = false;
 	for (const g of getSources(query, getStaticCommands(), runs())) {
 		if (g.loading && !g.items.length) {
+			loadingAny = true;
 			h +=
 				'<div class="cmd-palette__group-label">' +
 				esc(g.label) +
@@ -463,6 +472,8 @@ function renderList() {
 		}
 		if (!g.items.length) continue;
 		if ((g.total || 0) > g.items.length) capped = true;
+		if (g.key === 'repos' && (g.total || 0) > g.items.length)
+			reposCapped = true;
 		const count =
 			g.total > 0
 				? ' (' +
@@ -484,13 +495,29 @@ function renderList() {
 	if (!flat.length)
 		h +=
 			'<div class="cmd-palette__empty">No results — try a bug id, owner/repo, or command</div>';
+	// legend footer: the focus keyword is undiscoverable otherwise, and the
+	// teacher row can itself be capped out — say it here when Repos overflows
 	h +=
 		'<div class="cmd-palette__more">Arrows navigate · Enter selects · Esc closes' +
-		(capped ? ' · type to narrow' : '') +
+		(capped
+			? ' · type to narrow or Shift+Enter for more'
+			: isListExpanded()
+				? ' · expanded, Shift+Enter for more'
+				: '') +
+		(reposCapped && !isFocusQuery(query)
+			? ' · "f <name>" focuses a repo'
+			: '') +
 		'</div>';
 	list.innerHTML = h;
 	if (activeIdx >= flat.length) activeIdx = Math.max(flat.length - 1, 0);
 	updateSelection();
+	// announce result counts — the group labels and footer are plain divs
+	// no screen reader would otherwise read
+	const status = document.getElementById('cmdPaletteStatus');
+	if (status)
+		status.textContent = loadingAny
+			? 'Loading results…'
+			: flat.length + ' result' + (flat.length === 1 ? '' : 's');
 	if (input)
 		input.setAttribute(
 			'aria-activedescendant',
@@ -505,6 +532,7 @@ function updateSelection() {
 		const on = Number(el.dataset.cmdPos) === activeIdx;
 		el.classList.toggle('is-selected', on);
 		el.setAttribute('aria-selected', on ? 'true' : 'false');
+		el.setAttribute('aria-current', on ? 'true' : 'false');
 	});
 	const active = list.querySelector('[data-cmd-pos="' + activeIdx + '"]');
 	if (active && active.scrollIntoView) {
@@ -563,6 +591,13 @@ function onInputKey(e) {
 		updateSelection();
 	} else if (e.key === 'Enter') {
 		e.preventDefault();
+		// Shift+Enter pages the per-group cap up instead of running — the
+		// expand path for capped groups (footer owns the affordance)
+		if (e.shiftKey) {
+			expandListCap();
+			renderList();
+			return;
+		}
 		runEntry(flat[activeIdx] || flat[0]);
 	} else if (e.key === 'Escape') {
 		e.preventDefault();
@@ -611,12 +646,14 @@ function ensureDom() {
 		'<div class="cmd-palette__card" role="dialog" aria-modal="true" aria-label="Command palette">' +
 		'<input id="cmdPaletteInput" class="cmd-palette__input" type="text" placeholder="Type a command or search…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdPaletteList" aria-label="Command palette">' +
 		'<div id="cmdPaletteList" class="cmd-palette__list" role="listbox" aria-label="Results"></div>' +
+		'<div id="cmdPaletteStatus" class="cmd-palette__status" role="status" aria-live="polite"></div>' +
 		'</div>';
 	document.body.appendChild(root);
 	const input = root.querySelector('#cmdPaletteInput');
 	input.addEventListener('input', () => {
 		query = input.value;
 		activeIdx = 0;
+		resetListCap();
 		renderList();
 	});
 	input.addEventListener('keydown', onInputKey);
@@ -656,6 +693,7 @@ export function openPalette() {
 	query = pendingQuery !== null ? pendingQuery : '';
 	pendingQuery = null;
 	activeIdx = 0;
+	resetListCap();
 	root.classList.add('is-open');
 	renderList();
 	const input = document.getElementById('cmdPaletteInput');
