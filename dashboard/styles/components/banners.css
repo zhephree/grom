@@ -182,29 +182,26 @@
 	gap: 2px;
 	margin-top: 6px;
 }
-/* preview list: flat <ul>, group headers read as headers — small-caps
-   muted labels on their own line, items indented beneath them */
+/* preview sublists: bullets off, whole list indented beneath its group
+   heading — no per-item rule for the cascade to fight */
 .create-pr-preview__body ul {
 	list-style: none;
-	margin: 0;
-	padding: 0;
+	margin: 0 0 2px;
+	padding: 0 0 0 12px;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
 }
-.create-pr-preview__body ul > li {
-	padding-left: 12px;
-}
 .create-pr-preview__group {
-	padding-left: 0;
 	font-size: 11px;
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 	color: var(--text-muted);
+	margin: 6px 0 0;
 }
-.create-pr-preview__group:not(:first-child) {
-	margin-top: 6px;
+.create-pr-preview__group:first-child {
+	margin-top: 0;
 }
 /* stat runs ride the diff marker palette — same green/red the file diff
    uses, so the preview reads like the terminal without new tokens */
@@ -217,6 +214,11 @@
 /* hint lines under title + draft — same voice as config .field-hint */
 .create-pr-modal__form .field-hint {
 	margin-top: -2px;
+}
+/* push slot reservation — visibility keeps Cancel/Create pixel-stable
+   when Push mounts or leaves; hidden still drops it from tab order + AT */
+#createPrPush.is-parked {
+	visibility: hidden;
 }
 /* title counter: muted at/below the 72-char squash convention, warn
    palette past it — maxlength stays 240 (GitHub-side), so this advises,

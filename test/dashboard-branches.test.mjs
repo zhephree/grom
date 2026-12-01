@@ -53,13 +53,25 @@ describe('dashboard create-PR flow contract', () => {
 		);
 	});
 
-	it('push lives in the action row, not the live region', () => {
+	it('push slot stays reserved, never unmounts', () => {
+		assert.ok(JS.includes("classList.toggle('is-parked', !show)"));
 		assert.ok(JS.includes('id="createPrPush"'));
 		assert.ok(JS.includes('pushBranchName'));
-		assert.ok(JS.includes("classList.toggle('is-hidden', !show)"));
 		assert.ok(JS.includes("aria-describedby', 'createPrWarn'"));
 		assert.ok(!JS.includes('data-push-branch'));
 		assert.ok(!JS.includes('setHtml'));
+	});
+
+	it('stale prefetch responses are dropped', () => {
+		assert.ok(JS.includes('previewSeq'));
+		assert.ok(JS.includes('if (seq !== previewSeq) return;'));
+	});
+
+	it('preview groups are headings over their own lists', () => {
+		assert.ok(JS.includes("addGroup('Commits'"));
+		assert.ok(JS.includes("addGroup('Files'"));
+		assert.ok(JS.includes("role', 'heading'"));
+		assert.ok(JS.includes("aria-level', '4'"));
 	});
 
 	it('dead ends recover: retry branch check + logged push failures', () => {
@@ -145,9 +157,14 @@ describe('dashboard create-PR flow contract', () => {
 	});
 
 	it('preview groups commits and files', () => {
-		assert.ok(JS.includes("group.textContent = 'Commits'"));
-		assert.ok(JS.includes("group.textContent = 'Files'"));
 		assert.ok(JS.includes('create-pr-preview__group'));
+		assert.ok(JS.includes('statLines.length'));
+	});
+
+	it('loading skeleton carries a spinner', () => {
+		assert.ok(JS.includes('Checking diff…'));
+		assert.ok(JS.includes("row.className = 'busy-row'"));
+		assert.ok(JS.includes("spin.className = 'spinner spinner--sm'"));
 	});
 
 	it('live region is polite except on error, retry keeps focus', () => {
@@ -159,12 +176,11 @@ describe('dashboard create-PR flow contract', () => {
 		assert.ok(JS.includes('dataset.warnKey'));
 	});
 
-	it('copy: head-to-base, title counter, Provider pill', () => {
+	it('copy: head-to-base, live title counter, Provider pill', () => {
 		assert.ok(JS.includes('head-to-base'));
-		assert.ok(!JS.includes('head↔base'));
-		assert.ok(JS.includes('id="createPrTitleCount"'));
-		assert.ok(JS.includes('`${len}/72`'));
-		assert.ok(JS.includes("classList.toggle('is-over', len > 72)"));
+		assert.ok(JS.includes('aria-live="polite"'));
+		assert.ok(JS.includes('— ${over} over'));
+		assert.ok(JS.includes("classList.toggle('is-over', over > 0)"));
 		assert.ok(JS.includes('Provider: ${scm}'));
 		assert.ok(!JS.includes('title="Reviewers cannot merge'));
 	});

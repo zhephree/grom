@@ -315,15 +315,15 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		`<div class="modal-pad create-pr-modal__form" role="dialog" aria-modal="true" aria-label="${esc(headerTitle)}">${modalHeaderHtml(headerTitle, headerSub)}${data.warning ? `<div class="meta"><span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span></div>` : ''}` +
 		`<div class="modal-stack">${repoPickerHtml}<div id="createPrRepoGated" class="create-pr-gated${needsRepoPicker && !repo ? ' is-hidden' : ''}"><label class="filter-label" for="createPrHead">Compare from (head)</label><select id="createPrHead" class="filter-select" aria-label="Compare from (head)">${headOpts}</select>` +
 		`<label class="filter-label" for="createPrBase">Compare into (base)</label><select id="createPrBase" class="filter-select" aria-label="Compare into (base)">${baseOpts}</select>` +
-		`<details class="create-pr-preview is-hidden" id="createPrPreview"><summary class="meta" aria-expanded="false"><span class="create-pr-preview__chev" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span><span>What will this contain?</span><span class="mono" id="createPrPreviewCount"></span></summary><div class="meta create-pr-preview__body" id="createPrPreviewBody" aria-live="polite"></div></details>` +
+		`<details class="create-pr-preview is-hidden" id="createPrPreview"><summary class="meta" aria-expanded="false"><span class="create-pr-preview__chev" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span><span>What will this contain?</span><span class="mono" id="createPrPreviewCount" aria-live="polite"></span></summary><div class="meta create-pr-preview__body" id="createPrPreviewBody" aria-live="polite"></div></details>` +
 		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
-		`<div class="pr-gen-row"><label class="filter-label" for="createPrTitle">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn" aria-describedby="prGenHint">${icon('sparkles')} Generate</button></div><div class="field-hint" id="prGenHint">Drafts from the head-to-base diff; up to ~2 min on cold start; editable after.</div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240" aria-describedby="createPrTitleHint"><div class="field-hint" id="createPrTitleHint">Imperative, under 72 chars — becomes the squash-merge subject. <span class="mono" id="createPrTitleCount"></span></div>` +
+		`<div class="pr-gen-row"><label class="filter-label" for="createPrTitle">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn" aria-describedby="prGenHint">${icon('sparkles')} Generate</button></div><div class="field-hint" id="prGenHint">Drafts from the head-to-base diff; up to ~2 min on cold start; editable after.</div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240" aria-describedby="createPrTitleHint"><div class="field-hint" id="createPrTitleHint">Imperative, under 72 chars — becomes the squash-merge subject. <span class="mono" id="createPrTitleCount" aria-live="polite"></span></div>` +
 		`<label class="filter-label" for="createPrBody">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text"></textarea>` +
 		`<div class="pr-gen-note meta is-hidden" id="prGenNote"></div>` +
 		(isBitbucket
 			? `<div class="meta">draft not supported on this host</div>`
 			: `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label><div class="field-hint">Reviewers cannot merge until you mark the PR ready.</div>`) +
-		`</div></div><div class="modal-row modal-row--spaced"><button class="btn is-hidden" id="createPrPush">Push branch</button><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div></div>`;
+		`</div></div><div class="modal-row modal-row--spaced"><button class="btn is-parked" id="createPrPush">Push branch</button><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div></div>`;
 	const _modalPr = document.getElementById('modal');
 	try {
 		window._createPrPrevFocus = document.activeElement || null;
@@ -553,16 +553,22 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		const countEl = document.getElementById('createPrTitleCount');
 		if (countEl) {
 			const len = titleEl ? titleEl.value.length : 0;
-			countEl.textContent = `${len}/72`;
-			countEl.classList.toggle('is-over', len > 72);
+			const over = len - 72;
+			// the overage in words, not just amber: color-blind and
+			// screen-reader users get the same signal the color gives
+			countEl.textContent =
+				over > 0 ? `${len}/72 — ${over} over` : `${len}/72`;
+			countEl.classList.toggle('is-over', over > 0);
 		}
 		if (genBtn && h && b && state === 'error') genBtn.disabled = true;
-		// push control lives in the action row, not the live region.
+		// push slot stays reserved in the action row: visibility (never
+		// display) toggling, so Cancel/Create never shift when Push mounts
+		// or leaves. visibility:hidden still drops it from tab order + AT.
 		// mid-push refreshes leave it alone (still disabled, still pushing).
 		const pushBtn = document.getElementById('createPrPush');
 		if (pushBtn && !pushInFlight) {
 			const show = state === 'error' && !!pushBranchName;
-			pushBtn.classList.toggle('is-hidden', !show);
+			pushBtn.classList.toggle('is-parked', !show);
 			pushBtn.disabled = false;
 			if (show) {
 				const label = `Push ${pushBranchName}`;
@@ -577,6 +583,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	// summary, collapsed by default. Reuses the generate prefetch call so
 	// rapid select scrubbing costs one debounced request, not N.
 	let previewTimer = 0;
+	let previewSeq = 0;
 	const setPreviewCount = (text) => {
 		const count = document.getElementById('createPrPreviewCount');
 		if (count) count.textContent = text || '';
@@ -591,7 +598,12 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		box.classList.remove('is-hidden');
 		body.textContent = '';
 		const row = document.createElement('div');
-		row.textContent = 'Checking diff…';
+		row.className = 'busy-row';
+		const spin = document.createElement('span');
+		spin.className = 'spinner spinner--sm';
+		spin.setAttribute('aria-hidden', 'true');
+		row.appendChild(spin);
+		row.appendChild(document.createTextNode('Checking diff…'));
 		body.appendChild(row);
 		setPreviewCount(' — checking…');
 	};
@@ -621,41 +633,41 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		}
 		box.classList.remove('is-hidden');
 		body.textContent = '';
-		const files = statLines.slice(
-			0,
-			Math.max(0, 8 - subjects.slice(0, 5).length),
-		);
+		const sub = subjects.slice(0, 5);
+		// honest counts: the collapsed summary counts every file, even the
+		// ones below the display cap — a 20-file diff never reports "5 files"
+		const files = statLines.slice(0, Math.max(0, 8 - sub.length));
 		setPreviewCount(
 			` — ${preview.count} commit${preview.count === 1 ? '' : 's'}` +
-				(files.length
-					? `, ${files.length} file${files.length === 1 ? '' : 's'}`
+				(statLines.length
+					? `, ${statLines.length} file${statLines.length === 1 ? '' : 's'}`
 					: ''),
 		);
-		const list = document.createElement('ul');
-		if (subjects.length) {
-			const group = document.createElement('li');
-			group.className = 'create-pr-preview__group';
-			group.textContent = 'Commits';
-			list.appendChild(group);
-		}
-		for (const s of subjects.slice(0, 5)) {
-			const line = document.createElement('li');
-			line.className = 'mono';
-			line.textContent = s;
-			list.appendChild(line);
-		}
-		if (files.length) {
-			const group = document.createElement('li');
-			group.className = 'create-pr-preview__group';
-			group.textContent = 'Files';
-			list.appendChild(group);
-		}
-		for (const s of files) {
-			const line = document.createElement('li');
-			appendStatText(line, s, false);
-			list.appendChild(line);
-		}
-		body.appendChild(list);
+		// one heading + one list per taxonomy: headings navigate as
+		// headings, items count as items, and no cascade fight decides
+		// the indent — the sublist carries it, headers stay flush
+		const addGroup = (label, items, stat) => {
+			if (!items.length) return;
+			const head = document.createElement('div');
+			head.className = 'create-pr-preview__group';
+			head.setAttribute('role', 'heading');
+			head.setAttribute('aria-level', '4');
+			head.textContent = label;
+			body.appendChild(head);
+			const list = document.createElement('ul');
+			for (const s of items) {
+				const line = document.createElement('li');
+				if (stat) appendStatText(line, s, false);
+				else {
+					line.className = 'mono';
+					line.textContent = s;
+				}
+				list.appendChild(line);
+			}
+			body.appendChild(list);
+		};
+		addGroup('Commits', sub, false);
+		addGroup('Files', files, true);
 		if (preview.statSummary) {
 			const stat = document.createElement('div');
 			appendStatText(stat, preview.statSummary, false);
@@ -704,6 +716,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	const schedulePreview = () => {
 		if (previewTimer) clearTimeout(previewTimer);
 		previewTimer = setTimeout(async () => {
+			const seq = ++previewSeq;
 			const h = document.getElementById('createPrHead')?.value || '';
 			const b = document.getElementById('createPrBase')?.value || '';
 			if (!repo || !h || !b || h === b) {
@@ -737,8 +750,12 @@ export function openCreatePrModal(repo, data, preselectHead) {
 					}),
 				});
 				const j = await r.json().catch(() => ({}));
+				// superseded run: a newer head/base selection started since —
+				// rendering here would preview the wrong branch under this one
+				if (seq !== previewSeq) return;
 				renderPreview(j?.preview || null);
 			} catch {
+				if (seq !== previewSeq) return;
 				renderPreview(null);
 			}
 		}, 300);
