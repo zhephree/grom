@@ -130,6 +130,15 @@
 	color: var(--text-secondary);
 }
 
+/* capped-group hint — shows only when a group holds more than displayed */
+.cmd-palette__more {
+	padding: 8px 12px 10px;
+	margin-top: 4px;
+	border-top: 1px solid var(--border-default);
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.cmd-palette__card {
 		box-shadow: none;

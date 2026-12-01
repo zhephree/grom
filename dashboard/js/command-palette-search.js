@@ -67,10 +67,10 @@ export function rankCommands(commands, q, mru) {
 		out.push({ ...c, kind: 'cmd', sub: c.sub || '', score: s });
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	// empty query is the discovery view — show every command so theme/palette
-	// toggles aren't cut off by the per-group cap; filtered queries stay capped
-	if (!String(q || '').trim()) return out;
-	return out.slice(0, MAX_PER_GROUP);
+	// discovery view stays scannable: same cap as filtered queries, with
+	// MRU-boosted commands floating to the top of the slice
+	const total = out.length;
+	return { items: out.slice(0, MAX_PER_GROUP), total };
 }
 
 export function buildBugEntries(q, mru, goBug) {
@@ -99,7 +99,7 @@ export function buildBugEntries(q, mru, goBug) {
 		});
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	return out.slice(0, MAX_PER_GROUP);
+	return { items: out.slice(0, MAX_PER_GROUP), total: out.length };
 }
 
 export function buildPrEntries(q, mru, goPr) {
@@ -130,13 +130,20 @@ export function buildPrEntries(q, mru, goPr) {
 		}
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	return out.slice(0, MAX_PER_GROUP);
+	return { items: out.slice(0, MAX_PER_GROUP), total: out.length };
 }
 
 export function buildRepoEntries(q, mru, goRepo, focusRepo) {
 	if (!S.overview || !Array.isArray(S.overview.repos)) return null;
 	const out = [];
 	const seen = new Set();
+	// the Focus variant only lists when the query asks for it — otherwise
+	// every repo would render twice and double arrow travel
+	const wantsFocus = String(q || '')
+		.toLowerCase()
+		.includes('focus');
+	const focused = (repo) =>
+		S.globalRepo && repo === S.globalRepo ? '● focused · ' : '';
 	for (const r of S.overview.repos) {
 		if (!r || !r.repo || seen.has(r.repo)) continue;
 		seen.add(r.repo);
@@ -149,14 +156,14 @@ export function buildRepoEntries(q, mru, goRepo, focusRepo) {
 				id: goId,
 				kind: 'repo',
 				title: r.repo,
-				sub: 'Open repo',
+				sub: focused(r.repo) + 'Open repo · type focus to set focus',
 				hint: '',
 				score: s,
 				run: () => goRepo(r.repo),
 			});
 		}
 		const focusId = 'focus-' + r.repo;
-		if (scoreMatch(q, 'focus ' + r.repo) >= 0) {
+		if (wantsFocus && scoreMatch(q, 'focus ' + r.repo) >= 0) {
 			let s = scoreMatch(q, 'focus ' + r.repo);
 			if (mru.has(focusId)) s += 15;
 			if (S.globalRepo && r.repo === S.globalRepo) s += 100;
@@ -172,7 +179,7 @@ export function buildRepoEntries(q, mru, goRepo, focusRepo) {
 		}
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	return out.slice(0, MAX_PER_GROUP);
+	return { items: out.slice(0, MAX_PER_GROUP), total: out.length };
 }
 
 // v2 seam: future async sources (server search, lifecycle) plug in here.
@@ -181,27 +188,57 @@ export function getSources(q, commands, runs) {
 	const bugs = buildBugEntries(q, mru, runs.goBug);
 	const prs = buildPrEntries(q, mru, runs.goPr);
 	const repos = buildRepoEntries(q, mru, runs.goRepo, runs.focusRepo);
-	return [
+	const ranked = rankCommands(commands, q, mru);
+	const groups = [
 		{
 			key: 'commands',
 			label: 'Commands',
-			items: rankCommands(commands, q, mru),
+			items: ranked.items,
+			total: ranked.total,
 			loading: false,
 		},
 		{
 			key: 'bugs',
 			label: 'Bugs',
-			items: bugs || [],
+			items: bugs ? bugs.items : [],
+			total: bugs ? bugs.total : 0,
 			loading: bugs === null,
 		},
-		{ key: 'prs', label: 'PRs', items: prs || [], loading: prs === null },
+		{
+			key: 'prs',
+			label: 'PRs',
+			items: prs ? prs.items : [],
+			total: prs ? prs.total : 0,
+			loading: prs === null,
+		},
 		{
 			key: 'repos',
 			label: 'Repos',
-			items: repos || [],
+			items: repos ? repos.items : [],
+			total: repos ? repos.total : 0,
 			loading: repos === null,
 		},
 	];
+	// Recent: the MRU boost already re-sorts every group invisibly — surface
+	// the top 3 verbatim so repeat runs are one Enter instead of retyping.
+	// Resolves against visible items only; stale ids fall out silently.
+	const byId = new Map();
+	for (const g of groups) for (const e of g.items) byId.set(e.id, e);
+	const recent = [];
+	for (const id of mru) {
+		if (recent.length >= 3) break;
+		const e = byId.get(id);
+		if (e) recent.push(e);
+	}
+	if (recent.length)
+		groups.unshift({
+			key: 'recent',
+			label: 'Recent',
+			items: recent,
+			total: recent.length,
+			loading: false,
+		});
+	return groups;
 }
 
 export function highlightMatch(text, q) {
