@@ -176,13 +176,13 @@ export function pickBannerCandidate(data) {
 export function createPrBannerHtml(repo, data) {
 	const cand = pickBannerCandidate(data);
 	if (!cand)
-		return `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__meta mono">${esc(data.defaultBranch)} · ${esc(String((data.branches || []).length))} branches</span>${data.warning ? `<span class="create-pr-banner__warn">${esc(data.warning.slice(0, 160))}</span>` : ''}<button class="btn" data-create-pr-all="${esc(repo)}">＋ New PR</button></div>`;
+		return `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__meta mono">${esc(data.defaultBranch)} · ${esc(String((data.branches || []).length))} branches</span>${data.warning ? `<span class="create-pr-banner__warn">${esc(data.warning.slice(0, 160))}</span>` : ''}<button class="btn" data-create-pr-all="${esc(repo)}">${icon('plus', { size: 12 })} New PR</button></div>`;
 	return `<div class="create-pr-banner"><span class="create-pr-banner__dot"></span><span class="create-pr-banner__text">Recent push to <strong class="mono">${esc(cand.name)}</strong> · Create PR → <strong class="mono">${esc(data.defaultBranch)}</strong></span><button class="btn primary btn--create-pr" data-create-pr="${esc(repo)}" data-preselect="${esc(cand.name)}">Create PR</button><button class="btn" data-create-pr-all="${esc(repo)}">All branches…</button></div>`;
 }
 export function mountCreatePrSlot(repo, slotId) {
 	const slot = document.getElementById(slotId);
 	if (!slot) return;
-	slot.innerHTML = `<div class="create-pr-banner is-loading"><span class="spinner spinner--sm"></span><span class="meta">Checking branches…</span><button class="btn" data-create-pr-all="${esc(repo)}">＋ New PR</button></div>`;
+	slot.innerHTML = `<div class="create-pr-banner is-loading"><span class="spinner spinner--sm"></span><span class="meta">Checking branches…</span><button class="btn" data-create-pr-all="${esc(repo)}">${icon('plus', { size: 12 })} New PR</button></div>`;
 	slot.querySelector('[data-create-pr-all]')?.addEventListener(
 		'click',
 		async () => {
@@ -193,7 +193,7 @@ export function mountCreatePrSlot(repo, slotId) {
 	ensureBranches(repo).then((data) => {
 		if (!document.getElementById(slotId)) return;
 		if (data._error && !(data.branches || []).length) {
-			slot.innerHTML = `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__warn">${esc((data.warning || 'branch list unavailable').slice(0, 160))}</span><button class="btn" data-create-pr-all="${esc(repo)}">＋ New PR</button></div>`;
+			slot.innerHTML = `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__warn">${esc((data.warning || 'branch list unavailable').slice(0, 160))}</span><button class="btn" data-create-pr-all="${esc(repo)}">${icon('plus', { size: 12 })} New PR</button></div>`;
 		} else {
 			slot.innerHTML = createPrBannerHtml(repo, data);
 		}
@@ -224,6 +224,10 @@ function closeCreatePrModal() {
 	if (m) {
 		m.classList.remove('is-drawer');
 		m.classList.remove('open');
+	}
+	if (window._createPrTrap) {
+		document.removeEventListener('keydown', window._createPrTrap, true);
+		window._createPrTrap = null;
 	}
 	const prev = window._createPrPrevFocus || null;
 	window._createPrPrevFocus = null;
@@ -265,34 +269,61 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	let scm = (data.scm || getRepoScmHost(repo).scm || 'github').toLowerCase();
 	const isBitbucket = scm === 'bitbucket';
 	let def = data.defaultBranch || 'main';
-	const opt = (b, sel) =>
-		`<option value="${esc(b.name)}"${sel ? ' selected' : ''}>${esc(b.displayName || b.name)}${b.lastCommitAt ? ' · ' + fmtAge((b.lastCommitAt || 0) * 1000) : ''}</option>`;
-	const headOpts = `<optgroup label="Recent branches">${fresh.map((b) => opt(b, (preselectHead || '') === b.name)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup><optgroup label="With open PR (deprioritized)">${withPr.map((b) => opt(b, (preselectHead || '') === b.name)).join('') || '<option value="" disabled>none</option>'}</optgroup>`;
-	// base defaults to the real default branch; allow any branch as base
-	const baseOpts = `<optgroup label="Branches">${branches.map((b) => opt(b, b.name === def)).join('')}</optgroup>`;
+	const opt = (b, sel, dis) =>
+		`<option value="${esc(b.name)}"${sel ? ' selected' : ''}${dis ? ' disabled' : ''}>${esc(b.displayName || b.name)}${b.lastCommitAt ? ' · ' + fmtAge((b.lastCommitAt || 0) * 1000) : ''}</option>`;
+	// recent-first, capped so the group scans; overflow stays reachable
+	// alphabetically instead of burying the picker in 20+ recency rows.
+	// already-PR heads stay visible but unpickable — selecting one is a
+	// guaranteed duplicate, so don't offer it as a choice.
+	const buildHeadOpts = (fr, wp, sel) => {
+		const recent = fr.slice(0, 8);
+		const rest = fr.slice(8).sort((a, b) => a.name.localeCompare(b.name));
+		return (
+			`<optgroup label="Recent branches">${recent.map((b) => opt(b, (sel || '') === b.name)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup>` +
+			(rest.length
+				? `<optgroup label="More branches (A–Z)">${rest.map((b) => opt(b, (sel || '') === b.name)).join('')}</optgroup>`
+				: '') +
+			`<optgroup label="Already has a PR">${wp.map((b) => opt(b, (sel || '') === b.name, true)).join('') || '<option value="" disabled>none</option>'}</optgroup>`
+		);
+	};
+	const headOpts = buildHeadOpts(fresh, withPr, preselectHead);
+	// base defaults to the real default branch; capped like head so a
+	// 50-branch repo stays a picker, not a scroll
+	const buildBaseOpts = (all, sel) => {
+		const recent = all.slice(0, 8);
+		const rest = all.slice(8).sort((a, b) => a.name.localeCompare(b.name));
+		return (
+			`<optgroup label="Recent branches">${recent.map((b) => opt(b, (sel || '') === b.name)).join('')}</optgroup>` +
+			(rest.length
+				? `<optgroup label="More branches (A–Z)">${rest.map((b) => opt(b, (sel || '') === b.name)).join('')}</optgroup>`
+				: '')
+		);
+	};
+	const baseOpts = buildBaseOpts(branches, def);
 	let repoPickerHtml = '';
 	if (needsRepoPicker) {
 		const repos = (S.overview?.repos || []).map((r) => r.repo).sort();
 		const repoOpts = repos
 			.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`)
 			.join('');
-		repoPickerHtml = `<label class="filter-label">Repo</label><select id="createPrRepo" class="filter-select" aria-label="Repository"><option value="">Select repo…</option>${repoOpts}</select>`;
+		repoPickerHtml = `<label class="filter-label" for="createPrRepo">Repo</label><select id="createPrRepo" class="filter-select" aria-label="Repository"><option value="">Select repo…</option>${repoOpts}</select>${!repo ? '<div class="meta">Pick a repo to list its branches</div>' : ''}`;
 	}
 	const box = document.getElementById('modalBox');
 	const headerTitle = needsRepoPicker ? 'New PR' : `New PR in ${repo}`;
-	const headerSub = `provider: ${scm}`;
+	const headerSub = `Provider: ${scm}`;
 	box.innerHTML =
-		`<div class="modal-pad create-pr-modal__form">${modalHeaderHtml(headerTitle, headerSub)}${data.warning ? `<div class="meta"><span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span></div>` : ''}` +
-		`<div class="modal-stack">${repoPickerHtml}<label class="filter-label">Head (source)</label><select id="createPrHead" class="filter-select" aria-label="Head (source)">${headOpts}</select>` +
-		`<label class="filter-label">Base (target)</label><select id="createPrBase" class="filter-select" aria-label="Base (target)">${baseOpts}</select>` +
+		`<div class="modal-pad create-pr-modal__form" role="dialog" aria-modal="true" aria-label="${esc(headerTitle)}">${modalHeaderHtml(headerTitle, headerSub)}${data.warning ? `<div class="meta"><span class="create-pr-banner__warn">${esc(String(data.warning).slice(0, 160))}</span></div>` : ''}` +
+		`<div class="modal-stack">${repoPickerHtml}<div id="createPrRepoGated" class="create-pr-gated${needsRepoPicker && !repo ? ' is-hidden' : ''}"><label class="filter-label" for="createPrHead">Compare from (head)</label><select id="createPrHead" class="filter-select" aria-label="Compare from (head)">${headOpts}</select>` +
+		`<label class="filter-label" for="createPrBase">Compare into (base)</label><select id="createPrBase" class="filter-select" aria-label="Compare into (base)">${baseOpts}</select>` +
+		`<details class="create-pr-preview is-hidden" id="createPrPreview"><summary class="meta" aria-expanded="false"><span class="create-pr-preview__chev" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span><span>What will this contain?</span><span class="mono" id="createPrPreviewCount"></span></summary><div class="meta create-pr-preview__body" id="createPrPreviewBody" aria-live="polite"></div></details>` +
 		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
-		`<div class="pr-gen-row"><label class="filter-label" for="createPrTitle">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn">${icon('sparkles')} Generate</button></div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240">` +
+		`<div class="pr-gen-row"><label class="filter-label" for="createPrTitle">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn" aria-describedby="prGenHint">${icon('sparkles')} Generate</button></div><div class="field-hint" id="prGenHint">Drafts from the head-to-base diff; up to ~2 min on cold start; editable after.</div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240" aria-describedby="createPrTitleHint"><div class="field-hint" id="createPrTitleHint">Imperative, under 72 chars — becomes the squash-merge subject. <span class="mono" id="createPrTitleCount"></span></div>` +
 		`<label class="filter-label" for="createPrBody">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text"></textarea>` +
-		`<div class="pr-gen-note meta" id="prGenNote"></div>` +
+		`<div class="pr-gen-note meta is-hidden" id="prGenNote"></div>` +
 		(isBitbucket
 			? `<div class="meta">draft not supported on this host</div>`
-			: `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label>`) +
-		`</div><div class="modal-row modal-row--spaced"><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div></div>`;
+			: `<label class="modal-check"><input type="checkbox" id="createPrDraft"> Draft</label><div class="field-hint">Reviewers cannot merge until you mark the PR ready.</div>`) +
+		`</div></div><div class="modal-row modal-row--spaced"><button class="btn is-hidden" id="createPrPush">Push branch</button><button class="btn" id="createPrCancel">Cancel</button><button class="btn primary" id="createPrDo" disabled>Create PR</button></div></div>`;
 	const _modalPr = document.getElementById('modal');
 	try {
 		window._createPrPrevFocus = document.activeElement || null;
@@ -335,6 +366,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 						'<option value="" disabled>Select repo first</option>';
 					baseSel.disabled = true;
 				}
+				document
+					.getElementById('createPrRepoGated')
+					?.classList.add('is-hidden');
 				if (bodyElPr) {
 					detachIssueAutocomplete(bodyElPr);
 					attachIssueAutocomplete(bodyElPr, '');
@@ -342,6 +376,9 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				refreshWarningAndGen();
 				return;
 			}
+			document
+				.getElementById('createPrRepoGated')
+				?.classList.remove('is-hidden');
 			if (headSel) headSel.disabled = true;
 			if (baseSel) baseSel.disabled = true;
 			if (headSel)
@@ -365,8 +402,8 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				// update outer vars used by warning/gen/create
 				scm = newScm;
 				def = freshData.defaultBranch || 'main';
-				const newHeadOpts = `<optgroup label="Recent branches">${fr.map((b) => opt(b, false)).join('') || '<option value="" disabled>No recent branches</option>'}</optgroup><optgroup label="With open PR (deprioritized)">${wp.map((b) => opt(b, false)).join('') || '<option value="" disabled>none</option>'}</optgroup>`;
-				const newBaseOpts = `<optgroup label="Branches">${br.map((b) => opt(b, b.name === def)).join('')}</optgroup>`;
+				const newHeadOpts = buildHeadOpts(fr, wp, '');
+				const newBaseOpts = buildBaseOpts(br, def);
 				if (headSel) {
 					headSel.innerHTML = newHeadOpts;
 					headSel.disabled = false;
@@ -385,19 +422,18 @@ export function openCreatePrModal(repo, data, preselectHead) {
 					attachIssueAutocomplete(bodyElPr, newRepo);
 				}
 				const pill = box.querySelector('.modal-provider-pill');
-				if (pill) pill.textContent = `provider: ${newScm}`;
+				if (pill) pill.textContent = `Provider: ${newScm}`;
 			} catch (e) {
 				if (headSel)
 					headSel.innerHTML = `<option value="" disabled>Failed to load branches</option>`;
 				showToast(e.message || String(e));
 			}
 			refreshWarningAndGen();
+			schedulePreview();
 		});
 	}
 	titleEl.addEventListener('input', () => {
-		const warnEl = document.getElementById('createPrWarn');
-		const blocked = !!warnEl && warnEl.classList.contains('is-error');
-		doBtn.disabled = blocked || !titleEl.value.trim();
+		refreshWarningAndGen();
 	});
 	// ✨ Generate — one-shot agent draft, fields stay editable before Create
 	const genBtn = document.getElementById('prGenBtn');
@@ -415,28 +451,35 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		const h = document.getElementById('createPrHead')?.value || '';
 		const b = document.getElementById('createPrBase')?.value || '';
 		const set = (kind, text) => {
+			// live-region discipline: assertive only for blocking errors;
+			// advisory/ready states use the polite channel so title
+			// keystrokes don't shout, and identical refreshes keep the
+			// DOM (and focus, e.g. sitting on Retry) intact
+			const key = kind + '\u0000' + text;
+			if (warnEl.dataset.warnKey === key) return kind;
+			warnEl.dataset.warnKey = key;
+			warnEl.setAttribute('role', kind === 'error' ? 'alert' : 'status');
 			warnEl.className = `create-pr-warn${kind === 'ok' ? ' is-hidden' : ` is-${kind}`}`;
 			warnEl.textContent = kind === 'ok' ? '' : text;
 			return kind;
 		};
-		// same, for messages built from esc()'d HTML — only the push button
-		const setHtml = (kind, html) => {
-			warnEl.className = `create-pr-warn${kind === 'ok' ? ' is-hidden' : ` is-${kind}`}`;
-			warnEl.innerHTML = kind === 'ok' ? '' : html;
-			return kind;
-		};
-		if (!h || !b) return set('ok');
+		if (!h || !b) return set('ready', 'Pick a head and base to compare.');
 		if (h === b)
 			return set(
 				'error',
 				'Head and base are the same branch — pick a different branch.',
 			);
 		const meta = (data.branches || []).find((x) => x.name === h);
-		if (data.fetchOk && meta && meta.pushed === false)
-			return setHtml(
+		// unpushed blocks creation: the error text stays in the live region
+		// while the push control lives in the action row (stable node, no
+		// live-region rewrites, focus survives refreshes)
+		if (data.fetchOk && meta && meta.pushed === false) {
+			pushBranchName = h;
+			return set(
 				'error',
-				`${esc(h)} exists locally but isn't on the remote — push it to open a PR. <button type="button" class="btn btn--slim" data-push-branch="${esc(h)}">Push ${esc(h)}</button>`,
+				`${h} exists locally but isn't on the remote — push it to open a PR.`,
 			);
+		}
 		const openInfo = (data.openPrMap || {})[h];
 		if (openInfo || (data.openPrBranches || []).includes(h)) {
 			const ref = openInfo?.number ? `PR #${openInfo.number}` : 'a PR';
@@ -455,11 +498,33 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				'error',
 				`${h} has no commits ahead of ${b} — nothing to compare (already merged or no changes).`,
 			);
-		if (data.prsIncomplete)
-			return set(
+		if (data.prsIncomplete) {
+			const kind = set(
 				'info',
 				'PR state unknown (list timed out) — cannot verify whether a PR already exists.',
 			);
+			const warnEl2 = document.getElementById('createPrWarn');
+			if (warnEl2 && !warnEl2.querySelector('[data-retry-branches]')) {
+				const retry = document.createElement('button');
+				retry.type = 'button';
+				retry.className = 'btn btn--slim';
+				retry.dataset.retryBranches = '1';
+				retry.textContent = 'Retry branch check';
+				retry.addEventListener('click', async () => {
+					retry.disabled = true;
+					try {
+						data = await ensureBranches(repo, { force: true });
+					} catch {}
+					retry.disabled = false;
+					refreshWarningAndGen();
+					schedulePreview();
+				});
+				warnEl2.appendChild(retry);
+			}
+			return kind;
+		}
+		if (!titleEl || !titleEl.value.trim())
+			return set('ready', 'Add a title to create.');
 		return set('ok');
 	};
 	const refreshGenBtn = () => {
@@ -467,25 +532,221 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		const b = document.getElementById('createPrBase')?.value || '';
 		if (genBtn) genBtn.disabled = !h || !b || h === b;
 	};
+	// blocking unpushed head, if any — read by the action-row push button
+	let pushBranchName = '';
+	let pushInFlight = false;
 	const refreshWarningAndGen = () => {
+		pushBranchName = '';
+		const h = document.getElementById('createPrHead')?.value || '';
+		const b = document.getElementById('createPrBase')?.value || '';
 		refreshGenBtn();
 		const state = updateCreatePrWarning();
 		if (doBtn) {
-			if (state === 'error') doBtn.disabled = true;
-			else if (titleEl) doBtn.disabled = !titleEl.value.trim();
+			// enabled-with-explanation: only hard errors — and the
+			// no-selection state, which cannot succeed — disable Create.
+			// A missing title keeps it enabled with an explainer on click.
+			if (state === 'error' || !h || !b) doBtn.disabled = true;
+			else doBtn.disabled = false;
 		}
-		if (genBtn) {
-			const h = document.getElementById('createPrHead')?.value || '';
-			const b = document.getElementById('createPrBase')?.value || '';
-			if (h && b && updateCreatePrWarning() === 'error')
-				genBtn.disabled = true;
+		// live n/72 counter — the hint teaches the convention, the count
+		// enforces what we teach (maxlength stays 240, GitHub-side)
+		const countEl = document.getElementById('createPrTitleCount');
+		if (countEl) {
+			const len = titleEl ? titleEl.value.length : 0;
+			countEl.textContent = `${len}/72`;
+			countEl.classList.toggle('is-over', len > 72);
+		}
+		if (genBtn && h && b && state === 'error') genBtn.disabled = true;
+		// push control lives in the action row, not the live region.
+		// mid-push refreshes leave it alone (still disabled, still pushing).
+		const pushBtn = document.getElementById('createPrPush');
+		if (pushBtn && !pushInFlight) {
+			const show = state === 'error' && !!pushBranchName;
+			pushBtn.classList.toggle('is-hidden', !show);
+			pushBtn.disabled = false;
+			if (show) {
+				const label = `Push ${pushBranchName}`;
+				pushBtn.textContent =
+					label.length > 40 ? label.slice(0, 39) + '…' : label;
+				pushBtn.setAttribute('aria-label', label);
+				pushBtn.setAttribute('aria-describedby', 'createPrWarn');
+			} else pushBtn.removeAttribute('aria-describedby');
 		}
 	};
+	// minimal pre-create preview: commit count + first 5 subjects + stat
+	// summary, collapsed by default. Reuses the generate prefetch call so
+	// rapid select scrubbing costs one debounced request, not N.
+	let previewTimer = 0;
+	const setPreviewCount = (text) => {
+		const count = document.getElementById('createPrPreviewCount');
+		if (count) count.textContent = text || '';
+	};
+	// loading skeleton: hold the box open with a status row so the form
+	// never strobes, and keep the count on the collapsed summary so the
+	// decision moment informs even before opening
+	const renderPreviewLoading = () => {
+		const box = document.getElementById('createPrPreview');
+		const body = document.getElementById('createPrPreviewBody');
+		if (!box || !body) return;
+		box.classList.remove('is-hidden');
+		body.textContent = '';
+		const row = document.createElement('div');
+		row.textContent = 'Checking diff…';
+		body.appendChild(row);
+		setPreviewCount(' — checking…');
+	};
+	const renderPreview = (preview) => {
+		const box = document.getElementById('createPrPreview');
+		const body = document.getElementById('createPrPreviewBody');
+		if (!box || !body) return;
+		const subjects = preview?.subjects || [];
+		const statLines = preview?.statLines || [];
+		if (!subjects.length && !statLines.length && !preview?.statSummary) {
+			if (preview && typeof preview.count === 'number') {
+				// successful fetch, nothing ahead — say so instead of hiding,
+				// so empty-diff and fetch-fail never look identical
+				box.classList.remove('is-hidden');
+				body.textContent = 'No commits ahead of base.';
+				setPreviewCount(
+					typeof preview.count === 'number'
+						? ` — ${preview.count} commit${preview.count === 1 ? '' : 's'}`
+						: '',
+				);
+				return;
+			}
+			box.classList.add('is-hidden');
+			body.textContent = '';
+			setPreviewCount('');
+			return;
+		}
+		box.classList.remove('is-hidden');
+		body.textContent = '';
+		const files = statLines.slice(
+			0,
+			Math.max(0, 8 - subjects.slice(0, 5).length),
+		);
+		setPreviewCount(
+			` — ${preview.count} commit${preview.count === 1 ? '' : 's'}` +
+				(files.length
+					? `, ${files.length} file${files.length === 1 ? '' : 's'}`
+					: ''),
+		);
+		const list = document.createElement('ul');
+		if (subjects.length) {
+			const group = document.createElement('li');
+			group.className = 'create-pr-preview__group';
+			group.textContent = 'Commits';
+			list.appendChild(group);
+		}
+		for (const s of subjects.slice(0, 5)) {
+			const line = document.createElement('li');
+			line.className = 'mono';
+			line.textContent = s;
+			list.appendChild(line);
+		}
+		if (files.length) {
+			const group = document.createElement('li');
+			group.className = 'create-pr-preview__group';
+			group.textContent = 'Files';
+			list.appendChild(group);
+		}
+		for (const s of files) {
+			const line = document.createElement('li');
+			appendStatText(line, s, false);
+			list.appendChild(line);
+		}
+		body.appendChild(list);
+		if (preview.statSummary) {
+			const stat = document.createElement('div');
+			appendStatText(stat, preview.statSummary, false);
+			body.appendChild(stat);
+		}
+	};
+	// stat text with terminal-style runs: only the trailing graph block
+	// ("... | 12 +++---") and parenthesized count marks ("insertions(+)")
+	// take the marker palette. A '-' inside a filename is prose, not a
+	// deletion — coloring it red lies about the diff.
+	const STAT_RUN = /(\([+-]+\))|([+-]+(?=\s*$))/g;
+	const appendStatText = (parent, text, mono) => {
+		STAT_RUN.lastIndex = 0;
+		let at = 0;
+		let m;
+		const pushText = (s) => {
+			if (!s) return;
+			const node = document.createElement('span');
+			node.textContent = s;
+			if (mono) node.classList.add('mono');
+			parent.appendChild(node);
+		};
+		const pushRun = (run) => {
+			for (const ch of run) {
+				const span = document.createElement('span');
+				span.className =
+					ch === '+'
+						? 'create-pr-preview__add'
+						: 'create-pr-preview__del';
+				if (mono) span.classList.add('mono');
+				span.textContent = ch;
+				parent.appendChild(span);
+			}
+		};
+		const src = String(text || '');
+		while ((m = STAT_RUN.exec(src))) {
+			pushText(src.slice(at, m.index));
+			const run = m[1] ? m[1].slice(1, -1) : m[2];
+			if (m[1]) pushText('(');
+			pushRun(run);
+			if (m[1]) pushText(')');
+			at = m.index + m[0].length;
+		}
+		pushText(src.slice(at));
+	};
+	const schedulePreview = () => {
+		if (previewTimer) clearTimeout(previewTimer);
+		previewTimer = setTimeout(async () => {
+			const h = document.getElementById('createPrHead')?.value || '';
+			const b = document.getElementById('createPrBase')?.value || '';
+			if (!repo || !h || !b || h === b) {
+				renderPreview(null);
+				return;
+			}
+			// known-error states 400 on the server — skip the fetch and
+			// clear any stale preview from the previous branch now
+			const meta = (data.branches || []).find((x) => x.name === h);
+			const dup =
+				(data.openPrMap || {})[h] ||
+				(data.openPrBranches || []).includes(h);
+			if (
+				(data.fetchOk && meta && meta.pushed === false) ||
+				dup ||
+				(meta && meta.aheadOfBase === false)
+			) {
+				renderPreview(null);
+				return;
+			}
+			renderPreviewLoading();
+			try {
+				const r = await fetch('/api/prs/generate', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						repo,
+						head: h,
+						base: b,
+						prefetch: true,
+					}),
+				});
+				const j = await r.json().catch(() => ({}));
+				renderPreview(j?.preview || null);
+			} catch {
+				renderPreview(null);
+			}
+		}, 300);
+	};
 	const pushBranchFromModal = async (h) => {
-		if (!h) return;
-		const btn = document
-			.getElementById('createPrWarn')
-			?.querySelector('[data-push-branch]');
+		if (!h || pushInFlight) return;
+		pushInFlight = true;
+		const btn = document.getElementById('createPrPush');
 		if (btn) {
 			btn.disabled = true;
 			btn.textContent = 'Pushing…';
@@ -538,75 +799,34 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				data.openPrMap = fresh.openPrMap;
 				refreshWarningAndGen();
 			} catch {}
+			pushInFlight = false;
+			refreshWarningAndGen();
 			return;
 		} catch (e) {
-			showToast(
-				`Push failed: ${String(e.message || e).slice(0, 160)}`,
-				4000,
-			);
+			pushInFlight = false;
+			const msg = String(e.message || e).slice(0, 300);
+			openDrawer(ansiToHtml('Push failed: ' + msg), { log: true });
+			showToast(`Push failed: ${msg.slice(0, 160)}`, 4000);
+			const btn = document.getElementById('createPrPush');
 			if (btn) {
 				btn.disabled = false;
 				btn.textContent = `Push ${h}`;
 			}
 		}
 	};
-	// delegate once per rendered modal — the banner's innerHTML is rewritten
-	// on every warning refresh, so binding per render would stack listeners
-	const warnBox = document.getElementById('createPrWarn');
-	if (warnBox && !warnBox.dataset.pushBound) {
-		warnBox.dataset.pushBound = '1';
-		warnBox.addEventListener('click', (e) => {
-			const btn = e.target.closest?.('[data-push-branch]');
-			if (btn) pushBranchFromModal(btn.getAttribute('data-push-branch'));
-		});
-	}
+	document.getElementById('createPrPush')?.addEventListener('click', () => {
+		pushBranchFromModal(pushBranchName);
+	});
 	document.getElementById('createPrHead')?.addEventListener('change', () => {
 		refreshWarningAndGen();
-		const h = document.getElementById('createPrHead')?.value || '';
-		const b = document.getElementById('createPrBase')?.value || '';
-		if (h && b && h !== b)
-			fetch('/api/prs/generate', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					repo,
-					head: h,
-					base: b,
-					prefetch: true,
-				}),
-			}).catch(() => {});
+		schedulePreview();
 	});
 	document.getElementById('createPrBase')?.addEventListener('change', () => {
 		refreshWarningAndGen();
-		const h = document.getElementById('createPrHead')?.value || '';
-		const b = document.getElementById('createPrBase')?.value || '';
-		if (h && b && h !== b)
-			fetch('/api/prs/generate', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					repo,
-					head: h,
-					base: b,
-					prefetch: true,
-				}),
-			}).catch(() => {});
+		schedulePreview();
 	});
 	refreshWarningAndGen();
-	const _h0 = document.getElementById('createPrHead')?.value || '';
-	const _b0 = document.getElementById('createPrBase')?.value || '';
-	if (_h0 && _b0 && _h0 !== _b0) {
-		fetch('/api/prs/generate', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				repo,
-				head: _h0,
-				base: _b0,
-				prefetch: true,
-			}),
-		}).catch(() => {});
-	}
+	schedulePreview();
 	if (genBtn)
 		genBtn.onclick = async () => {
 			const h = document.getElementById('createPrHead')?.value || '';
@@ -647,12 +867,15 @@ export function openCreatePrModal(repo, data, preselectHead) {
 					);
 				titleEl.value = j.title || '';
 				document.getElementById('createPrBody').value = j.body || '';
-				doBtn.disabled = !titleEl.value.trim();
-				if (genNote)
-					genNote.textContent = j.truncated
-						? 'Generated ✓ — diff truncated'
-						: 'Generated ✓';
-				showToast('Generated ✓', 2500);
+				refreshWarningAndGen();
+				if (genNote) {
+					const note = j.truncated
+						? 'Generated — diff truncated'
+						: 'Generated';
+					genNote.textContent = note;
+					genNote.classList.remove('is-hidden');
+				}
+				showToast('Generated', 2500);
 				closeDrawer({ clear: true });
 			} catch (e) {
 				openDrawer(
@@ -675,13 +898,66 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	if (preselectHead) {
 		const headEl = document.getElementById('createPrHead');
 		if (headEl) headEl.value = preselectHead;
+		// a preselected head that already has a PR is now unpickable —
+		// fall back to the newest PR-less branch instead of an error
+		const picked = headEl?.selectedOptions?.[0];
+		if (picked?.disabled) {
+			const better = fresh.map((b) => b.name).find((n) => n && n !== def);
+			if (better) headEl.value = better;
+		}
 		refreshWarningAndGen();
+		schedulePreview();
 	}
 	// move keyboard + screen-reader focus into the modal — repo picker
 	// first when it is shown, otherwise the head select. The opener gets
 	// focus back via closeCreatePrModal on every close path.
 	const firstFocus = (needsRepoPicker && repoSel) || headSel || titleEl;
-	if (firstFocus && !firstFocus.disabled) firstFocus.focus();
+	if (firstFocus && !firstFocus.disabled)
+		firstFocus.focus({ preventScroll: true });
+	// minimal focus trap: Tab cycles inside the open modal while it lives.
+	// removed in closeCreatePrModal on every close path.
+	if (window._createPrTrap)
+		document.removeEventListener('keydown', window._createPrTrap, true);
+	window._createPrTrap = (e) => {
+		// local Escape: same path as Cancel (draft guard lives in the
+		// generic app.js closer, but an explicit in-modal key never hurts)
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			document.getElementById('createPrCancel')?.click();
+			return;
+		}
+		if (e.key !== 'Tab') return;
+		const modalBox = document.getElementById('modalBox');
+		if (!modalBox) return;
+		const focusables = Array.from(
+			modalBox.querySelectorAll(
+				'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), summary, a[href]',
+			),
+		).filter((el) => el.getAttribute('aria-hidden') !== 'true');
+		if (!focusables.length) return;
+		const first = focusables[0];
+		const last = focusables[focusables.length - 1];
+		if (e.shiftKey && document.activeElement === first) {
+			e.preventDefault();
+			last.focus();
+		} else if (!e.shiftKey && document.activeElement === last) {
+			e.preventDefault();
+			first.focus();
+		}
+	};
+	document.addEventListener('keydown', window._createPrTrap, true);
+	// keep the preview disclosure's announced state honest
+	document
+		.getElementById('createPrPreview')
+		?.addEventListener('toggle', (e) => {
+			const details = e.currentTarget;
+			details
+				.querySelector('summary')
+				?.setAttribute(
+					'aria-expanded',
+					details.open ? 'true' : 'false',
+				);
+		});
 	document.getElementById('createPrCancel').onclick = () => {
 		detachIssueAutocomplete(document.getElementById('createPrBody'));
 		closeDrawer({ clear: true });
@@ -694,7 +970,13 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		const bodyV = document.getElementById('createPrBody')?.value || '';
 		const draft = !!document.getElementById('createPrDraft')?.checked;
 		if (!head || !base || !title) {
-			showToast('Head, base, and title are required', 2500);
+			showToast(
+				!title && head && base && head !== base
+					? 'Add a title to create — the title becomes the squash-merge subject'
+					: 'Head, base, and title are required',
+				2500,
+			);
+			if (!title && titleEl) titleEl.focus({ preventScroll: true });
 			return;
 		}
 		if (head === base) {
@@ -780,7 +1062,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 			openDrawer(ansiToHtml('Failed: ' + (e.message || String(e))), {
 				log: true,
 			});
-			doBtn.disabled = !titleEl.value.trim();
+			refreshWarningAndGen();
 		}
 	};
 }

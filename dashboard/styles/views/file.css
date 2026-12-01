@@ -11,12 +11,14 @@ is a muted header row, the code body is borderless like .file-pre */
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
 	margin: 0 24px 24px;
-	overflow: hidden;
+	overflow: visible;
 }
 .file-view__card-head {
 	align-items: center;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
+	border-radius: var(--box-border-radius, 12px) var(--box-border-radius, 12px)
+		0 0;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 12px;
@@ -34,7 +36,15 @@ is a muted header row, the code body is borderless like .file-pre */
 	overflow-wrap: anywhere;
 }
 .file-view__line-chip {
+	background: transparent;
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	color: var(--text-muted);
 	cursor: pointer;
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 11px;
+	font-weight: 600;
+	padding: 2px 8px;
 }
 .file-view__actions {
 	align-items: center;
@@ -42,10 +52,29 @@ is a muted header row, the code body is borderless like .file-pre */
 	flex-wrap: wrap;
 	gap: 8px;
 }
-.file-view__wrap-toggle {
+/* menu opens right-aligned under its button (the shared .more-wrap rule
+   left-aligns, which overshoots the viewport from the card's right edge) */
+.file-view__actions .more-wrap .dropdown {
+	left: auto;
+	right: 0;
+}
+/* blob link shares the menuitem box: full width, same padding, no
+   underline (anchors don't take the button box for free) */
+.file-view__actions .dropdown a[role='menuitem'] {
 	align-items: center;
 	display: flex;
+	text-decoration: none;
+}
+/* menu checkbox row — same voice as dropdown menuitems */
+.file-view__actions .menu-check {
+	align-items: center;
+	color: var(--text-primary);
+	cursor: pointer;
+	display: flex;
+	font-size: 12px;
+	font-weight: 600;
 	gap: 8px;
+	padding: 10px 14px;
 }
 /* loading skeleton: 4 code-like lines that fill with syntax colors
 left-to-right, one at a time. Colors ride the twinkleplop theme vars so
@@ -156,6 +185,13 @@ dark mode flips automatically; keyframes loop seamlessly. */
 	element's default white-space:pre that renders as a phantom blank line
 	after every row. normal collapses it; rows set their own wrapping. */
 	white-space: normal;
+}
+/* content keeps the card's bottom curve now that the card itself is
+   overflow:visible (dropdowns must escape); the inner pre still scrolls */
+.file-view__content {
+	border-radius: 0 0 var(--box-border-radius, 12px)
+		var(--box-border-radius, 12px);
+	overflow: hidden;
 }
 /* rows mirror .diff-line: locked gutter + code box, so wrapping never
 shifts the line numbers and continuations align with the code */
