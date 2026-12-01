@@ -4,6 +4,7 @@ import { esc, fmtAge, ciDot } from './utils.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { showToast } from './chrome.js';
+import { setGlobalRepo } from './repo-focus.js';
 import { icon } from './icons.js';
 import { load } from './overview-store.js';
 import { mountCreatePrSlot } from './branches.js';
@@ -142,7 +143,7 @@ export function renderReposList() {
 		const bugsLabel = enabled
 			? `${p1 ? `P1 ${p1} · ` : ''}${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
+		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
 	}
 	h += '</div>';
 	// diagnostics sections — gaps / ignored / scan roots
@@ -243,6 +244,15 @@ export function renderReposList() {
 			render();
 		}),
 	);
+	// Focus sits next to Open on every row so both verbs are visible where
+	// the decision happens (data-repo-focus never collides with the data-repo
+	// navigator above — distinct attribute, own delegation)
+	$app.querySelectorAll('[data-repo-focus]').forEach((b) => {
+		b.addEventListener('click', (e) => {
+			e.stopPropagation();
+			setGlobalRepo(b.dataset.repoFocus);
+		});
+	});
 	$app.querySelectorAll('[data-repo-row]').forEach((row) => {
 		row.addEventListener('click', (e) => {
 			if (

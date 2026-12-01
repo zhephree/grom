@@ -88,6 +88,7 @@
     <div class="global-new-wrap">
       <button class="btn" id="globalNewBtn" aria-haspopup="menu" aria-expanded="false" aria-label="+ New" title="+ New">+ <span class="global-new__label">New</span></button>
       <div class="dropdown is-hidden" id="globalNewMenu" role="menu" aria-label="Create new">
+        <div class="dropdown__section-label" id="globalNewScope" aria-hidden="true">All repos</div>
         <button type="button" role="menuitem" data-global-new="pr">New PR…</button>
         <button type="button" role="menuitem" data-global-new="issue">New issue…</button>
       </div>
@@ -192,7 +193,7 @@
 		<button class="btn primary thumb-bar__act" id="thumbNextOpen" aria-label="Open next up">Open →</button>
 		<div class="thumb-new-wrap">
 			<button class="btn thumb-bar__icon" id="thumbNewBtn" aria-haspopup="menu" aria-expanded="false" aria-label="New" title="New">+</button>
-			<div class="dropdown is-hidden" id="thumbNewMenu" role="menu" aria-label="Create new"><button type="button" role="menuitem" data-thumb-new="pr">New PR…</button><button type="button" role="menuitem" data-thumb-new="issue">New issue…</button></div>
+			<div class="dropdown is-hidden" id="thumbNewMenu" role="menu" aria-label="Create new"><div class="dropdown__section-label" id="thumbNewScope" aria-hidden="true">All repos</div><button type="button" role="menuitem" data-thumb-new="pr">New PR…</button><button type="button" role="menuitem" data-thumb-new="issue">New issue…</button></div>
 		</div>
 		<button class="btn btn--countdown thumb-bar__icon" id="thumbRefreshBtn" aria-label="Refresh, auto-refreshes every 60 seconds" title=""><span aria-hidden="true">↻</span></button>
 	</div>

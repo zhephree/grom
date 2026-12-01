@@ -1,6 +1,10 @@
 // utils.js — pure display helpers (esc, dates, badges, scm urls, markdown, ansi) (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
 
+export function plural(n, one, many) {
+	return `${n} ${n === 1 ? one : many}`;
+}
+
 export function fmtAge(ts) {
 	if (!ts) return '—';
 	const d = new Date(ts);

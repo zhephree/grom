@@ -99,6 +99,22 @@
 	min-width: 0;
 }
 
+/* menu-local repo filter — mirrors the repos-list repoFilter input */
+.repo-select-menu__filter {
+	padding: 8px 12px 4px;
+}
+
+.repo-select-menu__filter-input {
+	width: 100%;
+}
+
+/* filtered-out rows — the menuitem display rules (id-scoped flex) beat the
+   global .is-hidden utility, so the hide needs equal specificity */
+#repoSelectMenu [role='menuitem'].is-hidden,
+#repoMenu [role='menuitem'].is-hidden {
+	display: none;
+}
+
 .repo-select-wrap .dropdown {
 	left: 0;
 	right: auto;
@@ -141,8 +157,18 @@
 }
 
 #repoSelectMenu [role='menuitem']:focus-visible {
-	outline: 2px solid var(--focus-ring-color);
-	outline-offset: -2px;
+	background: var(--blue-50);
+	outline: none;
+}
+
+:root[data-theme='dark'] #repoSelectMenu [role='menuitem']:focus-visible,
+:root[data-theme='dark'] #repoMenu [role='menuitem']:focus-visible {
+	background: var(--selected-dark-background);
+}
+
+#repoMenu [role='menuitem']:focus-visible {
+	background: var(--blue-50);
+	outline: none;
 }
 
 #repoSelectMenu [role='menuitem'][aria-current='true'] {

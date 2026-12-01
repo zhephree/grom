@@ -149,13 +149,14 @@ export function updateChrome() {
 		nextBody.innerHTML = nextEmpty;
 		if (thumbBody) thumbBody.innerHTML = nextEmpty;
 	}
-	if (thumbOpen) thumbOpen.style.display = next ? '' : 'none';
-	if (thumbBody) thumbBody.style.display = next || focused ? '' : '';
+	if (thumbOpen) thumbOpen.classList.toggle('is-hidden', !next);
+	if (thumbBody) thumbBody.classList.remove('is-hidden');
 	updateRefreshRing();
+	const p3n = S.overview.queue.filter((b) => b.priority === 'P3').length;
 	document.getElementById('footerLeft').textContent = focused
 		? `${qScoped.length} of ${S.overview.queue.length} bugs · focused on ${shortName}`
-		: S.overview.queue.filter((b) => b.priority === 'P3').length
-			? `6 more P3 — scroll or filter`
+		: p3n
+			? `${p3n} more P3 — scroll or filter`
 			: `${S.overview.queue.length} bugs — Detail is source of truth`;
 	// nav active
 	document.querySelectorAll('.nav-pill').forEach((el) => {

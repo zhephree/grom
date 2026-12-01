@@ -317,7 +317,22 @@ button.ctrl-pill--btn:focus-visible {
 .global-new-wrap .dropdown {
 	right: 0;
 	left: auto;
-	min-width: 160px;
+	min-width: 200px;
+}
+
+/* scope line never wraps — long owner/name pairs ellipsis like menu rows */
+#globalNewScope,
+#thumbNewScope {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* narrow screens park + New near the left edge (wrapped topbar) — a
+   right-pinned menu would hang off-viewport, so flip it to hang right */
+.global-new-wrap .dropdown.is-flip {
+	left: 0;
+	right: auto;
 }
 
 #cmdPaletteBtn .cmd-palette-btn__icon {

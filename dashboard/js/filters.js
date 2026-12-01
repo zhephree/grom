@@ -641,7 +641,7 @@ export function syncFilterPanel() {
 		if (hint) {
 			hint.classList.toggle('is-visible', S.globalRepo != null);
 			if (S.globalRepo != null)
-				hint.textContent = `Focused on ${S.globalRepo.split('/')[1]} — clear header to multi-select`;
+				hint.textContent = `Focused on ${S.globalRepo} — clear header to multi-select`;
 		}
 	}
 	// labels (GROM-26): union of queue labels, rebuilt when the union changes;
@@ -1164,7 +1164,7 @@ export function syncPRFilterPanel() {
 	if (prHint) {
 		prHint.classList.toggle('is-hidden', S.globalRepo == null);
 		if (S.globalRepo != null)
-			prHint.textContent = `Focused on ${S.globalRepo.split('/')[1]} — clear header to multi-select`;
+			prHint.textContent = `Focused on ${S.globalRepo} — clear header to multi-select`;
 	}
 	// review list — canonical 4 values so filter is discoverable even when data is sparse
 	const rlist = document.getElementById('prFilterReviewList');
