@@ -14,6 +14,7 @@ import {
 	scmPrUrl,
 	scmRepoUrl,
 	scmIssueUrl,
+	scmPrFilesUrl,
 	prLinkedIssueIdsOf,
 	prLinkedBugIdOf,
 	linkifyIssues,
@@ -31,6 +32,7 @@ import {
 	renderDiff,
 	renderDiffLines,
 	expandDiffFile,
+	collapseDiffFile,
 	markConflictedFiles,
 	countDiffStats,
 } from './diff.js';
@@ -278,7 +280,11 @@ export async function renderPR() {
 		const _cacheKey = `${repo}:${prNum}`;
 		const _cached = window._diffCache && window._diffCache[_cacheKey];
 		const _cachedHtml = _cached
-			? renderDiff(_cached.text, _cached.conflicted)
+			? renderDiff(
+					_cached.text,
+					_cached.conflicted,
+					diffFilesOpts(repo, prNum),
+				)
 			: null;
 		// The header counts are real stats, not placeholders (GH #116): fill
 		// from cache when available, otherwise update once the diff arrives.
@@ -289,7 +295,7 @@ export async function renderPR() {
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
 		const _statDels = _cachedStats ? `-${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch" title="Wrap long lines (off = sideways scroll, keeps lines aligned)"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
 		h += `<div class="right-rail">`;
 		{
 			const _riskHead = pr.headRefName || pr.branch || '';
@@ -2001,7 +2007,11 @@ export async function renderPR() {
 			_conflictedForDiff = _conflictedForDiff || cached.conflicted;
 			const el = document.getElementById('diffWrap');
 			if (el && el.dataset.loaded !== '1') {
-				el.innerHTML = renderDiff(cached.text, _conflictedForDiff);
+				el.innerHTML = renderDiff(
+					cached.text,
+					_conflictedForDiff,
+					diffFilesOpts(repo, prNum),
+				);
 				el.dataset.loaded = '1';
 			}
 			updateDiffStats(cached.text);
@@ -2038,7 +2048,11 @@ export async function renderPR() {
 			window._lastDiffKey = _diffKey;
 			const el = document.getElementById('diffWrap');
 			if (el) {
-				el.innerHTML = renderDiff(text, _conflictedForDiff);
+				el.innerHTML = renderDiff(
+					text,
+					_conflictedForDiff,
+					diffFilesOpts(repo, prNum),
+				);
 				el.dataset.loaded = '1';
 			}
 			updateDiffStats(text);
@@ -2102,25 +2116,103 @@ function bindDiffWrapToggle() {
 	});
 }
 
+// Per-file "View on …" link for the diff renderer: real files-tab URL for
+// the repo/scm at hand (without it the renderer omits the link — a fake
+// affordance is worse than none).
+function diffFilesOpts(repo, prNum) {
+	try {
+		const { scm, host } = getRepoScmHost(repo);
+		return {
+			filesUrl: scmPrFilesUrl(repo, prNum, scm, host),
+			filesLabel: `View on ${scmLabel(scm)}`,
+		};
+	} catch {
+		return {};
+	}
+}
+
+// Delegated once: expand/collapse buttons come and go with re-renders (and
+// the button itself swaps datasets on every toggle), so per-node listeners
+// would miss late-added nodes and stack on re-binds. One document listener
+// scoped to #diffWrap covers every present and future more-row button.
+let _diffToggleDelegated = false;
+
 export function bindDiffToggles() {
 	document.querySelectorAll('[data-toggle]').forEach((h) => {
-		h.addEventListener('click', () => {
+		const syncHead = () =>
+			h.setAttribute(
+				'aria-expanded',
+				h.classList.contains('is-open') ? 'true' : 'false',
+			);
+		syncHead();
+		h.addEventListener('click', (e) => {
+			// the files link lives inside the head — following it must not
+			// also collapse the file out from under the new tab.
+			if (e.target instanceof Element && e.target.closest('a')) return;
 			const id = h.dataset.toggle;
 			const el = document.getElementById(id);
 			if (!el) return;
 			el.classList.toggle('is-hidden');
 			h.classList.toggle('is-open');
+			syncHead();
+		});
+		// file heads are divs, not buttons: expose the keyboard path the
+		// expand/collapse buttons below them already enjoy. guarded so a
+		// second bindDiffToggles on the same DOM stays a single listener.
+		if (h.dataset.toggleKeys) return;
+		h.dataset.toggleKeys = '1';
+		h.addEventListener('keydown', (e) => {
+			if (e.key !== 'Enter' && e.key !== ' ') return;
+			if (e.target !== h) return;
+			const id = h.dataset.toggle;
+			const el = document.getElementById(id);
+			if (!el) return;
+			e.preventDefault();
+			el.classList.toggle('is-hidden');
+			h.classList.toggle('is-open');
+			syncHead();
 		});
 	});
-	document.querySelectorAll('[data-diff-expand]').forEach((b) => {
-		b.addEventListener('click', (e) => {
-			e.stopPropagation();
+	if (_diffToggleDelegated) return;
+	_diffToggleDelegated = true;
+	document.addEventListener('click', (e) => {
+		const b =
+			e.target instanceof Element
+				? e.target.closest('[data-diff-expand],[data-diff-collapse]')
+				: null;
+		if (!b || !document.getElementById('diffWrap')?.contains(b)) return;
+		e.stopPropagation();
+		if (b.dataset.diffExpand) {
 			const id = b.dataset.diffExpand;
 			const full = expandDiffFile(id);
 			const wrap = document.getElementById(id);
 			if (!full || !wrap) return;
 			wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
-		});
+			// swap to collapse: same row announces the new state (it carries
+			// role=status) and focus stays on the button that acted.
+			const row = b.closest('.diff-more');
+			const count = row?.querySelector('[data-diff-count]');
+			if (count)
+				count.textContent = `showing all ${b.dataset.diffTotal} lines`;
+			b.textContent = 'Show fewer';
+			b.dataset.diffCollapse = id;
+			delete b.dataset.diffExpand;
+			b.focus();
+		} else if (b.dataset.diffCollapse) {
+			const id = b.dataset.diffCollapse;
+			const wrap = document.getElementById(id);
+			const back = collapseDiffFile(id);
+			if (!back || !wrap) return;
+			wrap.innerHTML = `<pre class="file-pre">${back}</pre>`;
+			const row = b.closest('.diff-more');
+			const count = row?.querySelector('[data-diff-count]');
+			if (count)
+				count.textContent = `showing first ${b.dataset.diffMax} of ${b.dataset.diffTotal} lines`;
+			b.textContent = `Show all ${b.dataset.diffTotal} lines`;
+			b.dataset.diffExpand = id;
+			delete b.dataset.diffCollapse;
+			b.focus();
+		}
 	});
 }
 

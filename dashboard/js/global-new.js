@@ -3,6 +3,7 @@ import { S } from './state.js';
 import { ensureBranches, openCreatePrModal } from './branches.js';
 import { openCreateIssueModal } from './queue.js';
 import { showToast } from './chrome.js';
+import { initDropdownMenu } from './dropdown.js';
 
 export function initGlobalNew() {
 	const btn = document.getElementById('globalNewBtn');
@@ -13,6 +14,9 @@ export function initGlobalNew() {
 	// scope line — the one grom-specific fact (which repo this acts on)
 	// lives in the menu + trigger title so identical labels never hide
 	// divergent paths. mirrors the context menu's Scope section.
+	// deliberate: the closed trigger stays scope-blind (the topbar is
+	// cramped enough) — opening the menu is the guard, and the title /
+	// aria-label carry the scope for hover + SR users in the meantime.
 	function syncScope() {
 		const repo = S.globalRepo;
 		const label = repo ? `in ${repo}` : 'pick a repo';
@@ -23,23 +27,6 @@ export function initGlobalNew() {
 		const title = repo ? `New PR or issue in ${repo}…` : 'New PR or issue…';
 		btn.setAttribute('title', title);
 		btn.setAttribute('aria-label', title);
-	}
-
-	function close(returnFocus) {
-		menu.classList.add('is-hidden');
-		menu.classList.remove('is-open');
-		btn.setAttribute('aria-expanded', 'false');
-		if (returnFocus) btn.focus();
-	}
-	function open(moveFocus) {
-		syncScope();
-		menu.classList.remove('is-hidden');
-		menu.classList.add('is-open');
-		flipIfClipped();
-		btn.setAttribute('aria-expanded', 'true');
-		// keyboard open only — a mouse open leaves focus on the trigger
-		// so no focus ring appears for pointer users
-		if (moveFocus) menu.querySelector('[data-global-new]')?.focus();
 	}
 
 	// right-pinned menu hangs left off the trigger — fine until a wrapped
@@ -58,51 +45,48 @@ export function initGlobalNew() {
 		if (!menu.classList.contains('is-hidden')) flipIfClipped();
 	});
 
-	btn.addEventListener('click', (e) => {
-		e.stopPropagation();
-		// busy guard — a creation fetch is already in flight, the menu
-		// stays shut instead of stacking a second ensureBranches
-		if (btn.classList.contains('is-busy')) return;
-		if (menu.classList.contains('is-hidden')) open(e.detail === 0);
-		else close();
+	const { close } = initDropdownMenu({
+		btn,
+		menu,
+		wrap,
+		onOpen: () => {
+			syncScope();
+			flipIfClipped();
+		},
 	});
 
 	// title goes stale when focus changes elsewhere — refresh on hover/focus
 	btn.addEventListener('mouseenter', syncScope);
 	btn.addEventListener('focus', syncScope);
 
-	document.addEventListener('click', (e) => {
-		if (!wrap.contains(e.target)) close();
-	});
-
-	// Tab walking out leaves the menu orphan-open with aria-expanded=true;
-	// close it the moment focus escapes the wrap (Esc path unchanged)
-	wrap.addEventListener('focusout', (e) => {
-		if (!wrap.contains(e.relatedTarget)) close();
-	});
-
-	document.addEventListener('keydown', (e) => {
-		if (e.key === 'Escape' && !menu.classList.contains('is-hidden'))
-			close(true);
-	});
-
-	menu.addEventListener('keydown', (e) => {
-		const items = [...menu.querySelectorAll('[data-global-new]')];
-		const idx = items.indexOf(document.activeElement);
-		if (e.key === 'ArrowDown') {
-			e.preventDefault();
-			(items[idx + 1] || items[0])?.focus();
-		} else if (e.key === 'ArrowUp') {
-			e.preventDefault();
-			(items[idx - 1] || items[items.length - 1])?.focus();
-		} else if (e.key === 'Home') {
-			e.preventDefault();
-			items[0]?.focus();
-		} else if (e.key === 'End') {
-			e.preventDefault();
-			items[items.length - 1]?.focus();
+	// visible busy: swap the + glyph for a spinner and mark aria-busy so
+	// the await gap reads as working, not dead. label text stays so the
+	// button barely changes width. mirrored onto the thumb trigger too —
+	// on mobile widths the topbar button is display:none, so a busy state
+	// only there would be invisible.
+	function setBusy() {
+		for (const id of ['globalNewBtn', 'thumbNewBtn']) {
+			const b = document.getElementById(id);
+			if (!b || b.classList.contains('is-busy')) continue;
+			b.dataset.label = b.innerHTML;
+			b.classList.add('is-busy');
+			b.setAttribute('aria-busy', 'true');
+			b.innerHTML =
+				'<span class="spinner spinner--sm" aria-hidden="true"></span> New';
 		}
-	});
+	}
+	function clearBusy() {
+		for (const id of ['globalNewBtn', 'thumbNewBtn']) {
+			const b = document.getElementById(id);
+			if (!b || !b.classList.contains('is-busy')) continue;
+			b.classList.remove('is-busy');
+			b.removeAttribute('aria-busy');
+			if (b.dataset.label !== undefined) {
+				b.innerHTML = b.dataset.label;
+				delete b.dataset.label;
+			}
+		}
+	}
 
 	menu.querySelectorAll('[data-global-new]').forEach((el) => {
 		el.addEventListener('click', async (e) => {
@@ -116,25 +100,23 @@ export function initGlobalNew() {
 			const repo = S.globalRepo;
 			if (kind === 'pr') {
 				if (repo) {
-					btn.classList.add('is-busy');
-					btn.setAttribute('aria-disabled', 'true');
+					setBusy();
 					try {
 						const data = await ensureBranches(repo);
 						openCreatePrModal(repo, data, null);
 					} catch (err) {
 						showToast(err.message || String(err));
 					} finally {
-						btn.classList.remove('is-busy');
-						btn.removeAttribute('aria-disabled');
+						clearBusy();
 					}
 				} else {
 					openCreatePrModal(null, null, null);
 				}
 			} else if (kind === 'issue') {
 				if (repo) {
-					btn.classList.add('is-busy');
-					btn.setAttribute('aria-disabled', 'true');
+					setBusy();
 					let tracker = 'tracker';
+					let trackerFallback = false;
 					try {
 						const r = await fetch('/api/config');
 						const j = await r.json();
@@ -142,9 +124,16 @@ export function initGlobalNew() {
 							j.config?.repos?.[repo]?.bugs ||
 							j.config?.defaults?.bugs ||
 							'github';
-					} catch {}
-					btn.classList.remove('is-busy');
-					btn.removeAttribute('aria-disabled');
+					} catch {
+						// say so instead of silently mislabeling the modal's
+						// tracker checkbox — the failure still opens the modal
+						trackerFallback = true;
+					}
+					clearBusy();
+					if (trackerFallback)
+						showToast(
+							'tracker config unreadable — defaulting to github',
+						);
 					openCreateIssueModal(repo, tracker);
 				} else {
 					openCreateIssueModal(null, null);

@@ -16,6 +16,12 @@
 	background: var(--button-background-hover-color);
 }
 
+/* busy creation trigger — the spinner swap carries the state, the wait
+   cursor confirms it for hover users */
+.btn.is-busy {
+	cursor: wait;
+}
+
 .btn.primary {
 	background: var(--button-primary-background-color);
 	color: var(--button-primary-text-color);

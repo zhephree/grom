@@ -218,6 +218,18 @@ export function scmPrUrl(repo, n, scm, host) {
 		return `https://${host || 'codeberg.org'}/${repo}/pulls/${n}`;
 	return `https://github.com/${repo}/pull/${n}`;
 }
+// Files tab of the same PR — backs the per-file "View on …" diff link so it
+// is a real anchor instead of a span that looks actionable but is not.
+export function scmPrFilesUrl(repo, n, scm, host) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab')
+		return `https://${host || 'gitlab.com'}/${repo}/-/merge_requests/${n}/diffs`;
+	if (s === 'bitbucket')
+		return `https://bitbucket.org/${repo}/pull-requests/${n}/diff`;
+	if (s === 'forgejo')
+		return `https://${host || 'codeberg.org'}/${repo}/pulls/${n}/files`;
+	return `https://github.com/${repo}/pull/${n}/files`;
+}
 export function scmRepoUrl(repo, scm, host) {
 	const s = String(scm || 'github').toLowerCase();
 	if (s === 'gitlab') return `https://${host || 'gitlab.com'}/${repo}`;

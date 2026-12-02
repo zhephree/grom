@@ -1,5 +1,6 @@
 // context-menu.js — single mobile context button [Queue • All repos ▾] (B + thumb). Desktop hidden.
 import { S } from './state.js';
+import { initDropdownMenu } from './dropdown.js';
 
 function syncContextLabel() {
 	const btn = document.getElementById('contextMenuLabel');
@@ -211,54 +212,13 @@ export function initThumbBar() {
 	const refreshBtn = document.getElementById('thumbRefreshBtn');
 	const topRefresh = document.getElementById('refreshBtn');
 	if (newBtn && newMenu && newWrap) {
-		function closeThumbNew() {
-			newMenu.classList.add('is-hidden');
-			newBtn.setAttribute('aria-expanded', 'false');
-		}
-		function openThumbNew(moveFocus) {
-			newMenu.classList.remove('is-hidden');
-			newBtn.setAttribute('aria-expanded', 'true');
-			// keyboard open only — a mouse open leaves focus on the
-			// trigger so no focus ring appears for pointer users
-			if (moveFocus) newMenu.querySelector('[data-thumb-new]')?.focus();
-		}
-		newBtn.addEventListener('click', (e) => {
-			e.stopPropagation();
-			if (newMenu.classList.contains('is-hidden'))
-				openThumbNew(e.detail === 0);
-			else closeThumbNew();
-		});
-		document.addEventListener('click', (e) => {
-			if (newMenu.classList.contains('is-hidden')) return;
-			if (newBtn.contains(e.target) || newMenu.contains(e.target)) return;
-			closeThumbNew();
-		});
-		document.addEventListener('keydown', (e) => {
-			if (
-				e.key === 'Escape' &&
-				!newMenu.classList.contains('is-hidden')
-			) {
-				e.preventDefault();
-				closeThumbNew();
-				newBtn.focus();
-			}
-		});
-		newMenu.addEventListener('keydown', (e) => {
-			const items = [...newMenu.querySelectorAll('[role="menuitem"]')];
-			const idx = items.indexOf(document.activeElement);
-			if (e.key === 'ArrowDown') {
-				e.preventDefault();
-				(items[idx + 1] || items[0])?.focus();
-			} else if (e.key === 'ArrowUp') {
-				e.preventDefault();
-				(items[idx - 1] || items[items.length - 1])?.focus();
-			} else if (e.key === 'Home') {
-				e.preventDefault();
-				items[0]?.focus();
-			} else if (e.key === 'End') {
-				e.preventDefault();
-				items[items.length - 1]?.focus();
-			}
+		// same controller as the topbar + New menu — one contract, so the
+		// thumb copy can't drift (it once lacked focusout-close and Esc
+		// focus-return). activation still delegates to the global handler.
+		const { close: closeThumbNew } = initDropdownMenu({
+			btn: newBtn,
+			menu: newMenu,
+			wrap: newWrap,
 		});
 		newMenu.querySelectorAll('[data-thumb-new]').forEach((el) => {
 			el.addEventListener('click', () => {

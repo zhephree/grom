@@ -30,49 +30,112 @@ export const MAX_DIFF_LINES_PER_FILE = 500;
 const _pendingBodies = new Map();
 let _fileSeq = 0;
 
+// One conflict row builder shared by the render path and the late-patch
+// path (markConflictedFiles) so both paint byte-identical rows.
+export function conflictRowHtml(text) {
+	return `<div class="diff-line diff-line--conflict"><span class="diff-gutter" aria-hidden="true">!</span><span class="sr-only">conflict marker: </span><span class="diff-text">${escDiff(text)}</span></div>`;
+}
+
 function fileNameFromHeader(header) {
+	// quoted paths contain spaces (`diff --git "a/my file.js" "b/my file.js"`)
+	// so a last-space split mangles them — match the trailing quoted b/ token.
+	const quoted = header.match(/"b\/(.+)"$/);
+	if (quoted) return quoted[1];
 	const i = header.lastIndexOf(' ');
 	const token = i === -1 ? header : header.slice(i + 1);
 	return token.startsWith('b/') ? token.slice(2) : token;
 }
 
-function lineHtml(line) {
-	// The change marker lives in the gutter column, not the text: add shows
-	// `— +`, del shows `- —`, context `— —` (GH #116 — the raw +/- prefix
-	// used to leak into the text, doubling up as `+-` / `--`).
-	const c0 = line.charCodeAt(0);
-	if (
-		line.startsWith('+++') ||
-		line.startsWith('---') ||
-		line.startsWith('@@')
-	)
+// @@ -12,7 +12,9 @@ section -> { old: 12, new: 12 } (numbers of the first
+// body line; callers start one below and count up). null when malformed.
+function parseHunkStart(line) {
+	const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+	return m ? { old: Number(m[1]), new: Number(m[2]) } : null;
+}
+
+// Merge-conflict markers only mean something in a file the tracker already
+// flagged: an unflagged ` ======= ` content line (markdown rule, fixture)
+// must never light up red. Callers gate on the per-file flag.
+const CONFLICT_RE = /^(<{7}|={7}|>{7}|\|{7})/;
+
+function lineHtml(line, nums, isConflicted) {
+	// Meta rows (`+++`/`---`) are provenance, not landmarks: muted, while
+	// `@@` keeps the hunk wash as the true section break.
+	if (line.startsWith('+++') || line.startsWith('---'))
+		return `<div class="diff-line diff-line--meta">${escDiff(line)}</div>`;
+	if (line.startsWith('@@')) {
+		const start = parseHunkStart(line);
+		if (start && nums) {
+			nums.old = start.old - 1;
+			nums.new = start.new - 1;
+			nums.seen = true;
+		}
 		return `<div class="diff-line diff-line--hunk">${escDiff(line)}</div>`;
-	if (c0 === 43)
-		return `<div class="diff-line diff-line--add"><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-gutter">+</span><span class="diff-text diff-text--add">${escDiff(line.slice(1))}</span></div>`;
-	if (c0 === 45)
-		return `<div class="diff-line diff-line--del"><span class="diff-gutter">-</span><span class="diff-gutter diff-gutter--blank">—</span><span class="diff-text diff-text--del">${escDiff(line.slice(1))}</span></div>`;
+	}
+	// One marker gutter (`+`/`-`/blank) plus an old/new number pair; both
+	// aria-hidden so screen readers hear code, not dash announcements.
+	// (GH #116 — the raw +/- prefix used to leak into the text, doubling
+	// up as `+-` / `--`.)
+	const c0 = line.charCodeAt(0);
+	const stripped =
+		c0 === 43 || c0 === 45 || line.startsWith(' ') ? line.slice(1) : line;
+	if (isConflicted && CONFLICT_RE.test(stripped)) {
+		if (nums && nums.seen) {
+			if (c0 === 43) nums.new++;
+			else if (c0 === 45) nums.old++;
+			else {
+				nums.old++;
+				nums.new++;
+			}
+		}
+		return conflictRowHtml(stripped);
+	}
+	const num = (v) => (nums && nums.seen ? String(v) : '');
+	const sr = (t) => (t ? `<span class="sr-only">${t}: </span>` : '');
+	if (c0 === 43) {
+		if (nums && nums.seen) nums.new++;
+		const label = nums && nums.seen ? `new line ${nums.new}` : '';
+		return `<div class="diff-line diff-line--add"><span class="diff-gutter" aria-hidden="true">+</span><span class="diff-nums" aria-hidden="true"><span class="diff-lno diff-lno--old"></span><span class="diff-lno">${num(nums && nums.new)}</span></span>${sr(label)}<span class="diff-text diff-text--add">${escDiff(line.slice(1))}</span></div>`;
+	}
+	if (c0 === 45) {
+		if (nums && nums.seen) nums.old++;
+		const label = nums && nums.seen ? `old line ${nums.old}` : '';
+		return `<div class="diff-line diff-line--del"><span class="diff-gutter" aria-hidden="true">-</span><span class="diff-nums" aria-hidden="true"><span class="diff-lno diff-lno--old">${num(nums && nums.old)}</span><span class="diff-lno"></span></span>${sr(label)}<span class="diff-text diff-text--del">${escDiff(line.slice(1))}</span></div>`;
+	}
 	// Context lines keep the marker column aligned too: strip the single
 	// leading space (lines like `\ No newline` have no prefix — keep those).
 	const ctx = line.startsWith(' ') ? line.slice(1) : line;
-	return `<div class="diff-line"><span class="diff-gutter">—</span><span class="diff-gutter">—</span><span class="diff-text">${escDiff(ctx)}</span></div>`;
+	if (nums && nums.seen) {
+		nums.old++;
+		nums.new++;
+	}
+	const clabel = nums && nums.seen ? `old ${nums.old}, new ${nums.new}` : '';
+	return `<div class="diff-line"><span class="diff-gutter" aria-hidden="true"></span><span class="diff-nums" aria-hidden="true"><span class="diff-lno diff-lno--old">${num(nums && nums.old)}</span><span class="diff-lno">${num(nums && nums.new)}</span></span>${sr(clabel)}<span class="diff-text">${escDiff(ctx)}</span></div>`;
 }
 
-function renderLines(arr, from, to) {
+function renderLines(arr, from, to, isConflicted) {
 	const end = to === undefined ? arr.length : to;
+	// line numbers restart at every render (all callers start at the file
+	// head or re-render a whole file), seeded by the first @@ header.
+	const nums = { old: 0, new: 0, seen: false };
 	const out = [];
-	for (let i = from; i < end; i++) out.push(lineHtml(arr[i]));
+	for (let i = from; i < end; i++)
+		out.push(lineHtml(arr[i], nums, !!isConflicted));
 	return out.join('');
 }
 
 export function renderDiffLines(body) {
-	return renderLines(String(body).split('\n'), 0, undefined);
+	// no file/hunk context here, so numbers stay blank — honest unknown.
+	return renderLines(String(body).split('\n'), 0, undefined, false);
 }
 
 export function renderDiff(diffText, conflictedSet, opts = {}) {
 	if (typeof diffText !== 'string' || !/\S/.test(diffText))
-		return '<div class="pr-detail__diff-empty">No diff.</div>';
+		return '<div class="pr-detail__diff-empty">No diff — no file changes in this PR.</div>';
 	const maxLines = opts.maxLinesPerFile ?? MAX_DIFF_LINES_PER_FILE;
 	_pendingBodies.clear();
+	// ids restart per render so a long session never grows df-N unboundedly.
+	_fileSeq = 0;
 	// Single split + single linear scan: no per-file re-split, no body
 	// copies, no /^.../gm counting passes. A content line can never be
 	// mistaken for a boundary: hunk bodies always carry a leading +/-/ /@.
@@ -114,7 +177,12 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 	}
 	if (!files.length)
 		return `<pre class="pr-detail__diff-plain">${escDiff(diffText.slice(0, 8000))}</pre>`;
-	const out = [];
+	// one-line key above the first file: numbers, gutters, and ! are
+	// unexplained anywhere else, and first-time readers shouldn't have to
+	// already know @@ to read a diff here.
+	const out = [
+		'<div class="diff-legend">old · new line numbers · ! marks a merge conflict</div>',
+	];
 	for (const f of files) {
 		const id = 'df-' + ++_fileSeq;
 		const isConflicted = !!conflictedSet && conflictedSet.has(f.name);
@@ -122,16 +190,30 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 		let inner;
 		let more = '';
 		if (total > maxLines) {
-			inner = renderLines(f.lines, 0, maxLines);
-			_pendingBodies.set(id, f.lines);
+			inner = renderLines(f.lines, 0, maxLines, isConflicted);
+			// keep the entry after expanding: collapse re-renders from the
+			// same source, and the button swaps instead of vanishing.
+			_pendingBodies.set(id, {
+				lines: f.lines,
+				max: maxLines,
+				conflicted: isConflicted,
+			});
 			more =
-				`<div class="diff-more"><span class="meta">showing first ${maxLines} of ${total} lines</span>` +
-				`<button class="btn btn--clear" data-diff-expand="${id}">Show all ${total} lines</button></div>`;
+				`<div class="diff-more" role="status"><span class="meta" data-diff-count>showing first ${maxLines} of ${total} lines</span>` +
+				`<button class="btn btn--clear" data-diff-expand="${id}" data-diff-total="${total}" data-diff-max="${maxLines}">Show all ${total} lines</button></div>`;
 		} else {
-			inner = renderLines(f.lines, 0, undefined);
+			inner = renderLines(f.lines, 0, undefined, isConflicted);
 		}
+		// without a real URL the per-file link is a fake affordance (a span
+		// that looks actionable but is not) — omit it instead of faking it.
+		const filesLink = opts.filesUrl
+			? `<a class="mono file-link" href="${escDiff(opts.filesUrl)}" target="_blank" rel="noopener">${escDiff(opts.filesLabel || 'View')} ↗</a>`
+			: '';
+		// the more-row lives OUTSIDE the #id wrapper: toggling replaces only
+		// the <pre>, so the button survives to swap labels instead of
+		// deleting itself with the truncated body.
 		out.push(
-			`<div class="file-block${isConflicted ? ' is-conflicted' : ''}" data-diff-file="${escDiff(f.name)}"><div class="file-block-head is-open" data-toggle="${id}"><div class="queue-controls-actions"><span class="file-glyph${isConflicted ? ' is-warn' : ''}">${isConflicted ? icon('warning') : ''}</span><span class="mono file-name">${escDiff(f.name)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${f.adds} −${f.dels}</span></div><span class="mono file-link">View on GitHub</span></div><div id="${id}"><pre class="file-pre">${inner}</pre>${more}</div></div>`,
+			`<div class="file-block${isConflicted ? ' is-conflicted' : ''}" data-diff-file="${escDiff(f.name)}"><div class="file-block-head is-open" data-toggle="${id}" role="button" tabindex="0" aria-expanded="true" aria-label="Collapse file ${escDiff(f.name)}"><div class="queue-controls-actions"><span class="file-glyph${isConflicted ? ' is-warn' : ''}">${isConflicted ? icon('warning') : ''}</span><span class="mono file-name">${escDiff(f.name)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${f.adds} −${f.dels}</span></div>${filesLink}</div><div id="${id}"><pre class="file-pre">${inner}</pre></div>${more}</div>`,
 		);
 	}
 	return out.join('');
@@ -161,18 +243,28 @@ export function countDiffStats(diffText) {
 }
 
 // Full lines HTML for a truncated file (used by the show-all button);
-// returns null when the file is unknown or already expanded.
+// stays available so the button can swap to collapse (idempotent — repeat
+// calls return the same body). Returns null when the file is unknown.
 export function expandDiffFile(fileId) {
-	const arr = _pendingBodies.get(fileId);
-	if (!arr) return null;
-	_pendingBodies.delete(fileId);
-	return renderLines(arr, 0, undefined);
+	const entry = _pendingBodies.get(fileId);
+	if (!entry) return null;
+	return renderLines(entry.lines, 0, undefined, entry.conflicted);
+}
+
+// First-N-lines HTML for a truncated file (used by the show-fewer button);
+// null when the file is unknown (never truncated or already gone).
+export function collapseDiffFile(fileId) {
+	const entry = _pendingBodies.get(fileId);
+	if (!entry) return null;
+	return renderLines(entry.lines, 0, entry.max, entry.conflicted);
 }
 
 // Patch conflict badges onto an already-rendered diff (two-phase paint:
 // the diff renders the moment it arrives; badges follow when /conflicts
-// resolves). Mirrors the is-conflicted markup in renderDiff. Returns the
-// number of files marked.
+// resolves). Mirrors the is-conflicted markup in renderDiff. Late arrivals
+// also repaint the marker rows themselves — a header promising conflicted
+// while the body stays plain is the failure mode this exists to kill.
+// Returns the number of files marked.
 export function markConflictedFiles(container, conflictedSet) {
 	if (!container || !conflictedSet || !conflictedSet.size) return 0;
 	let marked = 0;
@@ -180,8 +272,10 @@ export function markConflictedFiles(container, conflictedSet) {
 	for (const block of blocks) {
 		const name = block.dataset && block.dataset.diffFile;
 		if (!name || !conflictedSet.has(name)) continue;
-		if (block.classList.contains('is-conflicted')) continue;
-		block.classList.add('is-conflicted');
+		if (!block.classList.contains('is-conflicted')) {
+			block.classList.add('is-conflicted');
+			marked++;
+		}
 		const glyph = block.querySelector('.file-glyph');
 		if (glyph) {
 			glyph.classList.add('is-warn');
@@ -194,7 +288,17 @@ export function markConflictedFiles(container, conflictedSet) {
 				' <span class="mini-flag mini-flag--err">conflicted</span>',
 			);
 		}
-		marked++;
+		// repaint plain add/del/context rows whose text is a conflict marker
+		// (rendered before the set arrived) into conflict rows — same builder
+		// as the render path, so late paint matches first paint exactly.
+		for (const row of block.querySelectorAll('.diff-line')) {
+			if (row.classList.contains('diff-line--conflict')) continue;
+			const t = row.querySelector('.diff-text');
+			if (!t || !CONFLICT_RE.test(t.textContent)) continue;
+			const tpl = document.createElement('template');
+			tpl.innerHTML = conflictRowHtml(t.textContent);
+			row.replaceWith(tpl.content);
+		}
 	}
 	return marked;
 }
