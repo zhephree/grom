@@ -2113,6 +2113,7 @@ function bindDiffWrapToggle() {
 		document
 			.getElementById('diffWrap')
 			?.classList.toggle('is-nowrap', mode === 'nowrap');
+		syncNowrapTabindex();
 	});
 }
 
@@ -2129,6 +2130,31 @@ function diffFilesOpts(repo, prNum) {
 	} catch {
 		return {};
 	}
+}
+
+// Sideways-scroll containers are mouse-only by default: in nowrap mode each
+// .file-pre gets a tab stop + label so keyboard readers can enter the
+// scrolled region; in wrap mode they come back off (no point tabbing
+// through N unfocusable-at-rest blocks). Runs after every diff render and
+// on every Wrap flip.
+export function syncNowrapTabindex() {
+	const wrap = document.getElementById('diffWrap');
+	if (!wrap) return;
+	const nowrap = wrap.classList.contains('is-nowrap');
+	wrap.querySelectorAll('.file-pre').forEach((pre) => {
+		if (nowrap) {
+			pre.setAttribute('tabindex', '0');
+			const block = pre.closest('.file-block');
+			const name = (block && block.dataset.diffFile) || 'diff';
+			pre.setAttribute(
+				'aria-label',
+				`Diff lines for ${name}, sideways scroll`,
+			);
+		} else {
+			pre.removeAttribute('tabindex');
+			pre.removeAttribute('aria-label');
+		}
+	});
 }
 
 // Delegated once: expand/collapse buttons come and go with re-renders (and
@@ -2196,6 +2222,7 @@ export function bindDiffToggles() {
 				count.textContent = `showing all ${b.dataset.diffTotal} lines`;
 			b.textContent = 'Show fewer';
 			b.dataset.diffCollapse = id;
+			b.setAttribute('aria-expanded', 'true');
 			delete b.dataset.diffExpand;
 			b.focus();
 		} else if (b.dataset.diffCollapse) {
@@ -2210,10 +2237,12 @@ export function bindDiffToggles() {
 				count.textContent = `showing first ${b.dataset.diffMax} of ${b.dataset.diffTotal} lines`;
 			b.textContent = `Show all ${b.dataset.diffTotal} lines`;
 			b.dataset.diffExpand = id;
+			b.setAttribute('aria-expanded', 'false');
 			delete b.dataset.diffCollapse;
 			b.focus();
 		}
 	});
+	syncNowrapTabindex();
 }
 
 export function openMergeModal(repo, pr, bugId) {

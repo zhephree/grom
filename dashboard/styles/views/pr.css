@@ -1207,7 +1207,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	border: 1px solid var(--border-default);
 	border-radius: var(--radius-pill);
 	padding: 2px 7px;
-	font-family: 'JetBrains Mono';
+	font-family: 'JetBrains Mono', monospace;
 	font-size: 11px;
 	color: var(--text-muted);
 }

@@ -25,15 +25,25 @@ export function escDiff(s) {
 // counts always reflect the full file.
 export const MAX_DIFF_LINES_PER_FILE = 500;
 
-// fileId -> full line array for truncated files (cleared per renderDiff so
-// a re-render never resurrects bodies for DOM that no longer exists).
+// fileId -> { lines, max, conflicted } for truncated files (cleared per
+// renderDiff so a re-render never resurrects bodies for DOM that no longer
+// exists). A conflict set arriving after expand is still covered: the late
+// patch rescans the live DOM instead of reading this map.
 const _pendingBodies = new Map();
 let _fileSeq = 0;
 
 // One conflict row builder shared by the render path and the late-patch
-// path (markConflictedFiles) so both paint byte-identical rows.
-export function conflictRowHtml(text) {
-	return `<div class="diff-line diff-line--conflict"><span class="diff-gutter" aria-hidden="true">!</span><span class="sr-only">conflict marker: </span><span class="diff-text">${escDiff(text)}</span></div>`;
+// path (markConflictedFiles) so both paint byte-identical rows. nums is
+// {old, new} line-number strings ('' when unknown) — the must-not-miss
+// rows stay located instead of going blank where numbers matter most.
+export function conflictRowHtml(text, nums) {
+	const o = (nums && nums.old) || '';
+	const n = (nums && nums.new) || '';
+	const parts = [];
+	if (o) parts.push(`old ${o}`);
+	if (n) parts.push(`new ${n}`);
+	const where = parts.length ? `, ${parts.join(', ')}` : '';
+	return `<div class="diff-line diff-line--conflict"><span class="diff-gutter" aria-hidden="true">!</span><span class="diff-nums" aria-hidden="true"><span class="diff-lno diff-lno--old">${o}</span><span class="diff-lno">${n}</span></span><span class="sr-only">conflict marker${where}: </span><span class="diff-text">${escDiff(text)}</span></div>`;
 }
 
 function fileNameFromHeader(header) {
@@ -88,7 +98,13 @@ function lineHtml(line, nums, isConflicted) {
 				nums.new++;
 			}
 		}
-		return conflictRowHtml(stripped);
+		// numbers follow the row's prefix class like ordinary rows: an
+		// added marker has no old line, a deleted one no new line.
+		const seen = !!(nums && nums.seen);
+		return conflictRowHtml(stripped, {
+			old: seen && c0 !== 43 ? String(nums.old) : '',
+			new: seen && c0 !== 45 ? String(nums.new) : '',
+		});
 	}
 	const num = (v) => (nums && nums.seen ? String(v) : '');
 	const sr = (t) => (t ? `<span class="sr-only">${t}: </span>` : '');
@@ -175,13 +191,16 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 			if (!line.startsWith('---')) cur.dels++;
 		}
 	}
-	if (!files.length)
-		return `<pre class="pr-detail__diff-plain">${escDiff(diffText.slice(0, 8000))}</pre>`;
+	// NOTE: `files` is never empty here — any non-blank input line starts a
+	// file block (the preamble skip), and blank-only input returns early
+	// above. There is intentionally no plain-text fallback: an unreachable
+	// branch with a silent 8000-char slice is worse than none.
 	// one-line key above the first file: numbers, gutters, and ! are
 	// unexplained anywhere else, and first-time readers shouldn't have to
-	// already know @@ to read a diff here.
+	// already know @@ to read a diff here. (deliberately column-agnostic:
+	// on phones only the new number shows.)
 	const out = [
-		'<div class="diff-legend">old · new line numbers · ! marks a merge conflict</div>',
+		'<div class="diff-legend">line numbers · ! marks a merge conflict</div>',
 	];
 	for (const f of files) {
 		const id = 'df-' + ++_fileSeq;
@@ -200,14 +219,16 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 			});
 			more =
 				`<div class="diff-more" role="status"><span class="meta" data-diff-count>showing first ${maxLines} of ${total} lines</span>` +
-				`<button class="btn btn--clear" data-diff-expand="${id}" data-diff-total="${total}" data-diff-max="${maxLines}">Show all ${total} lines</button></div>`;
+				`<button class="btn btn--clear" data-diff-expand="${id}" data-diff-total="${total}" data-diff-max="${maxLines}" aria-expanded="false">Show all ${total} lines</button></div>`;
 		} else {
 			inner = renderLines(f.lines, 0, undefined, isConflicted);
 		}
 		// without a real URL the per-file link is a fake affordance (a span
 		// that looks actionable but is not) — omit it instead of faking it.
+		// the aria-label names the file: N files render N otherwise identical
+		// "View on …" links, indistinguishable in a screen-reader link list.
 		const filesLink = opts.filesUrl
-			? `<a class="mono file-link" href="${escDiff(opts.filesUrl)}" target="_blank" rel="noopener">${escDiff(opts.filesLabel || 'View')} ↗</a>`
+			? `<a class="mono file-link" href="${escDiff(opts.filesUrl)}" target="_blank" rel="noopener" aria-label="${escDiff(opts.filesLabel || 'View')} ${escDiff(f.name)} ↗">${escDiff(opts.filesLabel || 'View')} ↗</a>`
 			: '';
 		// the more-row lives OUTSIDE the #id wrapper: toggling replaces only
 		// the <pre>, so the button survives to swap labels instead of
@@ -289,14 +310,19 @@ export function markConflictedFiles(container, conflictedSet) {
 			);
 		}
 		// repaint plain add/del/context rows whose text is a conflict marker
-		// (rendered before the set arrived) into conflict rows — same builder
-		// as the render path, so late paint matches first paint exactly.
+		// (rendered before the set arrived) into conflict rows — same shared
+		// builder, and the row keeps whatever numbers it already had.
 		for (const row of block.querySelectorAll('.diff-line')) {
 			if (row.classList.contains('diff-line--conflict')) continue;
 			const t = row.querySelector('.diff-text');
 			if (!t || !CONFLICT_RE.test(t.textContent)) continue;
+			const oldEl = row.querySelector('.diff-lno--old');
+			const newEl = row.querySelector('.diff-lno:not(.diff-lno--old)');
 			const tpl = document.createElement('template');
-			tpl.innerHTML = conflictRowHtml(t.textContent);
+			tpl.innerHTML = conflictRowHtml(t.textContent, {
+				old: oldEl?.textContent || '',
+				new: newEl?.textContent || '',
+			});
 			row.replaceWith(tpl.content);
 		}
 	}

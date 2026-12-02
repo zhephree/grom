@@ -188,7 +188,7 @@ describe('dashboard diff renderer', () => {
 		const html = renderDiff(body, new Set(['f']));
 		assert.ok(
 			html.includes(
-				'<span class="sr-only">conflict marker: </span>',
+				'<span class="sr-only">conflict marker, new 1: </span>',
 			),
 		);
 	});
@@ -208,7 +208,7 @@ describe('dashboard diff renderer', () => {
 		assert.ok(html.includes('aria-label="Collapse file src/foo.js"'));
 		assert.ok(
 			html.includes(
-				'<div class="diff-legend">old · new line numbers · ! marks a merge conflict</div>',
+				'<div class="diff-legend">line numbers · ! marks a merge conflict</div>',
 			),
 		);
 	});
@@ -221,7 +221,32 @@ describe('dashboard diff renderer', () => {
 			withUrl,
 			/<a class="mono file-link" href="https:\/\/github\.com\/o\/r\/pull\/1\/files"/,
 		);
+		assert.ok(
+			withUrl.includes(
+				'aria-label="View on GitHub src/foo.js ↗"',
+			),
+		);
 		assert.ok(!renderDiff(SMALL).includes('file-link'));
+	});
+
+	it('plain text renders as a file — no silent truncation path', () => {
+		// the old pr-detail__diff-plain slice is gone by design: every
+		// non-blank input becomes a file block, so there is no branch left
+		// that could silently cut output. (the first line names the file.)
+		const html = renderDiff('some title\njust some text');
+		assert.ok(!html.includes('pr-detail__diff-plain'));
+		assert.match(html, /just some text/);
+	});
+
+	it('show-all button exposes its expanded state', () => {
+		const n = MAX_DIFF_LINES_PER_FILE + 2;
+		let body = `diff --git a/big.js b/big.js
+--- a/big.js
++++ b/big.js
+@@ -1 +1 @@`;
+		for (let i = 0; i < n; i++) body += `\n context ${i}`;
+		const html = renderDiff(body);
+		assert.ok(html.includes('aria-expanded="false"'));
 	});
 
 	it('quoted paths with spaces name the file instead of mangling it', () => {
@@ -245,11 +270,17 @@ describe('dashboard diff renderer', () => {
 				contains: (c) => set.has(c),
 			};
 		};
-		const fakeRow = (classes, text) => {
+		const fakeRow = (classes, text, oldNum, newNum) => {
 			const row = {
 				classList: fakeClassList(classes),
-				querySelector: (sel) =>
-					sel === '.diff-text' ? { textContent: text } : null,
+				querySelector: (sel) => {
+					if (sel === '.diff-text') return { textContent: text };
+					if (sel === '.diff-lno--old')
+						return oldNum ? { textContent: oldNum } : null;
+					if (sel === '.diff-lno:not(.diff-lno--old)')
+						return newNum ? { textContent: newNum } : null;
+					return null;
+				},
 				_replaced: null,
 				replaceWith: (node) => {
 					row._replaced = node;
@@ -293,9 +324,14 @@ describe('dashboard diff renderer', () => {
 		};
 		try {
 			const rows = [
-				fakeRow(['diff-line', 'diff-line--add'], '<<<<<<< HEAD'),
-				fakeRow(['diff-line'], 'context'),
-				fakeRow(['diff-line', 'diff-line--del'], 'removed'),
+				fakeRow(
+					['diff-line', 'diff-line--add'],
+					'<<<<<<< HEAD',
+					'',
+					'14',
+				),
+				fakeRow(['diff-line'], 'context', '1', '1'),
+				fakeRow(['diff-line', 'diff-line--del'], 'removed', '2', ''),
 			];
 			const other = fakeBlock(
 				'other.js',
@@ -315,6 +351,17 @@ describe('dashboard diff renderer', () => {
 			assert.ok(
 				rows[0]._replaced._html.includes(
 					'&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD',
+				),
+			);
+			// numbers ride along into the repainted row
+			assert.ok(
+				rows[0]._replaced._html.includes(
+					'<span class="diff-lno diff-lno--old"></span><span class="diff-lno">14</span>',
+				),
+			);
+			assert.ok(
+				rows[0]._replaced._html.includes(
+					'conflict marker, new 14: ',
 				),
 			);
 			assert.equal(rows[1]._replaced, null);
@@ -363,5 +410,33 @@ describe('dashboard diff styles', () => {
 	it('empty gutters carry no dashes, no dead rules remain', () => {
 		assert.ok(!DIFF_CSS.includes('diff-gutter--blank'));
 		assert.ok(!DIFF_CSS.includes('diff-gutter + .diff-gutter'));
+	});
+
+	it('nowrap scroll regions are keyboard-reachable with a visible ring', () => {
+		assert.ok(
+			DIFF_CSS.includes('.diff-wrap.is-nowrap .file-pre:focus-visible'),
+		);
+		assert.ok(DIFF_CSS.includes('outline-offset: -2px'));
+	});
+});
+
+describe('dashboard diff wrap wiring (static pins — no DOM here)', () => {
+	const PR = fs.readFileSync(
+		path.join(__dirname, '..', 'dashboard/js/pr-detail.js'),
+		'utf8',
+	);
+
+	it('nowrap tabindex syncs on every render and every flip', () => {
+		assert.ok(PR.includes('syncNowrapTabindex'));
+		assert.ok(PR.includes('tabindex', PR.indexOf('syncNowrapTabindex')));
+		const bindCall = PR.indexOf('syncNowrapTabindex();');
+		assert.ok(bindCall !== -1);
+		// called from bindDiffToggles (post-render) and the wrap switch
+		assert.ok(PR.indexOf('syncNowrapTabindex();', bindCall + 1) !== -1);
+	});
+
+	it('expand/collapse swap announces its state', () => {
+		assert.ok(PR.includes("b.setAttribute('aria-expanded', 'true')"));
+		assert.ok(PR.includes("b.setAttribute('aria-expanded', 'false')"));
 	});
 });

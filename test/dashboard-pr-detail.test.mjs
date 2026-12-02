@@ -400,3 +400,23 @@ describe('dashboard pr detail round-5 follow-ups', () => {
 		assert.ok(card.includes("is-dim"));
 	});
 });
+
+describe('dashboard pr detail rail stacks full-width', () => {
+	// row mode pins align-self:flex-start for the sticky rail; without a
+	// stretch override the column-mode rail shrinks to content width and
+	// huddles left with a dead void beside it (tablet widths).
+	const __layout = fs.readFileSync(
+		path.join(__dirname, '..', 'dashboard/styles/layout.css'),
+		'utf8',
+	);
+	const __utilities = fs.readFileSync(
+		path.join(__dirname, '..', 'dashboard/styles/utilities.css'),
+		'utf8',
+	);
+
+	it('column-mode rail stretches instead of hugging content', () => {
+		assert.ok(__layout.includes('.right-rail'));
+		assert.ok(__utilities.includes('.right-rail'));
+		assert.ok(__utilities.includes('align-self: stretch'));
+	});
+});

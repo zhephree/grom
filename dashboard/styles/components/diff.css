@@ -157,6 +157,14 @@
 	}
 }
 
+/* keyboard users must reach sideways content in nowrap mode: the scroll
+   container is focusable (tabindex set by syncNowrapTabindex) with the
+   global 2px signal-blue ring, inset so it never grows the scrolled width. */
+.diff-wrap.is-nowrap .file-pre:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: -2px;
+}
+
 .diff-wrap.is-nowrap .file-pre {
 	overflow-x: auto;
 }
