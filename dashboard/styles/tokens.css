@@ -853,7 +853,6 @@
 :root[data-theme='dark'] .config__field-error,
 :root[data-theme='dark'] .strip-next-prio,
 :root[data-theme='dark'] .strip-ci-item--fail,
-:root[data-theme='dark'] .file-block.is-conflicted .file-glyph,
 :root[data-theme='dark'] .pr-detail__conflict-dot,
 :root[data-theme='dark'] .attach-thumb__remove:hover {
 	color: var(--red-400);

@@ -1104,18 +1104,35 @@ the white-button hover (light bg, dark text) in both themes. */
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
+	row-gap: 8px;
 	padding: 10px 18px;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
+	/* sticky so the triage controls stay reachable down a long diff.
+	   top tracks the sticky topbar via --header-height; z stays under
+	   the topbar (20) and the floating task bar (15). */
+	position: sticky;
+	top: var(--header-height, 0px);
+	z-index: 10;
+}
+/* the left action group wraps internally too — without this the counts
+   and buttons squeeze the Wrap switch off the card on narrow screens
+   while the head itself already wrapped. */
+.diff-head .queue-controls-actions {
+	flex-wrap: wrap;
+	row-gap: 6px;
 }
 /* diff lives in a card like Description/Conversation — the card carries the
-   spacing, so the head is just a header (same pattern as .pr-detail__desc-head) */
+   spacing, so the head is just a header (same pattern as .pr-detail__desc-head).
+   overflow:clip (not hidden) keeps the rounded corners while letting the
+   sticky diff head track viewport scroll — hidden would cage it to the card. */
 .diff-card {
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
 	border-radius: var(--box-border-radius, 12px);
 	margin: 0 20px;
-	overflow: hidden;
+	overflow: clip;
 }
 .diff-card.is-spaced {
 	margin-top: 16px;
@@ -1125,6 +1142,43 @@ the white-button hover (light bg, dark text) in both themes. */
 	align-items: center;
 	gap: 8px;
 	flex-shrink: 0;
+}
+/* conflict triage travels as a unit: chip + prev + next wrap together so
+   the buttons never detach from the count they act on (390px phones wrap
+   the head into staggered lines without this). */
+.diff-conflict-cluster {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+/* file index: one chip per file, churn-sorted, for the N-file triage the
+   head counts can't answer. hidden under two files; class selector only
+   so the global .is-hidden utility (loaded later) always wins the tie. */
+.diff-file-index {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 8px 14px;
+	border-bottom: 1px solid var(--border-default);
+	background: var(--surface-background);
+}
+.diff-file-chip {
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 11px;
+	padding: 2px 7px;
+	gap: 6px;
+}
+.diff-file-chip-counts {
+	color: var(--text-muted);
+}
+.diff-file-chip.is-conflicted {
+	background: var(--red-50);
+	border-color: var(--red-200);
+	color: var(--red-800);
+}
+.diff-file-chip.is-conflicted .diff-file-chip-counts {
+	color: var(--red-800);
 }
 .btn--tab {
 	padding: 6px 10px;
@@ -1148,9 +1202,8 @@ the white-button hover (light bg, dark text) in both themes. */
 .file-block {
 	border-bottom: 1px solid var(--border-default);
 }
-.file-block.is-conflicted {
-	border-left: 3px solid var(--red-600);
-}
+/* conflicted blocks signal once (wash + flag text), not four times — the
+   red border used to shout over the hunk structure it annotates. */
 .file-block-head {
 	display: flex;
 	align-items: center;
@@ -1159,7 +1212,27 @@ the white-button hover (light bg, dark text) in both themes. */
 	justify-content: space-between;
 	padding: 10px 14px;
 	background: var(--surface-background);
+}
+/* the head toggle is a native button: strip the browser chrome so it reads
+   as the row it is (same pattern as button.ctrl-pill--btn in layout.css),
+   keep the pointer + ring so it stays discoverable and focused. */
+.file-block-head-toggle {
+	background: none;
+	border: 0;
+	padding: 0;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	text-align: left;
 	cursor: pointer;
+	display: flex;
+	align-items: center;
+	flex: 1;
+	min-width: 0;
+}
+.file-block-head-toggle:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: -2px;
 }
 .file-block.is-conflicted .file-block-head {
 	background: var(--red-50);
@@ -1176,16 +1249,6 @@ the white-button hover (light bg, dark text) in both themes. */
 }
 .file-block-head.is-open .file-glyph {
 	transform: rotate(0);
-}
-.file-glyph.is-warn {
-	width: auto;
-	height: auto;
-	background: none;
-	transform: none;
-	font-size: 10px;
-}
-.file-block.is-conflicted .file-glyph {
-	color: var(--red-600);
 }
 @media (prefers-reduced-motion: reduce) {
 	.file-glyph {

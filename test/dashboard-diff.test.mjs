@@ -7,11 +7,13 @@ import {
 	renderDiff,
 	renderDiffLines,
 	expandDiffFile,
+	expandDiffFilePartial,
 	collapseDiffFile,
 	conflictRowHtml,
 	markConflictedFiles,
 	countDiffStats,
 	MAX_DIFF_LINES_PER_FILE,
+	EXPAND_STEP_LINES,
 } from '../dashboard/js/diff.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +23,14 @@ const DIFF_CSS = fs.readFileSync(
 );
 const TOKENS = fs.readFileSync(
 	path.join(__dirname, '..', 'dashboard/styles/tokens.css'),
+	'utf8',
+);
+const QUEUE_CSS = fs.readFileSync(
+	path.join(__dirname, '..', 'dashboard/styles/views/queue.css'),
+	'utf8',
+);
+const PR_CSS = fs.readFileSync(
+	path.join(__dirname, '..', 'dashboard/styles/views/pr.css'),
 	'utf8',
 );
 
@@ -74,7 +84,7 @@ describe('dashboard diff renderer', () => {
 			['\n' + SMALL, 1, '+2 −1'],
 		]) {
 			const html = renderDiff(diff);
-			assert.equal(html.match(/file-block-head/g).length, files);
+			assert.equal(html.match(/file-block-head /g).length, files);
 			assert.match(html, new RegExp(counts.replace('+', '\\+').replace('−', '−')));
 		}
 	});
@@ -83,8 +93,36 @@ describe('dashboard diff renderer', () => {
 		const html = renderDiff(SMALL, new Set(['src/foo.js']));
 		assert.match(html, /is-conflicted/);
 		assert.match(html, /conflicted/);
+		// wash + flag text only: chevron and border stay out of it
+		assert.ok(!html.includes('is-warn'));
 		const plain = renderDiff(SMALL, new Set(['other.js']));
 		assert.ok(!plain.includes('is-conflicted'));
+	});
+
+	it('huge files expand in steps past the step threshold', () => {
+		assert.equal(EXPAND_STEP_LINES, 1000);
+		const n = EXPAND_STEP_LINES + 500;
+		const headerLines = 3; // ---, +++, @@
+		let body = `diff --git a/big.js b/big.js
+--- a/big.js
++++ b/big.js
+@@ -1 +1 @@`;
+		for (let i = 0; i < n; i++) body += `\n context ${i}`;
+		const total = n + headerLines;
+		const html = renderDiff(body);
+		const id = html.match(/data-diff-expand="([^"]+)"/)[1];
+		// first stop is the step, not the full body
+		const part = expandDiffFilePartial(id, EXPAND_STEP_LINES);
+		assert.equal(
+			part.match(/<div class="diff-line/g).length,
+			EXPAND_STEP_LINES,
+		);
+		assert.ok(part.includes('context 0'));
+		assert.ok(!part.includes(`context ${n - 1}`));
+		// full body still available for the second step
+		const full = expandDiffFile(id);
+		assert.equal(full.match(/<div class="diff-line/g).length, total);
+		assert.equal(expandDiffFilePartial('df-nope', 10), null);
 	});
 
 	it('huge files truncate with full counts and expand/collapse on demand', () => {
@@ -200,17 +238,105 @@ describe('dashboard diff renderer', () => {
 		assert.ok(row.includes('conflict marker'));
 	});
 
-	it('file heads are keyboard-operable with a legend above them', () => {
+	it('file heads are native buttons with a legend above them', () => {
 		const html = renderDiff(SMALL);
-		assert.ok(html.includes('role="button"'));
-		assert.ok(html.includes('tabindex="0"'));
+		assert.ok(
+			html.includes('<button class="file-block-head-toggle"'),
+		);
 		assert.ok(html.includes('aria-expanded="true"'));
-		assert.ok(html.includes('aria-label="Collapse file src/foo.js"'));
+		assert.ok(html.includes('aria-label="Collapse file src/foo.js,'));
+		// no custom controls: the toggle is a button, the link its sibling
+		assert.ok(!html.includes('role="button"'));
+		assert.ok(!html.includes('tabindex='));
 		assert.ok(
 			html.includes(
 				'<div class="diff-legend">line numbers · ! marks a merge conflict</div>',
 			),
 		);
+	});
+
+	it('file heads name their counts in the accessible label', () => {
+		const html = renderDiff(SMALL);
+		assert.ok(
+			html.includes(
+				'aria-label="Collapse file src/foo.js, +2 −1"',
+			),
+		);
+	});
+
+	it('shifted context rows are flagged for the phone stylesheet', () => {
+		const body = `diff --git a/f b/f
+--- a/f
++++ b/f
+@@ -1,2 +1,3 @@
+ same
++added
+ same2`;
+		const html = renderDiff(body);
+		assert.ok(html.includes('diff-line--shifted'));
+		// unshifted rows stay unflagged
+		assert.ok(!renderDiff(SMALL).includes('diff-line--shifted'));
+	});
+
+	it('context rows are well-formed elements, not split attributes', () => {
+		// regression: a missing quote once fused the class attribute into
+		// the row markup (includes() can't see malformed HTML — exact
+		// open tags can).
+		const html = renderDiff(SMALL);
+		assert.ok(html.includes('<div class="diff-line"><span'));
+		const shifted = renderDiff(
+			`diff --git a/f b/f
+--- a/f
++++ b/f
+@@ -1,2 +1,3 @@
+ same
++added
+ same2`,
+		);
+		assert.ok(
+			shifted.includes('<div class="diff-line diff-line--shifted"><span'),
+		);
+	});
+
+	it('hunk rows read as plain english, raw header kept in title', () => {
+		const html = renderDiff(SMALL);
+		// @@ -1,3 +1,4 @@ context <tag>: same start, counts differ
+		assert.ok(
+			html.includes(
+				'Changed lines 1–4 (was lines 1–3) · context &lt;tag&gt;',
+			),
+		);
+		assert.ok(
+			html.includes(
+				'title="@@ -1,3 +1,4 @@ context &lt;tag&gt;"',
+			),
+		);
+		// no raw @@ leaks into visible text
+		assert.ok(!html.includes('>-1,3 +1,4 @@'));
+		// singular, new-file, removed-file, and shifted ranges
+		const solo = renderDiffLines('@@ -1 +1 @@');
+		assert.ok(solo.includes('Changed line 1'));
+		const added = renderDiffLines('@@ -1,0 +1,3 @@');
+		assert.ok(added.includes('New lines 1–3'));
+		const cut = renderDiffLines('@@ -5,2 +5,0 @@');
+		assert.ok(cut.includes('Removed lines 5–6'));
+		const moved = renderDiffLines('@@ -178,7 +180,7 @@ describe(x)');
+		assert.ok(
+			moved.includes(
+				'Changed lines 180–186 (was lines 178–184) · describe(x)',
+			),
+		);
+		// malformed @@ stays verbatim with no invented range
+		const bare = renderDiffLines('@@ broken\n context');
+		assert.ok(bare.includes('@@ broken'));
+		assert.ok(!bare.includes('Changed'));
+		assert.ok(!bare.includes('title='));
+		// the raw header rides along for screen readers on conflicted
+		// files only — title alone is hover-only, but doubling every hunk
+		// is verbosity where numbers don't decide the fix
+		const flaggedHtml = renderDiff(SMALL, new Set(['src/foo.js']));
+		assert.ok(flaggedHtml.includes('Raw header: @@ -1,3 +1,4 @@'));
+		assert.ok(!html.includes('Raw header'));
 	});
 	it('file link is a real anchor when given a URL, absent otherwise', () => {
 		const withUrl = renderDiff(SMALL, null, {
@@ -223,9 +349,11 @@ describe('dashboard diff renderer', () => {
 		);
 		assert.ok(
 			withUrl.includes(
-				'aria-label="View on GitHub src/foo.js ↗"',
+				'aria-label="src/foo.js — View on GitHub"',
 			),
 		);
+		// the arrow is visual only — screen readers hear the filename first
+		assert.ok(withUrl.includes('<span aria-hidden="true">↗</span>'));
 		assert.ok(!renderDiff(SMALL).includes('file-link'));
 	});
 
@@ -332,6 +460,14 @@ describe('dashboard diff renderer', () => {
 				),
 				fakeRow(['diff-line'], 'context', '1', '1'),
 				fakeRow(['diff-line', 'diff-line--del'], 'removed', '2', ''),
+				// special chars ride the same builder — the late patch
+				// reads decoded textContent and must re-escape on rebuild
+				fakeRow(
+					['diff-line', 'diff-line--add'],
+					'<<<<<<< HEAD & <tag>',
+					'',
+					'15',
+				),
 			];
 			const other = fakeBlock(
 				'other.js',
@@ -366,6 +502,17 @@ describe('dashboard diff renderer', () => {
 			);
 			assert.equal(rows[1]._replaced, null);
 			assert.equal(rows[2]._replaced, null);
+			// the special-chars row repainted with entities intact
+			assert.ok(
+				rows[3]._replaced._html.includes(
+					'&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD &amp; &lt;tag&gt;',
+				),
+			);
+			assert.ok(
+				rows[3]._replaced._html.includes(
+					'conflict marker, new 15: ',
+				),
+			);
 			// second pass is a no-op for already-flagged files
 			assert.equal(
 				markConflictedFiles(container, new Set(['f.js'])),
@@ -402,6 +549,17 @@ describe('dashboard diff styles', () => {
 		assert.ok(DIFF_CSS.includes('@media (max-width: 640px)'));
 	});
 
+	it('phone keeps both numbers on shifted context rows', () => {
+		// the hunk's (was …) names the old range — the row must too
+		assert.ok(
+			DIFF_CSS.includes('.diff-line--shifted .diff-lno--old'),
+		);
+	});
+
+	it('shifted rows read deeper on desktop, not just phones', () => {
+		assert.ok(DIFF_CSS.includes('.diff-line--shifted .diff-lno {'));
+	});
+
 	it('conflict rows keep a signal under forced-colors', () => {
 		assert.ok(DIFF_CSS.includes('@media (forced-colors: active)'));
 		assert.ok(DIFF_CSS.includes('border-left: 3px solid Mark'));
@@ -418,6 +576,40 @@ describe('dashboard diff styles', () => {
 		);
 		assert.ok(DIFF_CSS.includes('outline-offset: -2px'));
 	});
+
+	it('conflict signal is wash plus flag only', () => {
+		assert.ok(!PR_CSS.includes('.file-glyph.is-warn'));
+		assert.ok(
+			!PR_CSS.includes('.file-block.is-conflicted {\n\tborder-left'),
+		);
+		assert.ok(PR_CSS.includes('.file-block-head-toggle:focus-visible'));
+	});
+
+	it('file index chips ride tokens', () => {
+		assert.ok(PR_CSS.includes('.diff-file-index {'));
+		assert.ok(PR_CSS.includes('.diff-file-chip.is-conflicted'));
+		assert.ok(PR_CSS.includes('var(--red-50)'));
+	});
+
+	it('hunk and meta rows keep the mono face', () => {
+		// code-ish rows in the proportional UI face was accidental
+		// inheritance, not a chosen exception to the Mono Rule.
+		for (const sel of ['.diff-line--hunk {', '.diff-line--meta {']) {
+			const at = DIFF_CSS.indexOf(sel);
+			assert.ok(at !== -1);
+			assert.ok(
+				DIFF_CSS.slice(at, at + 400).includes(
+					"'JetBrains Mono', monospace",
+				),
+			);
+		}
+	});
+
+	it('sr-only is defined in a loaded stylesheet', () => {
+		// diff.js leans on .sr-only in five places; the class itself lives
+		// in the queue view stylesheet, loaded on every dashboard page.
+		assert.ok(QUEUE_CSS.includes('.sr-only {'));
+	});
 });
 
 describe('dashboard diff wrap wiring (static pins — no DOM here)', () => {
@@ -433,10 +625,188 @@ describe('dashboard diff wrap wiring (static pins — no DOM here)', () => {
 		assert.ok(bindCall !== -1);
 		// called from bindDiffToggles (post-render) and the wrap switch
 		assert.ok(PR.indexOf('syncNowrapTabindex();', bindCall + 1) !== -1);
+		// ...and after every expand/collapse swap, whose fresh <pre>
+		// otherwise drops the tab stop until the next flip
+		assert.ok(
+			PR.indexOf('syncNowrapTabindex();', bindCall + 2) !== -1,
+		);
 	});
 
 	it('expand/collapse swap announces its state', () => {
 		assert.ok(PR.includes("b.setAttribute('aria-expanded', 'true')"));
 		assert.ok(PR.includes("b.setAttribute('aria-expanded', 'false')"));
+	});
+
+	it('conflict roll-up chip and jump live in the diff head', () => {
+		assert.ok(PR.includes('id="diffConflictCount"'));
+		// same box as the file/add/del pills beside it — not the mini flag
+		assert.ok(
+			PR.includes('pr__pill--danger is-hidden" id="diffConflictCount"'),
+		);
+		assert.ok(!PR.includes('mini-flag" id="diffConflictCount"'));
+		assert.ok(PR.includes('id="diffConflictJump"'));
+		assert.ok(PR.includes('Next conflict'));
+		assert.ok(PR.includes('updateDiffConflictCount'));
+		assert.ok(PR.includes('jumpToNextConflict'));
+		// late repaints announce through the head live region
+		assert.ok(PR.includes('id="diffConflictLive"'));
+		assert.ok(PR.includes('marked conflicted'));
+		// every jump announces its position — no blind cycling
+		assert.ok(PR.includes('of ${blocks.length}'));
+		// jumping opens collapsed blocks and lands focus on the head
+		assert.ok(PR.includes('scrollIntoView'));
+		assert.ok(PR.includes("head.focus({ preventScroll: true })"));
+	});
+
+	it('file heads use the native button path', () => {
+		// the toggle class itself is pinned on the rendered html above;
+		// here: the controller reads state off the head and stands its
+		// manual keydown down for native buttons
+		assert.ok(PR.includes("closest('.file-block-head')"));// native buttons bring their own Enter/Space — the manual keydown
+		// stands down for them instead of double-firing
+		assert.ok(PR.includes("h.tagName === 'BUTTON'"));
+	});
+
+	it('head buttons rebind after re-renders replace them', () => {
+		// the bound-checks must sit before the once-guard: a refresh
+		// replaces the head nodes, and buttons bound only on first paint
+		// go dead silently (caught live: Expand all ignored clicks).
+		const guard = PR.indexOf('if (_diffToggleDelegated) {');
+		assert.ok(guard !== -1);
+		for (const id of [
+			"getElementById('diffConflictJump')",
+			"getElementById('diffExpandAll')",
+		]) {
+			const at = PR.indexOf(id);
+			assert.ok(at !== -1 && at < guard, id);
+		}
+	});
+
+	it('per-render refresh runs on every bind, not just the first', () => {
+		// the refresh block and the head-button rebinds must sit before
+		// the once-guard: they used to trail it and silently never ran
+		// (caught live: re-rendered head buttons ignored clicks).
+		// order matters: refresh, rebind heads, delegate once, replay after.
+		assert.ok(
+			PR.includes('buildDiffFileIndex();\n\t// head buttons live'),
+		);
+		assert.ok(
+			PR.includes(
+				"const _all = document.getElementById('diffExpandAll');",
+			),
+		);
+		const guard = PR.indexOf('if (_diffToggleDelegated) {');
+		assert.ok(guard !== -1);
+		assert.ok(
+			PR.indexOf(
+				"const _all = document.getElementById('diffExpandAll');",
+			) < guard,
+		);
+		assert.ok(
+			PR.includes(
+				'reapplyExpanded(window._lastDiffKey);\n\tsyncExpandAll();\n}',
+			),
+		);
+	});
+
+	it('stepped expand stops partway past the threshold', () => {
+		assert.ok(PR.includes('data-diff-expand-rest'));
+		assert.ok(PR.includes('expandDiffFilePartial'));
+		assert.ok(PR.includes('EXPAND_STEP_LINES'));
+		assert.ok(PR.includes('Show remaining ${'));
+	});
+
+	it('expand-all head button caps bulk expansion', () => {
+		assert.ok(PR.includes('id="diffExpandAll"'));
+		assert.ok(PR.includes('syncExpandAll'));
+		assert.ok(PR.includes('expandCollapseAll'));
+		assert.ok(PR.includes("'Expand all'"));
+		assert.ok(PR.includes("'Collapse all'"));
+	});
+
+	it('file index ranks and jumps', () => {
+		assert.ok(PR.includes('id="diffFileIndex"'));
+		assert.ok(PR.includes('buildDiffFileIndex'));
+		assert.ok(PR.includes('data-index-file'));
+		assert.ok(PR.includes('focusFileBlock'));
+		assert.ok(PR.includes('b.churn - a.churn'));
+	});
+
+	it('expanded files survive re-renders', () => {
+		assert.ok(PR.includes('window._diffExpanded'));
+		assert.ok(PR.includes('rememberExpanded'));
+		assert.ok(PR.includes('reapplyExpanded(window._lastDiffKey)'));
+	});
+
+	it('index chips announce conflict and pin it on ties', () => {
+		assert.ok(PR.includes('sr-only">, conflicted'));
+		assert.ok(
+			PR.includes('Number(b.conflicted) - Number(a.conflicted)'),
+		);
+	});
+
+	it('conflict navigation goes both directions', () => {
+		assert.ok(PR.includes("getElementById('diffConflictPrev')"));
+		assert.ok(PR.includes('Previous conflict'));
+		assert.ok(PR.includes('jumpToPrevConflict'));
+	});
+
+	it('bulk expand is one announcement and one focus move', () => {
+		assert.ok(PR.includes('id="diffBulkLive"'));
+		assert.ok(PR.includes('expandMoreButton'));
+		assert.ok(PR.includes('expandRestButton'));
+		assert.ok(PR.includes('collapseBackButton'));
+		assert.ok(PR.includes("removeAttribute('role')"));
+		assert.ok(PR.includes('Expanded ${done}'));
+	});
+
+	it('unknown expand ids warn instead of vanishing', () => {
+		assert.ok(PR.includes("console.warn('[grom:diff]"));
+	});
+
+	it('diff head wraps and sticks on narrow screens', () => {
+		assert.ok(PR_CSS.includes('position: sticky;'));
+		assert.ok(PR_CSS.includes('top: var(--header-height, 0px);'));
+		assert.ok(PR_CSS.includes('.diff-head .queue-controls-actions {'));
+		assert.ok(PR_CSS.includes('overflow: clip;'));
+	});
+
+	it('wrap switch names its effect for keyboard and SR users', () => {
+		assert.ok(
+			PR.includes(
+				'aria-label="Wrap long diff lines (off means sideways scroll)"',
+			),
+		);
+		// the off state is announced, not just titled
+		assert.ok(PR.includes('Sideways scroll on'));
+	});
+
+	it('orchestration failures warn instead of vanishing', () => {
+		for (const fn of [
+			'syncExpandAll failed',
+			'expandCollapseAll failed',
+			'buildDiffFileIndex failed',
+			'focusFileBlock failed',
+			'rememberExpanded failed',
+			'reapplyExpanded failed',
+			'updateDiffConflictCount failed',
+			'jumpToNextConflict failed',
+			'jumpToPrevConflict failed',
+		]) {
+			assert.ok(PR.includes(`console.warn('[grom:diff] ${fn}`), fn);
+		}
+	});
+
+	it('conflict cycle restarts on every fresh list', () => {
+		assert.ok(PR.includes('export function resetConflictJump()'));
+		// called from the conflict-count update and the index rebuild
+		assert.ok(PR.split('resetConflictJump();').length >= 3);
+		assert.ok(PR.includes('function announceConflictJump'));
+		assert.ok(PR.includes('No conflicted files in this diff'));
+	});
+
+	it('conflict cluster travels as one unit', () => {
+		assert.ok(PR.includes('diff-conflict-cluster'));
+		assert.ok(PR_CSS.includes('.diff-conflict-cluster {'));
 	});
 });

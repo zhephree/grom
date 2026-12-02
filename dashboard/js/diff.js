@@ -1,10 +1,7 @@
 // diff.js — fast single-pass unified-diff renderer (GH #116).
-// Pure string builder (no DOM access), runs under node for tests; only
-// dependency is the shared pure icon helper.
+// Pure string builder (no DOM access), runs under node for tests.
 // Markup matches the old hand-rolled renderDiff/renderDiffLines exactly;
 // only the file-block id prefix changed (df-N, deterministic counter).
-
-import { icon } from './icons.js';
 
 const ESC_MAP = {
 	'&': '&amp;',
@@ -56,13 +53,35 @@ function fileNameFromHeader(header) {
 	return token.startsWith('b/') ? token.slice(2) : token;
 }
 
-// @@ -12,7 +12,9 @@ section -> { old: 12, new: 12 } (numbers of the first
-// body line; callers start one below and count up). null when malformed.
+// @@ -12,7 +12,9 @@ section -> starts + counts + trailing context.
+// callers seed line numbers from the starts (count up from start - 1).
+// null when malformed — the renderer falls back to the verbatim row.
 function parseHunkStart(line) {
-	const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
-	return m ? { old: Number(m[1]), new: Number(m[2]) } : null;
+	const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/.exec(line);
+	if (!m) return null;
+	return {
+		old: Number(m[1]),
+		oldCount: m[2] === undefined ? 1 : Number(m[2]),
+		new: Number(m[3]),
+		newCount: m[4] === undefined ? 1 : Number(m[4]),
+		context: (m[5] || '').trim(),
+	};
 }
 
+// @@ headers in plain english: "Changed lines 180–186 · describe(...)".
+// patch literacy shouldn't be a triage prerequisite — the raw header
+// survives in title for those who want it, and the row stays verbatim
+// when the header is malformed rather than inventing a range.
+function formatHunkPlain(start) {
+	const range = (s, c) => (c <= 1 ? `line ${s}` : `lines ${s}–${s + c - 1}`);
+	if (start.oldCount === 0 && start.newCount > 0)
+		return `New ${range(start.new, start.newCount)}`;
+	if (start.newCount === 0 && start.oldCount > 0)
+		return `Removed ${range(start.old, start.oldCount)}`;
+	if (start.old === start.new && start.oldCount === start.newCount)
+		return `Changed ${range(start.new, start.newCount)}`;
+	return `Changed ${range(start.new, start.newCount)} (was ${range(start.old, start.oldCount)})`;
+}
 // Merge-conflict markers only mean something in a file the tracker already
 // flagged: an unflagged ` ======= ` content line (markdown rule, fixture)
 // must never light up red. Callers gate on the per-file flag.
@@ -80,7 +99,19 @@ function lineHtml(line, nums, isConflicted) {
 			nums.new = start.new - 1;
 			nums.seen = true;
 		}
-		return `<div class="diff-line diff-line--hunk">${escDiff(line)}</div>`;
+		// plain english, not patch syntax: the raw header survives in title
+		// AND — on conflicted files, where numbers decide the fix — an
+		// sr-only copy (title alone is hover-only: keyboard, touch and most
+		// SRs never reach it). malformed headers stay verbatim — no
+		// invented ranges.
+		if (!start)
+			return `<div class="diff-line diff-line--hunk">${escDiff(line)}</div>`;
+		const plain = escDiff(formatHunkPlain(start));
+		const context = start.context ? ` · ${escDiff(start.context)}` : '';
+		const raw = isConflicted
+			? `<span class="sr-only"> Raw header: ${escDiff(line)}</span>`
+			: '';
+		return `<div class="diff-line diff-line--hunk" title="${escDiff(line)}">${plain}${context}${raw}</div>`;
 	}
 	// One marker gutter (`+`/`-`/blank) plus an old/new number pair; both
 	// aria-hidden so screen readers hear code, not dash announcements.
@@ -126,7 +157,11 @@ function lineHtml(line, nums, isConflicted) {
 		nums.new++;
 	}
 	const clabel = nums && nums.seen ? `old ${nums.old}, new ${nums.new}` : '';
-	return `<div class="diff-line"><span class="diff-gutter" aria-hidden="true"></span><span class="diff-nums" aria-hidden="true"><span class="diff-lno diff-lno--old">${num(nums && nums.old)}</span><span class="diff-lno">${num(nums && nums.new)}</span></span>${sr(clabel)}<span class="diff-text">${escDiff(ctx)}</span></div>`;
+	// shifted ranges read old≠new: flag the row so the phone stylesheet can
+	// keep both numbers (the single-slot rule would drop the old side
+	// exactly where the shift matters).
+	const shifted = !!(nums && nums.seen && nums.old !== nums.new);
+	return `<div class="diff-line${shifted ? ' diff-line--shifted' : ''}"><span class="diff-gutter" aria-hidden="true"></span><span class="diff-nums" aria-hidden="true"><span class="diff-lno diff-lno--old">${num(nums && nums.old)}</span><span class="diff-lno">${num(nums && nums.new)}</span></span>${sr(clabel)}<span class="diff-text">${escDiff(ctx)}</span></div>`;
 }
 
 function renderLines(arr, from, to, isConflicted) {
@@ -195,10 +230,9 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 	// file block (the preamble skip), and blank-only input returns early
 	// above. There is intentionally no plain-text fallback: an unreachable
 	// branch with a silent 8000-char slice is worse than none.
-	// one-line key above the first file: numbers, gutters, and ! are
-	// unexplained anywhere else, and first-time readers shouldn't have to
-	// already know @@ to read a diff here. (deliberately column-agnostic:
-	// on phones only the new number shows.)
+	// one-line key above the first file: the ! gutter lives nowhere else.
+	// hunk rows explain themselves inline now (plain english, no patch
+	// syntax), so the legend doesn't have to teach @@.
 	const out = [
 		'<div class="diff-legend">line numbers · ! marks a merge conflict</div>',
 	];
@@ -227,14 +261,20 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 		// that looks actionable but is not) — omit it instead of faking it.
 		// the aria-label names the file: N files render N otherwise identical
 		// "View on …" links, indistinguishable in a screen-reader link list.
+		// filename first (that's the distinguishing part), ↗ hidden.
 		const filesLink = opts.filesUrl
-			? `<a class="mono file-link" href="${escDiff(opts.filesUrl)}" target="_blank" rel="noopener" aria-label="${escDiff(opts.filesLabel || 'View')} ${escDiff(f.name)} ↗">${escDiff(opts.filesLabel || 'View')} ↗</a>`
+			? `<a class="mono file-link" href="${escDiff(opts.filesUrl)}" target="_blank" rel="noopener" aria-label="${escDiff(f.name)} — ${escDiff(opts.filesLabel || 'View')}">${escDiff(opts.filesLabel || 'View')} <span aria-hidden="true">↗</span></a>`
 			: '';
 		// the more-row lives OUTSIDE the #id wrapper: toggling replaces only
 		// the <pre>, so the button survives to swap labels instead of
 		// deleting itself with the truncated body.
+		// the head toggle is a native button (Enter/Space come free); the
+		// View link stays a sibling, never nested — a link inside a button
+		// is invalid HTML and used to need a click guard. counts ride the
+		// label: the visible +a −d is overridden by aria-label in SR
+		// button lists, and triage needs the numbers there too.
 		out.push(
-			`<div class="file-block${isConflicted ? ' is-conflicted' : ''}" data-diff-file="${escDiff(f.name)}"><div class="file-block-head is-open" data-toggle="${id}" role="button" tabindex="0" aria-expanded="true" aria-label="Collapse file ${escDiff(f.name)}"><div class="queue-controls-actions"><span class="file-glyph${isConflicted ? ' is-warn' : ''}">${isConflicted ? icon('warning') : ''}</span><span class="mono file-name">${escDiff(f.name)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${f.adds} −${f.dels}</span></div>${filesLink}</div><div id="${id}"><pre class="file-pre">${inner}</pre></div>${more}</div>`,
+			`<div class="file-block${isConflicted ? ' is-conflicted' : ''}" data-diff-file="${escDiff(f.name)}"><div class="file-block-head is-open"><button class="file-block-head-toggle" data-toggle="${id}" aria-expanded="true" aria-label="Collapse file ${escDiff(f.name)}, +${f.adds} −${f.dels}"><span class="queue-controls-actions"><span class="file-glyph"></span><span class="mono file-name">${escDiff(f.name)}${isConflicted ? ' <span class="mini-flag mini-flag--err">conflicted</span>' : ''}</span><span class="mono file-counts">+${f.adds} −${f.dels}</span></span></button>${filesLink}</div><div id="${id}"><pre class="file-pre">${inner}</pre></div>${more}</div>`,
 		);
 	}
 	return out.join('');
@@ -280,6 +320,19 @@ export function collapseDiffFile(fileId) {
 	return renderLines(entry.lines, 0, entry.max, entry.conflicted);
 }
 
+// Expanding straight to the full body on a 10k-line lockfile is the freeze
+// truncation exists to prevent — past this many lines the first expand
+// stops partway with a "show remaining" step instead of one leap. kept at
+// 2x the initial window so the first step stays the cheapest one.
+export const EXPAND_STEP_LINES = 1000;
+
+// First-N-lines HTML for the stepped expand above; null when unknown.
+export function expandDiffFilePartial(fileId, n) {
+	const entry = _pendingBodies.get(fileId);
+	if (!entry) return null;
+	return renderLines(entry.lines, 0, n, entry.conflicted);
+}
+
 // Patch conflict badges onto an already-rendered diff (two-phase paint:
 // the diff renders the moment it arrives; badges follow when /conflicts
 // resolves). Mirrors the is-conflicted markup in renderDiff. Late arrivals
@@ -297,11 +350,8 @@ export function markConflictedFiles(container, conflictedSet) {
 			block.classList.add('is-conflicted');
 			marked++;
 		}
-		const glyph = block.querySelector('.file-glyph');
-		if (glyph) {
-			glyph.classList.add('is-warn');
-			glyph.innerHTML = icon('warning');
-		}
+		// the head keeps its chevron (collapse cue survives conflicted
+		// state) — wash + flag text carry the signal, one marker fewer.
 		const fileName = block.querySelector('.file-name');
 		if (fileName && !fileName.querySelector('.mini-flag')) {
 			fileName.insertAdjacentHTML(

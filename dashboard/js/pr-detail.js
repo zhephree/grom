@@ -32,7 +32,9 @@ import {
 	renderDiff,
 	renderDiffLines,
 	expandDiffFile,
+	expandDiffFilePartial,
 	collapseDiffFile,
+	EXPAND_STEP_LINES,
 	markConflictedFiles,
 	countDiffStats,
 } from './diff.js';
@@ -295,7 +297,7 @@ export async function renderPR() {
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
 		const _statDels = _cachedStats ? `-${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch" title="Wrap long lines (off = sideways scroll, keeps lines aligned)"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span><span class="diff-conflict-cluster"><span class="pr__pill--danger is-hidden" id="diffConflictCount" role="status"></span><button class="btn btn--clear is-hidden" id="diffConflictJump">Next conflict</button><button class="btn btn--clear is-hidden" id="diffConflictPrev">Previous conflict</button></span><button class="btn btn--clear is-hidden" id="diffExpandAll">Expand all</button><span class="sr-only" role="status" id="diffConflictLive"></span><span class="sr-only" role="status" id="diffBulkLive"></span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch" title="Wrap long lines (off = sideways scroll, keeps lines aligned)"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines (off means sideways scroll)"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="diff-file-index is-hidden" id="diffFileIndex" role="navigation" aria-label="Files in this diff"></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
 		h += `<div class="right-rail">`;
 		{
 			const _riskHead = pr.headRefName || pr.branch || '';
@@ -1911,6 +1913,7 @@ export async function renderPR() {
 		if (window._diffCache && window._diffCache[_diffKey]) {
 			window._lastDiffKey = _diffKey;
 			bindDiffToggles();
+			updateDiffConflictCount(window._diffCache[_diffKey].conflicted);
 			// The cached render may predate conflict info — patch badges in.
 			if (
 				pr.mergeable === 'CONFLICTING' &&
@@ -1932,7 +1935,17 @@ export async function renderPR() {
 							const set = new Set(jj.conflicts);
 							window._diffCache[_diffKey].conflicted = set;
 							const el = document.getElementById('diffWrap');
-							if (el) markConflictedFiles(el, set);
+							let marked = 0;
+							if (el) marked = markConflictedFiles(el, set);
+							updateDiffConflictCount(set);
+							_conflictJumpIdx = -1;
+							buildDiffFileIndex();
+							if (marked > 0) {
+								const live =
+									document.getElementById('diffConflictLive');
+								if (live)
+									live.textContent = `${set.size} file${set.size === 1 ? '' : 's'} marked conflicted`;
+							}
 						} catch {}
 					},
 					() => {},
@@ -1948,6 +1961,8 @@ export async function renderPR() {
 			!_diffEl.innerHTML.includes('Loading diff')
 		) {
 			bindDiffToggles();
+			const _c = window._diffCache && window._diffCache[_diffKey];
+			updateDiffConflictCount(_c && _c.conflicted);
 			return;
 		}
 		if (window._prDiffPending) {
@@ -1978,8 +1993,21 @@ export async function renderPR() {
 				)
 					return;
 				const el = document.getElementById('diffWrap');
+				// markConflictedFiles returns the newly-marked count: announce
+				// late arrivals politely so a reader mid-diff hears rows turn.
+				let marked = 0;
 				if (el && el.dataset.loaded === '1')
-					markConflictedFiles(el, set);
+					marked = markConflictedFiles(el, set);
+				updateDiffConflictCount(set);
+				_conflictJumpIdx = -1;
+				// flags ride the file-index chips too — rebuild so the
+				// ranking reflects the late arrivals.
+				buildDiffFileIndex();
+				if (marked > 0) {
+					const live = document.getElementById('diffConflictLive');
+					if (live)
+						live.textContent = `${set.size} file${set.size === 1 ? '' : 's'} marked conflicted`;
+				}
 				const cached = window._diffCache && window._diffCache[_diffKey];
 				if (cached && !cached.conflicted) cached.conflicted = set;
 			} catch {}
@@ -2015,6 +2043,7 @@ export async function renderPR() {
 				el.dataset.loaded = '1';
 			}
 			updateDiffStats(cached.text);
+			updateDiffConflictCount(_conflictedForDiff || cached.conflicted);
 			bindDiffToggles();
 			// Badges may still land after this paint — patch them in.
 			if (
@@ -2056,6 +2085,7 @@ export async function renderPR() {
 				el.dataset.loaded = '1';
 			}
 			updateDiffStats(text);
+			updateDiffConflictCount(_conflictedForDiff);
 			bindDiffToggles();
 		} catch (e) {
 			if (e.name === 'AbortError') return;
@@ -2082,6 +2112,421 @@ function updateDiffStats(diffText) {
 		const d = document.getElementById('diffDelCount');
 		if (d) d.textContent = `-${s.dels}`;
 	} catch {}
+}
+
+// Expand-all head button: one press expands every truncated file (each
+// follows the same step rule as its own button), then the label swaps to
+// Collapse all. Hidden when nothing is truncated — a small diff keeps a
+// quiet head. Label derives from the DOM, so it can never desync.
+export function syncExpandAll() {
+	try {
+		const wrap = document.getElementById('diffWrap');
+		const btn = document.getElementById('diffExpandAll');
+		if (!wrap || !btn) return;
+		const expandable = wrap.querySelectorAll(
+			'[data-diff-expand],[data-diff-expand-rest]',
+		).length;
+		const collapsible = wrap.querySelectorAll(
+			'[data-diff-collapse]',
+		).length;
+		if (!expandable && !collapsible) {
+			btn.classList.add('is-hidden');
+			return;
+		}
+		btn.classList.remove('is-hidden');
+		btn.textContent = expandable ? 'Expand all' : 'Collapse all';
+	} catch (e) {
+		console.warn('[grom:diff] syncExpandAll failed', e);
+	}
+}
+
+export function expandCollapseAll() {
+	try {
+		const wrap = document.getElementById('diffWrap');
+		if (!wrap) return;
+		const expandable = [
+			...wrap.querySelectorAll(
+				'[data-diff-expand],[data-diff-expand-rest]',
+			),
+		];
+		const collapsing = !expandable.length;
+		const todo = expandable.length
+			? expandable
+			: [...wrap.querySelectorAll('[data-diff-collapse]')];
+		if (!todo.length) return;
+		// one announcement, one focus move: the per-row role=status nodes
+		// stay silent while the bulk swap runs, then the summary lands once.
+		const statuses = [
+			...wrap.querySelectorAll('.diff-more[role="status"]'),
+		];
+		statuses.forEach((r) => r.removeAttribute('role'));
+		let done = 0;
+		for (const bb of todo) {
+			let ok = false;
+			if (bb.dataset.diffCollapse) ok = collapseBackButton(bb, false);
+			else if (bb.dataset.diffExpandRest)
+				ok = expandRestButton(bb, false);
+			else ok = expandMoreButton(bb, false);
+			if (ok) done++;
+		}
+		statuses.forEach((r) => r.setAttribute('role', 'status'));
+		const live = document.getElementById('diffBulkLive');
+		if (live)
+			live.textContent = collapsing
+				? `Collapsed ${done} of ${todo.length} files`
+				: `Expanded ${done} of ${todo.length} files`;
+		const back = document.getElementById('diffExpandAll');
+		if (back) back.focus({ preventScroll: true });
+		syncExpandAll();
+	} catch (e) {
+		console.warn('[grom:diff] expandCollapseAll failed', e);
+	}
+}
+
+// One file's expand/collapse step, shared by the delegated per-file buttons
+// and the bulk Expand all. focus=false keeps bulk runs quiet: no per-file
+// refocus — the bulk caller moves focus once and announces once.
+function expandMoreButton(b, focus = true) {
+	const id = b.dataset.diffExpand;
+	if (!id) return false;
+	const total = Number(b.dataset.diffTotal);
+	const wrap = document.getElementById(id);
+	if (!wrap) {
+		console.warn('[grom:diff] expand target missing for', id);
+		return false;
+	}
+	// past the step threshold the first expand stops partway — a 10k-line
+	// lockfile jumping straight to full DOM is the freeze truncation
+	// exists to prevent.
+	if (total > EXPAND_STEP_LINES) {
+		const part = expandDiffFilePartial(id, EXPAND_STEP_LINES);
+		if (!part) {
+			console.warn('[grom:diff] no stepped body for', id);
+			return false;
+		}
+		wrap.innerHTML = `<pre class="file-pre">${part}</pre>`;
+		syncNowrapTabindex();
+		const row = b.closest('.diff-more');
+		const count = row?.querySelector('[data-diff-count]');
+		if (count)
+			count.textContent = `showing first ${EXPAND_STEP_LINES} of ${total} lines`;
+		b.textContent = `Show remaining ${total - EXPAND_STEP_LINES} lines`;
+		b.dataset.diffExpandRest = id;
+		b.setAttribute('aria-expanded', 'false');
+		delete b.dataset.diffExpand;
+	} else {
+		const full = expandDiffFile(id);
+		if (!full) {
+			console.warn('[grom:diff] no expanded body for', id);
+			return false;
+		}
+		wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
+		// fresh node: re-apply nowrap tab stops (the replaced pre took
+		// its tabindex with it).
+		syncNowrapTabindex();
+		// swap to collapse: same row announces the new state (it carries
+		// role=status) and focus stays on the button that acted.
+		const row = b.closest('.diff-more');
+		const count = row?.querySelector('[data-diff-count]');
+		if (count)
+			count.textContent = `showing all ${b.dataset.diffTotal} lines`;
+		b.textContent = 'Show fewer';
+		b.dataset.diffCollapse = id;
+		b.setAttribute('aria-expanded', 'true');
+		delete b.dataset.diffExpand;
+	}
+	if (focus) b.focus();
+	// remember across re-renders; keep the head button honest.
+	rememberExpanded(
+		window._lastDiffKey,
+		wrap.closest('.file-block')?.dataset.diffFile,
+		true,
+	);
+	syncExpandAll();
+	return true;
+}
+
+function expandRestButton(b, focus = true) {
+	const id = b.dataset.diffExpandRest;
+	if (!id) return false;
+	const full = expandDiffFile(id);
+	const wrap = document.getElementById(id);
+	if (!full || !wrap) {
+		console.warn('[grom:diff] no full body for', id);
+		return false;
+	}
+	wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
+	syncNowrapTabindex();
+	const row = b.closest('.diff-more');
+	const count = row?.querySelector('[data-diff-count]');
+	if (count) count.textContent = `showing all ${b.dataset.diffTotal} lines`;
+	b.textContent = 'Show fewer';
+	b.dataset.diffCollapse = id;
+	b.setAttribute('aria-expanded', 'true');
+	delete b.dataset.diffExpandRest;
+	if (focus) b.focus();
+	rememberExpanded(
+		window._lastDiffKey,
+		wrap.closest('.file-block')?.dataset.diffFile,
+		true,
+	);
+	syncExpandAll();
+	return true;
+}
+
+function collapseBackButton(b, focus = true) {
+	const id = b.dataset.diffCollapse;
+	if (!id) return false;
+	const wrap = document.getElementById(id);
+	const back = collapseDiffFile(id);
+	if (!back || !wrap) {
+		console.warn('[grom:diff] no collapsed body for', id);
+		return false;
+	}
+	wrap.innerHTML = `<pre class="file-pre">${back}</pre>`;
+	syncNowrapTabindex();
+	const row = b.closest('.diff-more');
+	const count = row?.querySelector('[data-diff-count]');
+	if (count)
+		count.textContent = `showing first ${b.dataset.diffMax} of ${b.dataset.diffTotal} lines`;
+	b.textContent = `Show all ${b.dataset.diffTotal} lines`;
+	b.dataset.diffExpand = id;
+	b.setAttribute('aria-expanded', 'false');
+	delete b.dataset.diffCollapse;
+	if (focus) b.focus();
+	rememberExpanded(
+		window._lastDiffKey,
+		wrap.closest('.file-block')?.dataset.diffFile,
+		false,
+	);
+	syncExpandAll();
+	return true;
+}
+
+// Open a file block (unhide a head-collapsed body), scroll it into view,
+// and land focus on its head. Shared by the conflict jump and the file
+// index — one triage motion for both.
+function focusFileBlock(block) {
+	try {
+		if (!block) return false;
+		const head = block.querySelector('[data-toggle]');
+		const bodyId = head && head.dataset.toggle;
+		const body = bodyId && document.getElementById(bodyId);
+		if (body && body.classList.contains('is-hidden')) {
+			body.classList.remove('is-hidden');
+			const wrap = head.closest('.file-block-head');
+			if (wrap) wrap.classList.add('is-open');
+			head.setAttribute('aria-expanded', 'true');
+		}
+		block.scrollIntoView({ block: 'start' });
+		if (head) head.focus({ preventScroll: true });
+		return true;
+	} catch (e) {
+		console.warn('[grom:diff] focusFileBlock failed', e);
+		return false;
+	}
+}
+
+// File index for the diff head: one chip per file, churn-sorted, conflict
+// flags riding along — the ranking a 20-file clean PR otherwise lacks.
+// Hidden under two files (nothing to triage). Rebuilt on every render and
+// every conflict patch; clicks reuse the shared focus motion.
+export function buildDiffFileIndex() {
+	try {
+		const wrap = document.getElementById('diffWrap');
+		const box = document.getElementById('diffFileIndex');
+		if (!wrap || !box) return;
+		// every render rebuilds the list, so the cycle restarts with it —
+		// same staleness guard as the conflict-set patch above.
+		resetConflictJump();
+		const blocks = [...wrap.querySelectorAll('.file-block')];
+		if (blocks.length < 2) {
+			box.classList.add('is-hidden');
+			box.innerHTML = '';
+			return;
+		}
+		const rows = blocks
+			.map((b) => {
+				const name = (b.dataset && b.dataset.diffFile) || 'file';
+				const counts =
+					b.querySelector('.file-counts')?.textContent?.trim() || '';
+				const m = /\+(\d+)\s*−(\d+)/.exec(counts);
+				return {
+					name,
+					counts,
+					churn: m ? Number(m[1]) + Number(m[2]) : 0,
+					conflicted: b.classList.contains('is-conflicted'),
+				};
+			})
+			// churn first, conflicted pins above clean on ties, name last —
+			// the ranking answers biggest-first and, on equal churn,
+			// riskiest-first.
+			.sort(
+				(a, b) =>
+					b.churn - a.churn ||
+					Number(b.conflicted) - Number(a.conflicted) ||
+					(a.name < b.name ? -1 : 1),
+			);
+		box.innerHTML = rows
+			.map(
+				(r) =>
+					`<button class="btn btn--clear diff-file-chip${r.conflicted ? ' is-conflicted' : ''}" data-index-file="${esc(r.name)}"><span class="mono">${esc(r.name)}</span><span class="mono diff-file-chip-counts">${esc(r.counts)}</span>${r.conflicted ? '<span class="sr-only">, conflicted</span>' : ''}</button>`,
+			)
+			.join('');
+		box.classList.remove('is-hidden');
+		box.querySelectorAll('[data-index-file]').forEach((ch) => {
+			ch.addEventListener('click', () => {
+				const target = [...wrap.querySelectorAll('.file-block')].find(
+					(b) => b.dataset.diffFile === ch.dataset.indexFile,
+				);
+				focusFileBlock(target);
+			});
+		});
+	} catch (e) {
+		console.warn('[grom:diff] buildDiffFileIndex failed', e);
+	}
+}
+
+// Expanded files remembered across re-renders (a poll or cache refresh
+// rebuilds _pendingBodies, and an expanded file snapping back to 500 lines
+// silently is the failure this exists to kill). Keyed by diff key, pruned
+// to it — a stale key never resurrects bodies for another PR.
+function rememberExpanded(key, name, on) {
+	try {
+		window._diffExpanded = window._diffExpanded || {};
+		if (window._diffExpanded.key !== key)
+			window._diffExpanded = { key, names: [] };
+		const names = window._diffExpanded.names;
+		const i = names.indexOf(name);
+		if (on && i === -1) names.push(name);
+		if (!on && i !== -1) names.splice(i, 1);
+	} catch (e) {
+		console.warn('[grom:diff] rememberExpanded failed', e);
+	}
+}
+
+function reapplyExpanded(key) {
+	try {
+		if (!window._diffExpanded || window._diffExpanded.key !== key) return;
+		const prev = document.activeElement;
+		for (const name of [...window._diffExpanded.names]) {
+			const block = [
+				...document.querySelectorAll('#diffWrap .file-block'),
+			].find((b) => b.dataset.diffFile === name);
+			const btn = block?.querySelector('[data-diff-expand]');
+			if (!block || !btn) {
+				rememberExpanded(key, name, false);
+				continue;
+			}
+			btn.click();
+			// stepped restores finish the walk: the user already chose
+			// to see more, so a re-render shouldn't park them mid-step.
+			const rest = block.querySelector('[data-diff-expand-rest]');
+			if (rest) rest.click();
+		}
+		syncExpandAll();
+		if (prev && prev.focus) prev.focus({ preventScroll: true });
+	} catch (e) {
+		console.warn('[grom:diff] reapplyExpanded failed', e);
+	}
+}
+
+// Conflict roll-up for the diff head: `N conflicted` chip + jump button.
+// Hidden (is-hidden) when there is nothing to triage, so a clean PR keeps
+// the head to files/adds/dels. Exported for tests; the live region doubles
+// as the late-repaint announcement (P3) — a reader mid-diff hears rows turn.
+export function updateDiffConflictCount(set) {
+	try {
+		const n = set && typeof set.size === 'number' ? set.size : 0;
+		const chip = document.getElementById('diffConflictCount');
+		const jump = document.getElementById('diffConflictJump');
+		const prev = document.getElementById('diffConflictPrev');
+		if (chip)
+			if (n > 0) {
+				chip.textContent = `${n} conflicted`;
+				chip.classList.remove('is-hidden');
+			} else {
+				chip.textContent = '';
+				chip.classList.add('is-hidden');
+			}
+		if (jump) jump.classList.toggle('is-hidden', n === 0);
+		if (prev) prev.classList.toggle('is-hidden', n === 0);
+		// a new conflict set restarts the cycle — otherwise Next lands
+		// mid-list while announcing "i of N" as if the cycle just started.
+		resetConflictJump();
+	} catch (e) {
+		console.warn('[grom:diff] updateDiffConflictCount failed', e);
+	}
+}
+
+// The cycle index is module-global but the block list is per-render: every
+// fresh list restarts at the top instead of landing mid-list.
+export function resetConflictJump() {
+	_conflictJumpIdx = -1;
+}
+
+// Cycle focus through conflicted file blocks. The head counts files/adds/
+// dels but not conflicts — this is the triage path that answers "where does
+// it hurt" without linear scanning N blocks. Anchor-jumps via scrollIntoView
+// + head focus so keyboard readers land on the block, not past it.
+let _conflictJumpIdx = -1;
+
+function announceConflictJump(blocks, block) {
+	const live = document.getElementById('diffConflictLive');
+	if (live) {
+		const name = (block.dataset && block.dataset.diffFile) || 'file';
+		live.textContent = `Conflicted file ${_conflictJumpIdx + 1} of ${blocks.length}: ${name}`;
+	}
+}
+
+export function jumpToNextConflict() {
+	try {
+		const blocks = [
+			...document.querySelectorAll('#diffWrap .file-block.is-conflicted'),
+		];
+		if (!blocks.length) {
+			announceNoConflicts();
+			return false;
+		}
+		_conflictJumpIdx = (_conflictJumpIdx + 1) % blocks.length;
+		const block = blocks[_conflictJumpIdx];
+		if (!focusFileBlock(block)) return false;
+		// position readout — cycling blind across N files is the complaint
+		// that kept this a P1. reuses the head live region.
+		announceConflictJump(blocks, block);
+		return true;
+	} catch (e) {
+		console.warn('[grom:diff] jumpToNextConflict failed', e);
+		return false;
+	}
+}
+
+function announceNoConflicts() {
+	try {
+		const live = document.getElementById('diffConflictLive');
+		if (live) live.textContent = 'No conflicted files in this diff';
+	} catch {}
+}
+
+export function jumpToPrevConflict() {
+	try {
+		const blocks = [
+			...document.querySelectorAll('#diffWrap .file-block.is-conflicted'),
+		];
+		if (!blocks.length) {
+			announceNoConflicts();
+			return false;
+		}
+		_conflictJumpIdx =
+			(_conflictJumpIdx - 1 + blocks.length) % blocks.length;
+		const block = blocks[_conflictJumpIdx];
+		if (!focusFileBlock(block)) return false;
+		announceConflictJump(blocks, block);
+		return true;
+	} catch (e) {
+		console.warn('[grom:diff] jumpToPrevConflict failed', e);
+		return false;
+	}
 }
 
 // GROM-14: long-line mode — 'wrap' (default) or 'nowrap' (per-file h-scroll).
@@ -2114,6 +2559,14 @@ function bindDiffWrapToggle() {
 			.getElementById('diffWrap')
 			?.classList.toggle('is-nowrap', mode === 'nowrap');
 		syncNowrapTabindex();
+		// the visible caption just says Wrap — announce the off state so
+		// the effect isn't title-only for keyboard/SR switch users.
+		const live = document.getElementById('diffBulkLive');
+		if (live)
+			live.textContent =
+				mode === 'nowrap'
+					? 'Sideways scroll on — swipe horizontally to read long lines'
+					: 'Wrap on — long lines wrap';
 	});
 }
 
@@ -2165,84 +2618,92 @@ let _diffToggleDelegated = false;
 
 export function bindDiffToggles() {
 	document.querySelectorAll('[data-toggle]').forEach((h) => {
+		// the head owns the is-open look (glyph chevron); the toggle owns
+		// the aria state. file heads are native buttons now, but other
+		// surfaces still use div toggles — hence the (head || h) fallback.
+		const head = h.closest('.file-block-head');
 		const syncHead = () =>
 			h.setAttribute(
 				'aria-expanded',
-				h.classList.contains('is-open') ? 'true' : 'false',
+				(head || h).classList.contains('is-open') ? 'true' : 'false',
 			);
 		syncHead();
 		h.addEventListener('click', (e) => {
-			// the files link lives inside the head — following it must not
-			// also collapse the file out from under the new tab.
-			if (e.target instanceof Element && e.target.closest('a')) return;
 			const id = h.dataset.toggle;
 			const el = document.getElementById(id);
 			if (!el) return;
 			el.classList.toggle('is-hidden');
-			h.classList.toggle('is-open');
+			(head || h).classList.toggle('is-open');
 			syncHead();
 		});
-		// file heads are divs, not buttons: expose the keyboard path the
-		// expand/collapse buttons below them already enjoy. guarded so a
-		// second bindDiffToggles on the same DOM stays a single listener.
+		// non-button toggles need the keyboard path the native buttons get
+		// free. guarded so a second bindDiffToggles on the same DOM stays
+		// a single listener; native buttons return early (their click
+		// already covers Enter/Space — handling it here would double-fire).
 		if (h.dataset.toggleKeys) return;
 		h.dataset.toggleKeys = '1';
 		h.addEventListener('keydown', (e) => {
 			if (e.key !== 'Enter' && e.key !== ' ') return;
 			if (e.target !== h) return;
+			if (h.tagName === 'BUTTON') return;
 			const id = h.dataset.toggle;
 			const el = document.getElementById(id);
 			if (!el) return;
 			e.preventDefault();
 			el.classList.toggle('is-hidden');
-			h.classList.toggle('is-open');
+			(head || h).classList.toggle('is-open');
 			syncHead();
 		});
 	});
-	if (_diffToggleDelegated) return;
+	// per-render refresh: unlike the delegation below, these run on every
+	// bind. (they used to sit after the once-guard and silently never ran.)
+	syncNowrapTabindex();
+	syncExpandAll();
+	buildDiffFileIndex();
+	// head buttons live in the re-rendered head — a refresh replaces the
+	// nodes, so the bound-check runs every bind, not just the first. the
+	// dataset flag keeps it idempotent; only the document delegation below
+	// is truly once-only.
+	const _jump = document.getElementById('diffConflictJump');
+	if (_jump && !_jump.dataset.bound) {
+		_jump.dataset.bound = '1';
+		_jump.addEventListener('click', () => jumpToNextConflict());
+	}
+	const _prev = document.getElementById('diffConflictPrev');
+	if (_prev && !_prev.dataset.bound) {
+		_prev.dataset.bound = '1';
+		_prev.addEventListener('click', () => jumpToPrevConflict());
+	}
+	const _all = document.getElementById('diffExpandAll');
+	if (_all && !_all.dataset.bound) {
+		_all.dataset.bound = '1';
+		_all.addEventListener('click', () => expandCollapseAll());
+	}
+	if (_diffToggleDelegated) {
+		reapplyExpanded(window._lastDiffKey);
+		syncExpandAll();
+		return;
+	}
 	_diffToggleDelegated = true;
 	document.addEventListener('click', (e) => {
 		const b =
 			e.target instanceof Element
-				? e.target.closest('[data-diff-expand],[data-diff-collapse]')
+				? e.target.closest(
+						'[data-diff-expand],[data-diff-expand-rest],[data-diff-collapse]',
+					)
 				: null;
 		if (!b || !document.getElementById('diffWrap')?.contains(b)) return;
 		e.stopPropagation();
-		if (b.dataset.diffExpand) {
-			const id = b.dataset.diffExpand;
-			const full = expandDiffFile(id);
-			const wrap = document.getElementById(id);
-			if (!full || !wrap) return;
-			wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
-			// swap to collapse: same row announces the new state (it carries
-			// role=status) and focus stays on the button that acted.
-			const row = b.closest('.diff-more');
-			const count = row?.querySelector('[data-diff-count]');
-			if (count)
-				count.textContent = `showing all ${b.dataset.diffTotal} lines`;
-			b.textContent = 'Show fewer';
-			b.dataset.diffCollapse = id;
-			b.setAttribute('aria-expanded', 'true');
-			delete b.dataset.diffExpand;
-			b.focus();
-		} else if (b.dataset.diffCollapse) {
-			const id = b.dataset.diffCollapse;
-			const wrap = document.getElementById(id);
-			const back = collapseDiffFile(id);
-			if (!back || !wrap) return;
-			wrap.innerHTML = `<pre class="file-pre">${back}</pre>`;
-			const row = b.closest('.diff-more');
-			const count = row?.querySelector('[data-diff-count]');
-			if (count)
-				count.textContent = `showing first ${b.dataset.diffMax} of ${b.dataset.diffTotal} lines`;
-			b.textContent = `Show all ${b.dataset.diffTotal} lines`;
-			b.dataset.diffExpand = id;
-			b.setAttribute('aria-expanded', 'false');
-			delete b.dataset.diffCollapse;
-			b.focus();
-		}
+		if (b.dataset.diffExpand) expandMoreButton(b);
+		else if (b.dataset.diffExpandRest) expandRestButton(b);
+		else if (b.dataset.diffCollapse) collapseBackButton(b);
 	});
-	syncNowrapTabindex();
+	// conflict jump lives in the diff head (outside #diffWrap) — bound
+	// above on every render, since re-renders replace the node. the
+	// delegation below is the only truly once-only work here.
+	// delegation is attached above, so remembered expansions can replay now.
+	reapplyExpanded(window._lastDiffKey);
+	syncExpandAll();
 }
 
 export function openMergeModal(repo, pr, bugId) {

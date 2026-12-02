@@ -9,6 +9,7 @@
 	border-bottom: 1px solid var(--border-default);
 	padding: 3px 14px;
 	color: var(--diff-hunk-text);
+	font-family: 'JetBrains Mono', monospace;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
@@ -42,6 +43,13 @@
 	padding-right: 12px;
 }
 
+/* shifted context rows (old≠new) keep both numbers honest: deepen the pair
+   a step so the divergence reads on desktop too, not just via the phone
+   exception below. faint stays the default for unshifted rows. */
+.diff-line--shifted .diff-lno {
+	color: var(--text-muted);
+}
+
 .diff-lno {
 	min-width: 4ch;
 	text-align: right;
@@ -59,11 +67,12 @@
 	box-shadow: inset 3px 0 0 var(--banner-warn-border-color);
 }
 
-/* file provenance (`+++`/`---`) is metadata, not a landmark: faint meta
-   so the @@ hunk rows read as the section breaks. */
+/* file provenance (`+++`/`---`) is metadata, not a landmark: faint mono
+   meta, so the @@ hunk rows read as the section breaks. */
 .diff-line--meta {
 	color: var(--text-faint);
 	font-size: 11px;
+	font-family: 'JetBrains Mono', monospace;
 	padding: 1px 14px;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
@@ -86,7 +95,10 @@
 }
 
 /* add/del text deepening — scoped to beat the base color below (the old
-   single-class rules lost to the row selector and every row read gray). */
+   single-class rules lost to the row selector and every row read gray).
+   dark twins for the diff washes live in tokens.css (:root[data-theme='dark']
+   .diff-line--add/.diff-line--del/.diff-line--hunk) — pair them there, in
+   the same change, never here alone. */
 .diff-text {
 	color: var(--gray-700);
 }
@@ -99,8 +111,8 @@
 	color: var(--red-800);
 }
 
-/* one-line key above the first file: numbers, gutters, and ! live nowhere
-   else, and first-time readers shouldn't already know @@ to read a diff. */
+/* one-line key above the first file: the ! gutter lives nowhere else.
+   hunk rows are plain english inline, so the legend stays one clause. */
 .diff-legend {
 	color: var(--text-faint);
 	font-size: 11px;
@@ -134,12 +146,15 @@
 /* phone: the old-number column goes first — marker + new number carry the
    row on 390px, and the numbers column never wraps the card. deleted lines
    are the exception: their only number IS the old one, so it moves into the
-   surviving slot instead of vanishing with its column. */
+   surviving slot instead of vanishing with its column. shifted context rows
+   join the exception: the hunk's "(was …)" names the old range, so the row
+   must keep both numbers where the shift is visible. */
 @media (max-width: 640px) {
 	.diff-lno--old {
 		display: none;
 	}
-	.diff-line--del .diff-lno--old {
+	.diff-line--del .diff-lno--old,
+	.diff-line--shifted .diff-lno--old {
 		display: inline;
 	}
 	.diff-line--del .diff-lno:not(.diff-lno--old) {
