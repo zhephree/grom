@@ -1403,6 +1403,22 @@ export async function renderBug() {
 	window._autofixFinalMode = null;
 	window._bugAutoFixPoll = null;
 	window._bugAutoFixPollBugId = null;
+	// one painter for the rail status word — poll paths used to write their
+	// own lowercase copies ('done' vs 'Done'), splitting the surface voice.
+	// Canonical: Running / Idle / Done / Failed / Stopped.
+	function paintRailStatus(text) {
+		const canon = {
+			running: 'Running',
+			idle: 'Idle',
+			done: 'Done',
+			failed: 'Failed',
+			killed: 'Stopped',
+			stopped: 'Stopped',
+		};
+		const label = canon[String(text).toLowerCase()] || text;
+		const el = document.getElementById('autoFix-status');
+		if (el) el.textContent = label;
+	}
 	function setBugActionButtons(mode, opts = {}) {
 		// once we reach a terminal state (pr_opened / already_fixed) ignore stray 'running' updates until next autofix start
 		if (window._autofixFinalMode && mode === 'running') return;
@@ -1456,7 +1472,7 @@ export async function renderBug() {
 			setEl(gromEdit, true);
 			setEl(worktree, true);
 			if (hdrSpinner) hdrSpinner.classList.add('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'Running';
+			paintRailStatus('Running');
 		} else if (mode === 'pr_opened') {
 			const k2 = document.getElementById('autoFixKill');
 			if (k2) k2.classList.remove('is-visible');
@@ -1480,7 +1496,7 @@ export async function renderBug() {
 					icon('check') +
 					'</span>';
 			}
-			if (hdrStatus) hdrStatus.textContent = 'Done';
+			paintRailStatus('Done');
 			if (hdrStep) {
 				hdrStep.textContent = `PR #${n} opened`;
 				hdrStep.classList.add('is-visible');
@@ -1501,7 +1517,7 @@ export async function renderBug() {
 			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'Done';
+			paintRailStatus('Done');
 			if (hdrStep) {
 				hdrStep.textContent = 'Already fixed — no PR needed';
 				hdrStep.classList.add('is-visible');
@@ -1536,7 +1552,7 @@ export async function renderBug() {
 					mode === 'failed'
 						? 'PR check failed'
 						: mode === 'killed'
-							? 'Killed'
+							? 'Stopped'
 							: 'Done — no PR opened';
 				hdrStep.classList.add('is-visible');
 			}
@@ -1557,7 +1573,7 @@ export async function renderBug() {
 			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'Idle';
+			paintRailStatus('Idle');
 			if (hdrStep) hdrStep.classList.remove('is-visible');
 		}
 	}
@@ -1778,7 +1794,6 @@ export async function renderBug() {
 					return;
 				}
 				if (!window._autoFixDoneAt) window._autoFixDoneAt = Date.now();
-				const statusEl = document.getElementById('autoFix-status');
 				const stepEl2 = document.getElementById('autoFix-step');
 				const spinnerEl2 = document.getElementById('autoFix-spinner');
 				const monitor = j.monitor || null;
@@ -1833,7 +1848,7 @@ export async function renderBug() {
 				} catch {}
 				if (prNow2) {
 					if (isStaleBug()) return;
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent =
 							'PR #' + prNow2.number + ' opened';
@@ -1873,7 +1888,7 @@ export async function renderBug() {
 					monitor.status === 'handed-off' &&
 					monitor.prFound
 				) {
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent =
 							'PR #' + monitor.prFound + ' opened';
@@ -1904,15 +1919,15 @@ export async function renderBug() {
 					j.status === 'killed' ||
 					(monitor && monitor.status === 'killed')
 				) {
-					if (statusEl) statusEl.textContent = 'Stopped';
+					paintRailStatus('Stopped');
 					if (stepEl2) {
-						stepEl2.textContent = 'Killed by user';
+						stepEl2.textContent = 'Stopped by user';
 						stepEl2.classList.add('is-visible');
 					}
 					if (spinnerEl2) spinnerEl2.classList.remove('is-visible');
 					renderNoPr(
-						'Killed by user',
-						'Autofix was killed — worktree kept at ' +
+						'Stopped by user',
+						'Autofix stopped — worktree kept at ' +
 							esc(j.worktreePath || ''),
 					);
 					setBugActionButtons('killed');
@@ -1922,7 +1937,7 @@ export async function renderBug() {
 					window._autoFixDoneAt = null;
 					return;
 				} else if (monitor && monitor.status === 'no-pr') {
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent = isAlreadyFixed
 							? 'Already fixed — no PR needed'
@@ -1945,7 +1960,7 @@ export async function renderBug() {
 					window._autoFixDoneAt = null;
 					return;
 				} else if (monitor && monitor.status === 'lookup-failed') {
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent = 'PR check failed';
 						stepEl2.classList.add('is-visible');
@@ -1965,7 +1980,7 @@ export async function renderBug() {
 						Date.now() - (window._autoFixDoneAt || Date.now());
 					const isTimedOut = elapsed > 90000;
 					if (isTimedOut) {
-						if (statusEl) statusEl.textContent = 'done';
+						paintRailStatus('done');
 						if (stepEl2) {
 							stepEl2.textContent = isAlreadyFixed
 								? 'Already fixed — no PR needed'
@@ -1989,7 +2004,7 @@ export async function renderBug() {
 						window._autoFixDoneAt = null;
 						return;
 					}
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent = 'Checking for PR…';
 						stepEl2.classList.add('is-visible');
@@ -2132,7 +2147,7 @@ export async function renderBug() {
 				closeDrawer({ clear: true });
 				_m.classList.remove('is-drawer');
 				_m.classList.remove('open');
-				showToast('Kill failed: ' + e.message);
+				showToast('Stop failed: ' + e.message);
 				returnFocus();
 				if (killBtn) {
 					killBtn.innerHTML = icon('stop') + ' Stop';

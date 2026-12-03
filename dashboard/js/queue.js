@@ -81,6 +81,7 @@ export function prShortcutRows() {
 	return [
 		['<kbd>M</kbd>', 'Merge this PR'],
 		['<kbd>C</kbd>', 'Close this PR'],
+		['<kbd>F</kbd>', 'Autofix this PR'],
 		['<kbd>?</kbd>', 'This panel'],
 		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
 		['<kbd>⌘K</kbd>', 'Command palette'],

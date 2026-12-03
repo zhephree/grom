@@ -35,4 +35,28 @@ describe('dashboard autofix voice', () => {
 		assert.ok(JS.includes('Autofix started for'), 'started notes');
 		assert.ok(JS.includes('toast-action'), 'toast buttons');
 	});
+
+	it('documents the repair shortcut where shortcuts live', () => {
+		assert.ok(
+			JS.includes("['<kbd>F</kbd>', 'Autofix this PR']"),
+			'palette row must name the key',
+		);
+		assert.ok(
+			JS.includes("k !== 'f'"),
+			'PR key dispatch must accept f',
+		);
+		assert.ok(
+			JS.includes('autofixFailRetry'),
+			'f prefers the fail-card Retry',
+		);
+	});
+
+	it('paints terminal states in surface voice', () => {
+		assert.ok(JS.includes("failed: 'Failed'"));
+		assert.ok(JS.includes("killed: 'Stopped'"));
+		assert.ok(JS.includes("'Stopped by user'"));
+		assert.ok(!JS.includes("textContent = 'done'"));
+		assert.ok(!JS.includes("textContent = 'idle'"));
+		assert.ok(!JS.includes("textContent = 'running'"));
+	});
 });
