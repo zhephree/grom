@@ -85,10 +85,15 @@
    PR table — scope the queue header back to its row widths so each header
    text lines up with its data cells. */
 .table-head .col-status {
-	width: 104px;
+	width: 92px;
 }
 .table-head .col-action {
-	width: 210px;
+	width: 232px;
+}
+/* longest real pill is the agent "In Progress" (84px measured); the age
+   cell holds "55d / Oct 7" (40px measured). */
+.table-head .col-age {
+	width: 56px;
 }
 .row-repo {
 	width: 140px;
@@ -152,14 +157,14 @@
 	min-width: 0;
 }
 .row-status {
-	width: 104px;
+	width: 92px;
 	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	min-width: 0;
 }
 .row-age {
-	width: 84px;
+	width: 56px;
 	text-align: right;
 	display: flex;
 	flex-direction: column;
@@ -180,7 +185,9 @@
 	color: var(--text-secondary);
 }
 .row-action {
-	width: 210px;
+	/* three-button scan rows (Promote + Dismiss + Open/View log) need ~224px
+	   on one line — narrower clips into the age column. */
+	width: 232px;
 	display: flex;
 	justify-content: flex-end;
 	flex-shrink: 0;

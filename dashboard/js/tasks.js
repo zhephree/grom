@@ -14,6 +14,7 @@ import {
 } from './overview-store.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 import { dispatchSound } from './sound.js';
+import { syncAutofixFromTasks, AUTOFIX_STOPPED } from './autofix.js';
 import { renderConfigRail } from './config.js';
 import { skeletonFor } from './skeleton.js';
 
@@ -296,6 +297,7 @@ export async function refreshTasks() {
 			});
 		}
 		S.tasksCache = server;
+		syncAutofixFromTasks();
 		renderTaskBar();
 		if (S.view === 'tasks') renderTasksView();
 	} catch {}
@@ -309,7 +311,8 @@ export function taskRowHtml(t) {
 			: active
 				? 'dot dot--live'
 				: 'dot';
-	const canKill = active && t.source === 'task';
+	const canKill =
+		active && (t.source === 'task' || (t.type === 'autofix' && t.bugId));
 	const p = taskProgress(t);
 	const rowState =
 		t.status === 'failed' ? 'is-failed' : active ? 'is-running' : 'is-done';
@@ -369,6 +372,10 @@ export function taskRowHtml(t) {
 	h += `<button class="btn btn--tiny" data-task="log" data-id="${esc(t.id)}">View log</button>`;
 	if (t.repo && t.pr)
 		h += `<button class="btn btn--tiny" data-task="open-pr" data-repo="${esc(t.repo)}" data-pr="${esc(t.pr)}">Open PR</button>`;
+	// the failure toast points here ("open the bug or task log") — the bug
+	// rail holds Retry, so the bar row must link it, not just the log.
+	if (t.type === 'autofix' && t.bugId)
+		h += `<button class="btn btn--tiny" data-nav-bug="${esc(t.bugId)}">Open bug</button>`;
 	if (!active)
 		h += `<button class="btn btn--tiny" data-task="dismiss" data-id="${esc(t.id)}">Dismiss</button>`;
 	h += '</div></div>';
@@ -439,8 +446,12 @@ export function renderTaskBar() {
 		: hasFailure
 			? '<span class="dot dot--fail"></span>'
 			: '<span class="dot"></span>';
+	// the count already says running — don't double it when the progress
+	// text is the bare state word (`1 running · Autofix running…`).
+	const _prog = active.length ? taskProgressText(f) : '';
+	const _progBare = _prog === 'running…' || _prog === 'queued';
 	const headText = active.length
-		? `${active.length} running · ${esc(taskTypeLabel(f))} ${esc(taskProgressText(f))}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}`
+		? `${active.length} running · ${esc(taskTypeLabel(f))}${_progBare ? '' : ` ${esc(_prog)}`}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}`
 		: hasFailure
 			? `completed with failures · ${recent.length} finished`
 			: `${recent.length} finished`;
@@ -555,6 +566,26 @@ export async function renderTasksView() {
 }
 export async function taskKill(id) {
 	const t = S.tasksCache.find((x) => x.id === id);
+	if (t && t.type === 'autofix' && t.bugId) {
+		// one kill path: autofix runs die through the autofix endpoint, so
+		// the rail Stop and the bar Kill share one outcome sentence. The
+		// generic task endpoint would only signal the pid and leave the
+		// adapter state to rot.
+		const bugId = t.bugId;
+		try {
+			const r = await fetch(
+				'/api/autofix/' + encodeURIComponent(bugId) + '/kill',
+				{ method: 'POST' },
+			);
+			const j = await r.json();
+			if (!r.ok) throw new Error(j.error || 'kill failed');
+			showToast(AUTOFIX_STOPPED);
+		} catch (e) {
+			showToast('Kill failed: ' + e.message);
+		}
+		refreshTasks();
+		return;
+	}
 	if (t && isTaskActive(t)) {
 		t.status = 'cancelled';
 		t.endedAt = t.endedAt || new Date().toISOString();

@@ -1108,7 +1108,7 @@ export function renderQueue() {
 		const hit = prByBug.get(b.id);
 		const isAutofix = S.autofixRunning.has(b.id);
 		const autofixHtml = isAutofix
-			? `<div class="autofix-mini"><span class="spinner spinner--sm"></span><span class="autofix-mini-label">autofix</span></div>`
+			? `<div class="autofix-mini"><span class="spinner spinner--sm"></span><span class="autofix-mini-label">Autofix</span></div>`
 			: '';
 		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
 		const bugId = normBugId(b.id);
@@ -1151,7 +1151,7 @@ export function renderQueue() {
       <div class="row-bug"><div class="t">${esc(b.title)}</div>${b.filePath || scanMeta ? `<div class="m">${esc((b.filePath || '') + scanMeta)}</div>` : ''}${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
       <div class="row-status">${statusBadge(b.status || b.state || 'open', b)}</div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>
-      <div class="row-action row-action--queue">${hasPR ? '' : scanActions}<button class="btn-review${isAutofix ? ' is-busy' : ''}" data-bug-open="${esc(b.id)}" ${isAutofix ? 'disabled title="autofix running — check jobs/logs"' : ''}>Open →</button></div>
+      <div class="row-action row-action--queue">${hasPR ? '' : scanActions}${isAutofix ? `<button class="btn-review is-busy" data-task="log" data-id="${esc(b.id)}" title="Autofix running — view the task log">View log →</button>` : `<button class="btn-review" data-bug-open="${esc(b.id)}">Open →</button>`}</div>
     </div>`;
 	}
 	filterPanel?.remove();

@@ -969,7 +969,7 @@ export function renderPRsList() {
 					: '';
 			// single status cluster, worst-of: state > failed CI > notable risk > passing CI > low risk
 			const statusPill = isAutofix
-				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
+				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Autofix</span>`
 				: isDraft
 					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
 					: isConflict

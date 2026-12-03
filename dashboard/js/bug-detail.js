@@ -38,6 +38,7 @@ import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import { openShortcutOverlay, bugShortcutRows } from './queue.js';
+import { AUTOFIX_STOPPED } from './autofix.js';
 import {
 	load,
 	pruneBugFromOverview,
@@ -2087,7 +2088,7 @@ export async function renderBug() {
 					?.focus({ preventScroll: true });
 			} catch {}
 		};
-		box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Stop autofix?</h3><div class="mono modal-sub">Kills the run for ${esc(bug.id)} — partial work stays in the worktree.</div><div class="modal-row modal-row--spaced"><button class="btn" id="autoFixKillCancel">Cancel</button><button class="btn btn--destructive" id="autoFixKillDo">Stop</button></div></div>`;
+		box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Stop autofix?</h3><div class="mono modal-sub">Stop the run for ${esc(bug.id)} — partial work stays in the worktree.</div><div class="modal-row modal-row--spaced"><button class="btn" id="autoFixKillCancel">Cancel</button><button class="btn btn--destructive" id="autoFixKillDo">Stop</button></div></div>`;
 		_m.classList.add('is-drawer');
 		_m.classList.add('open');
 		document.getElementById('autoFixKillCancel').onclick = () => {
@@ -2114,9 +2115,7 @@ export async function renderBug() {
 				closeDrawer({ clear: true });
 				_m.classList.remove('is-drawer');
 				_m.classList.remove('open');
-				showToast(
-					'Killed — was ' + (j.killed ? 'running' : 'not running'),
-				);
+				showToast(AUTOFIX_STOPPED);
 				setBugActionButtons('killed');
 				setAutoFixRunning(false);
 				if (autoFixPoll) clearTimeout(autoFixPoll);

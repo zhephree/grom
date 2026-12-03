@@ -61,8 +61,16 @@ describe('dashboard task queue surface', () => {
 		assert.match(JS, /function markPrSettled\(repo, prNum\)/);
 		assert.match(JS, /all = all\.filter\(\(pr\) => !isPrSettled\(pr\.repo, pr\.number\)\);/);
 		assert.match(JS, /grom:settledPrs/);
-		assert.match(JS, /const canKill = active && t\.source === 'task';/);
+		// autofix adapters offer Kill (routed to /api/autofix/:id/kill, one
+		// sentence with the rail Stop); scan adapters never do — a daemon
+		// tick's pid IS the server pid, signalling it would suicide the server.
+		assert.match(
+			JS,
+			/const canKill =\s+active && \(t\.source === 'task' \|\| \(t\.type === 'autofix' && t\.bugId\)\);/,
+		);
 		assert.match(JS, /t\.type === 'scan' && t\.category/);
+		// failure toast points at the bug and the log — the row must link both
+		assert.match(JS, /data-nav-bug/);
 	});
 
 	it('progress.current objects never interpolate raw', () => {

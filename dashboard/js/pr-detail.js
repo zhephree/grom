@@ -117,6 +117,18 @@ function prStartFailCard(repo, prNum, kind) {
 		return '';
 	}
 }
+// one cure, one voice: the conflict repair and the failing-checks repair are
+// mutually exclusive cards (checks stands down while CONFLICTING, below), so
+// both buttons read `Autofix PR` — the surrounding card names the diagnosis.
+// `starting…` is the in-flight POST; `Autofixing…` is the confirmed run.
+function prAutofixBusyLabel(repo, prNum, pr, startingFlag) {
+	try {
+		if (window[startingFlag] === `${repo}:${prNum}`) return 'starting…';
+		if (isPrAutofixing({ ...pr, repo, number: prNum }))
+			return 'Autofixing…';
+	} catch {}
+	return null;
+}
 export async function renderPR() {
 	if (window._renderingPR) return;
 	window._renderingPR = true;
@@ -446,14 +458,13 @@ export async function renderPR() {
 			if (isFail && !isMerged && pr.mergeable !== 'CONFLICTING') {
 				// paint busy when a start is in flight or optimistic state says running —
 				// otherwise the click handler's render() repaints an idle button (flicker).
-				let _checksBusy = null;
-				try {
-					if (window._prChecksStarting === `${repo}:${prNum}`)
-						_checksBusy = 'starting…';
-					else if (isPrAutofixing({ ...pr, repo, number: prNum }))
-						_checksBusy = 'autofixing…';
-				} catch {}
-				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix failing checks'}</button><div id="checksAutofixBody" class="conflict-body">${prStartFailCard(repo, prNum, 'checks')}</div></div>`;
+				const _checksBusy = prAutofixBusyLabel(
+					repo,
+					prNum,
+					pr,
+					'_prChecksStarting',
+				);
+				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn" title="Run your agent to fix the failing checks on this PR"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix PR'}</button><div id="checksAutofixBody" class="conflict-body">${prStartFailCard(repo, prNum, 'checks')}</div></div>`;
 			}
 			h += `</div>`;
 		}
@@ -468,14 +479,13 @@ export async function renderPR() {
 			const _alsoFailing = pr.ci === 'fail';
 			// paint busy when a start is in flight or optimistic state says running —
 			// otherwise the click handler's render() repaints an idle button (flicker).
-			let _conflictBusy = null;
-			try {
-				if (window._prConflictStarting === `${repo}:${prNum}`)
-					_conflictBusy = 'starting…';
-				else if (isPrAutofixing({ ...pr, repo, number: prNum }))
-					_conflictBusy = 'autofixing…';
-			} catch {}
-			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err" role="img" aria-label="Conflicts must be resolved">${icon('warning')}</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body">${prStartFailCard(repo, prNum, 'conflict')}</div>${_alsoFailing ? '<div class="pr-detail__conflict-hint">Fix the conflict first — failing checks re-run after.</div>' : ''}<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix conflict'}</button></div></div></div>`;
+			const _conflictBusy = prAutofixBusyLabel(
+				repo,
+				prNum,
+				pr,
+				'_prConflictStarting',
+			);
+			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err" role="img" aria-label="Conflicts must be resolved">${icon('warning')}</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body">${prStartFailCard(repo, prNum, 'conflict')}</div>${_alsoFailing ? '<div class="pr-detail__conflict-hint">Fix the conflict first — failing checks re-run after.</div>' : ''}<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn" title="Run your agent to resolve the conflicts on this PR"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix PR'}</button></div></div></div>`;
 		}
 		if (!isMerged && isDraft) {
 			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn" role="img" aria-label="Draft, not ready for review">${icon('half')}</span><div class="draft-main"><div class="draft-note">${_scm === 'github' ? 'GitHub blocks merge until this PR is marked <b>Ready for review</b>.' : 'This PR is marked as draft — mark it <b>Ready for review</b> to merge.'}</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button>${_scm === 'github' ? `<div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div>` : ''}</div></div>`;
@@ -902,7 +912,7 @@ export async function renderPR() {
 			} catch {}
 			if (job && (job.status === 'running' || job.running)) {
 				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
+				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
 				if (!autofixPoll) {
 					autofixPoll = setInterval(
 						refreshAutofixConflictState,
@@ -957,7 +967,7 @@ export async function renderPR() {
 					job.status === 'lookup-failed')
 			) {
 				btn.disabled = false;
-				btn.innerHTML = `Autofix conflict`;
+				btn.innerHTML = `Autofix PR`;
 				try {
 					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
 					const jj = await rr.json();
@@ -1015,7 +1025,10 @@ export async function renderPR() {
 								} catch {}
 							});
 					}
-					showToast(`Autofix ${reason} — see PR rail`, 4000);
+					showToast(
+						`Autofix failed for ${job.bugId || 'this PR'} — open the bug or task log to retry`,
+						4000,
+					);
 				} catch {}
 				try {
 					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
@@ -1039,7 +1052,7 @@ export async function renderPR() {
 				}
 			} else {
 				btn.disabled = false;
-				btn.innerHTML = `Autofix conflict`;
+				btn.innerHTML = `Autofix PR`;
 				if (autofixPoll) {
 					clearInterval(autofixPoll);
 					window._prAutofixPoll = null;
@@ -1176,7 +1189,7 @@ export async function renderPR() {
 				const btnLive = document.getElementById('autofixConflictBtn');
 				if (btnLive) {
 					btnLive.disabled = true;
-					btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
+					btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
 				}
 				const el = document.getElementById('conflictBody');
 				if (el)
@@ -1205,7 +1218,7 @@ export async function renderPR() {
 				const btnFail = document.getElementById('autofixConflictBtn');
 				if (btnFail) {
 					btnFail.disabled = false;
-					btnFail.textContent = 'Autofix conflict';
+					btnFail.textContent = 'Autofix PR';
 				}
 				try {
 					if (S.view === 'prs' || S.view === 'pr') {
@@ -1293,7 +1306,7 @@ export async function renderPR() {
 			} catch {}
 			if (job && (job.status === 'running' || job.running)) {
 				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
+				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
 				if (!checksPoll) {
 					checksPoll = setInterval(refreshAutofixChecksState, 5000);
 					window._prChecksPoll = checksPoll;
@@ -1342,7 +1355,7 @@ export async function renderPR() {
 					job.status === 'lookup-failed')
 			) {
 				btn.disabled = false;
-				btn.innerHTML = `Autofix failing checks`;
+				btn.innerHTML = `Autofix PR`;
 				try {
 					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
 					const jj = await rr.json();
@@ -1365,7 +1378,7 @@ export async function renderPR() {
 				}
 			} else {
 				btn.disabled = false;
-				btn.innerHTML = `Autofix failing checks`;
+				btn.innerHTML = `Autofix PR`;
 				if (checksPoll) {
 					clearInterval(checksPoll);
 					window._prChecksPoll = null;
@@ -1518,7 +1531,7 @@ export async function renderPR() {
 					const btnLive = document.getElementById('autofixChecksBtn');
 					if (btnLive) {
 						btnLive.disabled = true;
-						btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
+						btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
 					}
 					const el = document.getElementById('checksAutofixBody');
 					if (el)
@@ -1547,7 +1560,7 @@ export async function renderPR() {
 					const btnFail = document.getElementById('autofixChecksBtn');
 					if (btnFail) {
 						btnFail.disabled = false;
-						btnFail.textContent = 'Autofix failing checks';
+						btnFail.textContent = 'Autofix PR';
 					}
 					try {
 						if (S.view === 'prs' || S.view === 'pr') {
@@ -1783,7 +1796,7 @@ export async function renderPR() {
 				html += `<div class="pr-detail__conflict-raw">${renderConflictPreview(raw)}</div>`;
 			}
 			html += `</div>`;
-			html += `<div class="pr-detail__conflict-foot"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix conflict</button></div>`;
+			html += `<div class="pr-detail__conflict-foot"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix PR</button></div>`;
 			html += `</div>`;
 			box.innerHTML = html;
 			box.classList.add('modal-box--wide');
@@ -1901,7 +1914,7 @@ export async function renderPR() {
 					} catch {
 						if (mBtn) {
 							mBtn.disabled = false;
-							mBtn.textContent = 'Autofix conflict';
+							mBtn.textContent = 'Autofix PR';
 						}
 					}
 				});
