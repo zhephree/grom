@@ -415,6 +415,11 @@ input.config-input {
 	font-size: 12px;
 	margin: 0 0 6px;
 }
+/* wide category tables scroll inside their card instead of clipping past
+   it on split-screen/tablet widths */
+.config__table-wrap {
+	overflow-x: auto;
+}
 .config__table {
 	border-collapse: collapse;
 	border-radius: 8px;

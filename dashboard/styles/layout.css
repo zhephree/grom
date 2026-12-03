@@ -746,6 +746,41 @@ button.ctrl-pill--btn:focus-visible {
 		min-height: 44px;
 	}
 }
+/* mid widths (split-screen / vertical tablet): the nav pills collapse into
+   the existing mobile-nav hamburger instead of wrapping the topbar into two
+   rows. Repo scope + all right-hand actions stay put — the hamburger only
+   takes over navigation. Phone keeps the fused context button; desktop keeps
+   the pills. */
+@media (min-width: 641px) and (max-width: 1023px) {
+	.nav--in-topbar {
+		display: none;
+	}
+	.mobile-nav-wrap {
+		display: inline-flex;
+	}
+	/* icon-only hamburger matches the 32px desktop controls */
+	.mobile-nav-wrap .mobile-nav-btn {
+		min-height: 32px;
+		padding: 6px 8px;
+		justify-content: center;
+	}
+}
+/* touch: the mid-width hamburger keeps the 44px coarse floor */
+@media (pointer: coarse) and (min-width: 641px) {
+	.mobile-nav-wrap .mobile-nav-btn {
+		min-height: 44px;
+	}
+}
+/* narrow end of mid: shed text, not controls — brand wordmark (phone already
+   hides it) and the refresh label go icon-only so the bar stays one row */
+@media (min-width: 641px) and (max-width: 800px) {
+	.brand-link .brand {
+		display: none;
+	}
+	.refresh-btn__label {
+		display: none;
+	}
+}
 /* phone ≤640px — single non-wrapping topbar row: brand + nav dropdown +
    repo dropdown + actions share one line, 44px hits, truncate never clip */
 @media (max-width: 640px) {

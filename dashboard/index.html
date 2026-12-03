@@ -57,12 +57,11 @@
       <button type="button" class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span><span id="prsFailBadge" class="prs-fail-badge"></span></button>
     </nav>
     <div class="mobile-nav-wrap" id="mobileNavWrap">
-      <button type="button" class="mobile-nav-btn" id="mobileNavBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Navigation menu"><span class="mobile-nav-btn__label" id="mobileNavLabel">Queue</span><span class="mobile-nav-btn__chevron" aria-hidden="true"></span></button>
+      <button type="button" class="mobile-nav-btn" id="mobileNavBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Navigation menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h12M2 8h12M2 11.5h12"/></svg></button>
       <div class="dropdown is-hidden" id="mobileNavMenu" role="menu" aria-label="Navigation">
         <button type="button" role="menuitem" data-mobile-nav="queue"><span>Queue</span><span class="count" id="mobileQueueCount">—</span></button>
         <button type="button" role="menuitem" data-mobile-nav="repos"><span>Repos</span><span class="count" id="mobileReposCount">—</span></button>
         <button type="button" role="menuitem" data-mobile-nav="prs"><span>PRs</span><span class="count" id="mobilePrsCount">—</span><span id="mobilePrsFailBadge" class="prs-fail-badge"></span></button>
-        <button type="button" role="menuitem" data-mobile-nav="config"><span>Config</span></button>
       </div>
     </div>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>

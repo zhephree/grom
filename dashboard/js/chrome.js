@@ -195,19 +195,8 @@ export function updateChrome() {
 			.getElementById('configBtn')
 			?.setAttribute('aria-current', 'page');
 	}
-	// mobile nav sync — label, counts, fail badge, active
-	const mobileLabel = document.getElementById('mobileNavLabel');
-	if (mobileLabel) {
-		const map = {
-			queue: 'Queue',
-			repos: 'Repos',
-			repo: 'Repos',
-			prs: 'PRs',
-			pr: 'PRs',
-			config: 'Config',
-		};
-		mobileLabel.textContent = map[S.view] || 'Queue';
-	}
+	// mobile nav counts + fail badge stay live even though the mid-width
+	// hamburger is icon-only now (no per-view label to sync)
 	const mq = document.getElementById('mobileQueueCount');
 	if (mq) mq.textContent = String(qScoped.length);
 	const mr = document.getElementById('mobileReposCount');
