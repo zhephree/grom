@@ -62,6 +62,7 @@ import {
 	isPrMergePending,
 } from './overview-store.js';
 import { trackBackgroundTask, autofixFailureToast, taskLog } from './tasks.js';
+import { ensureFreshView } from './stale-banner.js';
 import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
 import {
 	ensureBranches,
@@ -171,9 +172,20 @@ function makePrAutofixRunner(cfg, ctx) {
 	}
 	async function fetchJob() {
 		const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
+		// list first: per-id detail fetches 404 for jobless bugs (server log
+		// spam, grom-71), so only detail-fetch ids the list actually reports.
+		// The narrow list-vs-detail race can still 404 — caught below.
+		let listed = null;
+		try {
+			const r0 = await fetch('/api/autofix');
+			if (r0.ok) listed = (await r0.json()).jobs || [];
+		} catch {}
+		const known =
+			listed && new Set(listed.map((j) => j && j.bugId).filter(Boolean));
 		const candidates = [];
 		async function tryFetch(id) {
 			if (!id) return;
+			if (known && !known.has(id)) return;
 			try {
 				const r = await fetch(`/api/autofix/${encodeURIComponent(id)}`);
 				if (r.ok) {
@@ -184,25 +196,18 @@ function makePrAutofixRunner(cfg, ctx) {
 		}
 		await tryFetch(ctx.linkedBug);
 		if (fallbackKey !== ctx.linkedBug) await tryFetch(fallbackKey);
-		try {
-			const r = await fetch('/api/autofix');
-			if (r.ok) {
-				const data = await r.json();
-				const jobs = data.jobs || [];
-				for (const j of jobs) {
-					if (String(j.pr) === String(prNum) && j.repo === repo) {
-						if (!candidates.some((c) => c.bugId === j.bugId))
-							candidates.push(j);
-					} else if (
-						!j.pr &&
-						ctx.linkedBug &&
-						j.bugId === ctx.linkedBug &&
-						!candidates.some((c) => c.bugId === j.bugId)
-					)
-						candidates.push(j);
-				}
-			}
-		} catch {}
+		for (const j of listed || []) {
+			if (String(j.pr) === String(prNum) && j.repo === repo) {
+				if (!candidates.some((c) => c.bugId === j.bugId))
+					candidates.push(j);
+			} else if (
+				!j.pr &&
+				ctx.linkedBug &&
+				j.bugId === ctx.linkedBug &&
+				!candidates.some((c) => c.bugId === j.bugId)
+			)
+				candidates.push(j);
+		}
 		return (
 			candidates.find((j) => j.status === 'running' || j.running) ||
 			candidates[0] ||
@@ -2439,6 +2444,8 @@ export function bindDiffToggles() {
 }
 
 export function openMergeModal(repo, pr, bugId) {
+	// act on fresh paint: the decision may have formed on a stale view
+	ensureFreshView();
 	const railDel =
 		document.getElementById('deleteBranchRail')?.checked || false;
 	const railAuto = document.getElementById('autoMergeRail')?.checked || false;
@@ -2700,6 +2707,7 @@ export function openMergeModal(repo, pr, bugId) {
 	};
 }
 export function openDeployModal(repo) {
+	ensureFreshView();
 	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
 	const cmd =
 		rInfo?.deployInfo?.sshCmd ||
@@ -3057,6 +3065,7 @@ export function openCloseModal(bugId, repo) {
 		showToast('No linked bug id on this PR — cannot close.', 3500);
 		return;
 	}
+	ensureFreshView();
 	const _bugSrcClose = (() => {
 		const id = String(bugId || '');
 		if (id.startsWith('grom-')) return 'grom';
@@ -3165,6 +3174,7 @@ export function openCloseModal(bugId, repo) {
 }
 
 export function openPrActionModal(repo, prNum, action, bugId) {
+	if (action === 'close') ensureFreshView();
 	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
 	const scm = rInfo?.scm || 'github';
 	const closeLabel = scm === 'bitbucket' ? 'Decline' : 'Close';

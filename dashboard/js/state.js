@@ -36,8 +36,12 @@ export const S = {
 	lastGeneratedAt: null,
 	lastRefreshAt: null,
 	refreshFailed: false,
+	_staleBehind: false,
 	autofixRunning: new Set(),
 	_autofixPrevRunning: new Set(),
+	// set on the first completed reconcile (either poll door): before that
+	// the running set is empty-but-unknown, after that empty means idle
+	_autofixPrimed: false,
 	bugPollGen: 0,
 	autofixJobs: [],
 	autofixPrKeys: new Set(),

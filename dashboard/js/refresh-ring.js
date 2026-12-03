@@ -61,11 +61,24 @@ export function updateRefreshRing() {
 		btn.style.setProperty('--refresh-p', p.toFixed(3));
 		btn.classList.toggle('is-failed', !!S.refreshFailed);
 		if (S.refreshFailed) {
+			btn.classList.remove('is-behind');
 			btn.title =
 				refreshedSec == null
 					? 'refresh failed — retrying…'
 					: `refresh failed — retrying… (last refresh ${refreshedSec}s ago)`;
 			btn.setAttribute('aria-label', `${BASE_LABEL} — retrying`);
+			continue;
+		}
+		// dismissed-stale marker (see stale-banner.js staleDismiss): the view
+		// is behind the live overview. Cleared on next render via noteRendered.
+		const behind = !!S._staleBehind;
+		btn.classList.toggle('is-behind', behind);
+		if (behind) {
+			btn.title = 'View is behind — Refresh to repaint';
+			btn.setAttribute(
+				'aria-label',
+				'View is behind — Refresh to repaint',
+			);
 			continue;
 		}
 		const autoInSec = Math.max(

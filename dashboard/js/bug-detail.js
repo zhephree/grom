@@ -39,6 +39,7 @@ import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import { openShortcutOverlay, bugShortcutRows } from './queue.js';
 import { AUTOFIX_STOPPED } from './autofix.js';
+import { ensureFreshView } from './stale-banner.js';
 import {
 	load,
 	pruneBugFromOverview,
@@ -510,6 +511,7 @@ export function openEditGromModal(bug, repo) {
 }
 
 export function openBugCloseModal(bugId, repo, defaultState) {
+	ensureFreshView();
 	const ctx = window._bugCloseCtx || {};
 	const src =
 		ctx.source ||
@@ -2040,8 +2042,18 @@ export async function renderBug() {
 			setAutoFixRunning(false);
 		}
 	}
-	// show existing job if any
-	pollAutoFix();
+	// show existing job if any — but don't probe the server for bugs with
+	// no known run: GET /api/autofix/:id 404s for jobless bugs (server log
+	// spam, grom-71). The global 5s reconcile keeps S.autofixRunning fresh
+	// and the start flow calls pollAutoFix directly, so in-flight runs are
+	// always polled; before the first reconcile the set is unknown, poll once.
+	if (
+		!S._autofixPrimed ||
+		S.autofixRunning.has(bug.id) ||
+		S._optimisticAutofix.has(bug.id) ||
+		window._autoFixStartedBugId === bug.id
+	)
+		pollAutoFix();
 	// collapse toggle — header click collapses to just the header (banner), persisted
 	(() => {
 		const header = document.getElementById('autoFix-header');

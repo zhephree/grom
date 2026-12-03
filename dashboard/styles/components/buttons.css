@@ -180,6 +180,14 @@
 .btn--countdown.is-failed::after {
 	opacity: 0.55;
 }
+/* dismissed-stale marker: the view is behind the live overview until the
+   next render. Same ring slot as failed, amber instead of red. */
+.btn--countdown.is-behind::after {
+	background: conic-gradient(
+		var(--banner-warn-text-color) calc(var(--refresh-p) * 1turn),
+		transparent 0
+	);
+}
 .btn--countdown:disabled {
 	cursor: wait;
 }

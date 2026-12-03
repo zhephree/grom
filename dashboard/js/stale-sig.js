@@ -25,6 +25,28 @@ function prFields(p) {
 	].join('|');
 }
 
+// act-on-it subset of prFields: state, fail signal, mergeability, draft and
+// review gate. Title/body text, branch names and per-check conclusion
+// strings flap on every CI tick without changing what the user must do.
+function prHotFields(p) {
+	if (!p || typeof p !== 'object') return '∅';
+	const failed =
+		String(p.ci || '').toUpperCase() === 'FAIL' ||
+		String(p.ci || '').toUpperCase() === 'FAILURE' ||
+		(p.statusCheckRollup || []).some((c) =>
+			['FAILURE', 'FAILED', 'ERROR'].includes(
+				String(c.conclusion || c.state || '').toUpperCase(),
+			),
+		);
+	return [
+		p.state || '',
+		failed ? 'F' : '',
+		p.mergeable || '',
+		p.isDraft ? 'd' : '',
+		p.reviewDecision || '',
+	].join('|');
+}
+
 function bugFields(b) {
 	if (!b || typeof b !== 'object') return '∅';
 	return [
@@ -37,11 +59,27 @@ function bugFields(b) {
 	].join('|');
 }
 
+// act-on-it subset of bugFields: identity + workflow state. Title text,
+// summary length and file path churn without changing what the user must do.
+function bugHotFields(b) {
+	if (!b || typeof b !== 'object') return '∅';
+	return [b.id, b.status || b.state || '', b.priority || ''].join('|');
+}
+
 function allPrs(ov) {
 	const out = [];
 	for (const r of (ov && ov.repos) || [])
 		for (const p of r.openPRs || []) {
 			if (p) out.push(`${r.repo}#${p.number}=${prFields(p)}`);
+		}
+	return out.sort().join(';');
+}
+
+function allPrsHot(ov) {
+	const out = [];
+	for (const r of (ov && ov.repos) || [])
+		for (const p of r.openPRs || []) {
+			if (p) out.push(`${r.repo}#${p.number}=${prHotFields(p)}`);
 		}
 	return out.sort().join(';');
 }
@@ -55,7 +93,16 @@ function allBugs(ov) {
 	return out.sort().join(';');
 }
 
-function findPr(ov, repo, prNum) {
+function allBugsHot(ov) {
+	const out = [];
+	for (const r of (ov && ov.repos) || [])
+		for (const b of r.pendingBugs || []) {
+			if (b) out.push(`${r.repo}#${bugHotFields(b)}`);
+		}
+	return out.sort().join(';');
+}
+
+export function findPr(ov, repo, prNum) {
 	try {
 		return (
 			(ov.repos || [])
@@ -68,7 +115,7 @@ function findPr(ov, repo, prNum) {
 	}
 }
 
-function findBug(ov, bugId) {
+export function findBug(ov, bugId) {
 	try {
 		for (const r of ov.repos || []) {
 			const f = (r.pendingBugs || []).find((b) => b && b.id === bugId);
@@ -124,4 +171,48 @@ export function staleViewSig(ov, view, sel) {
 
 export function staleIsStale(prevSig, liveSig) {
 	return !!prevSig && !!liveSig && prevSig !== liveSig;
+}
+
+// act-on-it subset of staleViewSig: same scope, but only fields that demand
+// user action (open/close, fail, mergeability, priority/status). Title text,
+// body length, per-check conclusions and queue order flap on every CI tick
+// without changing what the user must do — those stay cosmetic-only.
+export function staleHotSig(ov, view, sel) {
+	if (!ov || typeof ov !== 'object') return `${view}:∅`;
+	const s = sel || {};
+	switch (view) {
+		case 'queue':
+			// membership, not order — a pure reorder changes nothing to do
+			return `queue:${[...new Set((ov.queue || []).map((b) => (b && b.id) || '?'))].sort().join(',')}#${allBugsHot(ov)}`;
+		case 'prs':
+			return `prs:${allPrsHot(ov)}`;
+		case 'pr':
+			return `pr:${s.repo}:${s.pr}:${prHotFields(findPr(ov, s.repo, s.pr))}`;
+		case 'bug':
+			return `bug:${s.bug}:${bugHotFields(findBug(ov, s.bug))}`;
+		case 'repo':
+			try {
+				const r = (ov.repos || []).find((x) => x.repo === s.repo);
+				if (!r) return `repo:${s.repo}:∅`;
+				return `repo:${s.repo}:${(r.pendingBugs || [])
+					.map((b) => bugHotFields(b))
+					.sort()
+					.join(';')}+${(r.openPRs || [])
+					.map((p) => prHotFields(p))
+					.sort()
+					.join(';')}+${r.deployedSha || ''}`;
+			} catch {
+				return `repo:${s.repo}:∅`;
+			}
+		case 'repos':
+			return `repos:${(ov.repos || [])
+				.map(
+					(r) =>
+						`${r.repo}:${(r.pendingBugs || []).length}/${(r.openPRs || []).length}`,
+				)
+				.sort()
+				.join(',')}`;
+		default:
+			return `${view}:${ov.generatedAt || ''}`;
+	}
 }

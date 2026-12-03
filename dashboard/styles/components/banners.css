@@ -63,6 +63,15 @@
 .stale-banner.is-visible {
 	display: flex;
 }
+/* cosmetic-only tier: same row, no warn wash, no dot — the queue strip and
+   chrome already carry the live counts, so this whispers instead of chiming */
+.stale-banner.is-quiet {
+	background: var(--surface-muted-background);
+	border-color: var(--border-default);
+}
+.stale-banner.is-quiet .stale-banner__dot {
+	display: none;
+}
 .stale-banner__dot {
 	width: 8px;
 	height: 8px;

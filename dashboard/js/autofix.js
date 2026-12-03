@@ -171,6 +171,7 @@ export function reconcileAutofixView(apiJobs) {
 	S.autofixRunning = next;
 	S.autofixJobs = nextJobs;
 	S.autofixPrKeys = nextPrKeys;
+	S._autofixPrimed = true;
 	if (!same) {
 		if (S.view === 'queue' || S.view === 'prs' || S.view === 'pr') render();
 		// A job finished (or new one started) — the set of open PRs may have changed
