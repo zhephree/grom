@@ -38,9 +38,20 @@ function prHotFields(p) {
 				String(c.conclusion || c.state || '').toUpperCase(),
 			),
 		);
+	// resolved = the CI question is answered (pass OR fail). pending→resolved
+	// is the unblock event a waiting merger watches for, so it must be loud;
+	// per-check conclusion strings stay out (they flap without meaning).
+	const ci = String(p.ci || '').toUpperCase();
+	const resolved =
+		failed ||
+		ci === 'PASS' ||
+		ci === 'SUCCESS' ||
+		ci === 'COMPLETED' ||
+		ci === 'FAILURE' ||
+		ci === 'ERROR';
 	return [
 		p.state || '',
-		failed ? 'F' : '',
+		failed ? 'F' : resolved ? 'R' : '',
 		p.mergeable || '',
 		p.isDraft ? 'd' : '',
 		p.reviewDecision || '',

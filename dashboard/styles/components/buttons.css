@@ -180,6 +180,28 @@
 .btn--countdown.is-failed::after {
 	opacity: 0.55;
 }
+/* behind marker (dismissed stale view): same ring slot in amber instead of
+   the refresh color, plus a visible badge so the state doesn't live in
+   hover text alone */
+.btn--countdown.is-behind {
+	--refresh-ring-color: var(--banner-warn-text-color);
+}
+.btn--countdown.is-behind::before {
+	content: '!';
+	position: absolute;
+	top: -7px;
+	right: -7px;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--radius-pill);
+	background: var(--banner-warn-text-color);
+	color: var(--white);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 16px;
+	text-align: center;
+	pointer-events: none;
+}
 /* dismissed-stale marker: the view is behind the live overview until the
    next render. Same ring slot as failed, amber instead of red. */
 .btn--countdown.is-behind::after {

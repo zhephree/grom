@@ -89,6 +89,19 @@ describe('dashboard stale banner tiers', () => {
 		);
 	});
 
+	it('a CI pass is material, not cosmetic', () => {
+		const a = overview();
+		const b = overview();
+		b.repos[0].openPRs[0].ci = 'pass';
+		assert.ok(
+			staleIsStale(
+				staleHotSig(a, 'pr', { repo: 'o/r', pr: 1 }),
+				staleHotSig(b, 'pr', { repo: 'o/r', pr: 1 }),
+			),
+			'pending→pass unblocks a waiting merger',
+		);
+	});
+
 	it('quiet tier renders without the warn wash or chime', () => {
 		const bannerJs = read('stale-banner.js');
 		assert.ok(

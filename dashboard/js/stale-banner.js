@@ -5,6 +5,7 @@ import { S } from './state.js';
 import { esc } from './utils.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
+import { REFRESH_INTERVAL_MS } from './refresh-ring.js';
 import {
 	staleViewSig,
 	staleHotSig,
@@ -147,8 +148,9 @@ function showStaleBanner(material) {
 }
 
 // banner Refresh: paint the already-live overview. If the payload is older
-// than one poll the paint would land stale again, so fetch first — the label
-// stays Refresh either way since that is what the button does most days.
+// than one poll interval plus one poll of grace the paint would land stale
+// again, so fetch first — the label stays Refresh either way since that is
+// what the button does most days.
 export async function staleRefresh() {
 	hideStaleBanner();
 	try {
@@ -183,7 +185,7 @@ export async function staleRefresh() {
 		}
 		if (
 			typeof S.lastRefreshAt === 'number' &&
-			Date.now() - S.lastRefreshAt > 90000
+			Date.now() - S.lastRefreshAt > REFRESH_INTERVAL_MS + 30000
 		) {
 			const { load } = await import('./overview-store.js');
 			await load({ isAuto: true });

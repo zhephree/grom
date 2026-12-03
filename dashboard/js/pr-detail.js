@@ -3174,7 +3174,9 @@ export function openCloseModal(bugId, repo) {
 }
 
 export function openPrActionModal(repo, prNum, action, bugId) {
-	if (action === 'close') ensureFreshView();
+	// any state-changing modal opens on fresh paint, not just close: the
+	// decision may have formed on a stale view while S.overview kept moving
+	ensureFreshView();
 	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
 	const scm = rInfo?.scm || 'github';
 	const closeLabel = scm === 'bitbucket' ? 'Decline' : 'Close';

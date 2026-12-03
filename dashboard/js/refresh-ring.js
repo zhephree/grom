@@ -74,10 +74,10 @@ export function updateRefreshRing() {
 		const behind = !!S._staleBehind;
 		btn.classList.toggle('is-behind', behind);
 		if (behind) {
-			btn.title = 'View is behind — Refresh to repaint';
+			btn.title = 'View is behind — Refresh to repaint (shortcut: r)';
 			btn.setAttribute(
 				'aria-label',
-				'View is behind — Refresh to repaint',
+				'View is behind — Refresh to repaint (shortcut: r)',
 			);
 			continue;
 		}
