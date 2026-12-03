@@ -9,7 +9,7 @@ import { icon } from './icons.js';
 import { load } from './overview-store.js';
 import { mountCreatePrSlot } from './branches.js';
 import { bindRepoBugEvents } from './queue.js';
-import { openAddRepoModal } from './diagnostics.js';
+import { openAddRepoModal, diagCheckedAgo } from './diagnostics.js';
 import { openDeployModal } from './pr-detail.js';
 import { attachQuickDeploy } from './quick-actions.js';
 import { skeletonFor } from './skeleton.js';
@@ -143,22 +143,37 @@ export function renderReposList() {
 		const bugsLabel = enabled
 			? `${p1 ? `P1 ${p1} · ` : ''}${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
+		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div>`;
 	}
 	h += '</div>';
 	// diagnostics sections — gaps / ignored / scan roots
 	const d = S.overview.diagnostics;
 	if (d) {
 		if (d.detailMode && d.gaps && d.gaps.length) {
-			h += `<div class="notice notice--warn"><div class="notice-head"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Gaps — Detail without local checkout · ${d.gaps.length}</span></div>`;
-			for (const g of d.gaps.slice(0, 5)) {
-				h += `<div class="notice-row"><span class="mono repo-name">${esc(g.fullName)}</span><span class="repo-meta">${esc(g.reason || 'no local checkout found')}</span><a href="#" data-gaps-config class="diag-link diag-link--push">Add in Config → Repos</a></div>`;
-			}
+			const _checked = d.generatedAt
+				? ` · checked ${diagCheckedAgo(d.generatedAt)}`
+				: '';
+			h += `<div class="notice notice--warn"><div class="notice-head"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Gaps — repos tracked in Detail (your bug tracker) without a local checkout · ${d.gaps.length}${_checked}</span>`;
+			// bulk repair for small piles: walks the modal gap by gap.
+			// capped — past this count the paths need individual attention.
+			if (d.gaps.length > 1 && d.gaps.length <= 10)
+				h += ` <button class="btn btn--slim" data-bulk-pin>Pin all ${d.gaps.length}</button>`;
+			h += `</div>`;
+			d.gaps.forEach((g, i) => {
+				// one repair entry everywhere: the rows open the same modal
+				// the banner's + Add repo used to open (now retired) instead
+				// of routing to Config.
+				const _hide = i >= 5 ? ' is-hidden' : '';
+				h += `<div class="notice-row notice-row--gap${_hide}" data-gap-row><span class="mono repo-name">${esc(g.fullName)}</span><span class="repo-meta">${esc(g.reason || 'no local checkout found')}</span><button class="btn btn--slim" data-gap-add="${esc(g.fullName)}">+ Add repo</button></div>`;
+			});
 			if (d.gaps.length > 5)
-				h += `<div class="notice-more">…and ${d.gaps.length - 5} more</div>`;
+				h += `<div class="notice-more"><button class="btn btn--clear" data-gaps-toggle>Show all ${d.gaps.length} gaps</button></div>`;
 			h += `</div>`;
 		} else if (d.detailMode) {
-			h += `<div class="notice notice--ok"><div class="notice-head"><span class="state-dot state-dot--ok"></span><span class="filter-label filter-label--ok">All Detail repos have a local checkout ${icon('check', { size: 12 })}</span></div></div>`;
+			const _okChecked = d.generatedAt
+				? ` · checked ${diagCheckedAgo(d.generatedAt)}`
+				: '';
+			h += `<div class="notice notice--ok"><div class="notice-head"><span class="state-dot state-dot--ok"></span><span class="filter-label filter-label--ok">All Detail repos have a local checkout${_okChecked} ${icon('check', { size: 12 })}</span></div></div>`;
 		}
 		if (d.detailMode && d.ignored && d.ignored.length) {
 			h += `<details class="notice notice--plain diag-fold"><summary class="notice-head notice-head--muted"><span class="filter-label">Local checkouts outside Detail scope · ${d.ignoredCount}</span><span class="repo-hint">not tracked</span><span class="diag-fold-toggle" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span></summary>`;
@@ -201,13 +216,36 @@ export function renderReposList() {
 	document
 		.getElementById('addRepoBtn')
 		?.addEventListener('click', () => openAddRepoModal(null));
-	$app.querySelectorAll('[data-gaps-config]').forEach((a) =>
-		a.addEventListener('click', (e) => {
-			e.preventDefault();
-			S.view = 'config';
-			S.configSection = 'repos';
-			pushUrl();
-			render();
+	$app.querySelectorAll('[data-gap-add]').forEach((b) =>
+		b.addEventListener('click', () => {
+			openAddRepoModal(b.dataset.gapAdd || null);
+		}),
+	);
+	$app.querySelectorAll('[data-bulk-pin]').forEach((b) =>
+		b.addEventListener('click', () => {
+			const names = [...$app.querySelectorAll('[data-gap-row]')]
+				.map((r) => r.querySelector('[data-gap-add]')?.dataset.gapAdd)
+				.filter(Boolean);
+			if (!names.length) return;
+			const [first, ...rest] = names;
+			openAddRepoModal(first, {
+				bulkQueue: rest,
+				bulkTotal: names.length,
+				bulkDone: 0,
+			});
+		}),
+	);
+	document.querySelectorAll('[data-gaps-toggle]').forEach((b) =>
+		b.addEventListener('click', () => {
+			const rows = [...$app.querySelectorAll('[data-gap-row]')];
+			// only rows past the first five ever hide — the head five
+			// stay put so the toggle never blanks the section.
+			const extra = rows.slice(5);
+			const hidden = extra.some((r) => r.classList.contains('is-hidden'));
+			for (const r of extra) r.classList.toggle('is-hidden', !hidden);
+			b.textContent = hidden
+				? 'Show fewer gaps'
+				: `Show all ${rows.length} gaps`;
 		}),
 	);
 	document.getElementById('repoSort')?.addEventListener('change', (e) => {

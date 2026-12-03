@@ -121,13 +121,16 @@
 	white-space: nowrap;
 }
 /* fixed columns so meta / pill / toggle / Open align across rows and the
-   list scans as a table; phones keep the wrapping flex layout below. */
+   list scans as a table; phones keep the wrapping flex layout below.
+   the trailing controls share one wrapper cell — the deploy pill is
+   conditional, and a bare 6-track grid left the 7th child (Open) to wrap
+   onto its own stretched row. */
 @media (min-width: 641px) {
 	.repo-row {
 		display: grid;
 		grid-template-columns:
 			minmax(150px, 230px) minmax(0, 1fr)
-			auto auto auto auto;
+			auto auto auto;
 	}
 	.repo-row .repo-name {
 		overflow: hidden;
@@ -150,6 +153,7 @@
 }
 .btn--open {
 	padding: 6px 12px;
+	font-size: 12px;
 	flex-shrink: 0;
 }
 

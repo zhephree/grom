@@ -6,6 +6,63 @@ import { pushUrl } from './router.js';
 import { showToast, updateChrome } from './chrome.js';
 import { load } from './overview-store.js';
 
+const DIAG_CONDS = ['detail', 'roots', 'gaps', 'truncated'];
+
+// Payload signature: fixed key order, arrays in payload order. When it
+// changes, new data arrived and any dismissal is stale — the banner
+// re-surfaces instead of staying buried until tab close.
+export function diagSignature(d) {
+	if (!d) return '';
+	return JSON.stringify({
+		a: d.detailMode && !d.detailAvailable ? d.detailError || 1 : 0,
+		m: d.missingRoots || [],
+		g: (d.gaps || []).map((g) => `${g.fullName}\n${g.reason || ''}`),
+		t: d.truncated ? [d.truncated.totalDiscovered, d.truncated.shown] : 0,
+		s: d.suppressed || 0,
+	});
+}
+
+function diagDismissed(cond) {
+	try {
+		return sessionStorage.getItem(`grom:diagDismissed:${cond}`) === '1';
+	} catch {
+		return false;
+	}
+}
+
+// One-time migration: the old all-or-nothing key becomes all four
+// per-condition keys so a previous dismissal is still respected.
+function migrateDiagDismissal() {
+	try {
+		if (sessionStorage.getItem('grom:diagDismissed') === '1') {
+			for (const c of DIAG_CONDS)
+				sessionStorage.setItem(`grom:diagDismissed:${c}`, '1');
+			sessionStorage.removeItem('grom:diagDismissed');
+		}
+	} catch {}
+}
+
+function clearDiagDismissals() {
+	try {
+		for (const c of DIAG_CONDS)
+			sessionStorage.removeItem(`grom:diagDismissed:${c}`);
+		sessionStorage.removeItem('grom:diagDismissed');
+	} catch {}
+}
+
+// "checked Xm ago" for gap headers — the trust signal the banner's one
+// sentence can't carry: when the scan ran is how you tell a fresh gap
+// from a stale one.
+export function diagCheckedAgo(iso, now = Date.now()) {
+	const t = Date.parse(iso);
+	if (Number.isNaN(t)) return '';
+	const s = Math.max(0, Math.floor((now - t) / 1000));
+	if (s < 60) return 'just now';
+	const m = Math.floor(s / 60);
+	if (m < 60) return `${m}m ago`;
+	return `${Math.floor(m / 60)}h ago`;
+}
+
 export function renderDiagnosticsBanner() {
 	const banner = document.getElementById('diagnosticsBanner');
 	if (!banner || !S.overview) {
@@ -17,16 +74,25 @@ export function renderDiagnosticsBanner() {
 		banner.classList.remove('is-visible');
 		return;
 	}
-	const dismissed = sessionStorage.getItem('grom:diagDismissed') === '1';
-	if (dismissed) {
-		banner.classList.remove('is-visible');
-		return;
-	}
+	migrateDiagDismissal();
+	// new data revokes old dismissals — silencing a missing root must not
+	// also bury a gap that appears on the next poll.
+	const sig = diagSignature(d);
+	let sigChanged = false;
+	try {
+		if (sessionStorage.getItem('grom:diagSig') !== sig) {
+			sessionStorage.setItem('grom:diagSig', sig);
+			clearDiagDismissals();
+			sigChanged = true;
+		}
+	} catch {}
 	const parts = [];
+	const shown = [];
 	let hasIssue = false;
 
-	if (d.detailMode && !d.detailAvailable) {
+	if (d.detailMode && !d.detailAvailable && !diagDismissed('detail')) {
 		hasIssue = true;
+		shown.push('detail');
 		const err = d.detailError
 			? ` — ${esc(d.detailError.slice(0, 120))}`
 			: '';
@@ -34,29 +100,41 @@ export function renderDiagnosticsBanner() {
 			`<span class="diag-line"><span class="dot dot--fail"></span><span class="diag-strong-err">Detail unavailable — showing discovered repos${esc(err)}.</span> <span class="diag-muted">Install \`detail\` or set <span class="mono code-chip code-chip--err">defaults.bugs=github</span></span></span>`,
 		);
 	}
-	if (d.missingRoots && d.missingRoots.length) {
+	if (d.missingRoots && d.missingRoots.length && !diagDismissed('roots')) {
 		hasIssue = true;
+		shown.push('roots');
 		parts.push(
 			`<span class="diag-warn">Scan root missing:</span> <span class="mono code-chip code-chip--warn">${esc(d.missingRoots.join(', '))}</span> <a href="#" id="diagEditScan" class="diag-link">Edit in Config →</a>`,
 		);
 	}
-	if (d.gaps && d.gaps.length) {
+	if (d.gaps && d.gaps.length && !diagDismissed('gaps')) {
 		hasIssue = true;
+		shown.push('gaps');
 		const first = esc(d.gaps[0].fullName);
 		const more = d.gaps.length > 1 ? ` +${d.gaps.length - 1} more` : '';
 		const reason = esc(d.gaps[0].reason || 'no local checkout found');
-		const scanHint =
-			d.scanRoots && d.scanRoots.length
-				? `Scan roots: ${esc(d.scanRoots.join(', '))}`
-				: 'No scan roots configured';
+		// one sentence: count + worst + single CTA. roots dump, hedges,
+		// and the per-gap repair live in the repos view behind View all.
 		parts.push(
-			`<span class="diag-line diag-line--wrap"><span class="diag-warn-strong">${d.gaps.length} Detail repo${d.gaps.length === 1 ? '' : 's'} without local checkout:</span> <span class="mono code-chip code-chip--warn-strong">${first}${more}</span> <span class="diag-muted">${reason}</span> <span class="diag-faint">· ${scanHint}</span> <span class="diag-faint">may be outside scan roots</span> <button class="btn primary btn--diag" id="diagAddRepo">+ Add repo</button> <a href="#" id="diagViewGaps" class="diag-link">View all →</a></span>`,
+			`<span class="diag-line diag-line--wrap"><span class="diag-warn-strong">${d.gaps.length} Detail repo${d.gaps.length === 1 ? '' : 's'} without local checkout:</span> <span class="mono code-chip code-chip--warn-strong">${first}${more}</span> <span class="diag-muted">${reason}</span> <a href="#" id="diagViewGaps" class="diag-link">View all →</a></span>`,
 		);
 	}
-	if (d.truncated) {
+	if (d.suppressed > 0 && !diagDismissed('gaps')) {
+		// the backstop speaking up: a transient miss was hidden *and*
+		// the checkout it hid for was found. silence here is what made
+		// the phantom warning unanswerable — so this counts as an issue
+		// for show/hide even when it is the only part rendered.
 		hasIssue = true;
+		shown.push('gaps');
 		parts.push(
-			`<span class="diag-warn">${esc(String(d.truncated.totalDiscovered))} repos discovered, showing ${esc(String(d.truncated.shown))} (maxAutoDiscovered=${esc(String(d.truncated.maxAutoDiscovered))})</span> <span class="diag-muted">— narrow <span class="mono">scanRoots</span> or raise <span class="mono">maxAutoDiscovered</span> in Config</span>`,
+			`<span class="diag-line"><span class="diag-muted">${esc(String(d.suppressed))} transient miss${d.suppressed === 1 ? '' : 'es'} hidden — checkout found on disk</span></span>`,
+		);
+	}
+	if (d.truncated && !diagDismissed('truncated')) {
+		hasIssue = true;
+		shown.push('truncated');
+		parts.push(
+			`<span class="diag-warn">${esc(String(d.truncated.totalDiscovered))} repos discovered, showing ${esc(String(d.truncated.shown))} (auto-discover limit ${esc(String(d.truncated.maxAutoDiscovered))})</span> <span class="diag-muted">— narrow <span class="mono">scanRoots</span> or raise the limit in Config</span>`,
 		);
 	}
 	if (!hasIssue) {
@@ -68,13 +146,17 @@ export function renderDiagnosticsBanner() {
 		` <button class="btn btn--diag" id="diagDismiss">Dismiss</button>`;
 	banner.classList.add('is-visible');
 	document.getElementById('diagDismiss')?.addEventListener('click', () => {
-		sessionStorage.setItem('grom:diagDismissed', '1');
+		try {
+			for (const c of shown)
+				sessionStorage.setItem(`grom:diagDismissed:${c}`, '1');
+			sessionStorage.removeItem('grom:diagDismissed');
+		} catch {}
 		banner.classList.remove('is-visible');
 	});
 	document.getElementById('diagEditScan')?.addEventListener('click', (e) => {
 		e.preventDefault();
 		S.view = 'config';
-		S.configSection = 'scanning';
+		S.configSection = 'discovery';
 		pushUrl();
 		render();
 	});
@@ -84,36 +166,67 @@ export function renderDiagnosticsBanner() {
 		pushUrl();
 		render();
 	});
-	document.getElementById('diagAddRepo')?.addEventListener('click', (e) => {
-		e.preventDefault();
-		openAddRepoModal(d.gaps?.[0]?.fullName || null);
-	});
 }
 
-export function openAddRepoModal(prefillFullName) {
+// homedir sniffing without a homedir endpoint: macOS (/Users/<u>) and
+// linux (/home/<u>) both keep the user as the third path segment.
+function homeDirOf(p) {
+	if (typeof p !== 'string') return null;
+	const m = /^\/(Users|home)\/[^/]+/.exec(p);
+	return m ? m[0] : null;
+}
+
+function withHomeTilde(p) {
+	const home = homeDirOf(p);
+	if (home && (p === home || p.startsWith(home + '/')))
+		return '~' + p.slice(home.length);
+	return p;
+}
+
+export function openAddRepoModal(prefillFullName, opts = {}) {
 	const d = S.overview?.diagnostics;
-	const defaultBugs = S.overview ? null : null; // will fetch config
+	const bulkQueue = (opts && opts.bulkQueue) || [];
+	const bulkTotal = (opts && opts.bulkTotal) || 0;
+	const bulkDone = (opts && opts.bulkDone) || 0;
 	const box = document.getElementById('modalBox');
 	const modal = document.getElementById('modal');
-	const suggestedPath = prefillFullName ? '' : '';
-	// we need config to know defaults.bugs/scm — fetch it
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Add repo</h3><div class="mono modal-sub">Pin a local checkout so it appears in the queue. Works for Detail gaps or any git checkout.</div><div class="modal-stack">
-    <label class="field-col"><span class="field-label">Local path *</span><input id="addRepoPath" class="config-input" placeholder="~/tools/grom" value="${esc(suggestedPath)}" autofocus><div id="addRepoPathHint" class="mono shared__muted-note"></div></label>
+	// we need config to know defaults.bugs/scm — fetch it, then name the
+	// effective defaults in the placeholder options (fetched-then-ignored
+	// was the old bug: the selects never said what "" means).
+	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Add repo${bulkTotal > 1 ? ` <span class="mono">gap ${bulkDone + 1} of ${bulkTotal}</span>` : ''}</h3><div class="mono modal-sub">Pin a local checkout so it appears in the queue. Works for Detail gaps or any git checkout.</div><div class="modal-stack">
+    <label class="field-col"><span class="field-label">Local path *</span><input id="addRepoPath" class="config-input" placeholder="~/tools/grom" value="" autofocus><div id="addRepoPathHint" class="mono shared__muted-note"></div></label>
     <div id="addRepoDetected" class="detect-box is-hidden"></div>
     <label class="field-col"><span class="field-label">Repo name *</span><input id="addRepoFullName" class="config-input" placeholder="owner/repo" value="${esc(prefillFullName || '')}"><div class="mono field-hint">owner/repo for github, or group/subgroup/repo for gitlab/forgejo</div></label>
-    <div class="field-grid">
+    <button class="btn btn--clear" id="addRepoCustomize" aria-expanded="false">Customize bug source / SCM</button>
+    <div class="field-grid is-hidden" id="addRepoProviders">
       <label class="field-col field-col--flex"><span class="field-label">Bug source</span><select id="addRepoBugs" class="config-input"><option value="">default</option><option value="detail">detail</option><option value="github">github</option><option value="gitlab">gitlab</option><option value="forgejo">forgejo</option></select></label>
       <label class="field-col field-col--flex"><span class="field-label">SCM</span><select id="addRepoScm" class="config-input"><option value="">auto</option><option value="github">github</option><option value="gitlab">gitlab</option><option value="bitbucket">bitbucket</option><option value="forgejo">forgejo</option></select></label>
     </div>
     <div class="mode-box">
       <label class="modal-check"><input type="radio" name="addRepoMode" value="pin" checked> <span class="strong">Pin explicit path</span> <span class="muted">— repos["owner/repo"].path</span></label>
-      <label class="modal-check"><input type="radio" name="addRepoMode" value="scanRoot"> <span class="strong">Add scan root</span> <span class="muted">— scanRoots += parent dir</span></label>
+      <label class="modal-check"><input type="radio" name="addRepoMode" value="scanRoot" disabled> <span class="strong">Add scan root</span> <span class="muted">— scanRoots += parent dir</span></label>
       <div id="addRepoModeHint" class="mono field-hint">Pin is best for one-offs outside scanRoots (like ~/tools/grom).</div>
     </div>
     <div id="addRepoError" class="form-error is-hidden"></div>
-  </div><div class="modal-row modal-row--spaced-lg"><button class="btn" id="addRepoCancel">Cancel</button><button class="btn primary" id="addRepoDo" disabled>Add repo</button></div></div>`;
+  </div><div class="modal-row modal-row--spaced-lg"><button class="btn" id="addRepoCancel">Cancel</button>${bulkQueue.length ? '<button class="btn" id="addRepoStop">Stop</button>' : ''}<button class="btn primary" id="addRepoDo" disabled>Add repo</button></div></div>`;
 	modal.classList.add('open');
-	// close on backdrop
+	// return focus where it came from — keyboard users opened this from a
+	// gap row, the banner, or the repos header, not from nowhere.
+	const opener =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
+	const closeModal = () => {
+		modal.classList.remove('open');
+		document.removeEventListener('keydown', onModalKey);
+		if (opener && document.contains(opener))
+			opener.focus({ preventScroll: true });
+	};
+	function onModalKey(e) {
+		if (e.key === 'Escape' && modal.classList.contains('open'))
+			closeModal();
+	}
+	document.addEventListener('keydown', onModalKey);
 	// fetch defaults for selects
 	(async () => {
 		try {
@@ -124,7 +237,12 @@ export function openAddRepoModal(prefillFullName) {
 			const defScm = cfg.defaults?.scm || 'github';
 			document.getElementById('addRepoBugs').value = '';
 			document.getElementById('addRepoScm').value = '';
-			// set hint
+			// name the effective defaults so "" is a choice, not a mystery
+			document.querySelector(
+				'#addRepoBugs option[value=""]',
+			).textContent = `default (${defBugs})`;
+			document.querySelector('#addRepoScm option[value=""]').textContent =
+				`auto (${defScm})`;
 			const hintEl = document.getElementById('addRepoPathHint');
 			if (d)
 				hintEl.textContent = d.scanRoots?.length
@@ -134,14 +252,14 @@ export function openAddRepoModal(prefillFullName) {
 			if (prefillFullName && d?.scanRoots) {
 				hintEl.textContent += ` · this Detail repo has no local checkout — enter its path`;
 			}
-			// if prefill path from gap? try to suggest ~/tools/grom style for grom gap
-			if (
-				prefillFullName === 'zhephree/grom' &&
-				!document.getElementById('addRepoPath').value
-			) {
-				// leave empty, hint will show
-			}
-		} catch {}
+		} catch {
+			// config unreachable: say the defaults are unknown instead of
+			// leaving bare labels that pretend certainty
+			const b = document.querySelector('#addRepoBugs option[value=""]');
+			const s = document.querySelector('#addRepoScm option[value=""]');
+			if (b) b.textContent = 'default (?)';
+			if (s) s.textContent = 'auto (?)';
+		}
 	})();
 
 	const pathInput = document.getElementById('addRepoPath');
@@ -152,8 +270,23 @@ export function openAddRepoModal(prefillFullName) {
 	const detectedEl = document.getElementById('addRepoDetected');
 	const doBtn = document.getElementById('addRepoDo');
 	const modeHint = document.getElementById('addRepoModeHint');
+	const providersBox = document.getElementById('addRepoProviders');
+	const customizeBtn = document.getElementById('addRepoCustomize');
 	let lastValidated = null;
 	let debounce = null;
+
+	function revealProviders() {
+		if (!providersBox) return;
+		providersBox.classList.remove('is-hidden');
+		if (customizeBtn) customizeBtn.setAttribute('aria-expanded', 'true');
+	}
+	// provider taxonomy stays folded until validation succeeds or the user
+	// explicitly asks — path + name + mode come first.
+	if (customizeBtn)
+		customizeBtn.addEventListener('click', () => {
+			const hidden = providersBox.classList.toggle('is-hidden');
+			customizeBtn.setAttribute('aria-expanded', String(!hidden));
+		});
 
 	function updateModeHint() {
 		const mode = document.querySelector(
@@ -226,6 +359,13 @@ export function openAddRepoModal(prefillFullName) {
 						updateDoBtn();
 					}
 					if (j.scm && !scmSel.value) scmSel.value = j.scm;
+					// taxonomy unlocks on proof: a validated checkout is
+					// what the provider selects describe. scanRoot mode
+					// needs a validated parent dir — no /tmp fiction.
+					revealProviders();
+					document.querySelector(
+						'input[name="addRepoMode"][value="scanRoot"]',
+					).disabled = false;
 					// auto-select mode: if parent dir not in scanRoots, default to pin
 					const parent = j.path
 						? j.path.split('/').slice(0, -1).join('/')
@@ -258,8 +398,11 @@ export function openAddRepoModal(prefillFullName) {
 	// if prefill path empty, don't validate yet; if prefill fullName, user will type path
 	pathInput.focus();
 
-	document.getElementById('addRepoCancel').onclick = () =>
-		modal.classList.remove('open');
+	document.getElementById('addRepoCancel').onclick = () => closeModal();
+	document.getElementById('addRepoStop')?.addEventListener('click', () => {
+		closeModal();
+		showToast('Stopped — pinned so far stay pinned', 1600);
+	});
 	doBtn.onclick = async () => {
 		const p = pathInput.value.trim();
 		const fullName = fullNameInput.value.trim();
@@ -276,6 +419,11 @@ export function openAddRepoModal(prefillFullName) {
 		const mode =
 			document.querySelector('input[name="addRepoMode"]:checked')
 				?.value || 'pin';
+		// no fabricated parents: scanRoot needs a validated checkout
+		if (mode === 'scanRoot' && !lastValidated?.path) {
+			setError('Validate the path first — enter a local checkout above');
+			return;
+		}
 		doBtn.disabled = true;
 		doBtn.innerHTML =
 			'<span class="spinner repo__spinner--sm"></span>Saving…';
@@ -290,28 +438,9 @@ export function openAddRepoModal(prefillFullName) {
 				cfg.repos[fullName] = cfg.repos[fullName] || {};
 				// store path as ~/... if under homedir for portability
 				let storePath = p;
-				try {
-					const home = await (async () => {
-						const r = await fetch('/api/config');
-						const jj = await r.json();
-						return jj.config;
-					})();
-				} catch {}
 				// keep as user typed (with ~) if it started with ~/
 				if (p.startsWith('~/')) storePath = p;
-				else {
-					// try to make ~/ if under homedir
-					const r2 = await fetch('/api/overview');
-					const ov = await r2.json().catch(() => ({}));
-					const diag = ov.diagnostics;
-					// simple: if path starts with /Users, convert to ~ for storage
-					const homedir = p.startsWith('/Users/')
-						? p.split('/').slice(0, 3).join('/')
-						: null;
-					if (homedir && p.startsWith(homedir + '/'))
-						storePath = '~' + p.slice(homedir.length);
-					else storePath = p;
-				}
+				else storePath = withHomeTilde(p);
 				cfg.repos[fullName].path = storePath;
 				storePathForOptimistic = storePath;
 				if (bugsSel.value) cfg.repos[fullName].bugs = bugsSel.value;
@@ -322,23 +451,15 @@ export function openAddRepoModal(prefillFullName) {
 				if (cfg.repos[fullName].enabled === false)
 					delete cfg.repos[fullName].enabled;
 			} else {
-				// scanRoot mode — add parent dir to scanRoots
-				const expanded = p.replace(/^~/, '');
-				// we need to derive parent dir from validated path if available
-				const validatedPath =
-					lastValidated?.path || p.replace(/^~/, '/tmp');
+				// scanRoot mode — parent dir comes from the validated path;
+				// the do-button guard above guarantees lastValidated (no
+				// /tmp fiction when validation hasn't returned).
+				const validatedPath = lastValidated.path;
 				const parent =
 					validatedPath.split('/').slice(0, -1).join('/') ||
 					validatedPath;
 				// convert parent back to ~/ if under homedir
-				let storeRoot = parent;
-				// try to use ~ again
-				if (parent.startsWith('/Users/')) {
-					const homedir = parent.split('/').slice(0, 3).join('/');
-					if (parent === homedir) storeRoot = '~';
-					else if (parent.startsWith(homedir + '/'))
-						storeRoot = '~' + parent.slice(homedir.length);
-				}
+				const storeRoot = withHomeTilde(parent) || parent;
 				cfg.scanRoots = cfg.scanRoots || [];
 				if (!cfg.scanRoots.includes(storeRoot))
 					cfg.scanRoots.push(storeRoot);
@@ -353,7 +474,7 @@ export function openAddRepoModal(prefillFullName) {
 			if (!r.ok) throw new Error((jr.errors || [jr.error]).join(', '));
 			modal.classList.remove('open');
 			showToast(`Added ${fullName} — syncing…`);
-			sessionStorage.removeItem('grom:diagDismissed');
+			clearDiagDismissals();
 			// optimistic: update UI instantly so it doesn't look broken while load() fetches Detail+GitHub
 			const optimisticPath =
 				storePathForOptimistic || lastValidated?.path || p;
@@ -392,21 +513,8 @@ export function openAddRepoModal(prefillFullName) {
 						const parentForDiag =
 							optimisticPath.split('/').slice(0, -1).join('/') ||
 							optimisticPath;
-						let storeRootDiag = parentForDiag;
-						if (parentForDiag.startsWith('/Users/')) {
-							const homedirDiag = parentForDiag
-								.split('/')
-								.slice(0, 3)
-								.join('/');
-							if (parentForDiag === homedirDiag)
-								storeRootDiag = '~';
-							else if (
-								parentForDiag.startsWith(homedirDiag + '/')
-							)
-								storeRootDiag =
-									'~' +
-									parentForDiag.slice(homedirDiag.length);
-						}
+						const storeRootDiag =
+							withHomeTilde(parentForDiag) || parentForDiag;
 						if (
 							S.overview.diagnostics &&
 							!S.overview.diagnostics.scanRoots.includes(
@@ -433,7 +541,6 @@ export function openAddRepoModal(prefillFullName) {
 							if (!row.querySelector('.optimistic-pill')) {
 								const pill = document.createElement('span');
 								pill.className = 'optimistic-pill';
-								pill.className = 'optimistic-pill';
 								pill.innerHTML =
 									'<span class="spinner repo__spinner--xs"></span>syncing…';
 								// insert after repo name mono
@@ -449,11 +556,30 @@ export function openAddRepoModal(prefillFullName) {
 					}, 80);
 				}
 			} catch {}
-			// background refresh — replaces optimistic with real data
+			// background refresh — replaces optimistic with real data.
+			// in bulk mode the next gap opens once this one lands.
 			load()
 				.then(() => {
 					render();
-					showToast(`✓ ${fullName} synced`, 1600);
+					if (bulkQueue.length) {
+						const [next, ...later] = bulkQueue;
+						showToast(
+							`✓ ${fullName} synced — gap ${bulkDone + 1} of ${bulkTotal}`,
+							1600,
+						);
+						openAddRepoModal(next, {
+							bulkQueue: later,
+							bulkTotal,
+							bulkDone: bulkDone + 1,
+						});
+					} else {
+						showToast(
+							bulkTotal > 1
+								? `✓ all ${bulkTotal} gaps pinned`
+								: `✓ ${fullName} synced`,
+							1600,
+						);
+					}
 				})
 				.catch(() => {
 					showToast('Sync failed — refresh to retry', 2500);

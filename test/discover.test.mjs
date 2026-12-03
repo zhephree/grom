@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseOrigin, matchRepos, getTrackedRepos, findLocalRepos, filterFalseGaps } from '../lib/discover.mjs';
+import { parseOrigin, matchRepos, getTrackedRepos, findLocalRepos, filterFalseGaps, applyGapFilter } from '../lib/discover.mjs';
 
 describe('parseOrigin', () => {
   it('parses https/ssh/scp forms to owner/repo regardless of dirname', () => {
@@ -109,5 +109,28 @@ describe('filterFalseGaps', () => {
       gaps,
     );
     assert.deepEqual(filterFalseGaps([], [{ fullName: 'x/y', path: '/x' }]), []);
+  });
+});
+
+describe('applyGapFilter', () => {
+  it('reports how many gap claims were suppressed', () => {
+    const gaps = [
+      { fullName: 'zhephree/vinyl-thing', reason: 'no local checkout found' },
+      { fullName: 'zhephree/gone', reason: 'no local checkout found' },
+    ];
+    const matched = [
+      { fullName: 'zhephree/vinyl-thing', path: '/Users/g/Documents/projects/vinyl_thing' },
+    ];
+    const { gaps: kept, suppressed } = applyGapFilter(gaps, matched);
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].fullName, 'zhephree/gone');
+    assert.equal(suppressed, 1);
+  });
+
+  it('reports zero when nothing is suppressed', () => {
+    const gaps = [{ fullName: 'zhephree/gone', reason: 'no local checkout found' }];
+    assert.equal(applyGapFilter(gaps, []).suppressed, 0);
+    assert.equal(applyGapFilter([], []).suppressed, 0);
+    assert.deepEqual(applyGapFilter(null, []).gaps, []);
   });
 });

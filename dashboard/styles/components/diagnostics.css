@@ -68,14 +68,19 @@
 	color: var(--link-color);
 }
 
-.diag-sep {
-	margin: 0 8px;
-	color: var(--banner-warn-text-color);
-}
-
 .btn--diag {
 	padding: 4px 10px;
 	font-size: 11px;
+}
+
+/* coarse pointers get the full 44px target the diag-fold toggle already
+   enjoys (repo.css) — banner buttons were ~24px tall. wash/text contrast
+   clears AA both themes (light 6.84, dark 11.84), so size was the gap. */
+@media (pointer: coarse) {
+	.btn--diag {
+		min-height: 44px;
+		padding: 6px 14px;
+	}
 }
 
 .btn--diag#diagDismiss {

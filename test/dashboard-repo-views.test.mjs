@@ -70,7 +70,12 @@ describe('dashboard repo views next-action contract', () => {
 		assert.ok(!JS.includes('${esc(deployLive)}'));
 		assert.ok(JS.includes('persistRepoRank'));
 		assert.ok(JS.includes('grom:repoSort'));
-		assert.ok(JS.includes('data-gaps-config'));
+		// one repair entry: gap rows open the add-repo modal, not config
+		assert.ok(!JS.includes('data-gaps-config'));
+		assert.ok(JS.includes('data-gap-add'));
+		assert.ok(JS.includes('openAddRepoModal(b.dataset.gapAdd'));
+		assert.ok(JS.includes('data-gaps-toggle'));
+		assert.ok(JS.includes('diagCheckedAgo(d.generatedAt)'));
 		assert.ok(JS.includes('CSS.escape(S.globalRepo)'));
 	});
 
@@ -78,6 +83,12 @@ describe('dashboard repo views next-action contract', () => {
 		assert.ok(JS.includes('commonRootSegs'));
 		assert.ok(JS.includes('_dispPath(r.path)'));
 		assert.ok(JS.includes("'…/' + segs.slice(_common).join('/')"));
+		assert.ok(
+			JS.includes(
+				'<span class="queue-controls-actions">${toggleHtml}',
+			),
+			'trailing controls share one grid cell so Open cannot wrap alone',
+		);
 	});
 
 	it('rescore-2 leftovers: filter exit, mono scope, scanRoots guard', () => {
