@@ -6,7 +6,7 @@ describe('statusBadge agent claim', () => {
 	it('agent-claimed in_progress renders a rattle pill', () => {
 		const html = statusBadge('in_progress', { claimedByAgent: true });
 		assert.match(html, /is-agent/);
-		assert.match(html, /<grom-rattle preset="dots"/);
+		assert.match(html, /<grom-rattle preset="breathe"/);
 		assert.match(html, /In Progress/);
 		assert.match(html, /title="Agent working"/);
 	});
