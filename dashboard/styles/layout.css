@@ -538,7 +538,7 @@ button.ctrl-pill--btn:focus-visible {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	min-height: 36px;
+	min-height: 44px;
 	min-width: 44px;
 	padding: 4px 8px 4px 10px;
 	border: 1px solid var(--border-default);
@@ -684,6 +684,23 @@ button.ctrl-pill--btn:focus-visible {
 	justify-content: flex-start;
 }
 
+#ctxRepoList {
+	/* the scope list is unbounded — cap it so ten repos can't push the
+	   View section (and the menu itself) off a phone viewport */
+	max-height: 264px;
+	overflow-y: auto;
+}
+
+.ctx-repo-search {
+	width: calc(100% - 24px);
+	box-sizing: border-box;
+	margin: 2px 12px 6px;
+}
+
+.ctx-repo-empty {
+	padding: 8px 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.mobile-nav-btn,
 	.repo-menu-btn {
@@ -783,7 +800,7 @@ button.ctrl-pill--btn:focus-visible {
 	.context-menu-btn {
 		max-width: 100%;
 		width: 100%;
-		min-height: 40px;
+		min-height: 44px;
 		padding: 6px 10px 6px 12px;
 	}
 	.mobile-nav-btn,

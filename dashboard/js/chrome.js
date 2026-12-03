@@ -102,13 +102,15 @@ export function updateChrome() {
 		ciSr.textContent = `CI: ${ciCounts.pass} passing, ${ciCounts.pending} pending, ${ciCounts.fail} failing`;
 	const next = topBug();
 	const stripNext = document.getElementById('stripNext');
+	const thumbOpen = document.getElementById('thumbNextOpen');
+	// the thumb Open button gets the same announcement as the desktop strip
+	// (action-voiced); the teaser div itself is plain text for sighted users.
+	const nextLabel = next
+		? `${next.priority || 'P?'} ${next.title} in ${next.repo.split('/')[1]}`
+		: null;
 	if (stripNext) {
 		if (next) {
-			const prio = next.priority || 'P?';
-			stripNext.setAttribute(
-				'aria-label',
-				`Next up: ${prio} ${next.title} in ${next.repo.split('/')[1]}`,
-			);
+			stripNext.setAttribute('aria-label', `Next up: ${nextLabel}`);
 		} else if (focused) {
 			stripNext.setAttribute(
 				'aria-label',
@@ -120,7 +122,6 @@ export function updateChrome() {
 	}
 	const nextBody = document.getElementById('stripNextBody');
 	const thumbBody = document.getElementById('thumbNextBody');
-	const thumbOpen = document.getElementById('thumbNextOpen');
 	let nextHtml = '';
 	let nextEmpty = '';
 	if (next) {
@@ -151,6 +152,16 @@ export function updateChrome() {
 	}
 	if (thumbOpen) thumbOpen.classList.toggle('is-hidden', !next);
 	if (thumbBody) thumbBody.classList.remove('is-hidden');
+	if (thumbOpen) {
+		if (nextLabel)
+			thumbOpen.setAttribute('aria-label', `Open next up: ${nextLabel}`);
+		else if (focused)
+			thumbOpen.setAttribute(
+				'aria-label',
+				`Open next up: no pending bugs in ${shortName}`,
+			);
+		else thumbOpen.setAttribute('aria-label', 'Open next up');
+	}
 	updateRefreshRing();
 	const p3n = S.overview.queue.filter((b) => b.priority === 'P3').length;
 	document.getElementById('footerLeft').textContent = focused

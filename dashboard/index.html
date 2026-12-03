@@ -78,7 +78,7 @@
       <button type="button" class="context-menu-btn" id="contextMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Queue and repo"><span class="context-menu-btn__label" id="contextMenuLabel">Queue • All repos</span><span class="context-menu-btn__chevron" aria-hidden="true"></span></button>
       <div class="dropdown is-hidden" id="contextMenu" role="menu" aria-label="Queue and repo">
         <div class="dropdown__section" role="group" aria-label="View"><div class="dropdown__section-label">View</div><button type="button" role="menuitem" data-context-view="queue"><span>Queue</span><span class="count" id="ctxQueueCount">—</span></button><button type="button" role="menuitem" data-context-view="repos"><span>Repos</span><span class="count" id="ctxReposCount">—</span></button><button type="button" role="menuitem" data-context-view="prs"><span>PRs</span><span class="count" id="ctxPrsCount">—</span><span id="ctxPrsFailBadge" class="prs-fail-badge"></span></button><button type="button" role="menuitem" data-context-view="config"><span>Config</span></button></div>
-        <div class="dropdown__section" role="group" aria-label="Scope"><div class="dropdown__section-label">Scope</div><div id="ctxRepoList"></div></div>
+        <div class="dropdown__section" role="group" aria-label="Scope"><div class="dropdown__section-label">Scope</div><input type="search" id="ctxRepoSearch" class="filter-input ctx-repo-search" placeholder="Filter repos…" aria-label="Filter repos" autocomplete="off"><div id="ctxRepoList"></div></div>
       </div>
     </div>
 

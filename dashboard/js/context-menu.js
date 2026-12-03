@@ -61,6 +61,11 @@ function populateContextRepos() {
 	const select = document.getElementById('globalRepoSelect');
 	if (!list || !select) return;
 	const current = select.value || '';
+	// scope search mirrors the queue filter: type to narrow, arrows still
+	// move between the visible menuitems (see the keydown guard below).
+	const q = (document.getElementById('ctxRepoSearch')?.value || '')
+		.trim()
+		.toLowerCase();
 	list.innerHTML = '';
 	const allBtn = document.createElement('button');
 	allBtn.type = 'button';
@@ -74,6 +79,12 @@ function populateContextRepos() {
 	});
 	list.appendChild(allBtn);
 	[...select.options].slice(1).forEach((opt) => {
+		if (
+			q &&
+			!opt.textContent.toLowerCase().includes(q) &&
+			!opt.value.toLowerCase().includes(q)
+		)
+			return;
 		const btn = document.createElement('button');
 		btn.type = 'button';
 		btn.setAttribute('role', 'menuitem');
@@ -90,6 +101,12 @@ function populateContextRepos() {
 		});
 		list.appendChild(btn);
 	});
+	if (q && !list.querySelectorAll('[role="menuitem"]')[1]) {
+		const empty = document.createElement('div');
+		empty.className = 'meta ctx-repo-empty';
+		empty.textContent = 'No repos match';
+		list.appendChild(empty);
+	}
 }
 
 function openContextMenu(moveFocus) {
@@ -98,6 +115,10 @@ function openContextMenu(moveFocus) {
 	if (!btn || !menu) return;
 	menu.classList.remove('is-hidden');
 	btn.setAttribute('aria-expanded', 'true');
+	// fresh menu every open — a stale filter hiding the current repo is
+	// worse than retyping two characters
+	const search = document.getElementById('ctxRepoSearch');
+	if (search) search.value = '';
 	syncContextCounts();
 	populateContextRepos();
 	// APG menu-button: focus only moves into the menu on keyboard
@@ -124,6 +145,16 @@ function toggleContextMenu(fromKeyboard) {
 	if (!menu) return;
 	if (menu.classList.contains('is-hidden')) openContextMenu(fromKeyboard);
 	else closeContextMenu(true);
+}
+
+function isTypingIn(el) {
+	return (
+		el &&
+		(el.tagName === 'INPUT' ||
+			el.tagName === 'TEXTAREA' ||
+			el.tagName === 'SELECT' ||
+			el.isContentEditable)
+	);
 }
 
 export function initContextMenu() {
@@ -162,8 +193,24 @@ export function initContextMenu() {
 			closeContextMenu(true);
 			return;
 		}
-		// arrows only when focus is inside the open menu — a Tab-out
-		// leaves the menu open and keys must keep scrolling the page
+		// '/' jumps to the scope search from anywhere in the menu
+		if (
+			e.key === '/' &&
+			!e.metaKey &&
+			!e.ctrlKey &&
+			!e.altKey &&
+			!isTypingIn(e.target)
+		) {
+			const search = document.getElementById('ctxRepoSearch');
+			if (search && menu.contains(search)) {
+				e.preventDefault();
+				search.focus();
+				return;
+			}
+		}
+		// typing in the scope search owns arrows/Home/End — the menu nav
+		// below only runs when focus is on a menuitem or the menu itself
+		if (isTypingIn(document.activeElement)) return;
 		if (!menu.contains(document.activeElement)) return;
 		if (
 			e.key === 'ArrowDown' ||
@@ -196,6 +243,10 @@ export function initContextMenu() {
 	document
 		.getElementById('globalRepoSelect')
 		?.addEventListener('change', syncContextLabel);
+	// scope search narrows the repo list as you type
+	document
+		.getElementById('ctxRepoSearch')
+		?.addEventListener('input', populateContextRepos);
 	// initial
 	syncContextLabel();
 }
@@ -232,6 +283,11 @@ export function initThumbBar() {
 		});
 	}
 	if (refreshBtn && topRefresh) {
-		refreshBtn.addEventListener('click', () => topRefresh.click());
+		refreshBtn.addEventListener('click', (e) => {
+			// same shield as Open above: without it the tap bubbles to the
+			// bar/teaser handler and refreshes AND navigates.
+			e.stopPropagation();
+			topRefresh.click();
+		});
 	}
 }

@@ -411,7 +411,11 @@ const openStripNext = () => {
 	render();
 };
 document.getElementById('stripNext')?.addEventListener('click', openStripNext);
-document.getElementById('thumbBar')?.addEventListener('click', openStripNext);
+// teaser-only: the bar also holds New + refresh buttons, and a bar-wide
+// handler would navigate on those taps too (refresh once did exactly that).
+document
+	.getElementById('thumbNextBody')
+	?.addEventListener('click', openStripNext);
 document.getElementById('thumbNextOpen')?.addEventListener('click', (e) => {
 	e.stopPropagation();
 	openStripNext();
