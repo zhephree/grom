@@ -58,5 +58,14 @@ describe('dashboard autofix voice', () => {
 		assert.ok(!JS.includes("textContent = 'done'"));
 		assert.ok(!JS.includes("textContent = 'idle'"));
 		assert.ok(!JS.includes("textContent = 'running'"));
+		// the ternary form evades the literal pins above — pin the absence
+		// of direct writes instead: all rail status goes through the painter
+		const bugJs = fs.readFileSync(
+			path.join(__dirname, '..', 'dashboard/js/bug-detail.js'),
+			'utf8',
+		);
+		assert.ok(!bugJs.includes('hdrStatus.textContent'));
+		assert.ok(!bugJs.includes('status.textContent'));
+		assert.ok(bugJs.includes('function paintRailStatus'));
 	});
 });

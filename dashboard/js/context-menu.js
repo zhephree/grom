@@ -22,9 +22,11 @@ function syncContextLabel() {
 	// truncate repo part, keep view intact
 	const combined = `${viewLabel} • ${repoLabel}`;
 	btn.textContent = combined;
+	// the visible label already says view • repo — the accessible name
+	// drops the static prefix instead of doubling it
 	btn.parentElement?.setAttribute(
 		'aria-label',
-		`Queue and repo: ${viewLabel} in ${repoLabel}`,
+		`${viewLabel} in ${repoLabel}`,
 	);
 	btn.parentElement?.setAttribute('title', combined);
 }
@@ -104,7 +106,20 @@ function populateContextRepos() {
 	if (q && !list.querySelectorAll('[role="menuitem"]')[1]) {
 		const empty = document.createElement('div');
 		empty.className = 'meta ctx-repo-empty';
-		empty.textContent = 'No repos match';
+		empty.setAttribute('role', 'status');
+		empty.textContent = 'No repos match ';
+		const clear = document.createElement('button');
+		clear.type = 'button';
+		clear.textContent = 'Clear filter';
+		clear.addEventListener('click', () => {
+			const s = document.getElementById('ctxRepoSearch');
+			if (s) {
+				s.value = '';
+				s.focus();
+			}
+			populateContextRepos();
+		});
+		empty.appendChild(clear);
 		list.appendChild(empty);
 	}
 }
@@ -115,10 +130,13 @@ function openContextMenu(moveFocus) {
 	if (!btn || !menu) return;
 	menu.classList.remove('is-hidden');
 	btn.setAttribute('aria-expanded', 'true');
-	// fresh menu every open — a stale filter hiding the current repo is
-	// worse than retyping two characters
+	// preserve the filter within a view — an outside-tap close shouldn't
+	// wipe typing; a view change underneath us does reset it
 	const search = document.getElementById('ctxRepoSearch');
-	if (search) search.value = '';
+	if (search && S.view !== _ctxOpenView) {
+		search.value = '';
+		_ctxOpenView = S.view;
+	}
 	syncContextCounts();
 	populateContextRepos();
 	// APG menu-button: focus only moves into the menu on keyboard
@@ -146,6 +164,10 @@ function toggleContextMenu(fromKeyboard) {
 	if (menu.classList.contains('is-hidden')) openContextMenu(fromKeyboard);
 	else closeContextMenu(true);
 }
+
+// view the filter was typed in — reopening in the same view preserves it,
+// switching views resets it (openContextMenu compares)
+let _ctxOpenView = null;
 
 function isTypingIn(el) {
 	return (

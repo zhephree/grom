@@ -61,7 +61,7 @@ import {
 	isAutoMergeQueued,
 	isPrMergePending,
 } from './overview-store.js';
-import { trackBackgroundTask, autofixFailureToast } from './tasks.js';
+import { trackBackgroundTask, autofixFailureToast, taskLog } from './tasks.js';
 import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
 import {
 	ensureBranches,
@@ -298,7 +298,7 @@ function makePrAutofixRunner(cfg, ctx) {
 								: 'Autofix failed';
 				const el = document.getElementById(cfg.fail.bodyId);
 				if (el && !el.querySelector('[data-autofix-fail]')) {
-					el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="Autofix failed">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">${title}</div><div class="mergefail-err">${esc(String(reason)).slice(0, 200)}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="${cfg.fail.retryId}" title="Retry the autofix run (shortcut: f)">Retry Autofix</button><button class="btn" id="${cfg.fail.logId}">View log</button></div></div></div>`;
+					el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="${title}">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">${title}</div><div class="mergefail-err">${esc(String(reason)).slice(0, 200)}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="${cfg.fail.retryId}" title="Retry the autofix run (shortcut: f)">Retry Autofix</button><button class="btn" id="${cfg.fail.logId}">View log</button></div></div></div>`;
 					document
 						.getElementById(cfg.fail.retryId)
 						?.addEventListener('click', () =>
@@ -306,17 +306,8 @@ function makePrAutofixRunner(cfg, ctx) {
 						);
 					document
 						.getElementById(cfg.fail.logId)
-						?.addEventListener('click', async () => {
-							try {
-								const r = await fetch(
-									`/api/autofix/${encodeURIComponent(job.bugId)}`,
-								);
-								const j = await r.json();
-								showToast(
-									(j.log || 'empty log').slice(-400),
-									5000,
-								);
-							} catch {}
+						?.addEventListener('click', () => {
+							taskLog(job.bugId);
 						});
 				}
 				autofixFailureToast(job.bugId);
@@ -1017,10 +1008,17 @@ export async function renderPR() {
 				}
 				let btn = null;
 				if (k === 'f') {
+					// fail card first (one repair renders at a time, so at
+					// most one of these exists), then the repair button
 					btn =
-						document.getElementById('autofixFailRetry') ||
+						document.getElementById('autofixFailRetryConflict') ||
+						document.getElementById('autofixFailRetryChecks') ||
 						document.getElementById('autofixConflictBtn') ||
 						document.getElementById('autofixChecksBtn');
+					if (btn && btn.disabled) {
+						showToast('Autofix is already running');
+						return;
+					}
 				} else {
 					btn = document.getElementById(
 						k === 'm' ? 'mergeBtn2' : 'closeBtnTop',
@@ -1235,8 +1233,8 @@ export async function renderPR() {
 				needsReload: (jj) => jj.mergeable !== 'CONFLICTING',
 				fail: {
 					bodyId: 'conflictBody',
-					retryId: 'autofixFailRetry',
-					logId: 'autofixFailLog',
+					retryId: 'autofixFailRetryConflict',
+					logId: 'autofixFailLogConflict',
 				},
 			},
 			{ repo, prNum, linkedBug: _linkedBug, pr },
@@ -1291,8 +1289,8 @@ export async function renderPR() {
 				// retry/log ids can never collide in one render.
 				fail: {
 					bodyId: 'checksAutofixBody',
-					retryId: 'autofixFailRetry',
-					logId: 'autofixFailLog',
+					retryId: 'autofixFailRetryChecks',
+					logId: 'autofixFailLogChecks',
 				},
 			},
 			{ repo, prNum, linkedBug: _linkedBug, pr },

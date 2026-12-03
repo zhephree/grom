@@ -1441,7 +1441,6 @@ export async function renderBug() {
 		const worktree = document.getElementById('bugWorktreeBtn');
 		const hdrSpinner = document.getElementById('autoFix-spinner');
 		const hdrStep = document.getElementById('autoFix-step');
-		const hdrStatus = document.getElementById('autoFix-status');
 		// helper to set disabled+opacity
 		function setEl(el, disabled) {
 			if (!el) return;
@@ -1540,13 +1539,13 @@ export async function renderBug() {
 			const k4 = document.getElementById('autoFixKill');
 			if (k4) k4.classList.remove('is-visible');
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus)
-				hdrStatus.textContent =
-					mode === 'failed'
-						? 'Failed'
-						: mode === 'killed'
-							? 'Stopped'
-							: 'Done';
+			paintRailStatus(
+				mode === 'failed'
+					? 'Failed'
+					: mode === 'killed'
+						? 'Stopped'
+						: 'Done',
+			);
 			if (hdrStep) {
 				hdrStep.textContent =
 					mode === 'failed'
@@ -1581,7 +1580,6 @@ export async function renderBug() {
 		const spinner = document.getElementById('autoFix-spinner');
 		const step = document.getElementById('autoFix-step');
 		const idle = document.getElementById('autoFix-idle');
-		const status = document.getElementById('autoFix-status');
 		const out = document.getElementById('autoFix-out');
 		if (spinner) spinner.classList.toggle('is-visible', !!running);
 		if (step) step.classList.toggle('is-visible', !!running);
@@ -1595,7 +1593,7 @@ export async function renderBug() {
 						out.textContent.trim()
 					),
 			);
-		if (status) status.textContent = running ? 'running' : 'idle';
+		paintRailStatus(running ? 'Running' : 'Idle');
 		if (running) setBugActionButtons('running');
 		else setBugActionButtons('idle');
 	}

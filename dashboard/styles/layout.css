@@ -694,7 +694,11 @@ button.ctrl-pill--btn:focus-visible {
 .ctx-repo-search {
 	width: calc(100% - 24px);
 	box-sizing: border-box;
-	margin: 2px 12px 6px;
+	margin: 2px 12px 2px;
+}
+
+.ctx-repo-hint {
+	padding: 0 12px 4px;
 }
 
 .ctx-repo-empty {
@@ -932,6 +936,22 @@ button.ctrl-pill--btn:focus-visible {
 		align-items: baseline;
 		gap: 6px;
 		overflow: hidden;
+	}
+	button.thumb-bar__next {
+		background: none;
+		border: 0;
+		padding: 0;
+		margin: 0;
+		font: inherit;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+		min-height: 44px;
+	}
+	button.thumb-bar__next:focus-visible {
+		outline: 2px solid var(--focus-ring-color);
+		outline-offset: 2px;
+		border-radius: var(--radius-small);
 	}
 	.thumb-bar__next .strip-next-title {
 		white-space: nowrap;

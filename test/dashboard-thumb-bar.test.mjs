@@ -48,4 +48,14 @@ describe('dashboard thumb bar batch', () => {
 		assert.ok(JS.includes("getElementById('ctxRepoSearch')"));
 		assert.match(layoutCss, /#ctxRepoList \{[^}]*max-height: 264px/);
 	});
+
+	it('teaser is a real button with a hinted search', () => {
+		assert.ok(
+			HTML.includes(
+				'<button type="button" class="thumb-bar__next" id="thumbNextBody"',
+			),
+		);
+		assert.ok(HTML.includes('ctx-repo-hint'));
+		assert.ok(JS.includes("setAttribute('role', 'status')"));
+	});
 });

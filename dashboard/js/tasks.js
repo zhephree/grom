@@ -313,6 +313,9 @@ export function taskRowHtml(t) {
 				: 'dot';
 	const canKill =
 		active && (t.source === 'task' || (t.type === 'autofix' && t.bugId));
+	// one verb end to end: the rail says Stop, so the bar says Stop for the
+	// same run (the generic task endpoint keeps Kill for owned tasks).
+	const killLabel = t.type === 'autofix' ? 'Stop' : 'Kill';
 	const p = taskProgress(t);
 	const rowState =
 		t.status === 'failed' ? 'is-failed' : active ? 'is-running' : 'is-done';
@@ -368,7 +371,7 @@ export function taskRowHtml(t) {
 	}
 	h += '<div class="task-bar__actions">';
 	if (canKill)
-		h += `<button class="btn btn--tiny" data-task="kill" data-id="${esc(t.id)}">Kill</button>`;
+		h += `<button class="btn btn--tiny" data-task="kill" data-id="${esc(t.id)}">${killLabel}</button>`;
 	h += `<button class="btn btn--tiny" data-task="log" data-id="${esc(t.id)}">View log</button>`;
 	if (t.repo && t.pr)
 		h += `<button class="btn btn--tiny" data-task="open-pr" data-repo="${esc(t.repo)}" data-pr="${esc(t.pr)}">Open PR</button>`;
@@ -592,7 +595,7 @@ export async function taskKill(id) {
 	const t = S.tasksCache.find((x) => x.id === id);
 	if (t && t.type === 'autofix' && t.bugId) {
 		// one kill path: autofix runs die through the autofix endpoint, so
-		// the rail Stop and the bar Kill share one outcome sentence. The
+		// the rail Stop and the bar Stop share one outcome sentence. The
 		// generic task endpoint would only signal the pid and leave the
 		// adapter state to rot.
 		const bugId = t.bugId;
@@ -602,10 +605,10 @@ export async function taskKill(id) {
 				{ method: 'POST' },
 			);
 			const j = await r.json();
-			if (!r.ok) throw new Error(j.error || 'kill failed');
+			if (!r.ok) throw new Error(j.error || 'stop failed');
 			showToast(AUTOFIX_STOPPED);
 		} catch (e) {
-			showToast('Kill failed: ' + e.message);
+			showToast('Stop failed: ' + e.message);
 		}
 		refreshTasks();
 		return;
