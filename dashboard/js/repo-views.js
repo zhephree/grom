@@ -468,7 +468,7 @@ export function renderRepo() {
 	const mergeLabel = r.merge || 'squash';
 	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="deploy-line"><span>main</span><span class="mono deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha" aria-hidden="true">→</span><span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div><button class="btn btn--deploy" id="deployBtn">Deploy now</button></div></div>`;
 	// Next card
-	h += `<div class="next-card"><div class="filter-label">Next</div><button class="btn primary btn--autofix-next${bugCount ? '' : ' is-off'}" id="autoFixRepoBtn" ${bugCount ? '' : 'disabled'}>Auto-fix next bug →</button></div>`;
+	h += `<div class="next-card"><div class="filter-label">Next</div><button class="btn primary btn--autofix-next${bugCount ? '' : ' is-off'}" id="autoFixRepoBtn" ${bugCount ? '' : 'disabled'}>Autofix next bug →</button></div>`;
 	h += `</div>`;
 	h += `</div>`;
 	$app.innerHTML = h;

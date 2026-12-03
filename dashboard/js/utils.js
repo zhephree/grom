@@ -121,7 +121,7 @@ export function statusBadge(status, bug) {
 							.toLowerCase() === 'agent',
 				)));
 	if (n === 'in_progress' && agent)
-		return `<span class="badge st-in_progress is-agent" title="Agent working"><grom-rattle preset="breathe" aria-hidden="true"></grom-rattle>${STATUS_LABEL[n]}</span>`;
+		return `<span class="badge st-in_progress is-agent" title="Agent working"><grom-rattle preset="breathe" label="Agent working"></grom-rattle>${STATUS_LABEL[n]}</span>`;
 	return `<span class="badge st-${n}">${STATUS_LABEL[n]}</span>`;
 }
 // Queue IDs in one voice: GH-123, GL-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,

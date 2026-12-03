@@ -878,7 +878,7 @@ export async function renderBug() {
 	const { scm: _bugScm, host: _bugHost } = getRepoScmHost(repoName);
 	const _autoFixBtnHtml = _isAutofixing
 		? `<button class="btn primary af-btn is-busy" id="autoFixBtn" disabled title="Autofix is running"><span class="spinner"></span> Autofixing…</button>`
-		: `<button class="btn primary af-btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR (shortcut: a)">Auto-fix</button>`;
+		: `<button class="btn primary af-btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR (shortcut: a)">Autofix</button>`;
 	// terminal close lives in the toolbar with a fixed verb; workflow
 	// statuses live with the Status property in the rail (separate
 	// questions, separate controls — never one menu).
@@ -984,8 +984,8 @@ export async function renderBug() {
 							`<button type="button" class="btn btn--mini" data-rail-status="${v}" aria-pressed="${_bugStatus === v}">${label}</button>`,
 					)
 					.join('')}</div></div>`
-	}<div class="bug-detail__property"><span class="filter-label">Provenance</span><div class="bug-detail__prov">${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__prov-row">${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__prov-row"><span class="bug-detail__mono-muted">introduced ${introducedHtml}</span></div>` : ''}<div class="bug-detail__prov-row">${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div></div></div><div class="bug-detail__property"><span class="filter-label">Repo</span><a class="pr__link" href="${esc(scmRepoUrl(repoName, _bugScm, _bugHost))}" target="_blank">${esc(repoName)} ↗</a></div>${labelsRowHtml}</div><div class="bug-detail__next-steps" id="nextStepsCard"><span class="bug-detail__section-label">Next steps</span>${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : _isClosedBug ? '' : `<div class="bug-detail__no-pr-note" title="Auto-fix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Auto-fix will open one.</div>`}${lifecycleHtml}</div></div></div>`;
-	h += `<div class="bug-detail__autofix-bar${_isClosedBug ? ' is-terminal' : ''}"><div class="bug-detail__autofix-head" id="autoFix-header"><span class="bug-detail__section-label">Autofix</span><span class="bug-detail__autofix-status" id="autoFix-status">idle</span><span class="bug-detail__autofix-spinner" id="autoFix-spinner"><span class="spinner pr__spinner--sm"></span></span><span class="bug-detail__autofix-step" id="autoFix-step"></span><span class="bug-detail__toolbar-meta" title="Worktree ${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} — created on demand">agent: <span data-agent-cmd>opencode</span> · …/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id.slice(0, 8))}</span><button class="bug-detail__autofix-kill" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">${icon('stop')} Stop</button><button type="button" class="bug-detail__autofix-toggle" id="autoFix-toggle" aria-label="Collapse autofix log">${icon('chevron-up')}</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream bug-detail__autofix-log"></div><div class="bug-detail__autofix-idle" id="autoFix-idle">No run yet — press Auto-fix above to start.</div></div></div>`;
+	}<div class="bug-detail__property"><span class="filter-label">Provenance</span><div class="bug-detail__prov">${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__prov-row">${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__prov-row"><span class="bug-detail__mono-muted">introduced ${introducedHtml}</span></div>` : ''}<div class="bug-detail__prov-row">${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div></div></div><div class="bug-detail__property"><span class="filter-label">Repo</span><a class="pr__link" href="${esc(scmRepoUrl(repoName, _bugScm, _bugHost))}" target="_blank">${esc(repoName)} ↗</a></div>${labelsRowHtml}</div><div class="bug-detail__next-steps" id="nextStepsCard"><span class="bug-detail__section-label">Next steps</span>${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : _isClosedBug ? '' : `<div class="bug-detail__no-pr-note" title="Autofix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Autofix will open one.</div>`}${lifecycleHtml}</div></div></div>`;
+	h += `<div class="bug-detail__autofix-bar${_isClosedBug ? ' is-terminal' : ''}"><div class="bug-detail__autofix-head" id="autoFix-header"><span class="bug-detail__section-label">Autofix</span><span class="bug-detail__autofix-status" id="autoFix-status">idle</span><span class="bug-detail__autofix-spinner" id="autoFix-spinner"><span class="spinner pr__spinner--sm"></span></span><span class="bug-detail__autofix-step" id="autoFix-step"></span><span class="bug-detail__toolbar-meta" title="Worktree ${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} — created on demand">agent: <span data-agent-cmd>opencode</span> · …/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id.slice(0, 8))}</span><button class="bug-detail__autofix-kill" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">${icon('stop')} Stop</button><button type="button" class="bug-detail__autofix-toggle" id="autoFix-toggle" aria-label="Collapse Autofix log">${icon('chevron-up')}</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream bug-detail__autofix-log"></div><div class="bug-detail__autofix-idle" id="autoFix-idle">No run yet — press Autofix above to start.</div></div></div>`;
 	$app.innerHTML = h;
 	scheduleDockUpdate();
 	document
@@ -1025,7 +1025,7 @@ export async function renderBug() {
 				};
 			}
 		});
-	// fill in which agent Auto-fix will run (per-repo > defaults > opencode)
+	// fill in which agent Autofix will run (per-repo > defaults > opencode)
 	// cached per repo for 60s — renderBug runs on every poll tick and the
 	// config rarely changes mid-triage (same pattern as branches).
 	if (
@@ -1302,7 +1302,7 @@ export async function renderBug() {
 	document
 		.getElementById('bugReopenBtn')
 		?.addEventListener('click', () => openBugReopenModal(bug.id, repoName));
-	// single-key dispatch (a = Auto-fix, c = Close) with typing/modal guards.
+	// single-key dispatch (a = Autofix, c = Close) with typing/modal guards.
 	// registered once — the handler reads live DOM, so re-renders never
 	// stale it, and element existence is the view guard (these ids only
 	// exist on the bug detail view).
@@ -1398,7 +1398,7 @@ export async function renderBug() {
 				btn.disabled = false;
 			}
 		});
-	// auto-fix with animation
+	// Autofix with animation
 	let autoFixPoll = null;
 	window._autofixFinalMode = null;
 	window._bugAutoFixPoll = null;
@@ -1456,7 +1456,7 @@ export async function renderBug() {
 			setEl(gromEdit, true);
 			setEl(worktree, true);
 			if (hdrSpinner) hdrSpinner.classList.add('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'running';
+			if (hdrStatus) hdrStatus.textContent = 'Running';
 		} else if (mode === 'pr_opened') {
 			const k2 = document.getElementById('autoFixKill');
 			if (k2) k2.classList.remove('is-visible');
@@ -1480,7 +1480,7 @@ export async function renderBug() {
 					icon('check') +
 					'</span>';
 			}
-			if (hdrStatus) hdrStatus.textContent = 'done';
+			if (hdrStatus) hdrStatus.textContent = 'Done';
 			if (hdrStep) {
 				hdrStep.textContent = `PR #${n} opened`;
 				hdrStep.classList.add('is-visible');
@@ -1501,7 +1501,7 @@ export async function renderBug() {
 			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'done';
+			if (hdrStatus) hdrStatus.textContent = 'Done';
 			if (hdrStep) {
 				hdrStep.textContent = 'Already fixed — no PR needed';
 				hdrStep.classList.add('is-visible');
@@ -1509,8 +1509,7 @@ export async function renderBug() {
 		} else if (mode === 'no_pr' || mode === 'failed' || mode === 'killed') {
 			if (btn) {
 				btn.disabled = false;
-				btn.innerHTML =
-					mode === 'failed' ? 'Retry auto-fix' : 'Auto-fix';
+				btn.innerHTML = mode === 'failed' ? 'Retry Autofix' : 'Autofix';
 				btn.classList.remove('is-busy', 'is-ok', 'is-muted');
 				btn.title =
 					mode === 'failed'
@@ -1525,7 +1524,13 @@ export async function renderBug() {
 			const k4 = document.getElementById('autoFixKill');
 			if (k4) k4.classList.remove('is-visible');
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'done';
+			if (hdrStatus)
+				hdrStatus.textContent =
+					mode === 'failed'
+						? 'Failed'
+						: mode === 'killed'
+							? 'Stopped'
+							: 'Done';
 			if (hdrStep) {
 				hdrStep.textContent =
 					mode === 'failed'
@@ -1541,7 +1546,7 @@ export async function renderBug() {
 			if (killHdr2) killHdr2.classList.remove('is-visible');
 			if (btn) {
 				btn.disabled = false;
-				btn.innerHTML = 'Auto-fix';
+				btn.innerHTML = 'Autofix';
 				btn.classList.remove('is-busy', 'is-ok', 'is-muted');
 				btn.title =
 					'Creates worktree if needed, then runs your configured agent to fix & open a PR';
@@ -1552,7 +1557,7 @@ export async function renderBug() {
 			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'idle';
+			if (hdrStatus) hdrStatus.textContent = 'Idle';
 			if (hdrStep) hdrStep.classList.remove('is-visible');
 		}
 	}
@@ -1715,7 +1720,7 @@ export async function renderBug() {
 						'detail bugs show',
 						'loading bug',
 					);
-					let step = 'agent is working…';
+					let step = 'Agent working…';
 					// pick the phase with the latest occurrence (greatest index), but only if it appears after the others
 					const maxIdx = Math.max(
 						idxOpening,
@@ -1899,7 +1904,7 @@ export async function renderBug() {
 					j.status === 'killed' ||
 					(monitor && monitor.status === 'killed')
 				) {
-					if (statusEl) statusEl.textContent = 'killed';
+					if (statusEl) statusEl.textContent = 'Stopped';
 					if (stepEl2) {
 						stepEl2.textContent = 'Killed by user';
 						stepEl2.classList.add('is-visible');
@@ -1907,7 +1912,7 @@ export async function renderBug() {
 					if (spinnerEl2) spinnerEl2.classList.remove('is-visible');
 					renderNoPr(
 						'Killed by user',
-						'autofix was killed — worktree kept at ' +
+						'Autofix was killed — worktree kept at ' +
 							esc(j.worktreePath || ''),
 					);
 					setBugActionButtons('killed');
@@ -2038,7 +2043,7 @@ export async function renderBug() {
 			);
 			toggle.setAttribute(
 				'aria-label',
-				isCollapsed ? 'Expand autofix log' : 'Collapse autofix log',
+				isCollapsed ? 'Expand Autofix log' : 'Collapse Autofix log',
 			);
 			header.classList.toggle('is-flat', isCollapsed);
 		};
@@ -2173,7 +2178,7 @@ export async function renderBug() {
 			const stepEl3 = document.getElementById('autoFix-step');
 			const spinnerEl3 = document.getElementById('autoFix-spinner');
 			if (stepEl3) {
-				stepEl3.textContent = 'Autofix starting… — agent is warming up';
+				stepEl3.textContent = 'Autofix starting… — warming up';
 				stepEl3.classList.add('is-visible');
 			}
 			if (spinnerEl3) spinnerEl3.classList.add('is-visible');

@@ -34,7 +34,7 @@ describe('dashboard PR pending-CI live poll', () => {
 		// both teardown spots: navChanged block + the S.view !== 'pr' guard
 		assert.equal((app.match(/clearPrDetailPolls\(\)/g) || []).length, 2);
 		// re-rendering a PR drops the previous PR's intervals too
-		assert.match(JS, /clearPrDetailPolls\(\);\s*let autofixPoll = null;/);
+		assert.match(JS, /clearPrDetailPolls\(\);\s*(let autofixPoll = null|const conflictFix = makePrAutofixRunner)/);
 	});
 
 	it('does not paint PR detail from a poll or async action whose view moved on (GROM-15)', () => {

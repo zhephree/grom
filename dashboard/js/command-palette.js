@@ -341,13 +341,13 @@ function getViewCommands() {
 		out.push(
 			{
 				id: 'bug-autofix',
-				title: 'Auto-fix this bug',
+				title: 'Autofix this bug',
 				sub: 'This bug',
 				hint: 'A',
 				run: () => {
 					const btn = live('autoFixBtn');
 					if (btn) btn.click();
-					else showToast('Auto-fix is not available right now');
+					else showToast('Autofix is not available right now');
 				},
 			},
 			{

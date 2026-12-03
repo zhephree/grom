@@ -70,7 +70,7 @@ let kbdOverlayPrevFocus = null;
 // their own list, queue/pr-list keep the default below.
 export function bugShortcutRows() {
 	return [
-		['<kbd>A</kbd>', 'Auto-fix this bug'],
+		['<kbd>A</kbd>', 'Autofix this bug'],
 		['<kbd>C</kbd>', 'Close this bug'],
 		['<kbd>?</kbd>', 'This panel'],
 		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
@@ -257,7 +257,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images"></textarea><div class="attach-zone" id="attachZone"><div class="attach-drop" id="attachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="attachPickBtn">Attach images</button><input type="file" id="attachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="attachPreviews"></div><div class="attach-error meta" id="attachError"></div></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="createIssueAssignee" class="filter-input" placeholder="name" list="createIssueAssigneeList" autocomplete="off"><datalist id="createIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="createIssueMilestone" class="filter-input" placeholder="v1.1"></label></div>` +
-		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="createIssuePrompt" class="config-input pr-action-text" aria-label="Agent prompt (optional)" placeholder="Extra instructions for auto-fix"></textarea></details>` +
+		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="createIssuePrompt" class="config-input pr-action-text" aria-label="Agent prompt (optional)" placeholder="Extra instructions for Autofix"></textarea></details>` +
 		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="createIssueFiles" class="filter-input" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
 		(tracker !== 'detail'
 			? `<label class="modal-check"><input type="checkbox" id="createIssueAlso"> Also create on ${esc(tracker)}</label>`
@@ -1151,7 +1151,7 @@ export function renderQueue() {
       <div class="row-bug"><div class="t">${esc(b.title)}</div>${b.filePath || scanMeta ? `<div class="m">${esc((b.filePath || '') + scanMeta)}</div>` : ''}${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
       <div class="row-status">${statusBadge(b.status || b.state || 'open', b)}</div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>
-      <div class="row-action row-action--queue">${hasPR ? '' : scanActions}${isAutofix ? `<button class="btn-review is-busy" data-task="log" data-id="${esc(b.id)}" title="Autofix running — view the task log">View log →</button>` : `<button class="btn-review" data-bug-open="${esc(b.id)}">Open →</button>`}</div>
+      <div class="row-action row-action--queue">${hasPR ? '' : scanActions}${isAutofix ? `<button class="btn-review is-busy" data-task="log" data-id="${esc(b.id)}" title="Autofix running — view the task log${!hasPR && scanActions ? ' · click the row title to open the bug' : ''}">View log →</button>${!hasPR && scanActions ? '' : `<button class="btn btn--mini" data-bug-open="${esc(b.id)}" title="Open the bug">Open</button>`}` : `<button class="btn-review" data-bug-open="${esc(b.id)}">Open →</button>`}</div>
     </div>`;
 	}
 	filterPanel?.remove();

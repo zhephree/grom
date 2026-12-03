@@ -446,10 +446,13 @@ export function renderTaskBar() {
 		: hasFailure
 			? '<span class="dot dot--fail"></span>'
 			: '<span class="dot"></span>';
-	// the count already says running — don't double it when the progress
-	// text is the bare state word (`1 running · Autofix running…`).
+	// the count already says running — suppress the bare progress word when it
+	// just restates the type label (`1 running · Autofix running…`).
 	const _prog = active.length ? taskProgressText(f) : '';
-	const _progBare = _prog === 'running…' || _prog === 'queued';
+	const _progBare =
+		_prog === 'running…' ||
+		_prog === 'queued' ||
+		_prog.toLowerCase() === `${taskTypeLabel(f)} running…`.toLowerCase();
 	const headText = active.length
 		? `${active.length} running · ${esc(taskTypeLabel(f))}${_progBare ? '' : ` ${esc(_prog)}`}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}`
 		: hasFailure
@@ -563,6 +566,27 @@ export async function renderTasksView() {
 	h += '</div></div></div></div>';
 	$app.innerHTML = h;
 	renderConfigRail();
+}
+// failure toast with both doors attached: the poll/pr-rail toasts know the
+// bug id but a bare sentence leaves the user holding it. Open bug lands on
+// the rail Retry; View log opens the task log modal for the same run.
+export function autofixFailureToast(bugId) {
+	showToast(
+		`Autofix failed for ${bugId} — open the bug or task log to retry`,
+		6000,
+		[
+			{
+				label: 'Open bug',
+				onClick: () => {
+					S.selectedBugId = bugId;
+					S.view = 'bug';
+					pushUrl();
+					render();
+				},
+			},
+			{ label: 'View log', onClick: () => taskLog(bugId) },
+		],
+	);
 }
 export async function taskKill(id) {
 	const t = S.tasksCache.find((x) => x.id === id);

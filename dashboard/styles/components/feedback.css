@@ -76,3 +76,24 @@
 .toast.is-visible {
 	display: block;
 }
+/* toast actions: real buttons riding the toast's own black/white tokens, so
+   both themes inherit the contrast the toast already has. */
+.toast-action {
+	background: transparent;
+	color: var(--white);
+	border: 1px solid var(--white-fade-55);
+	border-radius: var(--radius-pill);
+	padding: 4px 10px;
+	margin-left: 8px;
+	font: inherit;
+	cursor: pointer;
+	white-space: nowrap;
+}
+.toast-action:hover {
+	border-color: var(--white);
+	background: var(--white-fade-18);
+}
+.toast-action:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}

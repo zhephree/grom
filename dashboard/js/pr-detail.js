@@ -61,7 +61,7 @@ import {
 	isAutoMergeQueued,
 	isPrMergePending,
 } from './overview-store.js';
-import { trackBackgroundTask } from './tasks.js';
+import { trackBackgroundTask, autofixFailureToast } from './tasks.js';
 import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
 import {
 	ensureBranches,
@@ -128,6 +128,365 @@ function prAutofixBusyLabel(repo, prNum, pr, startingFlag) {
 			return 'Autofixing…';
 	} catch {}
 	return null;
+}
+// one runner for both PR repairs (conflict + failing checks). The two cards
+// are mutually exclusive by mergeable state, but the flows were copy-paste
+// twins: same candidate fetch, optimistic mark, starting/running paint,
+// follow-up PR poll, done reload, fail card, rollback. cfg carries the seams
+// so the next behavior change lands once, not twice. Window poll keys and
+// button/body ids stay exactly as before (clearPrDetailPolls + tests pin
+// them); checks keeps its current no-rail-card failure path via fail: null.
+const PR_AUTOFIX_DONE = ['done', 'handed-off', 'no-pr', 'lookup-failed'];
+const PR_AUTOFIX_FAILED = ['killed', 'failed', 'timeout', 'dead'];
+function makePrAutofixRunner(cfg, ctx) {
+	const { repo, prNum } = ctx;
+	const key = `${repo}:${prNum}`;
+	let poll = null;
+	let prPoll = null;
+	const isStale = () =>
+		S.view !== 'pr' || S.selectedRepo !== repo || S.selectedPR !== prNum;
+	function clearPolls() {
+		if (poll) {
+			clearInterval(poll);
+			try {
+				window[cfg.pollKey] = null;
+			} catch {}
+			poll = null;
+		}
+		if (prPoll) {
+			clearInterval(prPoll);
+			try {
+				window[cfg.prPollKey] = null;
+			} catch {}
+			prPoll = null;
+		}
+	}
+	function paintBusy(btn, label) {
+		btn.disabled = true;
+		btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> ${label}`;
+	}
+	function paintIdle(btn, label) {
+		btn.disabled = false;
+		btn.innerHTML = label;
+	}
+	async function fetchJob() {
+		const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
+		const candidates = [];
+		async function tryFetch(id) {
+			if (!id) return;
+			try {
+				const r = await fetch(`/api/autofix/${encodeURIComponent(id)}`);
+				if (r.ok) {
+					const j = await r.json();
+					candidates.push(j);
+				}
+			} catch {}
+		}
+		await tryFetch(ctx.linkedBug);
+		if (fallbackKey !== ctx.linkedBug) await tryFetch(fallbackKey);
+		try {
+			const r = await fetch('/api/autofix');
+			if (r.ok) {
+				const data = await r.json();
+				const jobs = data.jobs || [];
+				for (const j of jobs) {
+					if (String(j.pr) === String(prNum) && j.repo === repo) {
+						if (!candidates.some((c) => c.bugId === j.bugId))
+							candidates.push(j);
+					} else if (
+						!j.pr &&
+						ctx.linkedBug &&
+						j.bugId === ctx.linkedBug &&
+						!candidates.some((c) => c.bugId === j.bugId)
+					)
+						candidates.push(j);
+				}
+			}
+		} catch {}
+		return (
+			candidates.find((j) => j.status === 'running' || j.running) ||
+			candidates[0] ||
+			null
+		);
+	}
+	async function refresh() {
+		if (isStale()) return;
+		const job = await fetchJob();
+		const btn = document.getElementById(cfg.btnId);
+		if (!btn) return;
+		if (isStale()) return;
+		// POST takes seconds (gh view + fetch + merge-tree + worktree before
+		// the job exists). While our own start is in flight, hold the button
+		// in "starting…" instead of flashing back to idle.
+		try {
+			if (!job && window[cfg.startingFlag] === key) {
+				paintBusy(btn, 'starting…');
+				if (!poll) {
+					poll = setInterval(refresh, 5000);
+					try {
+						window[cfg.pollKey] = poll;
+					} catch {}
+				}
+				return;
+			}
+		} catch {}
+		if (job && (job.status === 'running' || job.running)) {
+			paintBusy(btn, 'Autofixing…');
+			if (!poll) {
+				poll = setInterval(refresh, 5000);
+				try {
+					window[cfg.pollKey] = poll;
+				} catch {}
+				if (!prPoll) {
+					prPoll = setInterval(async () => {
+						if (isStale()) return;
+						try {
+							const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+							const jj = await rr.json();
+							if (cfg.isRepaired(jj)) {
+								clearInterval(prPoll);
+								try {
+									window[cfg.prPollKey] = null;
+								} catch {}
+								prPoll = null;
+								clearPolls();
+								await load();
+								if (!shouldRenderPr(repo, prNum)) return;
+								await renderPR();
+								updateChrome();
+							}
+						} catch {}
+					}, 7000);
+					try {
+						window[cfg.prPollKey] = prPoll;
+					} catch {}
+					setTimeout(() => {
+						clearPolls();
+					}, 600000);
+				}
+			}
+		} else if (job && PR_AUTOFIX_DONE.includes(job.status)) {
+			paintIdle(btn, 'Autofix PR');
+			try {
+				const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+				const jj = await rr.json();
+				if (cfg.needsReload(jj)) {
+					await load();
+					if (!shouldRenderPr(repo, prNum)) return;
+					await renderPR();
+					updateChrome();
+				}
+			} catch {}
+			clearPolls();
+		} else if (
+			cfg.fail &&
+			job &&
+			(PR_AUTOFIX_FAILED.includes(job.status) || job.reason === 'timeout')
+		) {
+			paintIdle(btn, 'Retry Autofix');
+			try {
+				const reason = job.reason || job.status || 'failed';
+				const el = document.getElementById(cfg.fail.bodyId);
+				if (el && !el.querySelector('[data-autofix-fail]')) {
+					el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="Autofix failed">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Autofix ${esc(String(reason)).slice(0, 80)}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="${cfg.fail.retryId}">Retry</button><button class="btn" id="${cfg.fail.logId}">View log</button></div></div></div>`;
+					document
+						.getElementById(cfg.fail.retryId)
+						?.addEventListener('click', () =>
+							document.getElementById(cfg.btnId)?.click(),
+						);
+					document
+						.getElementById(cfg.fail.logId)
+						?.addEventListener('click', async () => {
+							try {
+								const r = await fetch(
+									`/api/autofix/${encodeURIComponent(job.bugId)}`,
+								);
+								const j = await r.json();
+								showToast(
+									(j.log || 'empty log').slice(-400),
+									5000,
+								);
+							} catch {}
+						});
+				}
+				autofixFailureToast(job.bugId);
+			} catch {}
+			try {
+				const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+				const jj = await rr.json();
+				if (cfg.needsReload(jj)) {
+					await load();
+					if (!shouldRenderPr(repo, prNum)) return;
+					await renderPR();
+					updateChrome();
+				}
+			} catch {}
+			clearPolls();
+		} else {
+			paintIdle(btn, 'Autofix PR');
+			clearPolls();
+		}
+	}
+	function markOptimistic() {
+		const _optBId =
+			ctx.linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
+		try {
+			S.autofixPrKeys.add(key);
+		} catch {}
+		try {
+			if (
+				!S.autofixJobs.some(
+					(x) => x.repo === repo && String(x.pr) === String(prNum),
+				)
+			)
+				S.autofixJobs.push({
+					repo,
+					pr: String(prNum),
+					bugId: _optBId,
+					status: 'running',
+				});
+			S.autofixRunning.add(_optBId);
+			S._optimisticAutofix.set(key, {
+				ts: Date.now(),
+				job: {
+					repo,
+					pr: String(prNum),
+					bugId: _optBId,
+					status: 'running',
+				},
+			});
+			S._optimisticAutofix.set(_optBId, {
+				ts: Date.now(),
+				job: {
+					bugId: _optBId,
+					repo,
+					pr: String(prNum),
+					status: 'running',
+				},
+			});
+			if (S.view === 'prs' || S.view === 'pr') render();
+			updateChrome();
+			// render() replaced the button — re-apply starting state on the live node
+			const live = document.getElementById(cfg.btnId);
+			if (live) paintBusy(live, 'starting…');
+			// fire-and-forget refresh to confirm server state quickly
+			refreshAutofixRunning();
+		} catch {}
+		return _optBId;
+	}
+	function reconcileOptimistic(_optBId, serverBugId) {
+		// Reconcile optimistic with server's actual bugId (may differ)
+		try {
+			const bId = serverBugId || _optBId;
+			if (bId !== _optBId) {
+				S.autofixRunning.delete(_optBId);
+				S.autofixRunning.add(bId);
+				const idx = S.autofixJobs.findIndex(
+					(x) => x.repo === repo && String(x.pr) === String(prNum),
+				);
+				if (idx !== -1) S.autofixJobs[idx].bugId = bId;
+				S._optimisticAutofix.delete(_optBId);
+				S._optimisticAutofix.delete(key);
+				S._optimisticAutofix.set(key, {
+					ts: Date.now(),
+					job: {
+						repo,
+						pr: String(prNum),
+						bugId: bId,
+						status: 'running',
+					},
+				});
+				S._optimisticAutofix.set(bId, {
+					ts: Date.now(),
+					job: {
+						bugId: bId,
+						repo,
+						pr: String(prNum),
+						status: 'running',
+					},
+				});
+				if (S.view === 'prs' || S.view === 'pr') render();
+				updateChrome();
+			}
+		} catch {}
+	}
+	function rollbackOptimistic(_optBId) {
+		// roll back optimistic entries so the button doesn't look stuck
+		try {
+			S.autofixRunning.delete(_optBId);
+			S._optimisticAutofix.delete(key);
+			S._optimisticAutofix.delete(_optBId);
+			const _idx = S.autofixJobs.findIndex(
+				(x) => x.repo === repo && String(x.pr) === String(prNum),
+			);
+			if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
+			S.autofixPrKeys.delete(key);
+		} catch {}
+	}
+	async function start() {
+		// Pending-start flag: render() below replaces the button DOM (detaching
+		// any direct reference), and refresh() would otherwise flash back to
+		// idle since the server job doesn't exist until POST returns.
+		const _optBId =
+			ctx.linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
+		try {
+			window[cfg.startingFlag] = key;
+			try {
+				window._prStartFail = null;
+			} catch {}
+		} catch {}
+		const btn = document.getElementById(cfg.btnId);
+		if (btn) paintBusy(btn, 'starting…');
+		// Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
+		const optBId = markOptimistic();
+		try {
+			const r = await fetch(cfg.endpoint, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(cfg.postBody(ctx, optBId)),
+			});
+			const j = await r.json();
+			if (!r.ok) throw new Error(j.error || 'failed');
+			reconcileOptimistic(optBId, j.bugId);
+			try {
+				if (window[cfg.startingFlag] === key)
+					window[cfg.startingFlag] = null;
+			} catch {}
+			const btnLive = document.getElementById(cfg.btnId);
+			if (btnLive) paintBusy(btnLive, 'Autofixing…');
+			const el = document.getElementById(cfg.noteBodyId);
+			if (el) el.innerHTML += cfg.noteHtml(j, ctx);
+			try {
+				window._prStartFail = null;
+			} catch {}
+			refresh();
+		} catch (e) {
+			try {
+				if (window[cfg.startingFlag] === key)
+					window[cfg.startingFlag] = null;
+			} catch {}
+			rollbackOptimistic(optBId);
+			const btnFail = document.getElementById(cfg.btnId);
+			if (btnFail) paintIdle(btnFail, 'Autofix PR');
+			try {
+				if (S.view === 'prs' || S.view === 'pr') {
+					render();
+					updateChrome();
+				}
+			} catch {}
+			// stash rides the repaint above (a direct patch would be wiped)
+			try {
+				window._prStartFail = {
+					key,
+					kind: cfg.kind,
+					msg: e.message,
+					at: Date.now(),
+				};
+			} catch {}
+			showToast('Autofix failed to start: ' + e.message, 5000);
+		}
+	}
+	return { refresh, start };
 }
 export async function renderPR() {
 	if (window._renderingPR) return;
@@ -833,633 +1192,61 @@ export async function renderPR() {
 			?.addEventListener('click', () =>
 				openPrActionModal(repo, prNum, 'reopen', _linkedBug),
 			);
-		const autofixBtn = document.getElementById('autofixConflictBtn');
-		// Clear any intervals leaked from a previous PR detail render (stale closure would
-		// otherwise keep polling for the old prNum/repo and overwrite the new PR's button
-		// with the old PR's autofixing state — the bug where visiting PR B after starting
-		// autofix on PR A shows B as autofixing).
+		// one runner for the conflict repair (checks has its own below with
+		// the same shape, different diagnosis) — see makePrAutofixRunner.
 		clearPrDetailPolls();
-		let autofixPoll = null;
-		let prPoll = null;
-		async function refreshAutofixConflictState() {
-			// Guard against stale closure: if user navigated to a different PR while this async fetch was in-flight,
-			// don't overwrite the new PR's button with the old PR's job. Captured repo/prNum must still match globals.
-			const expectedRepo = repo;
-			const expectedPrNum = prNum;
-			const isStale = () =>
-				S.view !== 'pr' ||
-				S.selectedRepo !== expectedRepo ||
-				S.selectedPR !== expectedPrNum;
-			if (isStale()) return;
-			const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
-			const candidates = [];
-			async function tryFetch(id) {
-				if (!id) return;
-				try {
-					const r = await fetch(
-						`/api/autofix/${encodeURIComponent(id)}`,
-					);
-					if (r.ok) {
-						const j = await r.json();
-						candidates.push(j);
-					}
-				} catch {}
-			}
-			await tryFetch(_linkedBug);
-			if (fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
-			try {
-				const r = await fetch('/api/autofix');
-				if (r.ok) {
-					const data = await r.json();
-					const jobs = data.jobs || [];
-					for (const j of jobs) {
-						if (String(j.pr) === String(prNum) && j.repo === repo) {
-							if (!candidates.some((c) => c.bugId === j.bugId))
-								candidates.push(j);
-						} else if (
-							!j.pr &&
-							_linkedBug &&
-							j.bugId === _linkedBug &&
-							!candidates.some((c) => c.bugId === j.bugId)
-						)
-							candidates.push(j);
-					}
-				}
-			} catch {}
-			let job =
-				candidates.find((j) => j.status === 'running' || j.running) ||
-				candidates[0] ||
-				null;
-			const btn = document.getElementById('autofixConflictBtn');
-			if (!btn) return;
-			if (isStale()) return;
-			// POST /api/autofix-conflict takes seconds (gh S.view + fetch + merge-tree +
-			// worktree before the job exists). While our own start is in flight, hold
-			// the button in "starting…" instead of flashing back to idle.
-			try {
-				if (!job && window._prConflictStarting === `${repo}:${prNum}`) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-					if (!autofixPoll) {
-						autofixPoll = setInterval(
-							refreshAutofixConflictState,
-							5000,
-						);
-						window._prAutofixPoll = autofixPoll;
-					}
-					return;
-				}
-			} catch {}
-			if (job && (job.status === 'running' || job.running)) {
-				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
-				if (!autofixPoll) {
-					autofixPoll = setInterval(
-						refreshAutofixConflictState,
-						5000,
-					);
-					window._prAutofixPoll = autofixPoll;
-					if (!prPoll) {
-						prPoll = setInterval(async () => {
-							if (isStale()) return;
-							try {
-								const rr = await fetch(
-									`/api/prs/${repo}/${prNum}`,
-								);
-								const jj = await rr.json();
-								if (
-									jj.mergeable &&
-									jj.mergeable !== 'CONFLICTING'
-								) {
-									clearInterval(prPoll);
-									window._prPrPoll = null;
-									prPoll = null;
-									clearInterval(autofixPoll);
-									window._prAutofixPoll = null;
-									autofixPoll = null;
-									await load();
-									if (!shouldRenderPr(repo, prNum)) return;
-									await renderPR();
-									updateChrome();
-								}
-							} catch {}
-						}, 7000);
-						window._prPrPoll = prPoll;
-						setTimeout(() => {
-							if (autofixPoll) {
-								clearInterval(autofixPoll);
-								window._prAutofixPoll = null;
-								autofixPoll = null;
-							}
-							if (prPoll) {
-								clearInterval(prPoll);
-								window._prPrPoll = null;
-								prPoll = null;
-							}
-						}, 600000);
-					}
-				}
-			} else if (
-				job &&
-				(job.status === 'done' ||
-					job.status === 'handed-off' ||
-					job.status === 'no-pr' ||
-					job.status === 'lookup-failed')
-			) {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix PR`;
-				try {
-					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
-					const jj = await rr.json();
-					if (jj.mergeable !== 'CONFLICTING') {
-						await load();
-						if (!shouldRenderPr(repo, prNum)) return;
-						await renderPR();
-						updateChrome();
-					}
-				} catch {}
-				if (autofixPoll) {
-					clearInterval(autofixPoll);
-					window._prAutofixPoll = null;
-					autofixPoll = null;
-				}
-				if (prPoll) {
-					clearInterval(prPoll);
-					window._prPrPoll = null;
-					prPoll = null;
-				}
-			} else if (
-				job &&
-				(job.status === 'killed' ||
-					job.status === 'failed' ||
-					job.status === 'timeout' ||
-					job.status === 'dead' ||
-					job.reason === 'timeout')
-			) {
-				btn.disabled = false;
-				btn.innerHTML = `Retry autofix`;
-				try {
-					const reason = job.reason || job.status || 'failed';
-					const el = document.getElementById('conflictBody');
-					if (el && !el.querySelector('[data-autofix-fail]')) {
-						el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="Autofix failed">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Autofix ${esc(String(reason)).slice(0, 80)}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="autofixFailRetry">Retry</button><button class="btn" id="autofixFailLog">View log</button></div></div></div>`;
-						document
-							.getElementById('autofixFailRetry')
-							?.addEventListener('click', () =>
-								document
-									.getElementById('autofixConflictBtn')
-									?.click(),
-							);
-						document
-							.getElementById('autofixFailLog')
-							?.addEventListener('click', async () => {
-								try {
-									const r = await fetch(
-										`/api/autofix/${encodeURIComponent(job.bugId)}`,
-									);
-									const j = await r.json();
-									showToast(
-										(j.log || 'empty log').slice(-400),
-										5000,
-									);
-								} catch {}
-							});
-					}
-					showToast(
-						`Autofix failed for ${job.bugId || 'this PR'} — open the bug or task log to retry`,
-						4000,
-					);
-				} catch {}
-				try {
-					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
-					const jj = await rr.json();
-					if (jj.mergeable && jj.mergeable !== 'CONFLICTING') {
-						await load();
-						if (!shouldRenderPr(repo, prNum)) return;
-						await renderPR();
-						updateChrome();
-					}
-				} catch {}
-				if (autofixPoll) {
-					clearInterval(autofixPoll);
-					window._prAutofixPoll = null;
-					autofixPoll = null;
-				}
-				if (prPoll) {
-					clearInterval(prPoll);
-					window._prPrPoll = null;
-					prPoll = null;
-				}
-			} else {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix PR`;
-				if (autofixPoll) {
-					clearInterval(autofixPoll);
-					window._prAutofixPoll = null;
-					autofixPoll = null;
-				}
-				if (prPoll) {
-					clearInterval(prPoll);
-					window._prPrPoll = null;
-					prPoll = null;
-				}
-			}
-		}
+		const conflictFix = makePrAutofixRunner(
+			{
+				kind: 'conflict',
+				btnId: 'autofixConflictBtn',
+				noteBodyId: 'conflictBody',
+				startingFlag: '_prConflictStarting',
+				pollKey: '_prAutofixPoll',
+				prPollKey: '_prPrPoll',
+				endpoint: '/api/autofix-conflict',
+				postBody: (c) => ({
+					repo: c.repo,
+					pr: c.prNum,
+					bugId: c.linkedBug,
+				}),
+				noteHtml: (j, c) =>
+					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}">view bug</a></div>`,
+				isRepaired: (jj) =>
+					jj.mergeable && jj.mergeable !== 'CONFLICTING',
+				needsReload: (jj) => jj.mergeable !== 'CONFLICTING',
+				fail: {
+					bodyId: 'conflictBody',
+					retryId: 'autofixFailRetry',
+					logId: 'autofixFailLog',
+				},
+			},
+			{ repo, prNum, linkedBug: _linkedBug, pr },
+		);
 		// on load, show spinner if an autofix is already running for this PR/bug (covers navigate-away-and-back)
-		refreshAutofixConflictState();
-		autofixBtn?.addEventListener('click', async () => {
-			const _optKey = `${repo}:${prNum}`;
-			const _optBId =
-				_linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
-			// Pending-start flag: render() below replaces the button DOM (detaching any
-			// direct reference), and refreshAutofixConflictState() would otherwise flash
-			// back to idle since the server job doesn't exist until POST returns.
-			try {
-				window._prConflictStarting = _optKey;
-				try {
-					window._prStartFail = null;
-				} catch {}
-			} catch {}
-			const btn = document.getElementById('autofixConflictBtn');
-			if (btn) {
-				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-			}
-			// Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
-			try {
-				S.autofixPrKeys.add(_optKey);
-			} catch {}
-			try {
-				if (
-					!S.autofixJobs.some(
-						(x) =>
-							x.repo === repo && String(x.pr) === String(prNum),
-					)
-				)
-					S.autofixJobs.push({
-						repo,
-						pr: String(prNum),
-						bugId: _optBId,
-						status: 'running',
-					});
-				S.autofixRunning.add(_optBId);
-				S._optimisticAutofix.set(_optKey, {
-					ts: Date.now(),
-					job: {
-						repo,
-						pr: String(prNum),
-						bugId: _optBId,
-						status: 'running',
-					},
-				});
-				S._optimisticAutofix.set(_optBId, {
-					ts: Date.now(),
-					job: {
-						bugId: _optBId,
-						repo,
-						pr: String(prNum),
-						status: 'running',
-					},
-				});
-				if (S.view === 'prs' || S.view === 'pr') render();
-				updateChrome();
-				// render() replaced the button — re-apply starting state on the live node
-				const btn2 = document.getElementById('autofixConflictBtn');
-				if (btn2) {
-					btn2.disabled = true;
-					btn2.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-				}
-				// fire-and-forget refresh to confirm server state quickly
-				refreshAutofixRunning();
-			} catch {}
-			try {
-				const r = await fetch('/api/autofix-conflict', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({
-						repo,
-						pr: prNum,
-						bugId: _linkedBug,
-					}),
-				});
-				const j = await r.json();
-				if (!r.ok) throw new Error(j.error || 'failed');
-				// Reconcile optimistic with server's actual bugId (may differ)
-				try {
-					const bId = j.bugId || _optBId;
-					if (bId !== _optBId) {
-						// replace optimistic entry with server's real id
-						S.autofixRunning.delete(_optBId);
-						S.autofixRunning.add(bId);
-						// update job
-						const idx = S.autofixJobs.findIndex(
-							(x) =>
-								x.repo === repo &&
-								String(x.pr) === String(prNum),
-						);
-						if (idx !== -1) S.autofixJobs[idx].bugId = bId;
-						S._optimisticAutofix.delete(_optBId);
-						S._optimisticAutofix.delete(_optKey);
-						S._optimisticAutofix.set(`${repo}:${prNum}`, {
-							ts: Date.now(),
-							job: {
-								repo,
-								pr: String(prNum),
-								bugId: bId,
-								status: 'running',
-							},
-						});
-						S._optimisticAutofix.set(bId, {
-							ts: Date.now(),
-							job: {
-								bugId: bId,
-								repo,
-								pr: String(prNum),
-								status: 'running',
-							},
-						});
-						if (S.view === 'prs' || S.view === 'pr') render();
-						updateChrome();
-					}
-				} catch {}
-				try {
-					if (window._prConflictStarting === _optKey)
-						window._prConflictStarting = null;
-				} catch {}
-				const btnLive = document.getElementById('autofixConflictBtn');
-				if (btnLive) {
-					btnLive.disabled = true;
-					btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
-				}
-				const el = document.getElementById('conflictBody');
-				if (el)
-					el.innerHTML += `<div class="pr-detail__autofix-note">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || _linkedBug || '')}">view bug</a></div>`;
-				try {
-					window._prStartFail = null;
-				} catch {}
-				refreshAutofixConflictState();
-			} catch (e) {
-				try {
-					if (window._prConflictStarting === _optKey)
-						window._prConflictStarting = null;
-				} catch {}
-				// roll back optimistic entries so the button doesn't look stuck
-				try {
-					S.autofixRunning.delete(_optBId);
-					S._optimisticAutofix.delete(_optKey);
-					S._optimisticAutofix.delete(_optBId);
-					const _idx = S.autofixJobs.findIndex(
-						(x) =>
-							x.repo === repo && String(x.pr) === String(prNum),
-					);
-					if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
-					S.autofixPrKeys.delete(_optKey);
-				} catch {}
-				const btnFail = document.getElementById('autofixConflictBtn');
-				if (btnFail) {
-					btnFail.disabled = false;
-					btnFail.textContent = 'Autofix PR';
-				}
-				try {
-					if (S.view === 'prs' || S.view === 'pr') {
-						render();
-						updateChrome();
-					}
-				} catch {}
-				// stash rides the repaint above (a direct patch would be wiped)
-				try {
-					window._prStartFail = {
-						key: `${repo}:${prNum}`,
-						kind: 'conflict',
-						msg: e.message,
-						at: Date.now(),
-					};
-				} catch {}
-				showToast('Autofix failed to start: ' + e.message, 5000);
-			}
-		});
-		let checksPoll = null;
-		let checksPrPoll = null;
-		async function refreshAutofixChecksState() {
-			const expectedRepo = repo;
-			const expectedPrNum = prNum;
-			const isStale = () =>
-				S.view !== 'pr' ||
-				S.selectedRepo !== expectedRepo ||
-				S.selectedPR !== expectedPrNum;
-			if (isStale()) return;
-			const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
-			const candidates = [];
-			async function tryFetch(id) {
-				if (!id) return;
-				try {
-					const r = await fetch(
-						`/api/autofix/${encodeURIComponent(id)}`,
-					);
-					if (r.ok) {
-						const j = await r.json();
-						candidates.push(j);
-					}
-				} catch {}
-			}
-			await tryFetch(_linkedBug);
-			if (fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
-			try {
-				const r = await fetch('/api/autofix');
-				if (r.ok) {
-					const data = await r.json();
-					const jobs = data.jobs || [];
-					for (const j of jobs) {
-						if (String(j.pr) === String(prNum) && j.repo === repo) {
-							if (!candidates.some((c) => c.bugId === j.bugId))
-								candidates.push(j);
-						} else if (
-							!j.pr &&
-							_linkedBug &&
-							j.bugId === _linkedBug &&
-							!candidates.some((c) => c.bugId === j.bugId)
-						)
-							candidates.push(j);
-					}
-				}
-			} catch {}
-			let job =
-				candidates.find((j) => j.status === 'running' || j.running) ||
-				candidates[0] ||
-				null;
-			const btn = document.getElementById('autofixChecksBtn');
-			if (!btn) return;
-			if (isStale()) return;
-			try {
-				if (!job && window._prChecksStarting === `${repo}:${prNum}`) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-					if (!checksPoll) {
-						checksPoll = setInterval(
-							refreshAutofixChecksState,
-							5000,
-						);
-						window._prChecksPoll = checksPoll;
-					}
-					return;
-				}
-			} catch {}
-			if (job && (job.status === 'running' || job.running)) {
-				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
-				if (!checksPoll) {
-					checksPoll = setInterval(refreshAutofixChecksState, 5000);
-					window._prChecksPoll = checksPoll;
-					if (!checksPrPoll) {
-						checksPrPoll = setInterval(async () => {
-							if (isStale()) return;
-							try {
-								const rr = await fetch(
-									`/api/prs/${repo}/${prNum}`,
-								);
-								const jj = await rr.json();
-								if (jj.ci && jj.ci !== 'fail') {
-									clearInterval(checksPrPoll);
-									window._prChecksPrPoll = null;
-									checksPrPoll = null;
-									clearInterval(checksPoll);
-									window._prChecksPoll = null;
-									checksPoll = null;
-									await load();
-									if (!shouldRenderPr(repo, prNum)) return;
-									await renderPR();
-									updateChrome();
-								}
-							} catch {}
-						}, 7000);
-						window._prChecksPrPoll = checksPrPoll;
-						setTimeout(() => {
-							if (checksPoll) {
-								clearInterval(checksPoll);
-								window._prChecksPoll = null;
-								checksPoll = null;
-							}
-							if (checksPrPoll) {
-								clearInterval(checksPrPoll);
-								window._prChecksPrPoll = null;
-								checksPrPoll = null;
-							}
-						}, 600000);
-					}
-				}
-			} else if (
-				job &&
-				(job.status === 'done' ||
-					job.status === 'handed-off' ||
-					job.status === 'no-pr' ||
-					job.status === 'lookup-failed')
-			) {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix PR`;
-				try {
-					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
-					const jj = await rr.json();
-					if (jj.ci !== 'fail') {
-						await load();
-						if (!shouldRenderPr(repo, prNum)) return;
-						await renderPR();
-						updateChrome();
-					}
-				} catch {}
-				if (checksPoll) {
-					clearInterval(checksPoll);
-					window._prChecksPoll = null;
-					checksPoll = null;
-				}
-				if (checksPrPoll) {
-					clearInterval(checksPrPoll);
-					window._prChecksPrPoll = null;
-					checksPrPoll = null;
-				}
-			} else {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix PR`;
-				if (checksPoll) {
-					clearInterval(checksPoll);
-					window._prChecksPoll = null;
-					checksPoll = null;
-				}
-				if (checksPrPoll) {
-					clearInterval(checksPrPoll);
-					window._prChecksPrPoll = null;
-					checksPrPoll = null;
-				}
-			}
-		}
-		refreshAutofixChecksState();
+		conflictFix.refresh();
 		document
-			.getElementById('autofixChecksBtn')
-			?.addEventListener('click', async () => {
-				const _optKey = `${repo}:${prNum}`;
-				const _optBId =
-					_linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
-				try {
-					window._prChecksStarting = _optKey;
-					try {
-						window._prStartFail = null;
-					} catch {}
-				} catch {}
-				const btn = document.getElementById('autofixChecksBtn');
-				if (btn) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-				}
-				try {
-					S.autofixPrKeys.add(_optKey);
-				} catch {}
-				try {
-					if (
-						!S.autofixJobs.some(
-							(x) =>
-								x.repo === repo &&
-								String(x.pr) === String(prNum),
-						)
-					)
-						S.autofixJobs.push({
-							repo,
-							pr: String(prNum),
-							bugId: _optBId,
-							status: 'running',
-						});
-					S.autofixRunning.add(_optBId);
-					S._optimisticAutofix.set(_optKey, {
-						ts: Date.now(),
-						job: {
-							repo,
-							pr: String(prNum),
-							bugId: _optBId,
-							status: 'running',
-						},
-					});
-					S._optimisticAutofix.set(_optBId, {
-						ts: Date.now(),
-						job: {
-							bugId: _optBId,
-							repo,
-							pr: String(prNum),
-							status: 'running',
-						},
-					});
-					if (S.view === 'prs' || S.view === 'pr') render();
-					updateChrome();
-					const btn2 = document.getElementById('autofixChecksBtn');
-					if (btn2) {
-						btn2.disabled = true;
-						btn2.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-					}
-					refreshAutofixRunning();
-				} catch {}
-				try {
-					const rollup = pr.statusCheckRollup || [];
-					const failingChecks = rollup
-						.filter((c) => {
+			.getElementById('autofixConflictBtn')
+			?.addEventListener('click', () => conflictFix.start());
+
+		const checksFix = makePrAutofixRunner(
+			{
+				kind: 'checks',
+				btnId: 'autofixChecksBtn',
+				noteBodyId: 'checksAutofixBody',
+				startingFlag: '_prChecksStarting',
+				pollKey: '_prChecksPoll',
+				prPollKey: '_prChecksPrPoll',
+				endpoint: '/api/autofix-checks',
+				postBody: (c) => ({
+					repo: c.repo,
+					pr: c.prNum,
+					bugId: c.linkedBug,
+					baseRef: c.pr.baseRefName,
+					headRef: c.pr.headRefName,
+					failingChecks: (c.pr.statusCheckRollup || [])
+						.filter((cc) => {
 							const v = String(
-								c.conclusion || c.state || '',
+								cc.conclusion || cc.state || '',
 							).toUpperCase();
 							return (
 								v === 'FAILURE' ||
@@ -1469,117 +1256,32 @@ export async function renderPR() {
 								v === 'STARTUP_FAILURE'
 							);
 						})
-						.map((c) => ({
-							name: c.name || c.workflowName || 'check',
-							conclusion: c.conclusion || c.state || '',
+						.map((cc) => ({
+							name: cc.name || cc.workflowName || 'check',
+							conclusion: cc.conclusion || cc.state || '',
 							detailsUrl:
-								c.detailsUrl || c.targetUrl || c.url || '',
-						}));
-					const r = await fetch('/api/autofix-checks', {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({
-							repo,
-							pr: prNum,
-							bugId: _linkedBug,
-							baseRef: pr.baseRefName,
-							headRef: pr.headRefName,
-							failingChecks,
-						}),
-					});
-					const j = await r.json();
-					if (!r.ok) throw new Error(j.error || 'failed');
-					try {
-						const bId = j.bugId || _optBId;
-						if (bId !== _optBId) {
-							S.autofixRunning.delete(_optBId);
-							S.autofixRunning.add(bId);
-							const idx = S.autofixJobs.findIndex(
-								(x) =>
-									x.repo === repo &&
-									String(x.pr) === String(prNum),
-							);
-							if (idx !== -1) S.autofixJobs[idx].bugId = bId;
-							S._optimisticAutofix.delete(_optBId);
-							S._optimisticAutofix.delete(_optKey);
-							S._optimisticAutofix.set(`${repo}:${prNum}`, {
-								ts: Date.now(),
-								job: {
-									repo,
-									pr: String(prNum),
-									bugId: bId,
-									status: 'running',
-								},
-							});
-							S._optimisticAutofix.set(bId, {
-								ts: Date.now(),
-								job: {
-									bugId: bId,
-									repo,
-									pr: String(prNum),
-									status: 'running',
-								},
-							});
-							if (S.view === 'prs' || S.view === 'pr') render();
-							updateChrome();
-						}
-					} catch {}
-					try {
-						if (window._prChecksStarting === _optKey)
-							window._prChecksStarting = null;
-					} catch {}
-					const btnLive = document.getElementById('autofixChecksBtn');
-					if (btnLive) {
-						btnLive.disabled = true;
-						btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> Autofixing…`;
-					}
-					const el = document.getElementById('checksAutofixBody');
-					if (el)
-						el.innerHTML += `<div class="pr-detail__autofix-note">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a></div>`;
-					try {
-						window._prStartFail = null;
-					} catch {}
-					refreshAutofixChecksState();
-				} catch (e) {
-					try {
-						if (window._prChecksStarting === _optKey)
-							window._prChecksStarting = null;
-					} catch {}
-					try {
-						S.autofixRunning.delete(_optBId);
-						S._optimisticAutofix.delete(_optKey);
-						S._optimisticAutofix.delete(_optBId);
-						const _idx = S.autofixJobs.findIndex(
-							(x) =>
-								x.repo === repo &&
-								String(x.pr) === String(prNum),
-						);
-						if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
-						S.autofixPrKeys.delete(_optKey);
-					} catch {}
-					const btnFail = document.getElementById('autofixChecksBtn');
-					if (btnFail) {
-						btnFail.disabled = false;
-						btnFail.textContent = 'Autofix PR';
-					}
-					try {
-						if (S.view === 'prs' || S.view === 'pr') {
-							render();
-							updateChrome();
-						}
-					} catch {}
-					// stash rides the repaint above (a direct patch would be wiped)
-					try {
-						window._prStartFail = {
-							key: `${repo}:${prNum}`,
-							kind: 'checks',
-							msg: e.message,
-							at: Date.now(),
-						};
-					} catch {}
-					showToast('Autofix failed to start: ' + e.message, 5000);
-				}
-			});
+								cc.detailsUrl || cc.targetUrl || cc.url || '',
+						})),
+				}),
+				noteHtml: (j, c) =>
+					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}">view bug</a></div>`,
+				isRepaired: (jj) => jj.ci && jj.ci !== 'fail',
+				needsReload: (jj) => jj.ci !== 'fail',
+				// same rail card as conflict: the two repair sections are
+				// mutually exclusive by mergeable state, so the shared
+				// retry/log ids can never collide in one render.
+				fail: {
+					bodyId: 'checksAutofixBody',
+					retryId: 'autofixFailRetry',
+					logId: 'autofixFailLog',
+				},
+			},
+			{ repo, prNum, linkedBug: _linkedBug, pr },
+		);
+		checksFix.refresh();
+		document
+			.getElementById('autofixChecksBtn')
+			?.addEventListener('click', () => checksFix.start());
 		// Live CI poll — the 60s global S.overview refresh is too slow when staring at
 		// a PR with running tests. While ci==='pending', hit the cheap single-PR
 		// endpoint every 10s and re-render on any checks/state change. Cleared on

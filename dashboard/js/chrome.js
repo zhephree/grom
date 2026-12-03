@@ -258,13 +258,52 @@ export function updateChrome() {
 	renderDiagnosticsBanner();
 }
 
-export function showToast(msg, ms = 2500) {
+export function showToast(msg, ms = 2500, actions = null) {
 	const el = document.getElementById('toast');
 	if (!el) return;
-	el.textContent = msg;
+	el.textContent = '';
+	const span = document.createElement('span');
+	span.textContent = msg;
+	el.appendChild(span);
+	const hasActions = Array.isArray(actions) && actions.length > 0;
+	// action toasts hold longer and wait while the user reads them: a
+	// 6s timer on a two-door failure toast punishes slow readers and
+	// keyboard users mid-tab.
+	if (hasActions && ms < 10000) ms = 10000;
+	const hide = () => el.classList.remove('is-visible');
+	const arm = (delay) => {
+		clearTimeout(el._t);
+		el._t = setTimeout(hide, delay);
+	};
+	if (hasActions) {
+		for (const a of actions) {
+			if (!a || !a.label) continue;
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'toast-action';
+			b.textContent = a.label;
+			b.addEventListener('click', () => {
+				clearTimeout(el._t);
+				hide();
+				try {
+					if (typeof a.onClick === 'function') a.onClick();
+				} catch {}
+			});
+			el.appendChild(b);
+		}
+		const hold = () => clearTimeout(el._t);
+		el.onmouseenter = hold;
+		el.onfocusin = hold;
+		el.onmouseleave = () => arm(2500);
+		el.onfocusout = () => arm(2500);
+	} else {
+		el.onmouseenter = null;
+		el.onfocusin = null;
+		el.onmouseleave = null;
+		el.onfocusout = null;
+	}
 	el.classList.add('is-visible');
-	clearTimeout(el._t);
-	el._t = setTimeout(() => el.classList.remove('is-visible'), ms);
+	arm(ms);
 }
 
 export function initMobileNav() {

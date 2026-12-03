@@ -4,6 +4,10 @@ import { render } from './app.js';
 import { load } from './overview-store.js';
 import { updateChrome } from './chrome.js';
 import { dispatchSound } from './sound.js';
+// tasks.js owns the failure toast (both doors); this module feeds it ids.
+// (Static cycle tasks↔autofix, same as the existing tasks↔app one: both
+// sides use the cross-binding only inside functions, never at eval.)
+import { autofixFailureToast } from './tasks.js';
 
 export function isPrAutofixing(pr) {
 	if (!pr || !pr.repo) return false;
@@ -151,10 +155,7 @@ export function reconcileAutofixView(apiJobs) {
 					sj.reason === 'timeout')
 			) {
 				try {
-					showToast(
-						`Autofix failed for ${id} — open the bug or task log to retry`,
-						4500,
-					);
+					autofixFailureToast(id);
 				} catch {}
 				try {
 					dispatchSound('error', sj.repo);
