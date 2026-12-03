@@ -245,7 +245,7 @@ describe('dashboard command palette view commands and shortcut overlay', () => {
 	});
 
 	it('both detail views honor ? for the overlay', () => {
-		assert.ok(JS.includes("k !== 'm' && k !== 'c' && k !== 'f' && k !== '?'"));
+		assert.ok(JS.includes("k !== 'm' && k !== 'c' && k !== 'a' && k !== '?'"));
 		const bugJs = fs.readFileSync(
 			path.join(__dirname, '..', 'dashboard/js/bug-detail.js'),
 			'utf8',

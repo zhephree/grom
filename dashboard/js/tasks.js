@@ -833,6 +833,25 @@ document.addEventListener('input', (e) => {
 		if (S.view === 'tasks') renderTasksView();
 	}
 });
+// '/' lands in the tasks search (same guards as the other lists)
+document.addEventListener('keydown', (e) => {
+	if (S.view !== 'tasks') return;
+	if (e.metaKey || e.ctrlKey || e.altKey) return;
+	if (e.key !== '/') return;
+	const t = e.target;
+	if (
+		t &&
+		(t.tagName === 'INPUT' ||
+			t.tagName === 'TEXTAREA' ||
+			t.tagName === 'SELECT' ||
+			t.isContentEditable)
+	)
+		return;
+	if (document.querySelector('#modal.open')) return;
+	if (!document.getElementById('tasksSearch')) return;
+	e.preventDefault();
+	document.getElementById('tasksSearch')?.focus();
+});
 document.addEventListener('click', (e) => {
 	const pill =
 		e.target && e.target.closest

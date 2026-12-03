@@ -303,7 +303,7 @@ function makePrAutofixRunner(cfg, ctx) {
 								: 'Autofix failed';
 				const el = document.getElementById(cfg.fail.bodyId);
 				if (el && !el.querySelector('[data-autofix-fail]')) {
-					el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="${title}">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">${title}</div><div class="mergefail-err">${esc(String(reason)).slice(0, 200)}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="${cfg.fail.retryId}" title="Retry the autofix run (shortcut: f)">Retry Autofix</button><button class="btn" id="${cfg.fail.logId}">View log</button></div></div></div>`;
+					el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="${title}">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">${title}</div><div class="mergefail-err">${esc(String(reason)).slice(0, 200)}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="${cfg.fail.retryId}" title="Retry the autofix run (shortcut: a)">Retry Autofix</button><button class="btn" id="${cfg.fail.logId}">View log</button></div></div></div>`;
 					document
 						.getElementById(cfg.fail.retryId)
 						?.addEventListener('click', () =>
@@ -829,7 +829,7 @@ export async function renderPR() {
 					pr,
 					'_prChecksStarting',
 				);
-				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn" title="Run your agent to fix the failing checks on this PR (shortcut: f)"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix PR'}</button><div id="checksAutofixBody" class="conflict-body">${prStartFailCard(repo, prNum, 'checks')}</div></div>`;
+				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn" title="Run your agent to fix the failing checks on this PR (shortcut: a)"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix PR'}</button><div id="checksAutofixBody" class="conflict-body">${prStartFailCard(repo, prNum, 'checks')}</div></div>`;
 			}
 			h += `</div>`;
 		}
@@ -850,7 +850,7 @@ export async function renderPR() {
 				pr,
 				'_prConflictStarting',
 			);
-			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err" role="img" aria-label="Conflicts must be resolved">${icon('warning')}</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body">${prStartFailCard(repo, prNum, 'conflict')}</div>${_alsoFailing ? '<div class="pr-detail__conflict-hint">Fix the conflict first — failing checks re-run after.</div>' : ''}<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn" title="Run your agent to resolve the conflicts on this PR (shortcut: f)"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix PR'}</button></div></div></div>`;
+			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err" role="img" aria-label="Conflicts must be resolved">${icon('warning')}</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body">${prStartFailCard(repo, prNum, 'conflict')}</div>${_alsoFailing ? '<div class="pr-detail__conflict-hint">Fix the conflict first — failing checks re-run after.</div>' : ''}<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn" title="Run your agent to resolve the conflicts on this PR (shortcut: a)"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix PR'}</button></div></div></div>`;
 		}
 		if (!isMerged && isDraft) {
 			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn" role="img" aria-label="Draft, not ready for review">${icon('half')}</span><div class="draft-main"><div class="draft-note">${_scm === 'github' ? 'GitHub blocks merge until this PR is marked <b>Ready for review</b>.' : 'This PR is marked as draft — mark it <b>Ready for review</b> to merge.'}</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button>${_scm === 'github' ? `<div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div>` : ''}</div></div>`;
@@ -983,10 +983,10 @@ export async function renderPR() {
 			pushUrl();
 			render();
 		});
-		// single-key dispatch (m = merge, c = close, f = autofix) with
+		// single-key dispatch (m = merge, c = close, a = autofix) with
 		// typing/modal guards. registered once — the handler reads live DOM,
 		// so re-renders never stale it, and element existence is the view
-		// guard (these ids only exist on the PR detail view). f prefers the
+		// guard (these ids only exist on the PR detail view). a prefers the
 		// fail-card Retry (it is the failure moment), else the repair button.
 		if (!window._prKeysInit) {
 			window._prKeysInit = true;
@@ -994,7 +994,7 @@ export async function renderPR() {
 				if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented)
 					return;
 				const k = e.key.toLowerCase();
-				if (k !== 'm' && k !== 'c' && k !== 'f' && k !== '?') return;
+				if (k !== 'm' && k !== 'c' && k !== 'a' && k !== '?') return;
 				const t = e.target;
 				if (
 					t &&
@@ -1012,7 +1012,7 @@ export async function renderPR() {
 					return;
 				}
 				let btn = null;
-				if (k === 'f') {
+				if (k === 'a') {
 					// fail card first (one repair renders at a time, so at
 					// most one of these exists), then the repair button
 					btn =

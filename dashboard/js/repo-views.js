@@ -143,7 +143,7 @@ export function renderReposList() {
 		const bugsLabel = enabled
 			? `${p1 ? `P1 ${p1} · ` : ''}${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div>`;
+		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}" tabindex="0" role="group" aria-label="${esc(r.repo)} — activate to open"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div>`;
 	}
 	h += '</div>';
 	// diagnostics sections — gaps / ignored / scan roots
@@ -304,8 +304,33 @@ export function renderReposList() {
 			pushUrl();
 			render();
 		});
+		row.addEventListener('keydown', (e) => {
+			if (e.target !== row) return;
+			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				S.selectedRepo = row.dataset.repoRow;
+				S.view = 'repo';
+				pushUrl();
+				render();
+				return;
+			}
+			// no bulk on the repos list — Space stays native, only movement
+			// mirrors the queue/pr-list contract.
+			const dir =
+				e.key === 'ArrowDown' || e.key === 'j'
+					? 1
+					: e.key === 'ArrowUp' || e.key === 'k'
+						? -1
+						: 0;
+			if (!dir) return;
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-repo-row]')];
+			const i = rows.indexOf(row) + dir;
+			if (rows[i]) rows[i].focus();
+		});
 	});
 	bindEnabledToggles($app);
+	bindReposListKeys();
 	if (S.globalRepo) {
 		const _row = $app.querySelector(
 			`[data-repo-row="${CSS.escape(S.globalRepo)}"]`,
@@ -319,6 +344,44 @@ export function renderReposList() {
 				: { behavior: 'smooth', block: 'center' },
 		);
 	}
+}
+
+// repos-list keys, registered once (same guards as the queue/pr lists:
+// no modifiers, not typing, no open modal). '/' lands in the repo filter,
+// j/k from the body focuses the first row — row-level Enter/arrows live on
+// the rows themselves above. '?' is owned by the queue's dispatch, which
+// picks repos rows by S.view.
+let reposKeysBound = false;
+function bindReposListKeys() {
+	if (reposKeysBound) return;
+	reposKeysBound = true;
+	document.addEventListener('keydown', (e) => {
+		if (S.view !== 'repos') return;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		const t = e.target;
+		if (
+			t &&
+			(t.tagName === 'INPUT' ||
+				t.tagName === 'TEXTAREA' ||
+				t.tagName === 'SELECT' ||
+				t.isContentEditable)
+		)
+			return;
+		if (document.querySelector('#modal.open')) return;
+		if (e.key === '/') {
+			if (!document.getElementById('repoFilter')) return;
+			e.preventDefault();
+			document.getElementById('repoFilter')?.focus();
+			return;
+		}
+		if (e.key !== 'j' && e.key !== 'k') return;
+		if (e.target?.closest?.('[data-repo-row]')) return;
+		if (e.target?.closest?.('.topbar')) return;
+		const rows = $app.querySelectorAll('[data-repo-row]');
+		if (!rows.length) return;
+		e.preventDefault();
+		rows[0].focus();
+	});
 }
 
 // one enable/disable toggle path for both repo views: full-config PUT with

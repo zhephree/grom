@@ -81,9 +81,50 @@ export function prShortcutRows() {
 	return [
 		['<kbd>M</kbd>', 'Merge this PR'],
 		['<kbd>C</kbd>', 'Close this PR'],
-		['<kbd>F</kbd>', 'Autofix this PR'],
+		['<kbd>A</kbd>', 'Autofix this PR'],
 		['<kbd>?</kbd>', 'This panel'],
 		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
+		['<kbd>⌘K</kbd>', 'Command palette'],
+	];
+}
+// repos list + config have no detail keys — just movement, their own
+// filter/save, and the shared panel. detail views (bug/pr) own '?'
+// through their own handlers, so the list dispatch below defers to them.
+export function reposShortcutRows() {
+	return [
+		[
+			'<kbd>j</kbd> <kbd>k</kbd> / <kbd>↑</kbd> <kbd>↓</kbd>',
+			'Move between repos',
+		],
+		['<kbd>Enter</kbd>', 'Open the focused repo'],
+		['<kbd>/</kbd>', 'Filter repos'],
+		['<kbd>?</kbd>', 'This panel'],
+		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
+		['<kbd>⌘K</kbd>', 'Command palette'],
+	];
+}
+export function configShortcutRows() {
+	return [
+		['<kbd>⌘S</kbd>', 'Save config'],
+		['<kbd>?</kbd>', 'This panel'],
+		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
+		['<kbd>⌘K</kbd>', 'Command palette'],
+	];
+}
+export function tasksShortcutRows() {
+	return [
+		['<kbd>/</kbd>', 'Search tasks'],
+		['<kbd>?</kbd>', 'This panel'],
+		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
+		['<kbd>⌘K</kbd>', 'Command palette'],
+	];
+}
+export function fileShortcutRows() {
+	return [
+		['<kbd>Tab</kbd>', 'Move through file controls'],
+		['<kbd>↑</kbd> <kbd>↓</kbd>', 'Move inside open menus'],
+		['<kbd>?</kbd>', 'This panel'],
+		['<kbd>Esc</kbd>', 'Close menus, back to the PR'],
 		['<kbd>⌘K</kbd>', 'Command palette'],
 	];
 }
@@ -182,8 +223,21 @@ function bindQueueRowKeys() {
 		if (isQueueEditableTarget(e.target)) return;
 		if (document.querySelector('#modal.open')) return;
 		if (e.key === '?') {
+			// detail views own '?' through their own handlers — the list
+			// dispatch stays out so their rows win without a double-open.
+			if (S.view === 'bug' || S.view === 'pr') return;
 			e.preventDefault();
-			openShortcutOverlay();
+			openShortcutOverlay(
+				S.view === 'repos'
+					? reposShortcutRows()
+					: S.view === 'config'
+						? configShortcutRows()
+						: S.view === 'tasks'
+							? tasksShortcutRows()
+							: S.view === 'file'
+								? fileShortcutRows()
+								: undefined,
+			);
 			return;
 		}
 		if (e.key === '/') {
@@ -202,6 +256,10 @@ function bindQueueRowKeys() {
 		rows[0].focus();
 	});
 }
+// registered at module load, not first queue render — the '?' dispatch
+// serves every view (repos/config/tasks/file rows by S.view), so a fresh
+// load landing outside the queue still gets a working panel.
+bindQueueRowKeys();
 
 function loadComboHist(key) {
 	try {

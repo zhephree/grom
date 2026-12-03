@@ -38,16 +38,16 @@ describe('dashboard autofix voice', () => {
 
 	it('documents the repair shortcut where shortcuts live', () => {
 		assert.ok(
-			JS.includes("['<kbd>F</kbd>', 'Autofix this PR']"),
+			JS.includes("['<kbd>A</kbd>', 'Autofix this PR']"),
 			'palette row must name the key',
 		);
 		assert.ok(
-			JS.includes("k !== 'f'"),
-			'PR key dispatch must accept f',
+			JS.includes("k !== 'a'"),
+			'PR key dispatch must accept a',
 		);
 		assert.ok(
 			JS.includes('autofixFailRetry'),
-			'f prefers the fail-card Retry',
+			'a prefers the fail-card Retry',
 		);
 	});
 
