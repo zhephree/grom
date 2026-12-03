@@ -1120,16 +1120,21 @@ details.config-card > summary:hover {
 	font-size: 11px;
 	color: var(--text-muted);
 }
-.field-key {
-	display: none;
+/* key-bearing labels are always flex so toggling the pill never reflows;
+   the pill itself reserves its box via visibility (not display), so
+   show/hide flips paint only — no layout shift when advanced opens */
+.config-label.has-key {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
 }
-.show-field-keys .field-key {
-	position: static;
-	transform: none;
-	margin-left: auto;
+.field-key {
 	display: inline-flex;
+	visibility: hidden;
 	align-items: center;
 	gap: 6px;
+	margin-left: auto;
 	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 500;
@@ -1142,16 +1147,12 @@ details.config-card > summary:hover {
 	white-space: nowrap;
 	flex-shrink: 0;
 }
+.show-field-keys .field-key {
+	visibility: visible;
+}
 .show-field-keys button.field-key:hover {
 	color: var(--text-primary);
 	border-color: var(--gray-300);
-}
-.show-field-keys .config-label {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	position: static;
-	flex-wrap: wrap;
 }
 .palette-preview {
 	display: flex;

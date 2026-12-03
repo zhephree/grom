@@ -134,6 +134,17 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-serve-port': 'serve.port',
 	'cfg-serve-token': 'serve.token',
 	'cfg-mcp-enabled': 'mcp.enabled',
+	// template editors save outside config.json — the handle is the file
+	'cfg-tpl-pr': 'templates/pr.md',
+	'cfg-tpl-issues': 'templates/issues.md',
+	// sounds hub (appearance tab) — all switch-wrapped, no labels
+	'cfg-sounds-enabled': 'ui.sounds.enabled',
+	'cfg-sounds-success': 'ui.sounds.success',
+	'cfg-sounds-error': 'ui.sounds.error',
+	'cfg-sounds-arrival': 'ui.sounds.arrival',
+	'cfg-sounds-task': 'ui.sounds.task',
+	'cfg-sounds-volume': 'ui.sounds.volume',
+	'cfg-show-navstats': 'ui.showNavStats',
 };
 export function configKeyForEl(el) {
 	const f = el.getAttribute && el.getAttribute('data-f');
@@ -160,6 +171,10 @@ export function configKeyForEl(el) {
 				'minConfidence',
 				el.getAttribute('data-scan-cat-minconf'),
 			]) ||
+			(el.hasAttribute('data-scan-cat-minsev') && [
+				'minSeverity',
+				el.getAttribute('data-scan-cat-minsev'),
+			]) ||
 			(el.hasAttribute('data-scan-cat-verifier') && [
 				'verifierModel',
 				el.getAttribute('data-scan-cat-verifier'),
@@ -175,6 +190,19 @@ export function configKeyForEl(el) {
 		return repo ? `repos["${repo}"].scan.${kp}` : `scan.${kp}`;
 	}
 	if (el.id && FIELD_KEY_BY_ID[el.id]) return FIELD_KEY_BY_ID[el.id];
+	// per-repo notify override UI: the edited path follows the repo picker
+	if (el.id === 'cfg-notify-repo-pick' || el.id === 'cfg-notify-repo-mode') {
+		const pick =
+			typeof document !== 'undefined'
+				? document.getElementById('cfg-notify-repo-pick')
+				: null;
+		const repo = pick && pick.value;
+		return repo ? `repos["${repo}"].notify` : 'repos[<repo>].notify';
+	}
+	// repos-list enable toggles write repos[repo].enabled (absent = enabled)
+	const repEnabled =
+		el.getAttribute && el.getAttribute('data-config-repo-enabled');
+	if (repEnabled) return `repos["${repEnabled}"].enabled`;
 	return null;
 }
 export function annotateFieldKeys() {
@@ -186,19 +214,15 @@ export function annotateFieldKeys() {
 		'cfg-add-repo',
 		'cfg-new-path',
 		'cfg-raw',
+		// destructive action, not a field — no config key to copy
+		'cfg-serve-token-clear',
 	]);
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
 		if (el.id && skip.has(el.id)) return;
 		const key = configKeyForEl(el);
 		if (!key) return;
-		const lab = el.previousElementSibling;
-		if (
-			!lab ||
-			!lab.classList ||
-			!lab.classList.contains('config-label') ||
-			lab.querySelector('.field-key')
-		)
-			return;
+		const host = keyHostFor(pane, el);
+		if (!host || host.querySelector('.field-key')) return;
 		const b = document.createElement('button');
 		b.type = 'button';
 		b.className = 'field-key';
@@ -214,8 +238,47 @@ export function annotateFieldKeys() {
 				showToast('Copy failed');
 			}
 		});
-		lab.appendChild(b);
+		host.appendChild(b);
+		host.classList.add('has-key');
 	});
+}
+
+// find where a field's key button lives: the cfgLabel() sibling first,
+// then any associated label[for=id] (token field, volume slider), then the
+// scan-category table's own cell when the row has no per-field label
+function keyHostFor(pane, el) {
+	const prev = el.previousElementSibling;
+	if (prev && prev.classList && prev.classList.contains('config-label'))
+		return prev;
+	if (el.id) {
+		try {
+			const assoc = pane.querySelector(
+				`label.config-label[for="${CSS.escape(el.id)}"]`,
+			);
+			if (assoc) return assoc;
+		} catch {}
+	}
+	// switch-wrapped toggles have no label at all — hang the key on the
+	// row that carries the toggle's text (toggle-row, sounds row)
+	const wrapLabel = el.closest ? el.closest('label.switch') : null;
+	if (wrapLabel) {
+		const row = wrapLabel.closest
+			? wrapLabel.closest('.config__toggle-row, .sounds-row')
+			: null;
+		if (row) return row;
+		return wrapLabel.parentElement || null;
+	}
+	const knownScan =
+		el.getAttributeNames &&
+		el.getAttributeNames().some((n) => n.indexOf('data-scan-cat-') === 0);
+	if (knownScan) {
+		// own cell (global table) or per-repo override cell
+		const cell = el.closest
+			? el.closest('td.config__table-cell, td.config__per-repo-cell, td')
+			: null;
+		if (cell) return cell;
+	}
+	return null;
 }
 
 export async function renderConfig() {
@@ -2547,7 +2610,11 @@ function wireNotifyExtras(pane) {
 				over === undefined ? 'inherits global' : 'override set';
 			preview.innerHTML = `${esc(repo)} → ${esc(typeof eff === 'string' ? eff : eff == null ? 'null (auto)' : JSON.stringify(eff))} <span class="meta">(${label})</span>`;
 		};
-		pick.addEventListener('change', syncPreview);
+		// the override key buttons embed the picked repo — refresh them too
+		pick.addEventListener('change', () => {
+			syncPreview();
+			annotateFieldKeys();
+		});
 		syncPreview();
 		pane.querySelector('#cfg-notify-repo-apply')?.addEventListener(
 			'click',
