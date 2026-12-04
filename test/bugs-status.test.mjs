@@ -142,4 +142,36 @@ describe('provider status updates', () => {
 		const moved = await p.updateBug('acme/app', created.id, { status: 'blocked' }, { dataHome: tmp });
 		assert.equal(moved.claimedByAgent ?? false, false);
 	});
+
+	it('autofix start claims the bug through the provider seam (GROM-g-83)', async () => {
+		// gap this fills: startAutofix never called updateBug at all, so no
+		// provider suite could catch the missing claim — only an autofix-level
+		// test through the real seam sees it.
+		const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-autofix-claim-'));
+		const prev = process.env.XDG_DATA_HOME;
+		process.env.XDG_DATA_HOME = tmp;
+		try {
+			const { GromBugs } = await import('../lib/bugs/grom.mjs');
+			const p = new GromBugs({ config: {}, repo: 'acme/app' });
+			const created = await p.createBug('acme/app', { title: 't' }, { dataHome: tmp });
+			const cfg = { repos: { 'acme/app': { bugs: 'grom' } }, defaults: { bugs: 'grom' } };
+			const { claimBugForAutofix } = await import('../lib/autofix.mjs');
+			const out = await claimBugForAutofix('acme/app', created.id, cfg);
+			assert.deepEqual(out, { claimed: true, repo: 'acme/app', bugId: created.id });
+			const bug = await p.getBug('acme/app', created.id, { dataHome: tmp });
+			assert.equal(bug.status, 'in_progress');
+			assert.equal(bug.claimedByAgent, true);
+		} finally {
+			if (prev === undefined) delete process.env.XDG_DATA_HOME;
+			else process.env.XDG_DATA_HOME = prev;
+		}
+		// scan findings have no status to claim; unroutable ids throw instead
+		// of silently looking claimed.
+		const { claimBugForAutofix } = await import('../lib/autofix.mjs');
+		assert.deepEqual(await claimBugForAutofix('acme/app', 'scan-abc', {}), { claimed: false, reason: 'scan-readonly' });
+		await assert.rejects(
+			claimBugForAutofix('acme/app', 'grom-1', {}, { getBugSourceForRepo: () => ({ provider: null, sourceName: 'grom' }) }),
+			(e) => e.code === 'NO_PROVIDER',
+		);
+	});
 });
