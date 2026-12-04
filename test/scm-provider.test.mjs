@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { getScmProvider, getScmForRepo, listScmProviders, ScmProvider } from '../lib/scm/base.mjs';
-import { GithubScm } from '../lib/scm/github.mjs';
+import { GithubScm, ghPrDiff } from '../lib/scm/github.mjs';
 import { GitlabScm } from '../lib/scm/gitlab.mjs';
 import { BitbucketScm } from '../lib/scm/bitbucket.mjs';
 import { ForgejoScm } from '../lib/scm/forgejo.mjs';
@@ -49,5 +49,12 @@ describe('scm plugin architecture', () => {
 		const bb = getScmProvider('bitbucket', { repo: 'o/r' });
 		const r2 = await bb.getDefaultBranch({ fetchFn: async () => ({ ok: true, json: async () => ({ mainbranch: { name: 'master' } }) }) });
 		assert.equal(r2.name, 'master');
+	});
+
+	it('ghPrDiff maps GitHub 406 too_large to DIFF_TOO_LARGE', async () => {
+		const ok = await ghPrDiff('o/r', 1, { execFn: async () => ({ stdout: 'diff --git a/f b/f\n' }) });
+		assert.match(ok, /diff --git/);
+		const tooLarge = { message: 'Command failed', stderr: 'could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000)\nPullRequest.diff too_large\n' };
+		await assert.rejects(() => ghPrDiff('o/r', 336, { execFn: async () => { throw tooLarge; } }), (e) => e.code === 'DIFF_TOO_LARGE' && /20,000 lines/.test(e.message));
 	});
 });

@@ -1832,8 +1832,48 @@ the white-button hover (light bg, dark text) in both themes. */
 	padding: 12px 16px;
 }
 .pr-detail__diff-error {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin: 16px 20px;
+	padding: 12px 14px;
+	background: var(--banner-warn-background);
+	border: 1px solid var(--banner-warn-border-color);
+	border-radius: var(--card-border-radius);
+	color: var(--text-primary);
+}
+.pr-detail__diff-error.is-error {
+	background: var(--banner-error-background);
+	border-color: var(--banner-error-border-color);
+}
+.pr-detail__diff-error-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--banner-warn-text-color);
+}
+.pr-detail__diff-error.is-error .pr-detail__diff-error-icon {
 	color: var(--banner-error-text-color);
-	padding: 20px;
+}
+.pr-detail__diff-error-body {
+	flex: 1;
+	min-width: 200px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.pr-detail__diff-error-title {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--text-primary);
+}
+.pr-detail__diff-error-note {
+	font-size: 12px;
+	color: var(--text-muted);
+}
+.pr-detail__diff-error .btn {
+	margin-left: auto;
+	flex: none;
 }
 .pr-detail__diff-empty {
 	color: var(--text-faint);
