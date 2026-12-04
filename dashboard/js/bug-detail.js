@@ -966,7 +966,9 @@ export async function renderBug() {
 		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
 		: '';
 	const labelsHtmlOut = labelsHtml(bug.labels);
-	const labelsRowHtml = labelsHtmlOut ? `<div class="bug-detail__property"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>` : '';
+	const labelsRowHtml = labelsHtmlOut
+		? `<div class="bug-detail__property"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>`
+		: '';
 	// grom-54: canonical reference (KEY-SRC-N or owner/repo#id) — what the
 	// copy button writes, so pasted refs are unambiguous
 	const canonRef = canonicalBugRef(bug.id, repoName);
@@ -1606,7 +1608,10 @@ export async function renderBug() {
 			const r = await fetch(`/api/autofix/${encodeURIComponent(bug.id)}`);
 			if (!r.ok) {
 				// grace period: job file may not be visible for a few seconds after POST, don't flicker to idle
-				const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
+				const startedAt =
+					window._autoFixStartedBugId === expectedBugId
+						? window._autoFixStartedAt || 0
+						: 0;
 				if (startedAt && Date.now() - startedAt < 30000) {
 					// keep showing warming up / running, retry shortly
 					setAutoFixRunning(true);
@@ -1766,7 +1771,10 @@ export async function renderBug() {
 				if (isStaleBug()) return;
 				const hasJob = j.pid || (j.log && j.log.length);
 				if (!hasJob) {
-					const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
+					const startedAt =
+						window._autoFixStartedBugId === expectedBugId
+							? window._autoFixStartedAt || 0
+							: 0;
 					if (startedAt && Date.now() - startedAt < 30000) {
 						setBugActionButtons('running');
 						if (!isStaleBug()) {
