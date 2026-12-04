@@ -1,15 +1,21 @@
 // pr-list.js — PR list view + bulk merge/close modals (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, ciDot, fmtAge, fmtDate } from './utils.js';
+import { esc, ciDot, fmtAge, fmtDate, listHeadHtml } from './utils.js';
+import { icon } from './icons.js';
 import {
 	getFilteredPRs,
 	syncPRFilterPanel,
 	setPrSort,
 	syncPrSortHeaders,
 	nextPrSort,
+	PR_SORT_LABELS,
+	PR_SORT_GROUPS,
+	activePrFilters,
+	clearPrFilter,
+	filterChipHtml,
 } from './filters.js';
 import { pushUrl } from './router.js';
-import { render } from './app.js';
+import { render, renderBarMorph } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import {
 	load,
@@ -23,54 +29,165 @@ import { renderTaskBar } from './tasks.js';
 import { openDrawer, closeDrawer } from './modal-drawer.js';
 import { isPrAutofixing } from './autofix.js';
 import { mountCreatePrSlot } from './branches.js';
-import { setGlobalRepo } from './repo-focus.js';
 import { attachDragSelect } from './drag-select.js';
+import { trackRowPress, isRowOpenClick, openShortcutOverlay } from './queue.js';
+import { skeletonFor } from './skeleton.js';
 
 // one enhancer per rendered PR list; destroyed at the top of renderPRsList()
 let prDrag = null;
 let prAnchorKey = null;
+let showAllPrChips = false;
+// vim-style row surfing — document listener bound once; rows re-render often
+let prKeysBound = false;
+
+function isPrEditableTarget(t) {
+	return (
+		t &&
+		(t.tagName === 'INPUT' ||
+			t.tagName === 'TEXTAREA' ||
+			t.tagName === 'SELECT' ||
+			t.isContentEditable)
+	);
+}
+
+function focusPrRowAt(rows, i) {
+	const row = rows[i];
+	if (row) row.focus();
+}
+
+function bindPrRowKeys() {
+	if (prKeysBound) return;
+	prKeysBound = true;
+	document.addEventListener('keydown', (e) => {
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (isPrEditableTarget(e.target)) return;
+		if (document.querySelector('#modal.open')) return;
+		if (e.key === '?') {
+			if (!document.getElementById('prKbdOverlayBtn')) return;
+			e.preventDefault();
+			openShortcutOverlay();
+			return;
+		}
+		if (e.key === '/') {
+			if (!document.getElementById('prFilterSearch')) return;
+			e.preventDefault();
+			document.getElementById('prFilterSearch')?.focus();
+			return;
+		}
+		if (e.key !== 'j' && e.key !== 'k') return;
+		if (e.target?.closest?.('[data-pr-row]')) return;
+		// topbar focus (palette, search, nav) is an explicit context —
+		// don't yank it into the list on a stray keystroke
+		if (e.target?.closest?.('.topbar')) return;
+		const rows = $app.querySelectorAll('[data-pr-row]');
+		if (!rows.length) return;
+		e.preventDefault();
+		rows[0].focus();
+	});
+}
 
 export function bulkKey(pr) {
 	return `${pr.repo}:${pr.number}`;
 }
 
-function hideStatusPop() {
-	document.getElementById('statusPop')?.classList.remove('is-open');
+let statusPopReturnFocus = null;
+
+function hideStatusPop(returnFocus) {
+	const pop = document.getElementById('statusPop');
+	if (pop) pop.classList.remove('is-open');
+	document.querySelectorAll('.pr-status[data-di].is-open').forEach((c) => {
+		c.classList.remove('is-open');
+		c.setAttribute('aria-expanded', 'false');
+	});
+	if (returnFocus && statusPopReturnFocus?.isConnected) {
+		try {
+			statusPopReturnFocus.focus({ preventScroll: true });
+		} catch {}
+	}
+	statusPopReturnFocus = null;
 }
 
-function showStatusPop(cell) {
-	const html = (window._prStatusDetails || [])[Number(cell.dataset.di)];
-	if (!html) return;
+// Tap-pinned status detail — one dialog, no hover-only path, no JS
+// geometry (positioning is pure CSS so no inline styles). Click,
+// Enter or Space pins it; Esc, Close, or outside click dismisses.
+// Keyboard opens move focus into the dialog (APG menu-button gating:
+// e.detail === 0); mouse opens leave focus on the cell.
+function toggleStatusPop(cell, moveFocus) {
 	let pop = document.getElementById('statusPop');
 	if (!pop) {
 		pop = document.createElement('div');
 		pop.id = 'statusPop';
 		pop.className = 'status-pop';
-		pop.setAttribute('role', 'status');
+		pop.setAttribute('role', 'dialog');
+		pop.setAttribute('aria-label', 'PR status details');
 		document.body.appendChild(pop);
-		if (!window._statusPopDocBound) {
-			window._statusPopDocBound = true;
-			window.addEventListener('scroll', hideStatusPop, {
-				capture: true,
-				passive: true,
-			});
-			document.addEventListener('keydown', (e) => {
-				if (e.key === 'Escape') hideStatusPop();
-			});
-		}
+		// Tab trap: keep keyboard users inside the dialog until they
+		// dismiss it (Esc, Close, outside click). One focusable
+		// control today, so Tab wraps onto it.
+		pop.addEventListener('keydown', (e) => {
+			if (e.key !== 'Tab') return;
+			const focusables = [
+				...pop.querySelectorAll(
+					'button, [href], input, [tabindex]:not([tabindex="-1"])',
+				),
+			].filter((el) => !el.disabled && el.getClientRects().length);
+			if (!focusables.length) {
+				e.preventDefault();
+				return;
+			}
+			const first = focusables[0];
+			const last = focusables[focusables.length - 1];
+			if (e.shiftKey && document.activeElement === first) {
+				e.preventDefault();
+				last.focus();
+			} else if (!e.shiftKey && document.activeElement === last) {
+				e.preventDefault();
+				first.focus();
+			}
+		});
+		bindStatusPopOnce();
 	}
-	pop.innerHTML = html;
+	const isOpen = cell.classList.contains('is-open');
+	if (isOpen) {
+		hideStatusPop(true);
+		return;
+	}
+	const html = (window._prStatusDetails || [])[Number(cell.dataset.di)];
+	if (!html) return;
+	hideStatusPop(false);
+	statusPopReturnFocus = cell;
+	const label = cell.dataset.prLabel || 'PR';
+	pop.innerHTML =
+		`<div class="status-pop-head"><span class="mono status-pop-title">${esc(label)}</span><button type="button" class="btn btn--mini status-pop-close" id="statusPopClose">Close</button></div>` +
+		html;
 	pop.classList.add('is-open');
-	pop.style.visibility = 'hidden';
-	const r = cell.getBoundingClientRect();
-	const w = pop.offsetWidth;
-	const h = pop.offsetHeight;
-	const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-	let top = r.bottom + 6;
-	if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
-	pop.style.left = `${left}px`;
-	pop.style.top = `${top}px`;
-	pop.style.visibility = '';
+	cell.classList.add('is-open');
+	cell.setAttribute('aria-expanded', 'true');
+	document
+		.getElementById('statusPopClose')
+		?.addEventListener('click', () => hideStatusPop(true));
+	if (moveFocus) {
+		try {
+			document
+				.getElementById('statusPopClose')
+				?.focus({ preventScroll: true });
+		} catch {}
+	}
+}
+
+function bindStatusPopOnce() {
+	if (window._statusPopDocBound) return;
+	window._statusPopDocBound = true;
+	document.addEventListener('click', (e) => {
+		const pop = document.getElementById('statusPop');
+		if (!pop?.classList.contains('is-open')) return;
+		if (e.target.closest?.('#statusPop')) return;
+		if (e.target.closest?.('.pr-status[data-di]')) return;
+		hideStatusPop(false);
+	});
+	document.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape') hideStatusPop(true);
+	});
 }
 export function openBulkMergeModal() {
 	let selected = getFilteredPRs().filter((pr) =>
@@ -101,7 +218,10 @@ export function openBulkMergeModal() {
 		(pr) => String(pr.mergeable || '').toUpperCase() === 'CONFLICTING',
 	);
 	const box = document.getElementById('modalBox');
-	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">Merge ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${mergeable.length} mergeable · ${conflicting.length} conflicting${conflicting.length ? ' (blocked unless force)' : ''}</div>`;
+	const offFilterCount = selected.filter(
+		(pr) => !getFilteredPRs().some((p) => bulkKey(p) === bulkKey(pr)),
+	).length;
+	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">Merge ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${mergeable.length} ready to merge · ${conflicting.length} has conflicts${conflicting.length ? ' (needs Force to merge)' : ''}${offFilterCount ? ` · ${offFilterCount} outside current filter` : ''}</div>`;
 	h += `<div class="pr__bulk-list">`;
 	for (const pr of selected) {
 		const isConflict =
@@ -110,7 +230,7 @@ export function openBulkMergeModal() {
 		h += `<div class="pr-inline-head${isConflict ? ' is-conflict' : ''}"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span>${isConflict ? `<span class="mini-flag mini-flag--err">conflicts</span>` : `<span class="ci-dot ci-dot--${pr.ci || 'unknown'}"></span><span class="mono bulk-ci">${esc(pr.ci || 'unknown')}</span>`}</div>`;
 	}
 	h += `</div>`;
-	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (ignore CI / conflicts)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
+	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (merge even if checks fail or branches conflict)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
 	h += `<div class="modal-row"><button class="btn" id="bulkCancel">Cancel</button><button class="btn primary" id="bulkDo">Merge ${selected.length} PRs</button></div></div>`;
 	box.innerHTML = h;
 	const _modalBulk = document.getElementById('modal');
@@ -124,7 +244,7 @@ export function openBulkMergeModal() {
 	};
 	let bulkMinKey = null;
 	document.getElementById('bulkDo').onclick = async () => {
-		const force = document.getElementById('bulkDeleteBranch')
+		const force = document.getElementById('bulkForce')
 			? document.getElementById('bulkForce').checked
 			: false;
 		const deleteBranch =
@@ -204,6 +324,9 @@ export function openBulkMergeModal() {
 					j.taskId,
 					'bulk-merge',
 					`Bulk merge of ${selected.length} PRs`,
+					{
+						total: selected.length,
+					},
 				);
 				return;
 			}
@@ -227,9 +350,9 @@ export function openBulkMergeModal() {
 				const ok = rr.ok;
 				const label = `${esc(rr.repo)}#${esc(String(rr.pr))}`;
 				if (ok)
-					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(rr.error || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(rr.error || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });
@@ -376,13 +499,16 @@ export function openBulkCloseModal() {
 	);
 	const label = allBB ? 'Decline' : 'Close';
 	const box = document.getElementById('modalBox');
-	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">${label} ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${selected.length} open · already-closed ones are skipped per item</div>`;
+	const offFilterCloseCount = selected.filter(
+		(pr) => !getFilteredPRs().some((p) => bulkKey(p) === bulkKey(pr)),
+	).length;
+	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">${label} ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${selected.length} open · already-closed ones are skipped per item${offFilterCloseCount ? ` · ${offFilterCloseCount} outside current filter` : ''}</div>`;
 	h += `<div class="pr__bulk-list">`;
 	for (const pr of selected) {
 		h += `<div class="pr-inline-head"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span></div>`;
 	}
 	h += `</div>`;
-	h += `<label class="field-col modal-check--spaced"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkCloseReason" class="config-input" placeholder="reason"></label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseDeleteBranch"> Delete branches after ${label.toLowerCase()}</label>`;
+	h += `<label class="field-col modal-check--spaced"><span class="field-label">Reason (optional — posted as a comment before the action)</span><input id="bulkCloseReason" class="config-input"></label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseDeleteBranch"> Delete branches after ${label.toLowerCase()}</label>`;
 	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkCloseBg"> Run in background</label><div class="modal-row"><button class="btn" id="bulkCloseCancel">Cancel</button><button class="btn btn--destructive" id="bulkCloseDo">${label} ${selected.length} PRs</button></div></div>`;
 	box.innerHTML = h;
 	const _modalBulkClose = document.getElementById('modal');
@@ -479,6 +605,9 @@ export function openBulkCloseModal() {
 					j.taskId,
 					'bulk-close',
 					`${label} of ${selected.length} PRs`,
+					{
+						total: selected.length,
+					},
 				);
 				return;
 			}
@@ -490,9 +619,9 @@ export function openBulkCloseModal() {
 				const ok = rr.ok;
 				const lbl = `${esc(rr.repo || '')}#${esc(String(rr.pr || ''))}`;
 				if (ok)
-					html += `<div class="pr__bulk-result--ok"><span>✓</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
-					html += `<div class="pr__bulk-result--err"><span>✗</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
+					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
 			openDrawer(html, { log: true });
@@ -581,7 +710,7 @@ export function renderPRsList() {
 	prDrag = null;
 	hideStatusPop();
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
+		$app.innerHTML = skeletonFor('prs');
 		return;
 	}
 	const wasSearchFocused =
@@ -615,16 +744,49 @@ export function renderPRsList() {
 	const allFilteredKeys = all.map((pr) => bulkKey(pr));
 	const allFilteredSelected =
 		all.length > 0 && all.every((pr) => S.bulkSelected.has(bulkKey(pr)));
-	const someFilteredSelected =
-		!allFilteredSelected &&
-		all.some((pr) => S.bulkSelected.has(bulkKey(pr)));
 	let h =
-		'<div class="list-toolbar"><button class="btn" id="backBtn">← Queue</button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span></div></div>';
+		'<div class="list-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span></div></div>';
 	h += '<div class="list-wrap">';
 	if (S.globalRepo != null) h += `<div id="createPrSlot"></div>`;
 	h += '<div class="list-card">';
-	h +=
-		'<div class="list-head"><span class="filter-label">Open PRs</span><div class="list-head-right"><span class="list-sort-label">Sort:</span><select id="prSort" class="sort-select" aria-label="Sort PRs"><option value="updated_desc">Newest first</option><option value="updated_asc">Oldest first</option><option value="repo">Repo A→Z</option><option value="repo_desc">Repo Z→A</option><option value="number_desc">PR # high→low</option><option value="number_asc">PR # low→high</option><option value="ci">Status: pass → fail</option><option value="mergeable">Mergeable → conflicts</option><option value="risk_asc">Risk: low → high</option><option value="risk_desc">Risk: high → low</option><option value="title">Title A→Z</option><option value="title_desc">Title Z→A</option><option value="status_asc">Status: worst first</option><option value="status_desc">Status: clean first</option></select><button class="btn btn--filter" id="prFilterBtn">Filter</button></div></div>';
+	const prSortItems = PR_SORT_GROUPS.map(
+		(g) =>
+			`<div class="sort-group" role="group" aria-label="Sort by ${esc(g.label.toLowerCase())}"><div class="sort-group-label" aria-hidden="true">${esc(g.label)}</div>` +
+			g.values
+				.map(
+					(v) =>
+						`<button type="button" role="menuitemradio" aria-checked="${v === S.prFilterState.sort}" data-pr-sort="${v}">${esc(PR_SORT_LABELS[v] || v)}</button>`,
+				)
+				.join('') +
+			'</div>',
+	).join('');
+	const prSortControl = `<div class="sort-menu-wrap"><button type="button" class="ctrl-pill ctrl-pill--btn" id="prSortPill" title="Sort PRs" aria-haspopup="menu" aria-expanded="false">${esc(PR_SORT_LABELS[S.prFilterState.sort] || 'Newest first')}</button><div class="dropdown is-hidden" id="prSortMenu" role="menu" aria-label="Sort PRs">${prSortItems}</div></div>`;
+	const activePrChips = activePrFilters();
+	if (activePrChips.length <= 8) showAllPrChips = false;
+	const shownPrChips =
+		!showAllPrChips && activePrChips.length > 8
+			? activePrChips.slice(0, 8)
+			: activePrChips;
+	const prChipsToggle =
+		activePrChips.length > 8
+			? `<button type="button" class="filter-chip filter-chip--more" id="prChipsExpand" aria-expanded="${showAllPrChips}">${showAllPrChips ? 'Show less' : `+${activePrChips.length - 8} more`}</button>`
+			: '';
+	const prKbdBtn = `<button type="button" class="btn btn--mini kbd-head-btn" id="prKbdOverlayBtn" aria-label="Show all keyboard shortcuts" title="Keyboard shortcuts: j/k move · Enter open · Space select · / search">?</button>`;
+	h += listHeadHtml({
+		title: 'Open PRs',
+		sortLabel: 'Sort:',
+		sortControl: prSortControl,
+		filterId: 'prFilterBtn',
+		filterLabel: 'Filter',
+		filterActive: activePrChips.length,
+		actions: prKbdBtn,
+	});
+	if (activePrChips.length)
+		h +=
+			'<div class="active-filters" id="activePrFilters" role="group" aria-label="Active filters">' +
+			shownPrChips.map(filterChipHtml).join('') +
+			prChipsToggle +
+			'</div>';
 	// bulk action bar
 	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
 	h +=
@@ -637,12 +799,8 @@ export function renderPRsList() {
 		' / ' +
 		selectedCount +
 		' selected</span></label>';
-	if (all.length)
-		h +=
-			'<span class="bulk-some">' +
-			(someFilteredSelected ? 'some selected' : '') +
-			'</span>';
-	h += '<div class="bulk-side">';
+	h +=
+		'<div class="bulk-side" title="Merges wait until checks are green; Force merges even if checks fail or branches conflict">';
 	{
 		const mergeableCount = (() => {
 			let c = 0;
@@ -701,19 +859,16 @@ export function renderPRsList() {
 				? '<span class="spinner"></span> Merging…'
 				: 'Merge selected →') +
 			'</button>';
-		if (openSelected.length)
-			h +=
-				'<button class="btn danger btn--bulk-close" id="bulkCloseBtn" ' +
-				(S.bulkClosing ? 'disabled' : '') +
-				'>' +
-				(S.bulkClosing
-					? '<span class="spinner"></span> Closing…'
-					: bulkCloseLabel + ' selected') +
-				'</button>';
+		h +=
+			'<button class="btn danger btn--bulk-close" id="bulkCloseBtn" ' +
+			(!openSelected.length || S.bulkClosing ? 'disabled' : '') +
+			'>' +
+			(S.bulkClosing
+				? '<span class="spinner"></span> Closing…'
+				: bulkCloseLabel + ' selected') +
+			'</button>';
 		h += '</div>';
 	}
-	h +=
-		'<span class="bulk-hint">tick rows to bulk-merge · green gate applies</span>';
 	h += '</div>';
 	h += '</div>';
 	h +=
@@ -738,12 +893,13 @@ export function renderPRsList() {
 		'<label class="filter-check"><input type="checkbox" data-pr-filter-ci="unknown" checked> unknown</label></div>';
 	h += '<div class="filter-col"><span class="filter-label">Mergeable</span>';
 	h +=
-		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="MERGEABLE" checked> mergeable</label>';
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="MERGEABLE" checked> ready to merge</label>';
 	h +=
-		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="CONFLICTING" checked> conflicting</label>';
+		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="CONFLICTING" checked> has conflicts</label>';
 	h +=
 		'<label class="filter-check"><input type="checkbox" data-pr-filter-merge="UNKNOWN" checked> unknown</label></div>';
-	h += '<div class="filter-col"><span class="filter-label">Risk</span>';
+	h +=
+		'<div class="filter-col"><span class="filter-label" title="Unrated PRs always show — their risk is unknown">Risk</span>';
 	h +=
 		'<label class="filter-check"><input type="checkbox" data-pr-filter-risk="low" checked> low</label>';
 	h +=
@@ -770,7 +926,7 @@ export function renderPRsList() {
 	} else {
 		window._prStatusDetails = [];
 		h +=
-			'<div class="pr-table-head"><span class="col-check"></span><button type="button" class="col-head col-num" data-sort-col="number" aria-sort="none" title="Sort by PR number">#<span class="sort-arrow"></span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none" title="Sort by repo">Repo<span class="sort-arrow"></span></button><button type="button" class="col-head col-main" data-sort-col="title" aria-sort="none" title="Sort by title">PR · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none" title="Sort by status">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="updated" aria-sort="none" title="Sort by age">Age<span class="sort-arrow"></span></button><span class="col-action"></span></div>';
+			'<div class="pr-table-head"><span class="col-check" aria-hidden="true"></span><button type="button" class="col-head col-num" data-sort-col="number" aria-sort="none" aria-label="Sort by PR number" title="Sort by PR number">#<span class="sort-arrow"></span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><button type="button" class="col-head col-main" data-sort-col="title" aria-sort="none" title="Sort by title">PR · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="updated" aria-sort="none">Age<span class="sort-arrow"></span></button><span class="col-action" aria-hidden="true"></span></div>';
 		for (const pr of all) {
 			const sel = S.bulkSelected.has(bulkKey(pr));
 			const isConflict =
@@ -813,13 +969,13 @@ export function renderPRsList() {
 					: '';
 			// single status cluster, worst-of: state > failed CI > notable risk > passing CI > low risk
 			const statusPill = isAutofix
-				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>autofix</span>`
+				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Autofix</span>`
 				: isDraft
 					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
 					: isConflict
 						? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
 						: mergeFail
-							? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">⚠ merge failed</span>`
+							? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
 							: autoQueued
 								? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
 								: pr.ci === 'fail'
@@ -833,8 +989,9 @@ export function renderPRsList() {
 											? ciPill
 											: riskVal === 'low' && isScanPr
 												? riskPill
-												: `<span class="pr-empty">—</span>`;
-			// hover detail: every signal behind the worst-of pill, revealed on hover/focus
+												: `<span class="pr-empty" title="No failing signals">—</span>`;
+			// tap-pinned detail: every signal behind the worst-of pill,
+			// revealed on demand (click/Enter/Space), never hover-only
 			let statusDetail = '';
 			let statusDetailCount = 0;
 			let statusDetailRich = false;
@@ -881,12 +1038,12 @@ export function renderPRsList() {
 					: '';
 
 			h +=
-				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}">` +
+				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}" tabindex="0" role="group" aria-label="PR #${pr.number} in ${esc(pr.repo)}: ${esc(pr.title)} — activate to open">` +
 				`<label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--${isAutofix || isDraft || mergeFail ? 'warn' : isConflict ? 'err' : 'plain'}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}"></label>` +
 				`<span class="mono pr-num">#${pr.number}</span>` +
 				`<span class="mono pr-repo" title="${esc(pr.repo)}">${esc(pr.repo.split('/')[1] || pr.repo)}</span>` +
 				`<div class="pr-main"><div class="pr-title pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(headName)}${bugFrag}</div></div>` +
-				`<div class="pr-status"${statusDi >= 0 ? ` tabindex="0" role="button" aria-label="Status details" data-di="${statusDi}"` : ''}>${statusPill}</div>` +
+				`<div class="pr-status"${statusDi >= 0 ? ` tabindex="0" role="button" aria-expanded="false" aria-label="Status details for PR #${pr.number}" title="Show status details" data-di="${statusDi}" data-pr-label="${esc(pr.repo)}#${pr.number}"` : ''}>${statusPill}${statusDi >= 0 ? '<span class="status-caret" aria-hidden="true"></span>' : ''}</div>` +
 				`<div class="pr-age"><div class="d">${esc(ageRel)}</div>${ageDate ? `<div class="d2">${esc(ageDate)}</div>` : ''}</div>` +
 				`<div class="pr-action-slot"><button class="btn btn--review-pr${isAutofix || isDraft || mergeFail ? ' is-warn' : isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div></div>`;
 		}
@@ -902,12 +1059,79 @@ export function renderPRsList() {
 		pushUrl();
 		render();
 	});
-	// sync controls to state
-	const sortEl = document.getElementById('prSort');
-	if (sortEl) {
-		sortEl.value = S.prFilterState.sort;
-		sortEl.addEventListener('change', (e) => {
-			setPrSort(e.target.value);
+	// sync controls to state — heads quick-toggle, pill menu chooses
+	const prPill = document.getElementById('prSortPill');
+	const prMenu = document.getElementById('prSortMenu');
+	if (prPill && prMenu) {
+		const close = (returnFocus) => {
+			prMenu.classList.add('is-hidden');
+			prPill.setAttribute('aria-expanded', 'false');
+			if (returnFocus) prPill.focus();
+		};
+		const open = (moveFocus) => {
+			prMenu.classList.remove('is-hidden');
+			prPill.setAttribute('aria-expanded', 'true');
+			// same card-clip flip as the queue sort menu (class only).
+			const card = prPill.closest('.list-card');
+			if (card) {
+				const mr = prMenu.getBoundingClientRect();
+				const cr = card.getBoundingClientRect();
+				prMenu.classList.toggle('is-flip', mr.left < cr.left + 4);
+			}
+			// vertical flip against the viewport — same contract as the
+			// queue sort menu. composes with .is-flip.
+			prMenu.classList.toggle('is-above', false);
+			{
+				const r = prMenu.getBoundingClientRect();
+				prMenu.classList.toggle(
+					'is-above',
+					r.bottom > window.innerHeight - 4 && r.top > r.height + 8,
+				);
+			}
+			if (!moveFocus) return;
+			const cur =
+				prMenu.querySelector('[aria-checked="true"]') ||
+				prMenu.querySelector('[role="menuitemradio"]');
+			cur?.focus();
+		};
+		prPill.addEventListener('click', (e) => {
+			e.stopPropagation();
+			if (prMenu.classList.contains('is-hidden')) open(e.detail === 0);
+			else close(true);
+		});
+		prMenu.addEventListener('click', (e) => {
+			const item = e.target.closest('[data-pr-sort]');
+			if (!item) return;
+			e.stopPropagation();
+			setPrSort(item.dataset.prSort);
+			document.getElementById('prSortPill')?.focus();
+		});
+		document.addEventListener('click', (e) => {
+			if (prMenu.classList.contains('is-hidden')) return;
+			if (prPill.contains(e.target) || prMenu.contains(e.target)) return;
+			close(false);
+		});
+		document.addEventListener('keydown', (e) => {
+			if (prMenu.classList.contains('is-hidden')) return;
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				close(true);
+				return;
+			}
+			if (!prMenu.contains(document.activeElement)) return;
+			const items = [
+				...prMenu.querySelectorAll('[role="menuitemradio"]'),
+			];
+			if (!items.length) return;
+			let idx = items.indexOf(document.activeElement);
+			if (e.key === 'ArrowDown') idx = (idx + 1) % items.length;
+			else if (e.key === 'ArrowUp')
+				idx = (idx - 1 + items.length) % items.length;
+			else if (e.key === 'Home') idx = 0;
+			else if (e.key === 'End') idx = items.length - 1;
+			else return;
+			e.preventDefault();
+			items[idx]?.focus();
 		});
 	}
 	document.querySelector('.pr-table-head')?.addEventListener('click', (e) => {
@@ -985,7 +1209,7 @@ export function renderPRsList() {
 		});
 	}
 	const resetPrFilters = () => {
-		if (S.globalRepo) setGlobalRepo(null); // clearing filters drops focus too — otherwise header and list disagree
+		// panel-only reset: repo focus is a header-level scope with its own chip, so clearing the panel must not silently drop it.
 		S.prFilterState = {
 			repos: new Set(),
 			state: new Set(['OPEN']),
@@ -1006,11 +1230,18 @@ export function renderPRsList() {
 	document
 		.getElementById('prFilterClear2')
 		?.addEventListener('click', resetPrFilters);
+	document.getElementById('prChipsExpand')?.addEventListener('click', () => {
+		showAllPrChips = !showAllPrChips;
+		render();
+	});
+	document
+		.getElementById('prKbdOverlayBtn')
+		?.addEventListener('click', openShortcutOverlay);
 	// bulk selection handlers — the header box and the per-row boxes are driven
 	// by attachDragSelect below (drag, shift+click, shift+arrows, keyboard)
 	document.getElementById('bulkClear')?.addEventListener('click', () => {
 		S.bulkSelected.clear();
-		render();
+		renderBarMorph();
 	});
 	document
 		.getElementById('bulkMergeBtn')
@@ -1053,27 +1284,130 @@ export function renderPRsList() {
 		}),
 	);
 	$app.querySelectorAll('.pr-status[data-di]').forEach((cell) => {
-		cell.addEventListener('mouseenter', () => showStatusPop(cell));
-		cell.addEventListener('mouseleave', hideStatusPop);
-		cell.addEventListener('focusin', () => showStatusPop(cell));
-		cell.addEventListener('focusout', hideStatusPop);
-	});
-	$app.querySelectorAll('[data-pr-row]').forEach((row) =>
-		row.addEventListener('click', (e) => {
+		cell.addEventListener('click', (e) => {
+			e.stopPropagation();
+			// APG menu-button gating: keyboard opens (detail 0) move
+			// focus into the dialog; mouse opens leave focus alone.
+			toggleStatusPop(cell, e.detail === 0);
+		});
+		cell.addEventListener('keydown', (e) => {
+			if (e.target !== cell) return;
 			if (
-				e.target.closest('button') ||
-				e.target.closest('.bulk-check-hit') ||
-				e.target.closest('input[type="checkbox"]')
-			)
-				return;
+				(e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				!e.altKey
+			) {
+				e.preventDefault();
+				e.stopPropagation();
+				toggleStatusPop(cell, true);
+			}
+		});
+	});
+	$app.querySelectorAll('[data-pr-row]').forEach((row) => {
+		trackRowPress(row);
+		row.addEventListener('click', (e) => {
+			if (!isRowOpenClick(e, row)) return;
 			const [repo, num] = row.dataset.prRow.split(':');
 			S.selectedRepo = repo;
 			S.selectedPR = num;
 			S.view = 'pr';
 			pushUrl();
 			render();
+		});
+	});
+	$app.querySelectorAll('[data-pr-row]').forEach((row) =>
+		row.addEventListener('keydown', (e) => {
+			if (e.target !== row) return;
+			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				const [repo, num] = row.dataset.prRow.split(':');
+				S.selectedRepo = repo;
+				S.selectedPR = num;
+				S.view = 'pr';
+				pushUrl();
+				render();
+				return;
+			}
+			// Space toggles bulk on the focused row — the mouse-free
+			// equivalent of clicking its checkbox (Queue parity).
+			if (
+				(e.key === ' ' || e.key === 'Spacebar') &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				!e.altKey
+			) {
+				e.preventDefault();
+				const key = row.dataset.prRow;
+				if (S.bulkSelected.has(key)) S.bulkSelected.delete(key);
+				else {
+					S.bulkSelected.add(key);
+					prAnchorKey = key;
+				}
+				const label = row.getAttribute('aria-label');
+				renderBarMorph();
+				updateChrome();
+				if (label) {
+					try {
+						document
+							.querySelector(
+								`[aria-label="${CSS.escape(label)}"]`,
+							)
+							?.focus({ preventScroll: true });
+					} catch {}
+				}
+				return;
+			}
+			const dir =
+				e.key === 'ArrowDown' || e.key === 'j'
+					? 1
+					: e.key === 'ArrowUp' || e.key === 'k'
+						? -1
+						: 0;
+			// Shift+arrows extends the bulk range from the anchor —
+			// the keyboard equivalent of drag-select (Queue parity).
+			if (dir && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				e.preventDefault();
+				const rows = [...$app.querySelectorAll('[data-pr-row]')];
+				const curIdx = rows.indexOf(row);
+				const nextIdx = curIdx + dir;
+				if (nextIdx < 0 || nextIdx >= rows.length) return;
+				const anchorId = prAnchorKey ?? row.dataset.prRow;
+				const anchorIdx = rows.findIndex(
+					(r) => r.dataset.prRow === anchorId,
+				);
+				const lo = Math.min(
+					anchorIdx < 0 ? curIdx : anchorIdx,
+					nextIdx,
+				);
+				const hi = Math.max(
+					anchorIdx < 0 ? curIdx : anchorIdx,
+					nextIdx,
+				);
+				for (let i = lo; i <= hi; i++)
+					S.bulkSelected.add(rows[i].dataset.prRow);
+				prAnchorKey = anchorId;
+				const label = rows[nextIdx].getAttribute('aria-label');
+				renderBarMorph();
+				updateChrome();
+				if (label) {
+					try {
+						document
+							.querySelector(
+								`[aria-label="${CSS.escape(label)}"]`,
+							)
+							?.focus({ preventScroll: true });
+					} catch {}
+				}
+				return;
+			}
+			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+				return;
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-pr-row]')];
+			focusPrRowAt(rows, rows.indexOf(row) + dir);
 		}),
 	);
+	bindPrRowKeys();
 	if (S.globalRepo != null) mountCreatePrSlot(S.globalRepo, 'createPrSlot');
 	prDrag = attachDragSelect($app.querySelector('.list-card'), {
 		rows: () => [...$app.querySelectorAll('[data-pr-row]')],
@@ -1093,7 +1427,7 @@ export function renderPRsList() {
 		onSettle: () => {
 			// render() rebuilds the rows, so keep keyboard users on the same box
 			const label = document.activeElement?.getAttribute?.('aria-label');
-			render();
+			renderBarMorph();
 			updateChrome();
 			if (label) {
 				try {

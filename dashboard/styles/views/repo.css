@@ -95,7 +95,7 @@
 	background: var(--surface-muted-background);
 }
 .repo-name {
-	flex: 1;
+	min-width: 0;
 	font-size: 13px;
 	font-weight: 600;
 }
@@ -108,18 +108,52 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+.repo-path--tail {
+	display: none;
+}
 .repo-meta {
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 500;
 	color: var(--text-muted);
 	flex-shrink: 0;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+/* fixed columns so meta / pill / toggle / Open align across rows and the
+   list scans as a table; phones keep the wrapping flex layout below.
+   the trailing controls share one wrapper cell — the deploy pill is
+   conditional, and a bare 6-track grid left the 7th child (Open) to wrap
+   onto its own stretched row. */
+@media (min-width: 641px) {
+	.repo-row {
+		display: grid;
+		grid-template-columns:
+			minmax(150px, 230px) minmax(0, 1fr)
+			auto auto auto;
+	}
+	.repo-row .repo-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.repo-row .repo-meta {
+		text-align: right;
+	}
 }
 .repo-row .mini-pill {
 	flex-shrink: 0;
 }
+/* uniform pill column: same box every row, centered text, so the counts
+   and the pills each form one clean column. */
+.repo-row > .mini-pill {
+	justify-self: stretch;
+	text-align: center;
+	min-width: 78px;
+}
 .btn--open {
 	padding: 6px 12px;
+	font-size: 12px;
 	flex-shrink: 0;
 }
 
@@ -131,6 +165,12 @@
 .repo-row:hover .btn--open,
 .repo-row:focus-within .btn--open {
 	opacity: 1;
+}
+/* touch: no hover intent to reveal on — the Open button rests full opacity. */
+@media (hover: none) {
+	.repo-row .btn--open {
+		opacity: 1;
+	}
 }
 
 /* Phase 2 — repo rows collapse to name-over-meta below the tablet gate;
@@ -146,6 +186,12 @@
 	}
 	.repo-path {
 		flex: 1 1 120px;
+	}
+	.repo-row .repo-path--full {
+		display: none;
+	}
+	.repo-row .repo-path--tail {
+		display: inline;
 	}
 }
 .notice {
@@ -364,7 +410,6 @@ label.switch.is-disabled {
 	gap: 24px;
 	padding: 20px 28px 32px;
 	background: var(--surface-muted-background);
-	align-items: flex-start;
 }
 .detail-main {
 	flex: 1;
@@ -381,34 +426,66 @@ label.switch.is-disabled {
 }
 .panel-head {
 	display: flex;
+	flex-wrap: wrap;
+	row-gap: 8px;
 	align-items: center;
 	justify-content: space-between;
 	padding: 12px 14px;
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
 }
-.autofix-next {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+/* folded diagnostics: native disclosure, no custom marker */
+.diag-fold > summary {
 	cursor: pointer;
+	list-style: none;
 }
-.autofix-next.is-off {
-	cursor: default;
-	opacity: 0.45;
+.diag-fold > summary::-webkit-details-marker {
+	display: none;
 }
-.autofix-next-label {
-	font-family: Space Grotesk;
-	font-size: 11px;
+/* chevron affordance — same language as the autofix log collapse toggle.
+   one glyph that rotates into its open state instead of two swapped icons. */
+.diag-fold-toggle {
+	align-items: center;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-tag);
 	color: var(--text-muted);
+	display: inline-flex;
+	flex-shrink: 0;
+	height: 20px;
+	justify-content: center;
+	margin-left: auto;
+	width: 20px;
 }
-.autofix-next-arrow {
-	background: var(--black);
-	color: var(--white);
-	border-radius: var(--radius-pill);
-	padding: 4px 10px;
-	font-size: 11px;
-	font-weight: 700;
+.diag-fold-toggle .icon {
+	display: block;
+	transition: transform 160ms ease-out;
+}
+.diag-fold[open] .diag-fold-toggle .icon {
+	transform: rotate(180deg);
+}
+@media (pointer: coarse) {
+	.diag-fold-toggle {
+		min-height: 44px;
+		min-width: 44px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.diag-fold-toggle .icon {
+		transition: none;
+	}
+}
+/* repos header carries sort + filter + add — wrap the controls on phones */
+.repo-list-head {
+	gap: 8px;
+}
+@media (max-width: 640px) {
+	.repo-list-head .list-head-right {
+		flex-wrap: wrap;
+	}
+	.repo-list-head .filter-input {
+		flex: 1 1 140px;
+	}
 }
 .prio-tag {
 	border-radius: var(--radius-tag);
@@ -565,14 +642,14 @@ label.switch.is-disabled {
 }
 .deploy-line {
 	font-size: 11px;
-	color: var(--text-faint);
+	color: var(--white-fade-55);
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	flex-wrap: wrap;
 }
 .deploy-sha {
-	color: var(--text-muted);
+	color: var(--white-fade-85);
 }
 .deploy-live {
 	color: var(--white);
@@ -581,10 +658,10 @@ label.switch.is-disabled {
 	margin-left: auto;
 	font-family: Space Grotesk;
 	font-size: 11px;
-	color: var(--text-faint);
+	color: var(--white-fade-55);
 }
 .deploy-state.is-live {
-	color: var(--green-600);
+	color: var(--green-400);
 }
 .btn--deploy {
 	background: var(--white);

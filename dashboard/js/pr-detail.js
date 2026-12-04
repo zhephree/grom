@@ -1,6 +1,7 @@
 // pr-detail.js — PR detail view (diff, conflicts, merge/deploy/actions) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+import { icon } from './icons.js';
 import {
 	esc,
 	fmtAge,
@@ -13,11 +14,11 @@ import {
 	scmPrUrl,
 	scmRepoUrl,
 	scmIssueUrl,
+	scmPrFilesUrl,
 	prLinkedIssueIdsOf,
 	prLinkedBugIdOf,
 	linkifyIssues,
 	linkifyFileRefs,
-	reviewBadgeHtml,
 	normalizeMergeConfigClient,
 	getMergeCfg,
 	closeResultSummaryHtml,
@@ -31,6 +32,9 @@ import {
 	renderDiff,
 	renderDiffLines,
 	expandDiffFile,
+	expandDiffFilePartial,
+	collapseDiffFile,
+	EXPAND_STEP_LINES,
 	markConflictedFiles,
 	countDiffStats,
 } from './diff.js';
@@ -38,6 +42,7 @@ export { renderDiff, renderDiffLines };
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
+import { openShortcutOverlay, prShortcutRows } from './queue.js';
 import {
 	load,
 	markPrSettled,
@@ -56,7 +61,8 @@ import {
 	isAutoMergeQueued,
 	isPrMergePending,
 } from './overview-store.js';
-import { trackBackgroundTask } from './tasks.js';
+import { trackBackgroundTask, autofixFailureToast, taskLog } from './tasks.js';
+import { ensureFreshView } from './stale-banner.js';
 import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
 import {
 	ensureBranches,
@@ -98,6 +104,396 @@ function shouldRenderPr(repo, prNum) {
 	);
 }
 
+// start-failure stash: a failed autofix POST must survive the render()
+// repaint in the catch block, so the message rides the next render instead
+// of a post-hoc DOM patch (which render() would wipe). keyed by repo:pr
+// + repair kind, TTL'd, cleared on retry and on successful start.
+function prStartFailCard(repo, prNum, kind) {
+	try {
+		const f = window._prStartFail;
+		if (!f || f.kind !== kind || f.key !== `${repo}:${prNum}`) return '';
+		if (Date.now() - f.at > 120000) return '';
+		return `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="Autofix failed">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Autofix failed to start</div><div class="mergefail-err">${esc(f.msg)}</div></div></div>`;
+	} catch {
+		return '';
+	}
+}
+// one cure, one voice: the conflict repair and the failing-checks repair are
+// mutually exclusive cards (checks stands down while CONFLICTING, below), so
+// both buttons read `Autofix PR` — the surrounding card names the diagnosis.
+// `starting…` is the in-flight POST; `Autofixing…` is the confirmed run.
+function prAutofixBusyLabel(repo, prNum, pr, startingFlag) {
+	try {
+		if (window[startingFlag] === `${repo}:${prNum}`) return 'starting…';
+		if (isPrAutofixing({ ...pr, repo, number: prNum }))
+			return 'Autofixing…';
+	} catch {}
+	return null;
+}
+// one runner for both PR repairs (conflict + failing checks). The two cards
+// are mutually exclusive by mergeable state, but the flows were copy-paste
+// twins: same candidate fetch, optimistic mark, starting/running paint,
+// follow-up PR poll, done reload, fail card, rollback. cfg carries the seams
+// so the next behavior change lands once, not twice. Window poll keys and
+// button/body ids stay exactly as before (clearPrDetailPolls + tests pin
+// them); checks keeps its current no-rail-card failure path via fail: null.
+const PR_AUTOFIX_DONE = ['done', 'handed-off', 'no-pr', 'lookup-failed'];
+const PR_AUTOFIX_FAILED = ['killed', 'failed', 'timeout', 'dead'];
+function makePrAutofixRunner(cfg, ctx) {
+	const { repo, prNum } = ctx;
+	const key = `${repo}:${prNum}`;
+	let poll = null;
+	let prPoll = null;
+	const isStale = () =>
+		S.view !== 'pr' || S.selectedRepo !== repo || S.selectedPR !== prNum;
+	function clearPolls() {
+		if (poll) {
+			clearInterval(poll);
+			try {
+				window[cfg.pollKey] = null;
+			} catch {}
+			poll = null;
+		}
+		if (prPoll) {
+			clearInterval(prPoll);
+			try {
+				window[cfg.prPollKey] = null;
+			} catch {}
+			prPoll = null;
+		}
+	}
+	function paintBusy(btn, label) {
+		btn.disabled = true;
+		btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> ${label}`;
+	}
+	function paintIdle(btn, label) {
+		btn.disabled = false;
+		btn.innerHTML = label;
+	}
+	async function fetchJob() {
+		const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
+		// list first: per-id detail fetches 404 for jobless bugs (server log
+		// spam, grom-71), so only detail-fetch ids the list actually reports.
+		// The narrow list-vs-detail race can still 404 — caught below.
+		let listed = null;
+		try {
+			const r0 = await fetch('/api/autofix');
+			if (r0.ok) listed = (await r0.json()).jobs || [];
+		} catch {}
+		const known =
+			listed && new Set(listed.map((j) => j && j.bugId).filter(Boolean));
+		const candidates = [];
+		async function tryFetch(id) {
+			if (!id) return;
+			if (known && !known.has(id)) return;
+			try {
+				const r = await fetch(`/api/autofix/${encodeURIComponent(id)}`);
+				if (r.ok) {
+					const j = await r.json();
+					candidates.push(j);
+				}
+			} catch {}
+		}
+		await tryFetch(ctx.linkedBug);
+		if (fallbackKey !== ctx.linkedBug) await tryFetch(fallbackKey);
+		for (const j of listed || []) {
+			if (String(j.pr) === String(prNum) && j.repo === repo) {
+				if (!candidates.some((c) => c.bugId === j.bugId))
+					candidates.push(j);
+			} else if (
+				!j.pr &&
+				ctx.linkedBug &&
+				j.bugId === ctx.linkedBug &&
+				!candidates.some((c) => c.bugId === j.bugId)
+			)
+				candidates.push(j);
+		}
+		return (
+			candidates.find((j) => j.status === 'running' || j.running) ||
+			candidates[0] ||
+			null
+		);
+	}
+	async function refresh() {
+		if (isStale()) return;
+		const job = await fetchJob();
+		const btn = document.getElementById(cfg.btnId);
+		if (!btn) return;
+		if (isStale()) return;
+		// POST takes seconds (gh view + fetch + merge-tree + worktree before
+		// the job exists). While our own start is in flight, hold the button
+		// in "starting…" instead of flashing back to idle.
+		try {
+			if (!job && window[cfg.startingFlag] === key) {
+				paintBusy(btn, 'starting…');
+				if (!poll) {
+					poll = setInterval(refresh, 5000);
+					try {
+						window[cfg.pollKey] = poll;
+					} catch {}
+				}
+				return;
+			}
+		} catch {}
+		if (job && (job.status === 'running' || job.running)) {
+			paintBusy(btn, 'Autofixing…');
+			if (!poll) {
+				poll = setInterval(refresh, 5000);
+				try {
+					window[cfg.pollKey] = poll;
+				} catch {}
+				if (!prPoll) {
+					prPoll = setInterval(async () => {
+						if (isStale()) return;
+						try {
+							const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+							const jj = await rr.json();
+							if (cfg.isRepaired(jj)) {
+								clearInterval(prPoll);
+								try {
+									window[cfg.prPollKey] = null;
+								} catch {}
+								prPoll = null;
+								clearPolls();
+								await load();
+								if (!shouldRenderPr(repo, prNum)) return;
+								await renderPR();
+								updateChrome();
+							}
+						} catch {}
+					}, 7000);
+					try {
+						window[cfg.prPollKey] = prPoll;
+					} catch {}
+					setTimeout(() => {
+						clearPolls();
+					}, 600000);
+				}
+			}
+		} else if (job && PR_AUTOFIX_DONE.includes(job.status)) {
+			paintIdle(btn, 'Autofix PR');
+			try {
+				const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+				const jj = await rr.json();
+				if (cfg.needsReload(jj)) {
+					await load();
+					if (!shouldRenderPr(repo, prNum)) return;
+					await renderPR();
+					updateChrome();
+				}
+			} catch {}
+			clearPolls();
+		} else if (
+			cfg.fail &&
+			job &&
+			(PR_AUTOFIX_FAILED.includes(job.status) || job.reason === 'timeout')
+		) {
+			paintIdle(btn, 'Retry Autofix');
+			try {
+				const reason = job.reason || job.status || 'failed';
+				// plain-language title for the known terminal states; the raw
+				// server reason rides below as detail, not diagnosis.
+				const title =
+					job.status === 'killed'
+						? 'Autofix stopped'
+						: job.status === 'timeout' || job.reason === 'timeout'
+							? 'Autofix timed out'
+							: job.status === 'dead'
+								? 'Autofix stopped unexpectedly'
+								: 'Autofix failed';
+				const el = document.getElementById(cfg.fail.bodyId);
+				if (el && !el.querySelector('[data-autofix-fail]')) {
+					el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn" role="img" aria-label="${title}">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">${title}</div><div class="mergefail-err">${esc(String(reason)).slice(0, 200)}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="${cfg.fail.retryId}" title="Retry the autofix run (shortcut: a)">Retry Autofix</button><button class="btn" id="${cfg.fail.logId}">View log</button></div></div></div>`;
+					document
+						.getElementById(cfg.fail.retryId)
+						?.addEventListener('click', () =>
+							document.getElementById(cfg.btnId)?.click(),
+						);
+					document
+						.getElementById(cfg.fail.logId)
+						?.addEventListener('click', () => {
+							taskLog(job.bugId);
+						});
+				}
+				autofixFailureToast(job.bugId);
+			} catch {}
+			try {
+				const rr = await fetch(`/api/prs/${repo}/${prNum}`);
+				const jj = await rr.json();
+				if (cfg.needsReload(jj)) {
+					await load();
+					if (!shouldRenderPr(repo, prNum)) return;
+					await renderPR();
+					updateChrome();
+				}
+			} catch {}
+			clearPolls();
+		} else {
+			paintIdle(btn, 'Autofix PR');
+			clearPolls();
+		}
+	}
+	function markOptimistic() {
+		const _optBId =
+			ctx.linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
+		try {
+			S.autofixPrKeys.add(key);
+		} catch {}
+		try {
+			if (
+				!S.autofixJobs.some(
+					(x) => x.repo === repo && String(x.pr) === String(prNum),
+				)
+			)
+				S.autofixJobs.push({
+					repo,
+					pr: String(prNum),
+					bugId: _optBId,
+					status: 'running',
+				});
+			S.autofixRunning.add(_optBId);
+			S._optimisticAutofix.set(key, {
+				ts: Date.now(),
+				job: {
+					repo,
+					pr: String(prNum),
+					bugId: _optBId,
+					status: 'running',
+				},
+			});
+			S._optimisticAutofix.set(_optBId, {
+				ts: Date.now(),
+				job: {
+					bugId: _optBId,
+					repo,
+					pr: String(prNum),
+					status: 'running',
+				},
+			});
+			if (S.view === 'prs' || S.view === 'pr') render();
+			updateChrome();
+			// render() replaced the button — re-apply starting state on the live node
+			const live = document.getElementById(cfg.btnId);
+			if (live) paintBusy(live, 'starting…');
+			// fire-and-forget refresh to confirm server state quickly
+			refreshAutofixRunning();
+		} catch {}
+		return _optBId;
+	}
+	function reconcileOptimistic(_optBId, serverBugId) {
+		// Reconcile optimistic with server's actual bugId (may differ)
+		try {
+			const bId = serverBugId || _optBId;
+			if (bId !== _optBId) {
+				S.autofixRunning.delete(_optBId);
+				S.autofixRunning.add(bId);
+				const idx = S.autofixJobs.findIndex(
+					(x) => x.repo === repo && String(x.pr) === String(prNum),
+				);
+				if (idx !== -1) S.autofixJobs[idx].bugId = bId;
+				S._optimisticAutofix.delete(_optBId);
+				S._optimisticAutofix.delete(key);
+				S._optimisticAutofix.set(key, {
+					ts: Date.now(),
+					job: {
+						repo,
+						pr: String(prNum),
+						bugId: bId,
+						status: 'running',
+					},
+				});
+				S._optimisticAutofix.set(bId, {
+					ts: Date.now(),
+					job: {
+						bugId: bId,
+						repo,
+						pr: String(prNum),
+						status: 'running',
+					},
+				});
+				if (S.view === 'prs' || S.view === 'pr') render();
+				updateChrome();
+			}
+		} catch {}
+	}
+	function rollbackOptimistic(_optBId) {
+		// roll back optimistic entries so the button doesn't look stuck
+		try {
+			S.autofixRunning.delete(_optBId);
+			S._optimisticAutofix.delete(key);
+			S._optimisticAutofix.delete(_optBId);
+			const _idx = S.autofixJobs.findIndex(
+				(x) => x.repo === repo && String(x.pr) === String(prNum),
+			);
+			if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
+			S.autofixPrKeys.delete(key);
+		} catch {}
+	}
+	async function start() {
+		// Pending-start flag: render() below replaces the button DOM (detaching
+		// any direct reference), and refresh() would otherwise flash back to
+		// idle since the server job doesn't exist until POST returns.
+		const _optBId =
+			ctx.linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
+		try {
+			window[cfg.startingFlag] = key;
+			try {
+				window._prStartFail = null;
+			} catch {}
+		} catch {}
+		const btn = document.getElementById(cfg.btnId);
+		if (btn) paintBusy(btn, 'starting…');
+		// Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
+		const optBId = markOptimistic();
+		try {
+			const r = await fetch(cfg.endpoint, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(cfg.postBody(ctx, optBId)),
+			});
+			const j = await r.json();
+			if (!r.ok) throw new Error(j.error || 'failed');
+			reconcileOptimistic(optBId, j.bugId);
+			try {
+				if (window[cfg.startingFlag] === key)
+					window[cfg.startingFlag] = null;
+			} catch {}
+			const btnLive = document.getElementById(cfg.btnId);
+			if (btnLive) paintBusy(btnLive, 'Autofixing…');
+			const el = document.getElementById(cfg.noteBodyId);
+			if (el) el.innerHTML += cfg.noteHtml(j, ctx);
+			try {
+				window._prStartFail = null;
+			} catch {}
+			refresh();
+		} catch (e) {
+			try {
+				if (window[cfg.startingFlag] === key)
+					window[cfg.startingFlag] = null;
+			} catch {}
+			rollbackOptimistic(optBId);
+			const btnFail = document.getElementById(cfg.btnId);
+			if (btnFail) paintIdle(btnFail, 'Autofix PR');
+			try {
+				if (S.view === 'prs' || S.view === 'pr') {
+					render();
+					updateChrome();
+				}
+			} catch {}
+			// stash rides the repaint above (a direct patch would be wiped)
+			try {
+				window._prStartFail = {
+					key,
+					kind: cfg.kind,
+					msg: e.message,
+					at: Date.now(),
+				};
+			} catch {}
+			showToast('Autofix failed to start: ' + e.message, 5000);
+		}
+	}
+	return { refresh, start };
+}
 export async function renderPR() {
 	if (window._renderingPR) return;
 	window._renderingPR = true;
@@ -123,7 +519,7 @@ export async function renderPR() {
 			} catch {}
 		}
 		if (!pr) {
-			$app.innerHTML = `<div class="pr-detail__empty"><div class="meta">PR not found</div><button class="btn" id="backBtn">← PRs</button></div>`;
+			$app.innerHTML = `<div class="pr-detail__empty"><div class="meta">PR not found</div><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button></div>`;
 			scheduleDockUpdate();
 			document
 				.getElementById('backBtn')
@@ -151,7 +547,7 @@ export async function renderPR() {
 		const _linkedIssues = prLinkedIssueIdsOf(pr);
 		let h = '';
 		h += `<div class="pr-detail__header"><div class="pr-detail__header-main">`;
-		h += `<div class="pr-detail__header-meta"><span class="pr-detail__repo-pill" id="prRepoBtn"><span class="pr-detail__repo-dot"></span>${esc(repo)}</span><span class="pr-detail__branch-meta" title="worktree: ~/.cache/grom/worktrees/${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))}">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
+		h += `<div class="pr-detail__header-meta"><button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label="Open repo ${esc(repo)}"><span class="pr-detail__repo-dot"></span>${esc(repo)}</button><span class="pr-detail__branch-meta" title="Worktree ${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))} — created on demand">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
 			if (!_linkedIssues.length) return '';
 			return (
 				' · ' +
@@ -203,12 +599,6 @@ export async function renderPR() {
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
 		const isDraft = !!pr.isDraft;
 		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
-		const ciDisplay =
-			pr.ci === 'unknown'
-				? 'no checks'
-				: ciOk
-					? 'CI passing'
-					: 'CI ' + pr.ci;
 		const _mergeCfg = getMergeCfg(repo);
 		const _blockedByReview =
 			_mergeCfg.blockOnChangesRequested &&
@@ -220,7 +610,7 @@ export async function renderPR() {
 			pr.mergeable !== 'CONFLICTING' &&
 			!_blockedByReview;
 		// a background merge dispatched from a hold-to-confirm is in flight —
-		// keep both merge buttons disabled and the rail on "merging" until the
+		// keep the rail merge disabled and the rail on "merging" until the
 		// server reports the PR merged
 		const mergePending = !isMerged && isPrMergePending(repo, prNum);
 		const mergeBtnClass = `btn merge-btn${
@@ -233,20 +623,18 @@ export async function renderPR() {
 		const mergeBtnLabel = mergePending ? 'Merging…' : 'Merge';
 		const mergeBtnDisabled = mergePending || !canMerge;
 		// action toolbar under the title — mirrors the bug toolbar (view link,
-		// lifecycle actions, primary last). The rail stepper keeps its own copies.
+		// lifecycle actions). the commit lives in the rail stepper only.
 		const _tbState =
 			String(pr.state || 'OPEN').toUpperCase() === 'DECLINED'
 				? 'CLOSED'
 				: String(pr.state || 'OPEN').toUpperCase();
 		const _tbCloseLabel = _scm === 'bitbucket' ? 'Decline' : 'Close';
-		const _reviewBadge = reviewBadgeHtml(pr.reviewDecision);
-		const _reviewSuffix = _reviewBadge ? ' ' + _reviewBadge : '';
 		if (isMerged) {
-			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><span class="pr-detail__toolbar-meta">merged</span></div>`;
+			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ↗</a></div><div class="toolbar-actions"><span class="pr-detail__toolbar-meta">merged</span></div></div>`;
 		} else if (_tbState === 'CLOSED') {
-			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn primary" id="reopenBtnTop">Reopen</button></div>`;
+			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ↗</a></div><div class="toolbar-actions"><button class="btn primary" id="reopenBtnTop">Reopen</button></div></div>`;
 		} else {
-			h += `<div class="pr-detail__toolbar"><button class="btn" id="backBtn">← PRs</button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View on ${_hostLabel} ↗</a><button class="btn danger" id="closeBtnTop" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button><button class="${mergeBtnClass}" id="mergeBtnTop" ${mergeBtnDisabled ? 'disabled' : ''}>${mergePending ? `<span class="spinner pr__spinner"></span>${mergeBtnLabel}` : mergeBtnLabel}</button><span class="pr-detail__toolbar-meta">${mergePending ? 'merging…' : `${esc(ciDisplay)} · ${esc(pr.mergeable || 'unknown')}${_reviewSuffix}`}</span></div>`;
+			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ↗</a></div><div class="toolbar-actions"><button class="btn btn--danger-secondary" id="closeBtnTop" title="Close this PR (shortcut: c)" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button></div></div>`;
 		}
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';
@@ -263,7 +651,7 @@ export async function renderPR() {
 				`</div>` +
 				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyFileRefs(linkifyIssues(mdToHtml(pr.body), repo, _scm, _host), repo)}</div></div>` +
 				(isLong
-					? `<div class="desc-more"><button class="btn btn--clear" onclick="const el=document.getElementById('${previewId}'); el.classList.toggle('is-long'); this.textContent = el.classList.contains('is-long') ? 'Show more' : 'Show less'">Show more</button></div>`
+					? `<div class="desc-more"><button class="btn btn--clear" data-pr-body-toggle="${previewId}">Show more</button></div>`
 					: '') +
 				`</div>`;
 		}
@@ -271,7 +659,11 @@ export async function renderPR() {
 		const _cacheKey = `${repo}:${prNum}`;
 		const _cached = window._diffCache && window._diffCache[_cacheKey];
 		const _cachedHtml = _cached
-			? renderDiff(_cached.text, _cached.conflicted)
+			? renderDiff(
+					_cached.text,
+					_cached.conflicted,
+					diffFilesOpts(repo, prNum),
+				)
 			: null;
 		// The header counts are real stats, not placeholders (GH #116): fill
 		// from cache when available, otherwise update once the diff arrives.
@@ -280,9 +672,9 @@ export async function renderPR() {
 			? `${_cachedStats.files} file${_cachedStats.files === 1 ? '' : 's'}`
 			: '…';
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
-		const _statDels = _cachedStats ? `−${_cachedStats.dels}` : '…';
+		const _statDels = _cachedStats ? `-${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span><span class="diff-conflict-cluster"><span class="pr__pill--danger is-hidden" id="diffConflictCount" role="status"></span><button class="btn btn--clear is-hidden" id="diffConflictJump">Next conflict</button><button class="btn btn--clear is-hidden" id="diffConflictPrev">Previous conflict</button></span><button class="btn btn--clear is-hidden" id="diffExpandAll">Expand all</button><span class="sr-only" role="status" id="diffConflictLive"></span><span class="sr-only" role="status" id="diffBulkLive"></span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch" title="Wrap long lines (off = sideways scroll, keeps lines aligned)"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines (off means sideways scroll)"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="diff-file-index is-hidden" id="diffFileIndex" role="navigation" aria-label="Files in this diff"></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
 		h += `<div class="right-rail">`;
 		{
 			const _riskHead = pr.headRefName || pr.branch || '';
@@ -322,7 +714,8 @@ export async function renderPR() {
 			const isPending = pr.ci === 'pending';
 			const cardCls =
 				'check-card' +
-				(isFail ? ' is-fail' : isPending ? ' is-pending' : '');
+				(isFail ? ' is-fail' : isPending ? ' is-pending' : '') +
+				(pr.mergeable === 'CONFLICTING' ? ' is-dim' : '');
 			const failCount = rollup.filter((c) => {
 				const v = (c.conclusion || c.state || '').toUpperCase();
 				return v === 'FAILURE' || v === 'FAILED' || v === 'ERROR';
@@ -335,9 +728,13 @@ export async function renderPR() {
 						? 'Checks \u00b7 pending'
 						: `Checks \u00b7 ${rollup.length} passing`;
 			h += `<div class="${cardCls}"><div class="check-card-head">${esc(headerText)}${isFail ? `<span class="check-flag check-flag--fail">fail</span>` : isPending ? `<span class="check-flag check-flag--pending">pending</span>` : ''}${rollup.length ? `<span class="check-ci">${esc(pr.ci || 'unknown')}</span>` : ''}</div>`;
-			if (!rollup.length) {
-				h += `<div class="check-empty">None reported</div>`;
-			} else {
+			// folded to the header row while conflicted: dimmed and
+			// unactionable, the conflict card below owns the repair.
+			// the header already carries the ci verdict.
+			const _checksFolded = pr.mergeable === 'CONFLICTING';
+			if (!_checksFolded && !rollup.length) {
+				h += `<div class="check-empty">None reported by ${_hostLabel}</div>`;
+			} else if (!_checksFolded) {
 				const orderForCheck = (c) => {
 					const s = (c.conclusion || c.state || '').toUpperCase();
 					if (s === 'FAILURE' || s === 'FAILED' || s === 'ERROR')
@@ -380,13 +777,13 @@ export async function renderPR() {
 						raw === 'SUCCESS' ||
 						raw === 'SKIPPED' ||
 						raw === 'NEUTRAL';
-					const icon = isChkFail
-						? '\u2715'
+					const stateGlyph = isChkFail
+						? icon('x')
 						: isChkPending
-							? '\u25CF'
+							? icon('dot')
 							: isChkPass
-								? '\u2713'
-								: '\u00b7';
+								? icon('check')
+								: icon('dot');
 					const rowCls =
 						'pr-check-row' + (isChkFail ? ' is-fail' : ' is-pass');
 					const iconCls =
@@ -405,7 +802,7 @@ export async function renderPR() {
 					const nameHtml = url
 						? `<a class="pr-detail__check-link" href="${esc(url)}" target="_blank">${name} \u2197</a>`
 						: `<span class="pr__mono-text">${name}</span>`;
-					h += `<div class="${rowCls}"><span class="${iconCls}">${icon}</span>${nameHtml}<span class="pr-check-state${isChkFail ? ' pr-check-state--fail' : isChkPending ? ' pr-check-state--pending' : ' pr-check-state--ok'}">${conclusion}</span></div>`;
+					h += `<div class="${rowCls}"><span class="${iconCls}">${stateGlyph}</span>${nameHtml}<span class="pr-check-state${isChkFail ? ' pr-check-state--fail' : isChkPending ? ' pr-check-state--pending' : ' pr-check-state--ok'}">${conclusion}</span></div>`;
 				}
 				if (sorted.length > 8) {
 					const remaining = sorted.length - 8;
@@ -420,40 +817,46 @@ export async function renderPR() {
 					h += `<div class="pr-detail__logs-wrap"><a class="pr__error-text" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
 				}
 			}
-			if (isFail && !isMerged) {
+			// conflict takes precedence: while the PR is CONFLICTING the merge
+			// stays blocked no matter what checks do, so the checks repair
+			// stands down and the conflict button below is the single repair.
+			if (isFail && !isMerged && pr.mergeable !== 'CONFLICTING') {
 				// paint busy when a start is in flight or optimistic state says running —
 				// otherwise the click handler's render() repaints an idle button (flicker).
-				let _checksBusy = null;
-				try {
-					if (window._prChecksStarting === `${repo}:${prNum}`)
-						_checksBusy = 'starting…';
-					else if (isPrAutofixing({ ...pr, repo, number: prNum }))
-						_checksBusy = 'autofixing…';
-				} catch {}
-				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix failing checks'}</button><div id="checksAutofixBody" class="conflict-body"></div></div>`;
+				const _checksBusy = prAutofixBusyLabel(
+					repo,
+					prNum,
+					pr,
+					'_prChecksStarting',
+				);
+				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn" title="Run your agent to fix the failing checks on this PR (shortcut: a)"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix PR'}</button><div id="checksAutofixBody" class="conflict-body">${prStartFailCard(repo, prNum, 'checks')}</div></div>`;
 			}
 			h += `</div>`;
 		}
 		const _deployShaNote = repoState.deployedSha
-			? esc(repoState.deployedSha) + ' ✓'
-			: 'unknown — last run Oct 21';
+			? 'SHA ' + esc(repoState.deployedSha) + ' ' + icon('check')
+			: repoState.lastRun?.at
+				? 'last run ' + esc(fmtAge(repoState.lastRun.at))
+				: 'unknown — no successful run recorded';
 		if (!isMerged && pr.mergeable === 'CONFLICTING') {
+			// order hint: the checks repair stands down while conflicted
+			// (see above), so say why this button is the one to press.
+			const _alsoFailing = pr.ci === 'fail';
 			// paint busy when a start is in flight or optimistic state says running —
 			// otherwise the click handler's render() repaints an idle button (flicker).
-			let _conflictBusy = null;
-			try {
-				if (window._prConflictStarting === `${repo}:${prNum}`)
-					_conflictBusy = 'starting…';
-				else if (isPrAutofixing({ ...pr, repo, number: prNum }))
-					_conflictBusy = 'autofixing…';
-			} catch {}
-			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err">0</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body"></div><div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix conflict'}</button></div></div></div>`;
+			const _conflictBusy = prAutofixBusyLabel(
+				repo,
+				prNum,
+				pr,
+				'_prConflictStarting',
+			);
+			h += `<div id="conflictWrap" class="conflict-wrap"><span class="step-num step-num--err" role="img" aria-label="Conflicts must be resolved">${icon('warning')}</span><div class="conflict-main"><div class="conflict-title">Conflicts with ${esc(pr.baseRefName || 'main')}</div><div id="conflictBody" class="conflict-body">${prStartFailCard(repo, prNum, 'conflict')}</div>${_alsoFailing ? '<div class="pr-detail__conflict-hint">Fix the conflict first — failing checks re-run after.</div>' : ''}<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixConflictBtn" title="Run your agent to resolve the conflicts on this PR (shortcut: a)"${_conflictBusy ? ' disabled' : ''}>${_conflictBusy ? `<span class="spinner pr__spinner--sm"></span> ${_conflictBusy}` : 'Autofix PR'}</button></div></div></div>`;
 		}
 		if (!isMerged && isDraft) {
-			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn">◐</span><div class="draft-main"><div class="draft-title">Draft — not mergeable</div><div class="draft-note">GitHub blocks merge until this PR is marked <b>Ready for review</b>.</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button><div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span> · then you can merge</div></div></div>`;
+			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn" role="img" aria-label="Draft, not ready for review">${icon('half')}</span><div class="draft-main"><div class="draft-note">${_scm === 'github' ? 'GitHub blocks merge until this PR is marked <b>Ready for review</b>.' : 'This PR is marked as draft — mark it <b>Ready for review</b> to merge.'}</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button>${_scm === 'github' ? `<div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div>` : ''}</div></div>`;
 		}
 		if (isMerged) {
-			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title">Merged</div><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div><div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div></div></div>`;
+			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok" role="img" aria-label="Step 1 of 3: merged">${icon('check')}</span><div class="rail-step-title">Merged</div></div><div class="rail-step-main"><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div>` : ''}</div></div>`;
 		} else {
 			// last merge attempt failed (recorded by openMergeModal) — flag it here
 			// so it's still visible after the modal closes
@@ -467,14 +870,14 @@ export async function renderPR() {
 							hour: 'numeric',
 							minute: '2-digit',
 						});
-					h += `<div id="mergeFailWrap" class="mergefail-wrap"><span class="step-num step-num--warn">!</span><div class="conflict-main"><div class="mergefail-title">Merge failed · ${esc(_mfWhen)}${_mf.retryable ? ' · retryable' : ''}</div><div class="mergefail-err">${esc((_mf.error || 'Merge failed').slice(0, 300))}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="mergeFailRetry">Retry merge</button><button class="btn" id="mergeFailDismiss">Dismiss</button></div></div></div>`;
+					h += `<div id="mergeFailWrap" class="mergefail-wrap"><span class="step-num step-num--warn" role="img" aria-label="Merge failed">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Merge failed · ${esc(_mfWhen)}${_mf.retryable ? ' · retryable' : ''}</div><div class="mergefail-err">${esc((_mf.error || 'Merge failed').slice(0, 300))}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="mergeFailRetry">Retry merge</button><button class="btn" id="mergeFailDismiss">Dismiss</button></div></div></div>`;
 				}
 			} catch {}
 			// unified disabled: same card/bubble/button treatment for 1/2/3
 			const isDisabled = !canMerge;
 			try {
 				if (mergePending) {
-					h += `<div id="railStep1" class="rail-step rail-step--col is-warn"><div class="field-grid"><span class="step-num step-num--warn step-num--bordered">◷</span><div class="rail-step-main"><div class="rail-step-title">Merging · PR #${pr.number}</div><div class="rail-step-ci">background merge running — buttons unlock if it fails</div><div class="mono rail-step-cmd">gh pr merge ${pr.number} --squash</div><div class="shimmer-bar pr__spaced-block"></div></div></div><button class="${mergeBtnClass}" id="mergeBtn2" disabled><span class="spinner pr__spinner"></span>${mergeBtnLabel}</button></div>`;
+					h += `<div id="railStep1" class="rail-step rail-step--col is-warn"><div class="field-grid"><span class="step-num step-num--warn step-num--bordered" role="img" aria-label="Merging pull request">${icon('clock')}</span><div class="rail-step-title">Merging · PR #${pr.number}</div></div><div class="rail-step-main"><div class="rail-step-ci">background merge running — buttons unlock if it fails</div>${_scm === 'github' ? `<div class="mono rail-step-cmd">gh pr merge ${pr.number} --squash</div>` : ''}<div class="shimmer-bar pr__spaced-block"></div></div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" disabled><span class="spinner pr__spinner"></span>${mergeBtnLabel}</button></div>`;
 				} else if (isAutoMergeQueued(repo, prNum, pr)) {
 					const _autoWhen = (() => {
 						try {
@@ -486,12 +889,23 @@ export async function renderPR() {
 							return '';
 						}
 					})();
-					h += `<div id="railStep1" class="rail-step rail-step--col is-waiting"><div class="field-grid"><span class="step-num step-num--warn step-num--bordered">◷</span><div class="rail-step-main"><div class="rail-step-title">Auto-merge queued · PR #${pr.number}</div><div class="rail-step-ci">waiting for checks — merges automatically when green${_autoWhen ? ` · queued ${_autoWhen}` : ''}${pr.ci === 'fail' ? ' · checks currently failing' : ''}</div><div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash --auto">gh pr merge ${pr.number} --squash --auto</div></div></div><button class="btn" id="cancelAutoMergeBtn">Cancel auto-merge</button></div>`;
+					h += `<div id="railStep1" class="rail-step rail-step--col ${pr.ci === 'fail' ? 'is-warn' : 'is-waiting'}"><div class="field-grid"><span class="step-num step-num--warn step-num--bordered" role="img" aria-label="Auto-merge queued">${icon('clock')}</span><div class="rail-step-title">${pr.ci === 'fail' ? `Checks failing · PR #${pr.number} — auto-merge queued` : `Auto-merge queued · PR #${pr.number}`}</div></div><div class="rail-step-main"><div class="rail-step-ci">${pr.ci === 'fail' ? `push a fix or cancel below — merges automatically when green${_autoWhen ? ` · queued ${_autoWhen}` : ''}` : `waiting for checks — merges automatically when green${_autoWhen ? ` · queued ${_autoWhen}` : ''}`}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash --auto">gh pr merge ${pr.number} --squash --auto</div>` : ''}</div></div><button class="btn" id="cancelAutoMergeBtn">Cancel auto-merge</button></div>`;
 				} else {
-					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div>${canMerge ? '' : `<div class="rail-step-ci is-faint">${isDraft ? 'draft · mark ready first' : _blockedByReview ? 'resolve the review or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div>`}<div class="mono rail-step-cmd"${canMerge ? ` title="gh pr merge ${pr.number} --squash"` : ''}>${canMerge ? 'squash merge · ready' : isDraft ? 'Draft — mark ready for review first' : _blockedByReview ? 'Blocked: changes requested — resolve or force' : pr.mergeable === 'CONFLICTING' ? 'Resolve conflicts (step 0) before merge' : 'Wait for checks'}</div></div></div><button class="${mergeBtnClass}" id="mergeBtn2" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${['github', 'gitlab', 'forgejo'].includes(_scm) && !ciOk && !isDraft && pr.mergeable !== 'CONFLICTING' && !_blockedByReview ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}</div>`;
+					// auto-merge checkbox only exists where the provider queues;
+					// elsewhere the rail names the absence like the modal does.
+					const _railAutoScm = [
+						'github',
+						'gitlab',
+						'forgejo',
+					].includes(_scm);
+					const _railAutoSlot =
+						!isDraft &&
+						pr.mergeable !== 'CONFLICTING' &&
+						!_blockedByReview;
+					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${_railAutoScm && !ciOk && _railAutoSlot ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}${!_railAutoScm && _railAutoSlot ? `<div class="meta">Auto-merge isn't supported on ${_scm}.</div>` : ''}</div>`;
 				}
 			} catch {
-				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered">1</span><div class="rail-step-main"><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div></div><button class="${mergeBtnClass}" id="mergeBtn2" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button></div>`;
+				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button></div>`;
 			}
 		}
 		const deployEnabled = isMerged;
@@ -499,34 +913,41 @@ export async function renderPR() {
 		// same treatment as the merged/closed steps. deployEnabled only
 		// gates the buttons; the check reflects this PR's own deploy.
 		const _deployed = isMerged && isDeployed(repo, prNum);
-		h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}">${_deployed ? '✓' : '2'}</span><div class="rail-step-main"><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
 		const closeEnabled =
 			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
-		// no linked bug, no close step — the card would be permanently disabled
-		if (_linkedBug || _linkedIssues.length) {
-			// closed manually elsewhere (gh CLI, another session) leaves no
-			// session mark — but a closed bug also leaves the queue, so absence
-			// from a loaded overview counts as closed too.
-			const _bugKnownOpen = _linkedBug
-				? !!(
-						(S.overview?.queue || []).find(
-							(b) => b.id === _linkedBug,
-						) ||
-						(S.overview?.repos || []).some((r) =>
-							(r.pendingBugs || []).some(
-								(b) => b.id === _linkedBug,
-							),
-						)
+		// closed manually elsewhere (gh CLI, another session) leaves no
+		// session mark — but a closed bug also leaves the queue, so absence
+		// from a loaded overview counts as closed too.
+		const _closeKnown = !!(_linkedBug || _linkedIssues.length);
+		const _bugKnownOpen = _linkedBug
+			? !!(
+					(S.overview?.queue || []).find(
+						(b) => b.id === _linkedBug,
+					) ||
+					(S.overview?.repos || []).some((r) =>
+						(r.pendingBugs || []).some((b) => b.id === _linkedBug),
 					)
-				: false;
-			const _bugClosed = _linkedBug
-				? isBugClosed(_linkedBug) ||
-					(S.overview ? !_bugKnownOpen : false)
-				: false;
+				)
+			: false;
+		const _bugClosed = _linkedBug
+			? isBugClosed(_linkedBug) || (S.overview ? !_bugKnownOpen : false)
+			: false;
+		// pre-merge both cards are dead weight (deploy needs a merge, close
+		// needs a deploy), so they collapse to one slim note until step 1
+		// completes. a bug closed elsewhere keeps its green card either way.
+		// the note names the deploy target so the dispatch decision happens
+		// before the merge click, not after.
+		const _deployWhere = repoState.deployInfo?.host
+			? ` to ${repoState.deployInfo.host}`
+			: '';
+		if (!isMerged && !_bugClosed) {
+			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? `Deploy${_deployWhere} and close unlock after merge` : `Deploy${_deployWhere} unlocks after merge`}</div></div></div>`;
+		} else {
+			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main"><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
 			if (_bugClosed) {
-				h += `<div class="rail-step is-disabled"><span class="step-num step-num--ok">✓</span><div class="rail-step-main"><div class="rail-step-title is-muted">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · Closed ✓</div><button class="btn merge-btn is-blocked" id="railClose" disabled>Closed ✓</button></div></div>`;
+				h += `<div class="rail-step is-disabled"><div class="field-grid"><span class="step-num step-num--ok" role="img" aria-label="Step 3 of 3: closed">${icon('check')}</span><div class="rail-step-title is-muted">Close bug</div></div><div class="rail-step-main"><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · ${icon('check')} Closed</div><button class="btn merge-btn is-blocked" id="railClose" disabled>${icon('check')} Closed</button></div></div>`;
 			} else {
-				h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}">3</span><div class="rail-step-main"><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug ? _linkedBug : 'Closes ' + _linkedIssues.map((n) => '#' + n).join(' '))}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
+				h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><div class="field-grid"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}" role="img" aria-label="Step 3 of 3">3</span><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div></div><div class="rail-step-main"><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug ? _linkedBug : 'Closes ' + _linkedIssues.map((n) => '#' + n).join(' '))}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
 			}
 		}
 		h += `</div></div>`;
@@ -545,7 +966,9 @@ export async function renderPR() {
 			const supportsAuto = ['github', 'gitlab', 'forgejo'].includes(_scm);
 			return {
 				deleteBranch: !!del?.checked,
-				auto: !!auto?.checked || (supportsAuto && pr.ci === 'pending'),
+				auto: auto
+					? !!auto.checked
+					: supportsAuto && pr.ci === 'pending',
 			};
 		};
 		// after a hold-dispatched merge, repaint from the pending mark so both
@@ -560,12 +983,74 @@ export async function renderPR() {
 			pushUrl();
 			render();
 		});
+		// single-key dispatch (m = merge, c = close, a = autofix) with
+		// typing/modal guards. registered once — the handler reads live DOM,
+		// so re-renders never stale it, and element existence is the view
+		// guard (these ids only exist on the PR detail view). a prefers the
+		// fail-card Retry (it is the failure moment), else the repair button.
+		if (!window._prKeysInit) {
+			window._prKeysInit = true;
+			window.addEventListener('keydown', (e) => {
+				if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented)
+					return;
+				const k = e.key.toLowerCase();
+				if (k !== 'm' && k !== 'c' && k !== 'a' && k !== '?') return;
+				const t = e.target;
+				if (
+					t &&
+					(t.tagName === 'INPUT' ||
+						t.tagName === 'TEXTAREA' ||
+						t.tagName === 'SELECT' ||
+						t.isContentEditable)
+				)
+					return;
+				const m = document.getElementById('modal');
+				if (m && m.classList.contains('open')) return;
+				if (k === '?') {
+					e.preventDefault();
+					openShortcutOverlay(prShortcutRows());
+					return;
+				}
+				let btn = null;
+				if (k === 'a') {
+					// fail card first (one repair renders at a time, so at
+					// most one of these exists), then the repair button
+					btn =
+						document.getElementById('autofixFailRetryConflict') ||
+						document.getElementById('autofixFailRetryChecks') ||
+						document.getElementById('autofixConflictBtn') ||
+						document.getElementById('autofixChecksBtn');
+					if (btn && btn.disabled) {
+						showToast('Autofix is already running');
+						return;
+					}
+				} else {
+					btn = document.getElementById(
+						k === 'm' ? 'mergeBtn2' : 'closeBtnTop',
+					);
+				}
+				if (!btn || btn.disabled) return;
+				e.preventDefault();
+				btn.click();
+			});
+		}
 		document.getElementById('prRepoBtn')?.addEventListener('click', () => {
 			S.selectedRepo = repo;
 			S.view = 'repo';
 			pushUrl();
 			render();
 		});
+		// long-description toggle (was inline onclick — CSP-hostile)
+		$app.querySelectorAll('[data-pr-body-toggle]').forEach((b) =>
+			b.addEventListener('click', () => {
+				const el = document.getElementById(b.dataset.prBodyToggle);
+				if (!el) return;
+				el.classList.toggle('is-long');
+				b.textContent = el.classList.contains('is-long')
+					? 'Show more'
+					: 'Show less';
+			}),
+		);
 		const _tl = document.getElementById('prTimeline');
 		if (_tl) {
 			_tl.addEventListener('toggle', async () => {
@@ -630,7 +1115,7 @@ export async function renderPR() {
 					if (!shouldRenderPr(repo, prNum)) return;
 					await renderPR();
 					updateChrome();
-					btn.innerHTML = 'Ready ✓';
+					btn.innerHTML = icon('check') + ' Ready';
 				} catch (e) {
 					btn.disabled = false;
 					btn.innerHTML = prev;
@@ -710,19 +1195,6 @@ export async function renderPR() {
 			isDisabled: () => !closeEnabled,
 		});
 		document
-			.getElementById('mergeBtnTop')
-			?.addEventListener('click', () =>
-				openMergeModal(repo, prNum, _linkedBug),
-			);
-		if (!mergePending)
-			attachQuickMerge(document.getElementById('mergeBtnTop'), {
-				repo,
-				pr: prNum,
-				isDisabled: () => !canMerge,
-				getOptions: holdMergeOptions,
-				onDispatched: holdMergeDispatched,
-			});
-		document
 			.getElementById('closeBtnTop')
 			?.addEventListener('click', () =>
 				openPrActionModal(repo, prNum, 'close', _linkedBug),
@@ -742,612 +1214,61 @@ export async function renderPR() {
 			?.addEventListener('click', () =>
 				openPrActionModal(repo, prNum, 'reopen', _linkedBug),
 			);
-		const autofixBtn = document.getElementById('autofixConflictBtn');
-		// Clear any intervals leaked from a previous PR detail render (stale closure would
-		// otherwise keep polling for the old prNum/repo and overwrite the new PR's button
-		// with the old PR's autofixing state — the bug where visiting PR B after starting
-		// autofix on PR A shows B as autofixing).
+		// one runner for the conflict repair (checks has its own below with
+		// the same shape, different diagnosis) — see makePrAutofixRunner.
 		clearPrDetailPolls();
-		let autofixPoll = null;
-		let prPoll = null;
-		async function refreshAutofixConflictState() {
-			// Guard against stale closure: if user navigated to a different PR while this async fetch was in-flight,
-			// don't overwrite the new PR's button with the old PR's job. Captured repo/prNum must still match globals.
-			const expectedRepo = repo;
-			const expectedPrNum = prNum;
-			const isStale = () =>
-				S.view !== 'pr' ||
-				S.selectedRepo !== expectedRepo ||
-				S.selectedPR !== expectedPrNum;
-			if (isStale()) return;
-			const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
-			const candidates = [];
-			async function tryFetch(id) {
-				if (!id) return;
-				try {
-					const r = await fetch(
-						`/api/autofix/${encodeURIComponent(id)}`,
-					);
-					if (r.ok) {
-						const j = await r.json();
-						candidates.push(j);
-					}
-				} catch {}
-			}
-			await tryFetch(_linkedBug);
-			if (fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
-			try {
-				const r = await fetch('/api/autofix');
-				if (r.ok) {
-					const data = await r.json();
-					const jobs = data.jobs || [];
-					for (const j of jobs) {
-						if (String(j.pr) === String(prNum) && j.repo === repo) {
-							if (!candidates.some((c) => c.bugId === j.bugId))
-								candidates.push(j);
-						} else if (
-							!j.pr &&
-							_linkedBug &&
-							j.bugId === _linkedBug &&
-							!candidates.some((c) => c.bugId === j.bugId)
-						)
-							candidates.push(j);
-					}
-				}
-			} catch {}
-			let job =
-				candidates.find((j) => j.status === 'running' || j.running) ||
-				candidates[0] ||
-				null;
-			const btn = document.getElementById('autofixConflictBtn');
-			if (!btn) return;
-			if (isStale()) return;
-			// POST /api/autofix-conflict takes seconds (gh S.view + fetch + merge-tree +
-			// worktree before the job exists). While our own start is in flight, hold
-			// the button in "starting…" instead of flashing back to idle.
-			try {
-				if (!job && window._prConflictStarting === `${repo}:${prNum}`) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-					if (!autofixPoll) {
-						autofixPoll = setInterval(
-							refreshAutofixConflictState,
-							5000,
-						);
-						window._prAutofixPoll = autofixPoll;
-					}
-					return;
-				}
-			} catch {}
-			if (job && (job.status === 'running' || job.running)) {
-				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
-				if (!autofixPoll) {
-					autofixPoll = setInterval(
-						refreshAutofixConflictState,
-						5000,
-					);
-					window._prAutofixPoll = autofixPoll;
-					if (!prPoll) {
-						prPoll = setInterval(async () => {
-							if (isStale()) return;
-							try {
-								const rr = await fetch(
-									`/api/prs/${repo}/${prNum}`,
-								);
-								const jj = await rr.json();
-								if (
-									jj.mergeable &&
-									jj.mergeable !== 'CONFLICTING'
-								) {
-									clearInterval(prPoll);
-									window._prPrPoll = null;
-									prPoll = null;
-									clearInterval(autofixPoll);
-									window._prAutofixPoll = null;
-									autofixPoll = null;
-									await load();
-									if (!shouldRenderPr(repo, prNum)) return;
-									await renderPR();
-									updateChrome();
-								}
-							} catch {}
-						}, 7000);
-						window._prPrPoll = prPoll;
-						setTimeout(() => {
-							if (autofixPoll) {
-								clearInterval(autofixPoll);
-								window._prAutofixPoll = null;
-								autofixPoll = null;
-							}
-							if (prPoll) {
-								clearInterval(prPoll);
-								window._prPrPoll = null;
-								prPoll = null;
-							}
-						}, 600000);
-					}
-				}
-			} else if (
-				job &&
-				(job.status === 'done' ||
-					job.status === 'handed-off' ||
-					job.status === 'no-pr' ||
-					job.status === 'lookup-failed')
-			) {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix conflict`;
-				try {
-					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
-					const jj = await rr.json();
-					if (jj.mergeable !== 'CONFLICTING') {
-						await load();
-						if (!shouldRenderPr(repo, prNum)) return;
-						await renderPR();
-						updateChrome();
-					}
-				} catch {}
-				if (autofixPoll) {
-					clearInterval(autofixPoll);
-					window._prAutofixPoll = null;
-					autofixPoll = null;
-				}
-				if (prPoll) {
-					clearInterval(prPoll);
-					window._prPrPoll = null;
-					prPoll = null;
-				}
-			} else if (
-				job &&
-				(job.status === 'killed' ||
-					job.status === 'failed' ||
-					job.status === 'timeout' ||
-					job.status === 'dead' ||
-					job.reason === 'timeout')
-			) {
-				btn.disabled = false;
-				btn.innerHTML = `Retry autofix`;
-				try {
-					const reason = job.reason || job.status || 'failed';
-					const el = document.getElementById('conflictBody');
-					if (el && !el.querySelector('[data-autofix-fail]')) {
-						el.innerHTML += `<div class="mergefail-wrap" data-autofix-fail="1"><span class="step-num step-num--warn">!</span><div class="conflict-main"><div class="mergefail-title">Autofix ${esc(String(reason)).slice(0, 80)}</div><div class="mergefail-err">The conflict autofix did not complete — check the log, then retry.</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="autofixFailRetry">Retry</button><button class="btn" id="autofixFailLog">View log</button></div></div></div>`;
-						document
-							.getElementById('autofixFailRetry')
-							?.addEventListener('click', () =>
-								document
-									.getElementById('autofixConflictBtn')
-									?.click(),
-							);
-						document
-							.getElementById('autofixFailLog')
-							?.addEventListener('click', async () => {
-								try {
-									const r = await fetch(
-										`/api/autofix/${encodeURIComponent(job.bugId)}`,
-									);
-									const j = await r.json();
-									showToast(
-										(j.log || 'empty log').slice(-400),
-										5000,
-									);
-								} catch {}
-							});
-					}
-					showToast(`Autofix ${reason} — see PR rail`, 4000);
-				} catch {}
-				try {
-					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
-					const jj = await rr.json();
-					if (jj.mergeable && jj.mergeable !== 'CONFLICTING') {
-						await load();
-						if (!shouldRenderPr(repo, prNum)) return;
-						await renderPR();
-						updateChrome();
-					}
-				} catch {}
-				if (autofixPoll) {
-					clearInterval(autofixPoll);
-					window._prAutofixPoll = null;
-					autofixPoll = null;
-				}
-				if (prPoll) {
-					clearInterval(prPoll);
-					window._prPrPoll = null;
-					prPoll = null;
-				}
-			} else {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix conflict`;
-				if (autofixPoll) {
-					clearInterval(autofixPoll);
-					window._prAutofixPoll = null;
-					autofixPoll = null;
-				}
-				if (prPoll) {
-					clearInterval(prPoll);
-					window._prPrPoll = null;
-					prPoll = null;
-				}
-			}
-		}
+		const conflictFix = makePrAutofixRunner(
+			{
+				kind: 'conflict',
+				btnId: 'autofixConflictBtn',
+				noteBodyId: 'conflictBody',
+				startingFlag: '_prConflictStarting',
+				pollKey: '_prAutofixPoll',
+				prPollKey: '_prPrPoll',
+				endpoint: '/api/autofix-conflict',
+				postBody: (c) => ({
+					repo: c.repo,
+					pr: c.prNum,
+					bugId: c.linkedBug,
+				}),
+				noteHtml: (j, c) =>
+					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}">view bug</a></div>`,
+				isRepaired: (jj) =>
+					jj.mergeable && jj.mergeable !== 'CONFLICTING',
+				needsReload: (jj) => jj.mergeable !== 'CONFLICTING',
+				fail: {
+					bodyId: 'conflictBody',
+					retryId: 'autofixFailRetryConflict',
+					logId: 'autofixFailLogConflict',
+				},
+			},
+			{ repo, prNum, linkedBug: _linkedBug, pr },
+		);
 		// on load, show spinner if an autofix is already running for this PR/bug (covers navigate-away-and-back)
-		refreshAutofixConflictState();
-		autofixBtn?.addEventListener('click', async () => {
-			const _optKey = `${repo}:${prNum}`;
-			const _optBId =
-				_linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
-			// Pending-start flag: render() below replaces the button DOM (detaching any
-			// direct reference), and refreshAutofixConflictState() would otherwise flash
-			// back to idle since the server job doesn't exist until POST returns.
-			try {
-				window._prConflictStarting = _optKey;
-			} catch {}
-			const btn = document.getElementById('autofixConflictBtn');
-			if (btn) {
-				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-			}
-			// Optimistic immediately — before POST, so PR list shows autofixing if you navigate away instantly
-			try {
-				S.autofixPrKeys.add(_optKey);
-			} catch {}
-			try {
-				if (
-					!S.autofixJobs.some(
-						(x) =>
-							x.repo === repo && String(x.pr) === String(prNum),
-					)
-				)
-					S.autofixJobs.push({
-						repo,
-						pr: String(prNum),
-						bugId: _optBId,
-						status: 'running',
-					});
-				S.autofixRunning.add(_optBId);
-				S._optimisticAutofix.set(_optKey, {
-					ts: Date.now(),
-					job: {
-						repo,
-						pr: String(prNum),
-						bugId: _optBId,
-						status: 'running',
-					},
-				});
-				S._optimisticAutofix.set(_optBId, {
-					ts: Date.now(),
-					job: {
-						bugId: _optBId,
-						repo,
-						pr: String(prNum),
-						status: 'running',
-					},
-				});
-				if (S.view === 'prs' || S.view === 'pr') render();
-				updateChrome();
-				// render() replaced the button — re-apply starting state on the live node
-				const btn2 = document.getElementById('autofixConflictBtn');
-				if (btn2) {
-					btn2.disabled = true;
-					btn2.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting…`;
-				}
-				// fire-and-forget refresh to confirm server state quickly
-				refreshAutofixRunning();
-			} catch {}
-			try {
-				const r = await fetch('/api/autofix-conflict', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({
-						repo,
-						pr: prNum,
-						bugId: _linkedBug,
-					}),
-				});
-				const j = await r.json();
-				if (!r.ok) throw new Error(j.error || 'failed');
-				// Reconcile optimistic with server's actual bugId (may differ)
-				try {
-					const bId = j.bugId || _optBId;
-					if (bId !== _optBId) {
-						// replace optimistic entry with server's real id
-						S.autofixRunning.delete(_optBId);
-						S.autofixRunning.add(bId);
-						// update job
-						const idx = S.autofixJobs.findIndex(
-							(x) =>
-								x.repo === repo &&
-								String(x.pr) === String(prNum),
-						);
-						if (idx !== -1) S.autofixJobs[idx].bugId = bId;
-						S._optimisticAutofix.delete(_optBId);
-						S._optimisticAutofix.delete(_optKey);
-						S._optimisticAutofix.set(`${repo}:${prNum}`, {
-							ts: Date.now(),
-							job: {
-								repo,
-								pr: String(prNum),
-								bugId: bId,
-								status: 'running',
-							},
-						});
-						S._optimisticAutofix.set(bId, {
-							ts: Date.now(),
-							job: {
-								bugId: bId,
-								repo,
-								pr: String(prNum),
-								status: 'running',
-							},
-						});
-						if (S.view === 'prs' || S.view === 'pr') render();
-						updateChrome();
-					}
-				} catch {}
-				try {
-					if (window._prConflictStarting === _optKey)
-						window._prConflictStarting = null;
-				} catch {}
-				const btnLive = document.getElementById('autofixConflictBtn');
-				if (btnLive) {
-					btnLive.disabled = true;
-					btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing…`;
-				}
-				const el = document.getElementById('conflictBody');
-				if (el)
-					el.innerHTML += `<div class="pr-detail__autofix-note">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || _linkedBug || '')}">view bug</a></div>`;
-				refreshAutofixConflictState();
-			} catch (e) {
-				try {
-					if (window._prConflictStarting === _optKey)
-						window._prConflictStarting = null;
-				} catch {}
-				// roll back optimistic entries so the button doesn't look stuck
-				try {
-					S.autofixRunning.delete(_optBId);
-					S._optimisticAutofix.delete(_optKey);
-					S._optimisticAutofix.delete(_optBId);
-					const _idx = S.autofixJobs.findIndex(
-						(x) =>
-							x.repo === repo && String(x.pr) === String(prNum),
-					);
-					if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
-					S.autofixPrKeys.delete(_optKey);
-				} catch {}
-				const btnFail = document.getElementById('autofixConflictBtn');
-				if (btnFail) {
-					btnFail.disabled = false;
-					btnFail.textContent = 'Autofix conflict';
-				}
-				try {
-					if (S.view === 'prs' || S.view === 'pr') {
-						render();
-						updateChrome();
-					}
-				} catch {}
-				alert('autofix failed: ' + e.message);
-			}
-		});
-		let checksPoll = null;
-		let checksPrPoll = null;
-		async function refreshAutofixChecksState() {
-			const expectedRepo = repo;
-			const expectedPrNum = prNum;
-			const isStale = () =>
-				S.view !== 'pr' ||
-				S.selectedRepo !== expectedRepo ||
-				S.selectedPR !== expectedPrNum;
-			if (isStale()) return;
-			const fallbackKey = `${repo.replaceAll('/', '__')}__${prNum}`;
-			const candidates = [];
-			async function tryFetch(id) {
-				if (!id) return;
-				try {
-					const r = await fetch(
-						`/api/autofix/${encodeURIComponent(id)}`,
-					);
-					if (r.ok) {
-						const j = await r.json();
-						candidates.push(j);
-					}
-				} catch {}
-			}
-			await tryFetch(_linkedBug);
-			if (fallbackKey !== _linkedBug) await tryFetch(fallbackKey);
-			try {
-				const r = await fetch('/api/autofix');
-				if (r.ok) {
-					const data = await r.json();
-					const jobs = data.jobs || [];
-					for (const j of jobs) {
-						if (String(j.pr) === String(prNum) && j.repo === repo) {
-							if (!candidates.some((c) => c.bugId === j.bugId))
-								candidates.push(j);
-						} else if (
-							!j.pr &&
-							_linkedBug &&
-							j.bugId === _linkedBug &&
-							!candidates.some((c) => c.bugId === j.bugId)
-						)
-							candidates.push(j);
-					}
-				}
-			} catch {}
-			let job =
-				candidates.find((j) => j.status === 'running' || j.running) ||
-				candidates[0] ||
-				null;
-			const btn = document.getElementById('autofixChecksBtn');
-			if (!btn) return;
-			if (isStale()) return;
-			try {
-				if (!job && window._prChecksStarting === `${repo}:${prNum}`) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting...`;
-					if (!checksPoll) {
-						checksPoll = setInterval(
-							refreshAutofixChecksState,
-							5000,
-						);
-						window._prChecksPoll = checksPoll;
-					}
-					return;
-				}
-			} catch {}
-			if (job && (job.status === 'running' || job.running)) {
-				btn.disabled = true;
-				btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing...`;
-				if (!checksPoll) {
-					checksPoll = setInterval(refreshAutofixChecksState, 5000);
-					window._prChecksPoll = checksPoll;
-					if (!checksPrPoll) {
-						checksPrPoll = setInterval(async () => {
-							if (isStale()) return;
-							try {
-								const rr = await fetch(
-									`/api/prs/${repo}/${prNum}`,
-								);
-								const jj = await rr.json();
-								if (jj.ci && jj.ci !== 'fail') {
-									clearInterval(checksPrPoll);
-									window._prChecksPrPoll = null;
-									checksPrPoll = null;
-									clearInterval(checksPoll);
-									window._prChecksPoll = null;
-									checksPoll = null;
-									await load();
-									if (!shouldRenderPr(repo, prNum)) return;
-									await renderPR();
-									updateChrome();
-								}
-							} catch {}
-						}, 7000);
-						window._prChecksPrPoll = checksPrPoll;
-						setTimeout(() => {
-							if (checksPoll) {
-								clearInterval(checksPoll);
-								window._prChecksPoll = null;
-								checksPoll = null;
-							}
-							if (checksPrPoll) {
-								clearInterval(checksPrPoll);
-								window._prChecksPrPoll = null;
-								checksPrPoll = null;
-							}
-						}, 600000);
-					}
-				}
-			} else if (
-				job &&
-				(job.status === 'done' ||
-					job.status === 'handed-off' ||
-					job.status === 'no-pr' ||
-					job.status === 'lookup-failed')
-			) {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix failing checks`;
-				try {
-					const rr = await fetch(`/api/prs/${repo}/${prNum}`);
-					const jj = await rr.json();
-					if (jj.ci !== 'fail') {
-						await load();
-						if (!shouldRenderPr(repo, prNum)) return;
-						await renderPR();
-						updateChrome();
-					}
-				} catch {}
-				if (checksPoll) {
-					clearInterval(checksPoll);
-					window._prChecksPoll = null;
-					checksPoll = null;
-				}
-				if (checksPrPoll) {
-					clearInterval(checksPrPoll);
-					window._prChecksPrPoll = null;
-					checksPrPoll = null;
-				}
-			} else {
-				btn.disabled = false;
-				btn.innerHTML = `Autofix failing checks`;
-				if (checksPoll) {
-					clearInterval(checksPoll);
-					window._prChecksPoll = null;
-					checksPoll = null;
-				}
-				if (checksPrPoll) {
-					clearInterval(checksPrPoll);
-					window._prChecksPrPoll = null;
-					checksPrPoll = null;
-				}
-			}
-		}
-		refreshAutofixChecksState();
+		conflictFix.refresh();
 		document
-			.getElementById('autofixChecksBtn')
-			?.addEventListener('click', async () => {
-				const _optKey = `${repo}:${prNum}`;
-				const _optBId =
-					_linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
-				try {
-					window._prChecksStarting = _optKey;
-				} catch {}
-				const btn = document.getElementById('autofixChecksBtn');
-				if (btn) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting...`;
-				}
-				try {
-					S.autofixPrKeys.add(_optKey);
-				} catch {}
-				try {
-					if (
-						!S.autofixJobs.some(
-							(x) =>
-								x.repo === repo &&
-								String(x.pr) === String(prNum),
-						)
-					)
-						S.autofixJobs.push({
-							repo,
-							pr: String(prNum),
-							bugId: _optBId,
-							status: 'running',
-						});
-					S.autofixRunning.add(_optBId);
-					S._optimisticAutofix.set(_optKey, {
-						ts: Date.now(),
-						job: {
-							repo,
-							pr: String(prNum),
-							bugId: _optBId,
-							status: 'running',
-						},
-					});
-					S._optimisticAutofix.set(_optBId, {
-						ts: Date.now(),
-						job: {
-							bugId: _optBId,
-							repo,
-							pr: String(prNum),
-							status: 'running',
-						},
-					});
-					if (S.view === 'prs' || S.view === 'pr') render();
-					updateChrome();
-					const btn2 = document.getElementById('autofixChecksBtn');
-					if (btn2) {
-						btn2.disabled = true;
-						btn2.innerHTML = `<span class="spinner pr__spinner--sm"></span> starting...`;
-					}
-					refreshAutofixRunning();
-				} catch {}
-				try {
-					const rollup = pr.statusCheckRollup || [];
-					const failingChecks = rollup
-						.filter((c) => {
+			.getElementById('autofixConflictBtn')
+			?.addEventListener('click', () => conflictFix.start());
+
+		const checksFix = makePrAutofixRunner(
+			{
+				kind: 'checks',
+				btnId: 'autofixChecksBtn',
+				noteBodyId: 'checksAutofixBody',
+				startingFlag: '_prChecksStarting',
+				pollKey: '_prChecksPoll',
+				prPollKey: '_prChecksPrPoll',
+				endpoint: '/api/autofix-checks',
+				postBody: (c) => ({
+					repo: c.repo,
+					pr: c.prNum,
+					bugId: c.linkedBug,
+					baseRef: c.pr.baseRefName,
+					headRef: c.pr.headRefName,
+					failingChecks: (c.pr.statusCheckRollup || [])
+						.filter((cc) => {
 							const v = String(
-								c.conclusion || c.state || '',
+								cc.conclusion || cc.state || '',
 							).toUpperCase();
 							return (
 								v === 'FAILURE' ||
@@ -1357,105 +1278,32 @@ export async function renderPR() {
 								v === 'STARTUP_FAILURE'
 							);
 						})
-						.map((c) => ({
-							name: c.name || c.workflowName || 'check',
-							conclusion: c.conclusion || c.state || '',
+						.map((cc) => ({
+							name: cc.name || cc.workflowName || 'check',
+							conclusion: cc.conclusion || cc.state || '',
 							detailsUrl:
-								c.detailsUrl || c.targetUrl || c.url || '',
-						}));
-					const r = await fetch('/api/autofix-checks', {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({
-							repo,
-							pr: prNum,
-							bugId: _linkedBug,
-							baseRef: pr.baseRefName,
-							headRef: pr.headRefName,
-							failingChecks,
-						}),
-					});
-					const j = await r.json();
-					if (!r.ok) throw new Error(j.error || 'failed');
-					try {
-						const bId = j.bugId || _optBId;
-						if (bId !== _optBId) {
-							S.autofixRunning.delete(_optBId);
-							S.autofixRunning.add(bId);
-							const idx = S.autofixJobs.findIndex(
-								(x) =>
-									x.repo === repo &&
-									String(x.pr) === String(prNum),
-							);
-							if (idx !== -1) S.autofixJobs[idx].bugId = bId;
-							S._optimisticAutofix.delete(_optBId);
-							S._optimisticAutofix.delete(_optKey);
-							S._optimisticAutofix.set(`${repo}:${prNum}`, {
-								ts: Date.now(),
-								job: {
-									repo,
-									pr: String(prNum),
-									bugId: bId,
-									status: 'running',
-								},
-							});
-							S._optimisticAutofix.set(bId, {
-								ts: Date.now(),
-								job: {
-									bugId: bId,
-									repo,
-									pr: String(prNum),
-									status: 'running',
-								},
-							});
-							if (S.view === 'prs' || S.view === 'pr') render();
-							updateChrome();
-						}
-					} catch {}
-					try {
-						if (window._prChecksStarting === _optKey)
-							window._prChecksStarting = null;
-					} catch {}
-					const btnLive = document.getElementById('autofixChecksBtn');
-					if (btnLive) {
-						btnLive.disabled = true;
-						btnLive.innerHTML = `<span class="spinner pr__spinner--sm"></span> autofixing...`;
-					}
-					const el = document.getElementById('checksAutofixBody');
-					if (el)
-						el.innerHTML += `<div class="pr-detail__autofix-note">autofix started for ${esc(j.bugId || _linkedBug)} — <a href="#" data-nav="queue">view queue</a></div>`;
-					refreshAutofixChecksState();
-				} catch (e) {
-					try {
-						if (window._prChecksStarting === _optKey)
-							window._prChecksStarting = null;
-					} catch {}
-					try {
-						S.autofixRunning.delete(_optBId);
-						S._optimisticAutofix.delete(_optKey);
-						S._optimisticAutofix.delete(_optBId);
-						const _idx = S.autofixJobs.findIndex(
-							(x) =>
-								x.repo === repo &&
-								String(x.pr) === String(prNum),
-						);
-						if (_idx !== -1) S.autofixJobs.splice(_idx, 1);
-						S.autofixPrKeys.delete(_optKey);
-					} catch {}
-					const btnFail = document.getElementById('autofixChecksBtn');
-					if (btnFail) {
-						btnFail.disabled = false;
-						btnFail.textContent = 'Autofix failing checks';
-					}
-					try {
-						if (S.view === 'prs' || S.view === 'pr') {
-							render();
-							updateChrome();
-						}
-					} catch {}
-					alert('autofix failed: ' + e.message);
-				}
-			});
+								cc.detailsUrl || cc.targetUrl || cc.url || '',
+						})),
+				}),
+				noteHtml: (j, c) =>
+					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}">view bug</a></div>`,
+				isRepaired: (jj) => jj.ci && jj.ci !== 'fail',
+				needsReload: (jj) => jj.ci !== 'fail',
+				// same rail card as conflict: the two repair sections are
+				// mutually exclusive by mergeable state, so the shared
+				// retry/log ids can never collide in one render.
+				fail: {
+					bodyId: 'checksAutofixBody',
+					retryId: 'autofixFailRetryChecks',
+					logId: 'autofixFailLogChecks',
+				},
+			},
+			{ repo, prNum, linkedBug: _linkedBug, pr },
+		);
+		checksFix.refresh();
+		document
+			.getElementById('autofixChecksBtn')
+			?.addEventListener('click', () => checksFix.start());
 		// Live CI poll — the 60s global S.overview refresh is too slow when staring at
 		// a PR with running tests. While ci==='pending', hit the cheap single-PR
 		// endpoint every 10s and re-render on any checks/state change. Cleared on
@@ -1588,7 +1436,7 @@ export async function renderPR() {
 							j.conflicts
 								.map(
 									(f) =>
-										`<div class="pr-detail__conflict-file"><div class="pr-detail__conflict-file-main"><span class="pr-detail__conflict-mark">≠</span><span class="mono pr-detail__conflict-path">${esc(f)}</span></div><button class="btn pr-detail__conflict-view-btn" data-conflict-file="${esc(f)}">View →</button></div>`,
+										`<div class="pr-detail__conflict-file"><div class="pr-detail__conflict-file-main"><span class="pr-detail__conflict-mark">${icon('warning')}</span><span class="mono pr-detail__conflict-path">${esc(f)}</span></div><button class="btn pr-detail__conflict-view-btn" data-conflict-file="${esc(f)}">View →</button></div>`,
 								)
 								.join('') +
 							`</div><div class="pr-detail__conflict-hint">tap View to see hunks split by file</div>`;
@@ -1643,7 +1491,7 @@ export async function renderPR() {
 			const activeFile = initialFile || files[0] || '';
 			// build modal
 			let html = `<div class="pr-detail__conflict-modal">`;
-			html += `<div class="pr-detail__conflict-modal-head"><div class="pr-detail__conflict-modal-title-wrap"><div class="pr-detail__conflict-modal-title">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono pr-detail__conflict-modal-sub">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn pr-detail__conflict-close" id="conflictDetailClose">✕</button></div>`;
+			html += `<div class="pr-detail__conflict-modal-head"><div class="pr-detail__conflict-modal-title-wrap"><div class="pr-detail__conflict-modal-title">Conflicts — ${files.length} file${files.length === 1 ? '' : 's'}</div><div class="mono pr-detail__conflict-modal-sub">${esc(conflictsData.repo || repo)}#${esc(String(conflictsData.pr || prNum))} · ${esc(conflictsData.baseRef || pr.baseRefName || 'main')} ← ${esc(conflictsData.headRef || pr.headRefName || '')}</div></div><button class="btn pr-detail__conflict-close" id="conflictDetailClose" aria-label="Close conflicts dialog">${icon('x')}</button></div>`;
 			if (files.length > 1) {
 				html += `<div class="pr-detail__conflict-tabs">`;
 				for (const f of files) {
@@ -1672,7 +1520,7 @@ export async function renderPR() {
 				html += `<div class="pr-detail__conflict-raw">${renderConflictPreview(raw)}</div>`;
 			}
 			html += `</div>`;
-			html += `<div class="pr-detail__conflict-foot"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix conflict</button></div>`;
+			html += `<div class="pr-detail__conflict-foot"><button class="btn" id="conflictDetailClose2">Close</button><button class="btn primary" id="conflictDetailAutofix">Autofix PR</button></div>`;
 			html += `</div>`;
 			box.innerHTML = html;
 			box.classList.add('modal-box--wide');
@@ -1790,7 +1638,7 @@ export async function renderPR() {
 					} catch {
 						if (mBtn) {
 							mBtn.disabled = false;
-							mBtn.textContent = 'Autofix conflict';
+							mBtn.textContent = 'Autofix PR';
 						}
 					}
 				});
@@ -1802,6 +1650,7 @@ export async function renderPR() {
 		if (window._diffCache && window._diffCache[_diffKey]) {
 			window._lastDiffKey = _diffKey;
 			bindDiffToggles();
+			updateDiffConflictCount(window._diffCache[_diffKey].conflicted);
 			// The cached render may predate conflict info — patch badges in.
 			if (
 				pr.mergeable === 'CONFLICTING' &&
@@ -1823,7 +1672,17 @@ export async function renderPR() {
 							const set = new Set(jj.conflicts);
 							window._diffCache[_diffKey].conflicted = set;
 							const el = document.getElementById('diffWrap');
-							if (el) markConflictedFiles(el, set);
+							let marked = 0;
+							if (el) marked = markConflictedFiles(el, set);
+							updateDiffConflictCount(set);
+							_conflictJumpIdx = -1;
+							buildDiffFileIndex();
+							if (marked > 0) {
+								const live =
+									document.getElementById('diffConflictLive');
+								if (live)
+									live.textContent = `${set.size} file${set.size === 1 ? '' : 's'} marked conflicted`;
+							}
 						} catch {}
 					},
 					() => {},
@@ -1839,6 +1698,8 @@ export async function renderPR() {
 			!_diffEl.innerHTML.includes('Loading diff')
 		) {
 			bindDiffToggles();
+			const _c = window._diffCache && window._diffCache[_diffKey];
+			updateDiffConflictCount(_c && _c.conflicted);
 			return;
 		}
 		if (window._prDiffPending) {
@@ -1869,8 +1730,21 @@ export async function renderPR() {
 				)
 					return;
 				const el = document.getElementById('diffWrap');
+				// markConflictedFiles returns the newly-marked count: announce
+				// late arrivals politely so a reader mid-diff hears rows turn.
+				let marked = 0;
 				if (el && el.dataset.loaded === '1')
-					markConflictedFiles(el, set);
+					marked = markConflictedFiles(el, set);
+				updateDiffConflictCount(set);
+				_conflictJumpIdx = -1;
+				// flags ride the file-index chips too — rebuild so the
+				// ranking reflects the late arrivals.
+				buildDiffFileIndex();
+				if (marked > 0) {
+					const live = document.getElementById('diffConflictLive');
+					if (live)
+						live.textContent = `${set.size} file${set.size === 1 ? '' : 's'} marked conflicted`;
+				}
 				const cached = window._diffCache && window._diffCache[_diffKey];
 				if (cached && !cached.conflicted) cached.conflicted = set;
 			} catch {}
@@ -1898,10 +1772,15 @@ export async function renderPR() {
 			_conflictedForDiff = _conflictedForDiff || cached.conflicted;
 			const el = document.getElementById('diffWrap');
 			if (el && el.dataset.loaded !== '1') {
-				el.innerHTML = renderDiff(cached.text, _conflictedForDiff);
+				el.innerHTML = renderDiff(
+					cached.text,
+					_conflictedForDiff,
+					diffFilesOpts(repo, prNum),
+				);
 				el.dataset.loaded = '1';
 			}
 			updateDiffStats(cached.text);
+			updateDiffConflictCount(_conflictedForDiff || cached.conflicted);
 			bindDiffToggles();
 			// Badges may still land after this paint — patch them in.
 			if (
@@ -1935,10 +1814,15 @@ export async function renderPR() {
 			window._lastDiffKey = _diffKey;
 			const el = document.getElementById('diffWrap');
 			if (el) {
-				el.innerHTML = renderDiff(text, _conflictedForDiff);
+				el.innerHTML = renderDiff(
+					text,
+					_conflictedForDiff,
+					diffFilesOpts(repo, prNum),
+				);
 				el.dataset.loaded = '1';
 			}
 			updateDiffStats(text);
+			updateDiffConflictCount(_conflictedForDiff);
 			bindDiffToggles();
 		} catch (e) {
 			if (e.name === 'AbortError') return;
@@ -1963,8 +1847,423 @@ function updateDiffStats(diffText) {
 		const a = document.getElementById('diffAddCount');
 		if (a) a.textContent = `+${s.adds}`;
 		const d = document.getElementById('diffDelCount');
-		if (d) d.textContent = `−${s.dels}`;
+		if (d) d.textContent = `-${s.dels}`;
 	} catch {}
+}
+
+// Expand-all head button: one press expands every truncated file (each
+// follows the same step rule as its own button), then the label swaps to
+// Collapse all. Hidden when nothing is truncated — a small diff keeps a
+// quiet head. Label derives from the DOM, so it can never desync.
+export function syncExpandAll() {
+	try {
+		const wrap = document.getElementById('diffWrap');
+		const btn = document.getElementById('diffExpandAll');
+		if (!wrap || !btn) return;
+		const expandable = wrap.querySelectorAll(
+			'[data-diff-expand],[data-diff-expand-rest]',
+		).length;
+		const collapsible = wrap.querySelectorAll(
+			'[data-diff-collapse]',
+		).length;
+		if (!expandable && !collapsible) {
+			btn.classList.add('is-hidden');
+			return;
+		}
+		btn.classList.remove('is-hidden');
+		btn.textContent = expandable ? 'Expand all' : 'Collapse all';
+	} catch (e) {
+		console.warn('[grom:diff] syncExpandAll failed', e);
+	}
+}
+
+export function expandCollapseAll() {
+	try {
+		const wrap = document.getElementById('diffWrap');
+		if (!wrap) return;
+		const expandable = [
+			...wrap.querySelectorAll(
+				'[data-diff-expand],[data-diff-expand-rest]',
+			),
+		];
+		const collapsing = !expandable.length;
+		const todo = expandable.length
+			? expandable
+			: [...wrap.querySelectorAll('[data-diff-collapse]')];
+		if (!todo.length) return;
+		// one announcement, one focus move: the per-row role=status nodes
+		// stay silent while the bulk swap runs, then the summary lands once.
+		const statuses = [
+			...wrap.querySelectorAll('.diff-more[role="status"]'),
+		];
+		statuses.forEach((r) => r.removeAttribute('role'));
+		let done = 0;
+		for (const bb of todo) {
+			let ok = false;
+			if (bb.dataset.diffCollapse) ok = collapseBackButton(bb, false);
+			else if (bb.dataset.diffExpandRest)
+				ok = expandRestButton(bb, false);
+			else ok = expandMoreButton(bb, false);
+			if (ok) done++;
+		}
+		statuses.forEach((r) => r.setAttribute('role', 'status'));
+		const live = document.getElementById('diffBulkLive');
+		if (live)
+			live.textContent = collapsing
+				? `Collapsed ${done} of ${todo.length} files`
+				: `Expanded ${done} of ${todo.length} files`;
+		const back = document.getElementById('diffExpandAll');
+		if (back) back.focus({ preventScroll: true });
+		syncExpandAll();
+	} catch (e) {
+		console.warn('[grom:diff] expandCollapseAll failed', e);
+	}
+}
+
+// One file's expand/collapse step, shared by the delegated per-file buttons
+// and the bulk Expand all. focus=false keeps bulk runs quiet: no per-file
+// refocus — the bulk caller moves focus once and announces once.
+function expandMoreButton(b, focus = true) {
+	const id = b.dataset.diffExpand;
+	if (!id) return false;
+	const total = Number(b.dataset.diffTotal);
+	const wrap = document.getElementById(id);
+	if (!wrap) {
+		console.warn('[grom:diff] expand target missing for', id);
+		return false;
+	}
+	// past the step threshold the first expand stops partway — a 10k-line
+	// lockfile jumping straight to full DOM is the freeze truncation
+	// exists to prevent.
+	if (total > EXPAND_STEP_LINES) {
+		const part = expandDiffFilePartial(id, EXPAND_STEP_LINES);
+		if (!part) {
+			console.warn('[grom:diff] no stepped body for', id);
+			return false;
+		}
+		wrap.innerHTML = `<pre class="file-pre">${part}</pre>`;
+		syncNowrapTabindex();
+		const row = b.closest('.diff-more');
+		const count = row?.querySelector('[data-diff-count]');
+		if (count)
+			count.textContent = `showing first ${EXPAND_STEP_LINES} of ${total} lines`;
+		b.textContent = `Show remaining ${total - EXPAND_STEP_LINES} lines`;
+		b.dataset.diffExpandRest = id;
+		b.setAttribute('aria-expanded', 'false');
+		delete b.dataset.diffExpand;
+	} else {
+		const full = expandDiffFile(id);
+		if (!full) {
+			console.warn('[grom:diff] no expanded body for', id);
+			return false;
+		}
+		wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
+		// fresh node: re-apply nowrap tab stops (the replaced pre took
+		// its tabindex with it).
+		syncNowrapTabindex();
+		// swap to collapse: same row announces the new state (it carries
+		// role=status) and focus stays on the button that acted.
+		const row = b.closest('.diff-more');
+		const count = row?.querySelector('[data-diff-count]');
+		if (count)
+			count.textContent = `showing all ${b.dataset.diffTotal} lines`;
+		b.textContent = 'Show fewer';
+		b.dataset.diffCollapse = id;
+		b.setAttribute('aria-expanded', 'true');
+		delete b.dataset.diffExpand;
+	}
+	if (focus) b.focus();
+	// remember across re-renders; keep the head button honest.
+	rememberExpanded(
+		window._lastDiffKey,
+		wrap.closest('.file-block')?.dataset.diffFile,
+		true,
+	);
+	syncExpandAll();
+	return true;
+}
+
+function expandRestButton(b, focus = true) {
+	const id = b.dataset.diffExpandRest;
+	if (!id) return false;
+	const full = expandDiffFile(id);
+	const wrap = document.getElementById(id);
+	if (!full || !wrap) {
+		console.warn('[grom:diff] no full body for', id);
+		return false;
+	}
+	wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
+	syncNowrapTabindex();
+	const row = b.closest('.diff-more');
+	const count = row?.querySelector('[data-diff-count]');
+	if (count) count.textContent = `showing all ${b.dataset.diffTotal} lines`;
+	b.textContent = 'Show fewer';
+	b.dataset.diffCollapse = id;
+	b.setAttribute('aria-expanded', 'true');
+	delete b.dataset.diffExpandRest;
+	if (focus) b.focus();
+	rememberExpanded(
+		window._lastDiffKey,
+		wrap.closest('.file-block')?.dataset.diffFile,
+		true,
+	);
+	syncExpandAll();
+	return true;
+}
+
+function collapseBackButton(b, focus = true) {
+	const id = b.dataset.diffCollapse;
+	if (!id) return false;
+	const wrap = document.getElementById(id);
+	const back = collapseDiffFile(id);
+	if (!back || !wrap) {
+		console.warn('[grom:diff] no collapsed body for', id);
+		return false;
+	}
+	wrap.innerHTML = `<pre class="file-pre">${back}</pre>`;
+	syncNowrapTabindex();
+	const row = b.closest('.diff-more');
+	const count = row?.querySelector('[data-diff-count]');
+	if (count)
+		count.textContent = `showing first ${b.dataset.diffMax} of ${b.dataset.diffTotal} lines`;
+	b.textContent = `Show all ${b.dataset.diffTotal} lines`;
+	b.dataset.diffExpand = id;
+	b.setAttribute('aria-expanded', 'false');
+	delete b.dataset.diffCollapse;
+	if (focus) b.focus();
+	rememberExpanded(
+		window._lastDiffKey,
+		wrap.closest('.file-block')?.dataset.diffFile,
+		false,
+	);
+	syncExpandAll();
+	return true;
+}
+
+// Open a file block (unhide a head-collapsed body), scroll it into view,
+// and land focus on its head. Shared by the conflict jump and the file
+// index — one triage motion for both.
+function focusFileBlock(block) {
+	try {
+		if (!block) return false;
+		const head = block.querySelector('[data-toggle]');
+		const bodyId = head && head.dataset.toggle;
+		const body = bodyId && document.getElementById(bodyId);
+		if (body && body.classList.contains('is-hidden')) {
+			body.classList.remove('is-hidden');
+			const wrap = head.closest('.file-block-head');
+			if (wrap) wrap.classList.add('is-open');
+			head.setAttribute('aria-expanded', 'true');
+		}
+		block.scrollIntoView({ block: 'start' });
+		if (head) head.focus({ preventScroll: true });
+		return true;
+	} catch (e) {
+		console.warn('[grom:diff] focusFileBlock failed', e);
+		return false;
+	}
+}
+
+// File index for the diff head: one chip per file, churn-sorted, conflict
+// flags riding along — the ranking a 20-file clean PR otherwise lacks.
+// Hidden under two files (nothing to triage). Rebuilt on every render and
+// every conflict patch; clicks reuse the shared focus motion.
+export function buildDiffFileIndex() {
+	try {
+		const wrap = document.getElementById('diffWrap');
+		const box = document.getElementById('diffFileIndex');
+		if (!wrap || !box) return;
+		// every render rebuilds the list, so the cycle restarts with it —
+		// same staleness guard as the conflict-set patch above.
+		resetConflictJump();
+		const blocks = [...wrap.querySelectorAll('.file-block')];
+		if (blocks.length < 2) {
+			box.classList.add('is-hidden');
+			box.innerHTML = '';
+			return;
+		}
+		const rows = blocks
+			.map((b) => {
+				const name = (b.dataset && b.dataset.diffFile) || 'file';
+				const counts =
+					b.querySelector('.file-counts')?.textContent?.trim() || '';
+				const m = /\+(\d+)\s*−(\d+)/.exec(counts);
+				return {
+					name,
+					counts,
+					churn: m ? Number(m[1]) + Number(m[2]) : 0,
+					conflicted: b.classList.contains('is-conflicted'),
+				};
+			})
+			// churn first, conflicted pins above clean on ties, name last —
+			// the ranking answers biggest-first and, on equal churn,
+			// riskiest-first.
+			.sort(
+				(a, b) =>
+					b.churn - a.churn ||
+					Number(b.conflicted) - Number(a.conflicted) ||
+					(a.name < b.name ? -1 : 1),
+			);
+		box.innerHTML = rows
+			.map(
+				(r) =>
+					`<button class="btn btn--clear diff-file-chip${r.conflicted ? ' is-conflicted' : ''}" data-index-file="${esc(r.name)}"><span class="mono">${esc(r.name)}</span><span class="mono diff-file-chip-counts">${esc(r.counts)}</span>${r.conflicted ? '<span class="sr-only">, conflicted</span>' : ''}</button>`,
+			)
+			.join('');
+		box.classList.remove('is-hidden');
+		box.querySelectorAll('[data-index-file]').forEach((ch) => {
+			ch.addEventListener('click', () => {
+				const target = [...wrap.querySelectorAll('.file-block')].find(
+					(b) => b.dataset.diffFile === ch.dataset.indexFile,
+				);
+				focusFileBlock(target);
+			});
+		});
+	} catch (e) {
+		console.warn('[grom:diff] buildDiffFileIndex failed', e);
+	}
+}
+
+// Expanded files remembered across re-renders (a poll or cache refresh
+// rebuilds _pendingBodies, and an expanded file snapping back to 500 lines
+// silently is the failure this exists to kill). Keyed by diff key, pruned
+// to it — a stale key never resurrects bodies for another PR.
+function rememberExpanded(key, name, on) {
+	try {
+		window._diffExpanded = window._diffExpanded || {};
+		if (window._diffExpanded.key !== key)
+			window._diffExpanded = { key, names: [] };
+		const names = window._diffExpanded.names;
+		const i = names.indexOf(name);
+		if (on && i === -1) names.push(name);
+		if (!on && i !== -1) names.splice(i, 1);
+	} catch (e) {
+		console.warn('[grom:diff] rememberExpanded failed', e);
+	}
+}
+
+function reapplyExpanded(key) {
+	try {
+		if (!window._diffExpanded || window._diffExpanded.key !== key) return;
+		const prev = document.activeElement;
+		for (const name of [...window._diffExpanded.names]) {
+			const block = [
+				...document.querySelectorAll('#diffWrap .file-block'),
+			].find((b) => b.dataset.diffFile === name);
+			const btn = block?.querySelector('[data-diff-expand]');
+			if (!block || !btn) {
+				rememberExpanded(key, name, false);
+				continue;
+			}
+			btn.click();
+			// stepped restores finish the walk: the user already chose
+			// to see more, so a re-render shouldn't park them mid-step.
+			const rest = block.querySelector('[data-diff-expand-rest]');
+			if (rest) rest.click();
+		}
+		syncExpandAll();
+		if (prev && prev.focus) prev.focus({ preventScroll: true });
+	} catch (e) {
+		console.warn('[grom:diff] reapplyExpanded failed', e);
+	}
+}
+
+// Conflict roll-up for the diff head: `N conflicted` chip + jump button.
+// Hidden (is-hidden) when there is nothing to triage, so a clean PR keeps
+// the head to files/adds/dels. Exported for tests; the live region doubles
+// as the late-repaint announcement (P3) — a reader mid-diff hears rows turn.
+export function updateDiffConflictCount(set) {
+	try {
+		const n = set && typeof set.size === 'number' ? set.size : 0;
+		const chip = document.getElementById('diffConflictCount');
+		const jump = document.getElementById('diffConflictJump');
+		const prev = document.getElementById('diffConflictPrev');
+		if (chip)
+			if (n > 0) {
+				chip.textContent = `${n} conflicted`;
+				chip.classList.remove('is-hidden');
+			} else {
+				chip.textContent = '';
+				chip.classList.add('is-hidden');
+			}
+		if (jump) jump.classList.toggle('is-hidden', n === 0);
+		if (prev) prev.classList.toggle('is-hidden', n === 0);
+		// a new conflict set restarts the cycle — otherwise Next lands
+		// mid-list while announcing "i of N" as if the cycle just started.
+		resetConflictJump();
+	} catch (e) {
+		console.warn('[grom:diff] updateDiffConflictCount failed', e);
+	}
+}
+
+// The cycle index is module-global but the block list is per-render: every
+// fresh list restarts at the top instead of landing mid-list.
+export function resetConflictJump() {
+	_conflictJumpIdx = -1;
+}
+
+// Cycle focus through conflicted file blocks. The head counts files/adds/
+// dels but not conflicts — this is the triage path that answers "where does
+// it hurt" without linear scanning N blocks. Anchor-jumps via scrollIntoView
+// + head focus so keyboard readers land on the block, not past it.
+let _conflictJumpIdx = -1;
+
+function announceConflictJump(blocks, block) {
+	const live = document.getElementById('diffConflictLive');
+	if (live) {
+		const name = (block.dataset && block.dataset.diffFile) || 'file';
+		live.textContent = `Conflicted file ${_conflictJumpIdx + 1} of ${blocks.length}: ${name}`;
+	}
+}
+
+export function jumpToNextConflict() {
+	try {
+		const blocks = [
+			...document.querySelectorAll('#diffWrap .file-block.is-conflicted'),
+		];
+		if (!blocks.length) {
+			announceNoConflicts();
+			return false;
+		}
+		_conflictJumpIdx = (_conflictJumpIdx + 1) % blocks.length;
+		const block = blocks[_conflictJumpIdx];
+		if (!focusFileBlock(block)) return false;
+		// position readout — cycling blind across N files is the complaint
+		// that kept this a P1. reuses the head live region.
+		announceConflictJump(blocks, block);
+		return true;
+	} catch (e) {
+		console.warn('[grom:diff] jumpToNextConflict failed', e);
+		return false;
+	}
+}
+
+function announceNoConflicts() {
+	try {
+		const live = document.getElementById('diffConflictLive');
+		if (live) live.textContent = 'No conflicted files in this diff';
+	} catch {}
+}
+
+export function jumpToPrevConflict() {
+	try {
+		const blocks = [
+			...document.querySelectorAll('#diffWrap .file-block.is-conflicted'),
+		];
+		if (!blocks.length) {
+			announceNoConflicts();
+			return false;
+		}
+		_conflictJumpIdx =
+			(_conflictJumpIdx - 1 + blocks.length) % blocks.length;
+		const block = blocks[_conflictJumpIdx];
+		if (!focusFileBlock(block)) return false;
+		announceConflictJump(blocks, block);
+		return true;
+	} catch (e) {
+		console.warn('[grom:diff] jumpToPrevConflict failed', e);
+		return false;
+	}
 }
 
 // GROM-14: long-line mode — 'wrap' (default) or 'nowrap' (per-file h-scroll).
@@ -1996,32 +2295,157 @@ function bindDiffWrapToggle() {
 		document
 			.getElementById('diffWrap')
 			?.classList.toggle('is-nowrap', mode === 'nowrap');
+		syncNowrapTabindex();
+		// the visible caption just says Wrap — announce the off state so
+		// the effect isn't title-only for keyboard/SR switch users.
+		const live = document.getElementById('diffBulkLive');
+		if (live)
+			live.textContent =
+				mode === 'nowrap'
+					? 'Sideways scroll on — swipe horizontally to read long lines'
+					: 'Wrap on — long lines wrap';
 	});
 }
 
+// Per-file "View on …" link for the diff renderer: real files-tab URL for
+// the repo/scm at hand (without it the renderer omits the link — a fake
+// affordance is worse than none).
+function diffFilesOpts(repo, prNum) {
+	try {
+		const { scm, host } = getRepoScmHost(repo);
+		return {
+			filesUrl: scmPrFilesUrl(repo, prNum, scm, host),
+			filesLabel: `View on ${scmLabel(scm)}`,
+		};
+	} catch {
+		return {};
+	}
+}
+
+// Sideways-scroll containers are mouse-only by default: in nowrap mode each
+// .file-pre gets a tab stop + label so keyboard readers can enter the
+// scrolled region; in wrap mode they come back off (no point tabbing
+// through N unfocusable-at-rest blocks). Runs after every diff render and
+// on every Wrap flip.
+export function syncNowrapTabindex() {
+	const wrap = document.getElementById('diffWrap');
+	if (!wrap) return;
+	const nowrap = wrap.classList.contains('is-nowrap');
+	wrap.querySelectorAll('.file-pre').forEach((pre) => {
+		if (nowrap) {
+			pre.setAttribute('tabindex', '0');
+			const block = pre.closest('.file-block');
+			const name = (block && block.dataset.diffFile) || 'diff';
+			pre.setAttribute(
+				'aria-label',
+				`Diff lines for ${name}, sideways scroll`,
+			);
+		} else {
+			pre.removeAttribute('tabindex');
+			pre.removeAttribute('aria-label');
+		}
+	});
+}
+
+// Delegated once: expand/collapse buttons come and go with re-renders (and
+// the button itself swaps datasets on every toggle), so per-node listeners
+// would miss late-added nodes and stack on re-binds. One document listener
+// scoped to #diffWrap covers every present and future more-row button.
+let _diffToggleDelegated = false;
+
 export function bindDiffToggles() {
 	document.querySelectorAll('[data-toggle]').forEach((h) => {
-		h.addEventListener('click', () => {
+		// the head owns the is-open look (glyph chevron); the toggle owns
+		// the aria state. file heads are native buttons now, but other
+		// surfaces still use div toggles — hence the (head || h) fallback.
+		const head = h.closest('.file-block-head');
+		const syncHead = () =>
+			h.setAttribute(
+				'aria-expanded',
+				(head || h).classList.contains('is-open') ? 'true' : 'false',
+			);
+		syncHead();
+		h.addEventListener('click', (e) => {
 			const id = h.dataset.toggle;
 			const el = document.getElementById(id);
 			if (!el) return;
 			el.classList.toggle('is-hidden');
-			h.classList.toggle('is-open');
+			(head || h).classList.toggle('is-open');
+			syncHead();
+		});
+		// non-button toggles need the keyboard path the native buttons get
+		// free. guarded so a second bindDiffToggles on the same DOM stays
+		// a single listener; native buttons return early (their click
+		// already covers Enter/Space — handling it here would double-fire).
+		if (h.dataset.toggleKeys) return;
+		h.dataset.toggleKeys = '1';
+		h.addEventListener('keydown', (e) => {
+			if (e.key !== 'Enter' && e.key !== ' ') return;
+			if (e.target !== h) return;
+			if (h.tagName === 'BUTTON') return;
+			const id = h.dataset.toggle;
+			const el = document.getElementById(id);
+			if (!el) return;
+			e.preventDefault();
+			el.classList.toggle('is-hidden');
+			(head || h).classList.toggle('is-open');
+			syncHead();
 		});
 	});
-	document.querySelectorAll('[data-diff-expand]').forEach((b) => {
-		b.addEventListener('click', (e) => {
-			e.stopPropagation();
-			const id = b.dataset.diffExpand;
-			const full = expandDiffFile(id);
-			const wrap = document.getElementById(id);
-			if (!full || !wrap) return;
-			wrap.innerHTML = `<pre class="file-pre">${full}</pre>`;
-		});
+	// per-render refresh: unlike the delegation below, these run on every
+	// bind. (they used to sit after the once-guard and silently never ran.)
+	syncNowrapTabindex();
+	syncExpandAll();
+	buildDiffFileIndex();
+	// head buttons live in the re-rendered head — a refresh replaces the
+	// nodes, so the bound-check runs every bind, not just the first. the
+	// dataset flag keeps it idempotent; only the document delegation below
+	// is truly once-only.
+	const _jump = document.getElementById('diffConflictJump');
+	if (_jump && !_jump.dataset.bound) {
+		_jump.dataset.bound = '1';
+		_jump.addEventListener('click', () => jumpToNextConflict());
+	}
+	const _prev = document.getElementById('diffConflictPrev');
+	if (_prev && !_prev.dataset.bound) {
+		_prev.dataset.bound = '1';
+		_prev.addEventListener('click', () => jumpToPrevConflict());
+	}
+	const _all = document.getElementById('diffExpandAll');
+	if (_all && !_all.dataset.bound) {
+		_all.dataset.bound = '1';
+		_all.addEventListener('click', () => expandCollapseAll());
+	}
+	if (_diffToggleDelegated) {
+		reapplyExpanded(window._lastDiffKey);
+		syncExpandAll();
+		return;
+	}
+	_diffToggleDelegated = true;
+	document.addEventListener('click', (e) => {
+		const b =
+			e.target instanceof Element
+				? e.target.closest(
+						'[data-diff-expand],[data-diff-expand-rest],[data-diff-collapse]',
+					)
+				: null;
+		if (!b || !document.getElementById('diffWrap')?.contains(b)) return;
+		e.stopPropagation();
+		if (b.dataset.diffExpand) expandMoreButton(b);
+		else if (b.dataset.diffExpandRest) expandRestButton(b);
+		else if (b.dataset.diffCollapse) collapseBackButton(b);
 	});
+	// conflict jump lives in the diff head (outside #diffWrap) — bound
+	// above on every render, since re-renders replace the node. the
+	// delegation below is the only truly once-only work here.
+	// delegation is attached above, so remembered expansions can replay now.
+	reapplyExpanded(window._lastDiffKey);
+	syncExpandAll();
 }
 
 export function openMergeModal(repo, pr, bugId) {
+	// act on fresh paint: the decision may have formed on a stale view
+	ensureFreshView();
 	const railDel =
 		document.getElementById('deleteBranchRail')?.checked || false;
 	const railAuto = document.getElementById('autoMergeRail')?.checked || false;
@@ -2056,7 +2480,7 @@ export function openMergeModal(repo, pr, bugId) {
 		_scmForHeader,
 	);
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div><pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre><label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="pr-detail__merge-check"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="pr-detail__merge-actions"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div>${_scmForHeader === 'github' ? `<pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre>` : ''}<label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="pr-detail__merge-check"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="pr-detail__merge-actions"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
 	const _modalEl = document.getElementById('modal');
 	_modalEl.classList.add('is-drawer');
 	_modalEl.classList.add('open');
@@ -2098,7 +2522,7 @@ export function openMergeModal(repo, pr, bugId) {
 			const suffix =
 				(deleteBranch ? ' --delete-branch' : '') +
 				(auto ? ' --auto' : '');
-			stepEl.innerHTML = `<span class="pr-detail__merge-status-icon"><span class="spinner pr__spinner"></span></span><div class="pr__flex-fill"><div class="pr-detail__merge-status-title">${auto ? 'Queueing auto-merge...' : 'Merging...'}</div><div class="mono pr-detail__merge-status-cmd">gh pr merge ${pr} --squash${suffix}</div><div class="shimmer-bar pr__spaced-block"></div></div>`;
+			stepEl.innerHTML = `<span class="pr-detail__merge-status-icon"><span class="spinner pr__spinner"></span></span><div class="pr__flex-fill"><div class="pr-detail__merge-status-title">${auto ? 'Queueing auto-merge…' : 'Merging…'}</div>${_scmForHeader === 'github' ? `<div class="mono pr-detail__merge-status-cmd">gh pr merge ${pr} --squash${suffix}</div>` : ''}<div class="shimmer-bar pr__spaced-block"></div></div>`;
 		}
 		try {
 			const r = await fetch('/api/merge', {
@@ -2158,7 +2582,7 @@ export function openMergeModal(repo, pr, bugId) {
 						await renderPR();
 						updateChrome();
 					}, 600);
-					btn.innerHTML = ansiToHtml('Queued ✓');
+					btn.innerHTML = icon('check') + ' Queued';
 					return;
 				}
 				if (j.alreadyMerged)
@@ -2184,7 +2608,7 @@ export function openMergeModal(repo, pr, bugId) {
 				const chk = document.getElementById('check-merge');
 				if (chk) {
 					chk.classList.add('done');
-					chk.innerHTML = ansiToHtml('✓');
+					chk.innerHTML = icon('check');
 				}
 				try {
 					prunePrFromOverview(repo, pr);
@@ -2283,6 +2707,7 @@ export function openMergeModal(repo, pr, bugId) {
 	};
 }
 export function openDeployModal(repo) {
+	ensureFreshView();
 	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
 	const cmd =
 		rInfo?.deployInfo?.sshCmd ||
@@ -2412,7 +2837,7 @@ export function openDeployModal(repo) {
 			return false;
 		};
 		const showDeploySuccess = (reload = true) => {
-			btn.innerHTML = `Deployed ✓`;
+			btn.innerHTML = icon('check') + ' Deployed';
 			try {
 				if (
 					S.view === 'pr' &&
@@ -2422,12 +2847,12 @@ export function openDeployModal(repo) {
 					markDeployed(repo, S.selectedPR);
 			} catch {}
 			openDrawer(
-				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">✓</span> Deployed ✓</div>` +
+				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">${icon('check')}</span> Deployed</div>` +
 					ansiToHtml(all),
 				{ log: true },
 			);
 			const closeBtn2 = document.getElementById('railClose');
-			if (closeBtn2 && closeBtn2.textContent !== 'Closed ✓') {
+			if (closeBtn2 && closeBtn2.textContent !== 'Closed') {
 				closeBtn2.disabled = false;
 				closeBtn2.textContent = 'Close now';
 				closeBtn2.classList.remove('is-blocked');
@@ -2455,7 +2880,7 @@ export function openDeployModal(repo) {
 					const note = document.getElementById('deployShaNote');
 					if (note)
 						note.textContent =
-							(preDeploySha ? preDeploySha + ' ✓ · ' : '') +
+							(preDeploySha ? preDeploySha + ' · ' : '') +
 							'deployed just now';
 				} catch {}
 				(async () => {
@@ -2637,9 +3062,10 @@ export function openDeployModal(repo) {
 }
 export function openCloseModal(bugId, repo) {
 	if (!bugId) {
-		alert('No linked bug id on this PR — cannot close.');
+		showToast('No linked bug id on this PR — cannot close.', 3500);
 		return;
 	}
+	ensureFreshView();
 	const _bugSrcClose = (() => {
 		const id = String(bugId || '');
 		if (id.startsWith('grom-')) return 'grom';
@@ -2713,15 +3139,15 @@ export function openCloseModal(bugId, repo) {
 				updateChrome();
 			} catch {}
 			openDrawer(
-				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">✓</span> Closed ✓</div>` +
+				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">${icon('check')}</span> Closed</div>` +
 					ansiToHtml(JSON.stringify(j, null, 2)),
 				{ log: true },
 			);
-			btn.innerHTML = `Closed ✓`;
+			btn.innerHTML = icon('check') + ' Closed';
 			const railBtn = document.getElementById('railClose');
 			if (railBtn) {
 				railBtn.disabled = true;
-				railBtn.textContent = 'Closed ✓';
+				railBtn.innerHTML = icon('check') + ' Closed';
 				railBtn.classList.remove('is-ready');
 				railBtn.classList.add('is-blocked');
 			}
@@ -2748,6 +3174,9 @@ export function openCloseModal(bugId, repo) {
 }
 
 export function openPrActionModal(repo, prNum, action, bugId) {
+	// any state-changing modal opens on fresh paint, not just close: the
+	// decision may have formed on a stale view while S.overview kept moving
+	ensureFreshView();
 	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
 	const scm = rInfo?.scm || 'github';
 	const closeLabel = scm === 'bitbucket' ? 'Decline' : 'Close';
@@ -2769,7 +3198,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 	const box = document.getElementById('modalBox');
 	const linkedRow =
 		action === 'close'
-			? `<label class="modal-check${bugId ? '' : ' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId ? '' : 'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId ? '' : 'disabled'}><option value="dismissed">Dismiss (won't fix)</option><option value="resolved">Resolve (fixed)</option></select>`
+			? `<label class="modal-check${bugId ? '' : ' is-dim'}"><input type="checkbox" id="prActionCloseIssue" ${bugId ? '' : 'disabled'}> Also close linked issue · ${bugId ? esc(bugId) : 'none on this PR'} → </label><select id="prActionCloseState" class="config-input pr-action-state" ${bugId ? '' : 'disabled'}><option value="resolved" selected>Resolve (fixed)</option><option value="dismissed">Dismiss (won't fix)</option></select>`
 			: '';
 	const branchRow =
 		action === 'close'
@@ -2948,7 +3377,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 					closeResultSummaryHtml(j.closeResult),
 				{ log: true },
 			);
-			btn.innerHTML = ansiToHtml('Done ✓');
+			btn.innerHTML = icon('check') + ' Done';
 			try {
 				if (action === 'close') {
 					prunePrFromOverview(repo, prNum);

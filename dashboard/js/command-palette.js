@@ -10,9 +10,18 @@ import { THEME_KEY, applyTheme, resolveTheme } from './theme.js';
 import { PALETTE_KEY, applyPalette, resolvePalette } from './palette.js';
 import { markConfigDirty, renderConfigSection } from './config.js';
 import {
+	openShortcutOverlay,
+	bugShortcutRows,
+	prShortcutRows,
+} from './queue.js';
+import {
 	getSources,
 	pushMRU,
 	highlightMatch,
+	expandListCap,
+	isListExpanded,
+	isFocusQuery,
+	resetListCap,
 } from './command-palette-search.js';
 
 let open = false;
@@ -20,6 +29,7 @@ let query = '';
 let flat = [];
 let activeIdx = 0;
 let prevFocus = null;
+let pendingQuery = null;
 
 function ensureUi() {
 	if (!S.configData || typeof S.configData !== 'object') S.configData = {};
@@ -44,7 +54,7 @@ function setTheme(v) {
 	const ui = ensureUi();
 	ui.theme = v;
 	try {
-		localStorage.setItem(THEME_KEY, 'system');
+		localStorage.setItem(THEME_KEY, v);
 	} catch {}
 	applyTheme(resolveTheme());
 	markConfigDirty();
@@ -148,7 +158,7 @@ function getStaticCommands() {
 		{
 			id: 'go-queue',
 			title: 'Go to Queue',
-			hint: 'G',
+			hint: '',
 			run: () => {
 				S.view = 'queue';
 				pushUrl();
@@ -158,7 +168,7 @@ function getStaticCommands() {
 		{
 			id: 'go-prs',
 			title: 'Go to PRs',
-			hint: 'G',
+			hint: '',
 			run: () => {
 				S.view = 'prs';
 				pushUrl();
@@ -168,7 +178,7 @@ function getStaticCommands() {
 		{
 			id: 'go-repos',
 			title: 'Go to Repos',
-			hint: 'G',
+			hint: '',
 			run: () => {
 				S.view = 'repos';
 				pushUrl();
@@ -178,7 +188,7 @@ function getStaticCommands() {
 		{
 			id: 'go-tasks',
 			title: 'Go to Tasks',
-			hint: 'G',
+			hint: '',
 			run: () => {
 				S.view = 'tasks';
 				pushUrl();
@@ -188,49 +198,49 @@ function getStaticCommands() {
 		{
 			id: 'go-config-appearance',
 			title: 'Go to Config → Appearance',
-			hint: 'G',
+			hint: '',
 			run: () => goConfig('appearance'),
 		},
 		{
 			id: 'go-config-discovery',
 			title: 'Go to Config → Discovery',
-			hint: 'G',
+			hint: '',
 			run: () => goConfig('discovery'),
 		},
 		{
 			id: 'go-config-automation',
 			title: 'Go to Config → Automation',
-			hint: 'G',
+			hint: '',
 			run: () => goConfig('automation'),
 		},
 		{
 			id: 'go-config-scanning',
 			title: 'Go to Config → Scanning',
-			hint: 'G',
+			hint: '',
 			run: () => goConfig('scanning'),
 		},
 		{
 			id: 'go-config-notifications',
 			title: 'Go to Config → Notifications',
-			hint: 'G',
+			hint: '',
 			run: () => goConfig('notifications'),
 		},
 		{
 			id: 'go-config-network',
 			title: 'Go to Config → Network',
-			hint: 'G',
+			hint: '',
 			run: () => goConfig('network'),
 		},
 		{
 			id: 'go-config-repos',
 			title: 'Go to Config → Repos',
-			hint: 'G',
+			hint: '',
 			run: () => goConfig('repos'),
 		},
 		{
 			id: 'grom-next',
 			title: 'Open next bug',
-			hint: '↵',
+			hint: '',
 			run: () => {
 				const b = topBug();
 				if (b) goBug(b);
@@ -245,14 +255,14 @@ function getStaticCommands() {
 		{
 			id: 'refresh',
 			title: 'Refresh now',
-			hint: 'R',
+			hint: '',
 			run: async () => {
 				await load();
 				showToast('Refreshed');
 			},
 		},
-		{ id: 'new-pr', title: 'New PR…', hint: 'N', run: openNewPR },
-		{ id: 'new-issue', title: 'New issue…', hint: 'N', run: openNewIssue },
+		{ id: 'new-pr', title: 'New PR…', hint: '', run: openNewPR },
+		{ id: 'new-issue', title: 'New issue…', hint: '', run: openNewIssue },
 		{
 			id: 'focus-clear',
 			title: 'Clear repo focus',
@@ -262,58 +272,147 @@ function getStaticCommands() {
 		{
 			id: 'theme-dark',
 			title: 'Set theme: Dark',
-			hint: 'T',
+			hint: '',
 			run: () => setTheme('dark'),
 		},
 		{
 			id: 'theme-light',
 			title: 'Set theme: Light',
-			hint: 'T',
+			hint: '',
 			run: () => setTheme('light'),
 		},
 		{
 			id: 'theme-system',
 			title: 'Set theme: Follow system',
-			hint: 'T',
+			hint: '',
 			run: () => setTheme('system'),
 		},
 		{
 			id: 'palette-classic',
 			title: 'Set priority palette: Classic',
-			hint: 'P',
+			hint: '',
 			run: () => setPalette('classic'),
 		},
 		{
 			id: 'palette-violet',
 			title: 'Set priority palette: Violet',
-			hint: 'P',
+			hint: '',
 			run: () => setPalette('violet'),
 		},
 		{
 			id: 'palette-ocean',
 			title: 'Set priority palette: Ocean',
-			hint: 'P',
+			hint: '',
 			run: () => setPalette('ocean'),
 		},
 		{
 			id: 'palette-ember',
 			title: 'Set priority palette: Ember',
-			hint: 'P',
+			hint: '',
 			run: () => setPalette('ember'),
 		},
 		{
 			id: 'palette-follow',
 			title: 'Priority palette: Follow config',
-			hint: 'P',
+			hint: '',
 			run: followPalette,
 		},
 		{
 			id: 'toggle-navstats',
 			title: 'Toggle queue stats strip',
 			hint: '',
-			run: toggleNavStats,
+			run: () => toggleNavStats(),
 		},
+		...getViewCommands(),
 	];
+}
+
+// Context-aware entries for the focused view: the same actions as the
+// single-key shortcuts, so the palette (⌘K, always visible in the
+// topbar) is the discoverable path. Listed only while their button
+// exists and is enabled; run() re-guards in case state changed.
+function getViewCommands() {
+	const out = [];
+	const live = (id) => {
+		const el = document.getElementById(id);
+		return el && !el.disabled ? el : null;
+	};
+	if (S.view === 'bug') {
+		out.push(
+			{
+				id: 'bug-autofix',
+				title: 'Autofix this bug',
+				sub: 'This bug',
+				hint: 'A',
+				run: () => {
+					const btn = live('autoFixBtn');
+					if (btn) btn.click();
+					else showToast('Autofix is not available right now');
+				},
+			},
+			{
+				id: 'bug-close',
+				title: 'Close this bug',
+				sub: 'This bug',
+				hint: 'C',
+				run: () => {
+					const btn = live('bugClosePrimary');
+					if (btn) btn.click();
+					else showToast('Close is not available right now');
+				},
+			},
+			{
+				id: 'bug-shortcuts',
+				title: 'Show bug keyboard shortcuts',
+				sub: 'This bug',
+				hint: '?',
+				run: () => openShortcutOverlay(bugShortcutRows()),
+			},
+		);
+	}
+	if (S.view === 'pr') {
+		out.push(
+			{
+				id: 'pr-merge',
+				title: 'Merge this PR',
+				sub: 'This PR',
+				hint: 'M',
+				run: () => {
+					const btn = live('mergeBtn2');
+					if (btn) btn.click();
+					else showToast('Merge is not available right now');
+				},
+			},
+			{
+				id: 'pr-close',
+				title: 'Close this PR',
+				sub: 'This PR',
+				hint: 'C',
+				run: () => {
+					const btn = live('closeBtnTop');
+					if (btn) btn.click();
+					else showToast('Close is not available right now');
+				},
+			},
+			{
+				id: 'pr-shortcuts',
+				title: 'Show PR keyboard shortcuts',
+				sub: 'This PR',
+				hint: '?',
+				run: () => openShortcutOverlay(prShortcutRows()),
+			},
+		);
+	}
+	return out.filter((c) => {
+		// shortcut entries always list (they explain themselves); action
+		// entries only list while their button is live and enabled
+		if (c.id.endsWith('-shortcuts')) return true;
+		if (c.id.startsWith('bug-'))
+			return !!live(
+				c.id === 'bug-autofix' ? 'autoFixBtn' : 'bugClosePrimary',
+			);
+		return !!live(c.id === 'pr-merge' ? 'mergeBtn2' : 'closeBtnTop');
+	});
 }
 
 function runs() {
@@ -322,10 +421,19 @@ function runs() {
 
 function rowHtml(e, pos) {
 	const sel = pos === activeIdx ? ' is-selected' : '';
+	const ql = String(query || '');
+	// ids live in the sub (gh-12, repo#n) — when the title has no hit,
+	// highlight the sub instead so the user sees *why* this row matched
+	const titleHit = !ql || e.title.toLowerCase().includes(ql.toLowerCase());
+	const subHtml = titleHit
+		? esc(e.sub || '')
+		: highlightMatch(e.sub || '', query);
 	return (
-		'<button role="option" id="cmd-item-' +
+		'<button role="option" tabindex="-1" id="cmd-item-' +
 		pos +
 		'" aria-selected="' +
+		(pos === activeIdx) +
+		'" aria-current="' +
 		(pos === activeIdx) +
 		'" data-cmd-pos="' +
 		pos +
@@ -335,7 +443,7 @@ function rowHtml(e, pos) {
 		highlightMatch(e.title, query) +
 		'</span>' +
 		(e.sub
-			? '<span class="cmd-palette__item-sub">' + esc(e.sub) + '</span>'
+			? '<span class="cmd-palette__item-sub">' + subHtml + '</span>'
 			: '') +
 		(e.hint
 			? '<span class="cmd-palette__item-hint">' + esc(e.hint) + '</span>'
@@ -350,8 +458,12 @@ function renderList() {
 	if (!list) return;
 	flat = [];
 	let h = '';
+	let capped = false;
+	let reposCapped = false;
+	let loadingAny = false;
 	for (const g of getSources(query, getStaticCommands(), runs())) {
 		if (g.loading && !g.items.length) {
+			loadingAny = true;
 			h +=
 				'<div class="cmd-palette__group-label">' +
 				esc(g.label) +
@@ -359,16 +471,53 @@ function renderList() {
 			continue;
 		}
 		if (!g.items.length) continue;
-		h += '<div class="cmd-palette__group-label">' + esc(g.label) + '</div>';
+		if ((g.total || 0) > g.items.length) capped = true;
+		if (g.key === 'repos' && (g.total || 0) > g.items.length)
+			reposCapped = true;
+		const count =
+			g.total > 0
+				? ' (' +
+					(g.total > g.items.length
+						? g.items.length + ' of ' + g.total
+						: g.total) +
+					')'
+				: '';
+		h +=
+			'<div class="cmd-palette__group-label">' +
+			esc(g.label) +
+			esc(count) +
+			'</div>';
 		for (const e of g.items) {
 			h += rowHtml(e, flat.length);
 			flat.push(e);
 		}
 	}
-	if (!flat.length) h += '<div class="cmd-palette__empty">No results</div>';
+	if (!flat.length)
+		h +=
+			'<div class="cmd-palette__empty">No results — try a bug id, owner/repo, or command</div>';
+	// legend footer: the focus keyword is undiscoverable otherwise, and the
+	// teacher row can itself be capped out — say it here when Repos overflows
+	h +=
+		'<div class="cmd-palette__more">Arrows navigate · Enter selects · Esc closes' +
+		(capped
+			? ' · type to narrow or Shift+Enter for more'
+			: isListExpanded()
+				? ' · expanded, Shift+Enter for more'
+				: '') +
+		(reposCapped && !isFocusQuery(query)
+			? ' · "f <name>" focuses a repo'
+			: '') +
+		'</div>';
 	list.innerHTML = h;
 	if (activeIdx >= flat.length) activeIdx = Math.max(flat.length - 1, 0);
 	updateSelection();
+	// announce result counts — the group labels and footer are plain divs
+	// no screen reader would otherwise read
+	const status = document.getElementById('cmdPaletteStatus');
+	if (status)
+		status.textContent = loadingAny
+			? 'Loading results…'
+			: flat.length + ' result' + (flat.length === 1 ? '' : 's');
 	if (input)
 		input.setAttribute(
 			'aria-activedescendant',
@@ -383,6 +532,7 @@ function updateSelection() {
 		const on = Number(el.dataset.cmdPos) === activeIdx;
 		el.classList.toggle('is-selected', on);
 		el.setAttribute('aria-selected', on ? 'true' : 'false');
+		el.setAttribute('aria-current', on ? 'true' : 'false');
 	});
 	const active = list.querySelector('[data-cmd-pos="' + activeIdx + '"]');
 	if (active && active.scrollIntoView) {
@@ -399,17 +549,25 @@ function updateSelection() {
 }
 
 function runEntry(e) {
-	if (!e) return;
+	if (!e) {
+		showToast('No results — try a bug id, owner/repo, or command');
+		return;
+	}
+	// stash the query before closePalette wipes it: a failed run reopens
+	// the palette with the query intact instead of forcing a retype
+	const saved = query;
 	pushMRU(e.id);
 	closePalette();
+	const fail = (err) => {
+		showToast(err && err.message ? err.message : String(err));
+		pendingQuery = saved;
+		openPalette();
+	};
 	try {
 		const r = e.run();
-		if (r && typeof r.catch === 'function')
-			r.catch((err) =>
-				showToast(err && err.message ? err.message : String(err)),
-			);
+		if (r && typeof r.catch === 'function') r.catch(fail);
 	} catch (err) {
-		showToast(err && err.message ? err.message : String(err));
+		fail(err);
 	}
 }
 
@@ -433,6 +591,13 @@ function onInputKey(e) {
 		updateSelection();
 	} else if (e.key === 'Enter') {
 		e.preventDefault();
+		// Shift+Enter pages the per-group cap up instead of running — the
+		// expand path for capped groups (footer owns the affordance)
+		if (e.shiftKey) {
+			expandListCap();
+			renderList();
+			return;
+		}
 		runEntry(flat[activeIdx] || flat[0]);
 	} else if (e.key === 'Escape') {
 		e.preventDefault();
@@ -481,12 +646,14 @@ function ensureDom() {
 		'<div class="cmd-palette__card" role="dialog" aria-modal="true" aria-label="Command palette">' +
 		'<input id="cmdPaletteInput" class="cmd-palette__input" type="text" placeholder="Type a command or search…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdPaletteList" aria-label="Command palette">' +
 		'<div id="cmdPaletteList" class="cmd-palette__list" role="listbox" aria-label="Results"></div>' +
+		'<div id="cmdPaletteStatus" class="cmd-palette__status" role="status" aria-live="polite"></div>' +
 		'</div>';
 	document.body.appendChild(root);
 	const input = root.querySelector('#cmdPaletteInput');
 	input.addEventListener('input', () => {
 		query = input.value;
 		activeIdx = 0;
+		resetListCap();
 		renderList();
 	});
 	input.addEventListener('keydown', onInputKey);
@@ -523,13 +690,15 @@ export function openPalette() {
 		prevFocus = null;
 	}
 	open = true;
-	query = '';
+	query = pendingQuery !== null ? pendingQuery : '';
+	pendingQuery = null;
 	activeIdx = 0;
+	resetListCap();
 	root.classList.add('is-open');
 	renderList();
 	const input = document.getElementById('cmdPaletteInput');
 	if (input) {
-		input.value = '';
+		input.value = query;
 		try {
 			input.focus();
 		} catch {}
@@ -596,11 +765,6 @@ if (cmdBtn) {
 		cmdBtn.title = mac
 			? 'Command palette (\u2318K)'
 			: 'Command palette (Ctrl+K)';
-		cmdBtn.setAttribute(
-			'aria-label',
-			mac
-				? 'Open command palette (Cmd+K)'
-				: 'Open command palette (Ctrl+K)',
-		);
+		cmdBtn.setAttribute('aria-label', 'Command palette');
 	} catch {}
 }

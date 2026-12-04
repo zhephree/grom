@@ -55,7 +55,8 @@ export function openDrawer(html, opts = {}) {
 	modal.classList.add('is-drawer');
 	modal.classList.add('open');
 	requestAnimationFrame(() => {
-		if (inner.classList.contains('is-log')) inner.scrollTop = inner.scrollHeight;
+		if (inner.classList.contains('is-log'))
+			inner.scrollTop = inner.scrollHeight;
 	});
 	return ctx;
 }
@@ -93,7 +94,9 @@ export function isCreateFormDirty() {
 }
 
 export function modalHeaderHtml(title, provider) {
-	const pill = provider ? `<span class="modal-provider-pill">${esc(provider)}</span>` : '';
+	const pill = provider
+		? `<span class="modal-provider-pill">${esc(provider)}</span>`
+		: '';
 	if (!pill) return `<h3 class="modal-title">${esc(title)}</h3>`;
 	return `<div class="modal-header-row"><h3 class="modal-title">${esc(title)}</h3>${pill}</div>`;
 }

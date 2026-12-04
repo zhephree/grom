@@ -5,6 +5,9 @@ let _ro = null;
 let _saveIntersect = false;
 let _bugIntersect = false;
 let _observed = new Set();
+// last written lift values — updateDock runs every scroll frame, so skip
+// redundant writes (see updateDock).
+let _lastDock = { task: -1, toast: -1, pad: -1 };
 
 function _els() {
 	return {
@@ -37,6 +40,15 @@ export function updateDock() {
 	}
 	const toastLift = barH ? barH + 12 : 0;
 	const bottomPad = taskLift ? taskLift + 32 : 32;
+	// same values every scroll frame — skip the writes so no style
+	// invalidation (and no padding transition) runs while scrolling.
+	if (
+		taskLift === _lastDock.task &&
+		toastLift === _lastDock.toast &&
+		bottomPad === _lastDock.pad
+	)
+		return;
+	_lastDock = { task: taskLift, toast: toastLift, pad: bottomPad };
 	try {
 		document.documentElement.style.setProperty(
 			'--task-lift',

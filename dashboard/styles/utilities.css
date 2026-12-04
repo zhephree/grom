@@ -49,6 +49,8 @@
 	}
 	.config-rail {
 		width: auto;
+		min-width: 0;
+		max-width: 100%;
 		position: static;
 		flex-direction: row;
 		align-items: center;
@@ -88,6 +90,10 @@
 	}
 	.right-rail {
 		width: auto;
+		/* row mode pins align-self:flex-start for the sticky rail — in a
+		   column that shrinks the rail to content width and strands it left
+		   with a dead void beside it. stretch fills the column instead. */
+		align-self: stretch;
 		position: static;
 		max-height: none;
 		overflow: visible;

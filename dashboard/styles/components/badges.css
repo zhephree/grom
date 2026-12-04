@@ -225,9 +225,9 @@
 	text-overflow: ellipsis;
 }
 .badge.st-open {
-	background: var(--gray-50);
+	background: var(--surface-raised-background);
 	border: 1px solid var(--border-default);
-	color: var(--text-muted);
+	color: var(--text-secondary);
 	white-space: nowrap;
 }
 
@@ -239,6 +239,14 @@
 }
 .badge.st-in_progress.is-agent grom-rattle {
 	margin-right: 4px;
+}
+/* grom-73: the breathe glyphs come from a fallback font (Space Grotesk has
+   no braille) with taller metrics than the 14px status line box, so the
+   badge's ellipsis clip cut the top row of dots — the cycle read as two
+   bottom dots blinking. the pill text is fixed short copy, nothing to
+   ellipsize, so let the glyph breathe. */
+.badge.st-in_progress.is-agent {
+	overflow: visible;
 }
 
 .badge.st-blocked {
@@ -362,4 +370,12 @@
 	background: var(--nav-active-background);
 	color: var(--nav-active-text-color);
 	border-color: transparent;
+}
+/* touch: icon-only utility clears the 44px target like the other
+   topbar controls, without changing desktop density. */
+@media (pointer: coarse) {
+	.config-btn {
+		min-width: 44px;
+		min-height: 44px;
+	}
 }

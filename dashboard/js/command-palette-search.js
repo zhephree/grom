@@ -6,6 +6,42 @@ import { isPrSettled } from './overview-store.js';
 const RECENT_KEY = 'grom:cmdPaletteRecent';
 export const MAX_PER_GROUP = 8;
 
+// focus intent in one place: the `f <repo>` / `focus:<repo>` prefixes
+// declare it up front, fuzzy `focus` stays as the fallback. Every
+// consumer (repo gating, group reorder, footer disclosure) reads this,
+// so a new spelling can't fix one path and miss the others.
+export function isFocusQuery(q) {
+	const ql = String(q || '').toLowerCase();
+	return (
+		ql.includes('focus') || ql.startsWith('f ') || ql.startsWith('focus:')
+	);
+}
+
+// show-all override for Shift+Enter: the cap is a module knob, not a const
+// lookup, so the palette can lift it per-render without threading params
+// through every builder. Shift+Enter pages it up (8 → 50 → 100 →
+// everything); repeated presses keep working, reset on input or reopen.
+let listCap = MAX_PER_GROUP;
+const CAP_STEPS = [MAX_PER_GROUP, 50, 100, Infinity];
+let capStep = 0;
+export function setListCap(n) {
+	listCap = Number(n) > 0 ? Number(n) : MAX_PER_GROUP;
+	capStep = CAP_STEPS.indexOf(listCap);
+	if (capStep < 0) capStep = CAP_STEPS.length - 1;
+}
+export function expandListCap() {
+	if (capStep < CAP_STEPS.length - 1) capStep++;
+	listCap = CAP_STEPS[capStep];
+	return listCap;
+}
+export function isListExpanded() {
+	return capStep > 0;
+}
+export function resetListCap() {
+	capStep = 0;
+	listCap = CAP_STEPS[0];
+}
+
 let mruMem = [];
 
 export function scoreMatch(q, target) {
@@ -64,13 +100,13 @@ export function rankCommands(commands, q, mru) {
 		if (base < 0) continue;
 		let s = base;
 		if (mru.has(c.id)) s += 15;
-		out.push({ ...c, kind: 'cmd', sub: '', score: s });
+		out.push({ ...c, kind: 'cmd', sub: c.sub || '', score: s });
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	// empty query is the discovery view — show every command so theme/palette
-	// toggles aren't cut off by the per-group cap; filtered queries stay capped
-	if (!String(q || '').trim()) return out;
-	return out.slice(0, MAX_PER_GROUP);
+	// discovery view stays scannable: same cap as filtered queries, with
+	// MRU-boosted commands floating to the top of the slice
+	const total = out.length;
+	return { items: out.slice(0, listCap), total };
 }
 
 export function buildBugEntries(q, mru, goBug) {
@@ -99,7 +135,7 @@ export function buildBugEntries(q, mru, goBug) {
 		});
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	return out.slice(0, MAX_PER_GROUP);
+	return { items: out.slice(0, listCap), total: out.length };
 }
 
 export function buildPrEntries(q, mru, goPr) {
@@ -130,34 +166,57 @@ export function buildPrEntries(q, mru, goPr) {
 		}
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	return out.slice(0, MAX_PER_GROUP);
+	return { items: out.slice(0, listCap), total: out.length };
 }
 
 export function buildRepoEntries(q, mru, goRepo, focusRepo) {
 	if (!S.overview || !Array.isArray(S.overview.repos)) return null;
 	const out = [];
 	const seen = new Set();
+	// the Focus variant only lists when the query asks for it — otherwise
+	// every repo would render twice and double arrow travel. `f <repo>`
+	// and `focus:<repo>` declare focus intent up front (no recall of the
+	// magic word, no collision with bug titles containing "focus"); fuzzy
+	// `focus` stays as the fallback
+	const qLower = String(q || '').toLowerCase();
+	const wantsFocus = isFocusQuery(q);
+	let focusMode = false;
+	let focusQuery = q;
+	if (qLower.startsWith('f ') || qLower.startsWith('focus:')) {
+		focusMode = true;
+		const cut = String(q).search(/[\s:]/);
+		focusQuery = cut === -1 ? '' : String(q).slice(cut + 1);
+	}
+	const focused = (repo) =>
+		S.globalRepo && repo === S.globalRepo ? '● focused · ' : '';
 	for (const r of S.overview.repos) {
 		if (!r || !r.repo || seen.has(r.repo)) continue;
 		seen.add(r.repo);
-		const goId = 'go-repo-' + r.repo;
-		if (scoreMatch(q, r.repo) >= 0) {
-			let s = scoreMatch(q, r.repo);
-			if (mru.has(goId)) s += 15;
-			if (S.globalRepo && r.repo === S.globalRepo) s += 100;
-			out.push({
-				id: goId,
-				kind: 'repo',
-				title: r.repo,
-				sub: 'Open repo',
-				hint: '',
-				score: s,
-				run: () => goRepo(r.repo),
-			});
+		// explicit mode lists focus rows only — the intent is unambiguous,
+		// so the go-row duplicate buys nothing
+		if (!focusMode) {
+			const goId = 'go-repo-' + r.repo;
+			if (scoreMatch(q, r.repo) >= 0) {
+				let s = scoreMatch(q, r.repo);
+				if (mru.has(goId)) s += 15;
+				if (S.globalRepo && r.repo === S.globalRepo) s += 100;
+				out.push({
+					id: goId,
+					kind: 'repo',
+					title: r.repo,
+					sub: focused(r.repo) + 'Open repo · "f <name>" focuses it',
+					hint: '',
+					score: s,
+					run: () => goRepo(r.repo),
+				});
+			}
 		}
 		const focusId = 'focus-' + r.repo;
-		if (scoreMatch(q, 'focus ' + r.repo) >= 0) {
-			let s = scoreMatch(q, 'focus ' + r.repo);
+		if (
+			wantsFocus &&
+			scoreMatch(focusMode ? focusQuery : q, 'focus ' + r.repo) >= 0
+		) {
+			let s = scoreMatch(focusMode ? focusQuery : q, 'focus ' + r.repo);
 			if (mru.has(focusId)) s += 15;
 			if (S.globalRepo && r.repo === S.globalRepo) s += 100;
 			out.push({
@@ -172,7 +231,7 @@ export function buildRepoEntries(q, mru, goRepo, focusRepo) {
 		}
 	}
 	out.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
-	return out.slice(0, MAX_PER_GROUP);
+	return { items: out.slice(0, listCap), total: out.length };
 }
 
 // v2 seam: future async sources (server search, lifecycle) plug in here.
@@ -181,27 +240,68 @@ export function getSources(q, commands, runs) {
 	const bugs = buildBugEntries(q, mru, runs.goBug);
 	const prs = buildPrEntries(q, mru, runs.goPr);
 	const repos = buildRepoEntries(q, mru, runs.goRepo, runs.focusRepo);
-	return [
+	const ranked = rankCommands(commands, q, mru);
+	const groups = [
 		{
 			key: 'commands',
 			label: 'Commands',
-			items: rankCommands(commands, q, mru),
+			items: ranked.items,
+			total: ranked.total,
 			loading: false,
 		},
 		{
 			key: 'bugs',
 			label: 'Bugs',
-			items: bugs || [],
+			items: bugs ? bugs.items : [],
+			total: bugs ? bugs.total : 0,
 			loading: bugs === null,
 		},
-		{ key: 'prs', label: 'PRs', items: prs || [], loading: prs === null },
+		{
+			key: 'prs',
+			label: 'PRs',
+			items: prs ? prs.items : [],
+			total: prs ? prs.total : 0,
+			loading: prs === null,
+		},
 		{
 			key: 'repos',
 			label: 'Repos',
-			items: repos || [],
+			items: repos ? repos.items : [],
+			total: repos ? repos.total : 0,
 			loading: repos === null,
 		},
 	];
+	// Recent: the MRU boost already re-sorts every group invisibly — surface
+	// the top 3 verbatim so repeat runs are one Enter instead of retyping.
+	// Resolves against visible items only; stale ids fall out silently.
+	const byId = new Map();
+	for (const g of groups) for (const e of g.items) byId.set(e.id, e);
+	const recent = [];
+	for (const id of mru) {
+		if (recent.length >= 3) break;
+		const e = byId.get(id);
+		if (e) recent.push(e);
+	}
+	if (recent.length)
+		groups.unshift({
+			key: 'recent',
+			label: 'Recent',
+			items: recent,
+			total: recent.length,
+			loading: false,
+		});
+	// a focus query is repo intent: pull Repos ahead of Bugs/PRs so the
+	// action isn't buried under entity matches (Recent keeps the top spot —
+	// it's at most 3 rows and may already hold the target)
+	if (isFocusQuery(q)) {
+		const ri = groups.findIndex((g) => g.key === 'repos');
+		if (ri > 0) {
+			const [reposGroup] = groups.splice(ri, 1);
+			const at = groups[0] && groups[0].key === 'recent' ? 1 : 0;
+			groups.splice(at, 0, reposGroup);
+		}
+	}
+	return groups;
 }
 
 export function highlightMatch(text, q) {
@@ -219,12 +319,40 @@ export function highlightMatch(text, q) {
 		);
 	let out = '';
 	let hi = 0;
+	const hits = [];
 	for (let ni = 0; ni < needle.length; ni++) {
 		const found = lower.indexOf(needle[ni], hi);
 		if (found === -1) break;
-		out += esc(raw.slice(hi, found)) + hl(raw[found]);
+		hits.push(found);
 		hi = found + 1;
 	}
-	out += esc(raw.slice(hi));
+	// longest contiguous run only — one calm mark instead of confetti.
+	// scattered single-char hits stay plain; the eye lands in one place.
+	let bs = -1;
+	let bl = 0;
+	let cs = -1;
+	let cl = 0;
+	let pl = -2;
+	for (const p of hits) {
+		if (p === pl + 1) {
+			if (cs === -1) cs = p;
+			cl++;
+		} else {
+			if (cl > bl) {
+				bs = cs;
+				bl = cl;
+			}
+			cs = p;
+			cl = 1;
+		}
+		pl = p;
+	}
+	if (cl > bl) {
+		bs = cs;
+		bl = cl;
+	}
+	if (bs === -1) return esc(raw);
+	out += esc(raw.slice(0, bs)) + hl(raw.slice(bs, bs + bl));
+	out += esc(raw.slice(bs + bl));
 	return out;
 }

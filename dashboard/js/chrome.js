@@ -6,6 +6,7 @@ import { isPrSettled } from './overview-store.js';
 import { renderHeaderSelector, topBug, setGlobalRepo } from './repo-focus.js';
 import { renderDiagnosticsBanner } from './diagnostics.js';
 import { updateRefreshRing } from './refresh-ring.js';
+import { updateContextMenu } from './context-menu.js';
 
 export function updateChrome() {
 	if (!S.overview) return;
@@ -90,28 +91,55 @@ export function updateChrome() {
 		})
 		.join('');
 	const prioLabel = `P1×${pCounts.P1} P2×${pCounts.P2} P3×${pCounts.P3}`;
-	document
-		.getElementById('stripPrioBar')
-		.setAttribute('aria-label', `${qScoped.length} bugs: ${prioLabel}`);
 	document.getElementById('stripPrioText').textContent = prioLabel;
 	document.getElementById('stripPrioText').title = prioLabel;
 	document.getElementById('stripCi').innerHTML =
 		`<span class="strip-ci-item strip-ci-item--pass" aria-hidden="true"><span class="ci-dot ci-dot--pass"></span>${ciCounts.pass}</span>` +
 		`<span class="strip-ci-item strip-ci-item--pending" aria-hidden="true"><span class="ci-dot ci-dot--pending"></span>${ciCounts.pending}</span>` +
 		`<span class="strip-ci-item strip-ci-item--fail" aria-hidden="true"><span class="ci-dot ci-dot--fail"></span>${ciCounts.fail}</span>`;
-	document
-		.getElementById('stripCi')
-		.setAttribute(
-			'aria-label',
-			`CI: ${ciCounts.pass} passing, ${ciCounts.pending} pending, ${ciCounts.fail} failing`,
-		);
+	const ciSr = document.getElementById('stripCiSr');
+	if (ciSr)
+		ciSr.textContent = `CI: ${ciCounts.pass} passing, ${ciCounts.pending} pending, ${ciCounts.fail} failing`;
 	const next = topBug();
+	const stripNext = document.getElementById('stripNext');
+	const thumbOpen = document.getElementById('thumbNextOpen');
+	// the thumb Open button gets the same announcement as the desktop strip
+	// (action-voiced); the teaser div itself is plain text for sighted users.
+	const nextLabel = next
+		? `${next.priority || 'P?'} ${next.title} in ${next.repo.split('/')[1]}`
+		: null;
+	if (stripNext) {
+		if (next) {
+			stripNext.setAttribute('aria-label', `Next up: ${nextLabel}`);
+		} else if (focused) {
+			stripNext.setAttribute(
+				'aria-label',
+				`No pending bugs in ${shortName}`,
+			);
+		} else {
+			stripNext.setAttribute('aria-label', 'No pending bugs');
+		}
+	}
 	const nextBody = document.getElementById('stripNextBody');
+	const thumbBody = document.getElementById('thumbNextBody');
+	let nextHtml = '';
+	let nextEmpty = '';
 	if (next) {
 		const shortRepo = next.repo.split('/')[1];
-		nextBody.innerHTML = `<span class="strip-next-prio">${esc(next.priority || 'P?')}</span><span class="strip-next-repo">${esc(shortRepo)}</span><span class="strip-next-title">${esc(next.title)}</span>`;
+		nextHtml = `<span class="strip-next-prio">${esc(next.priority || 'P?')}</span><span class="strip-next-repo">${esc(shortRepo)}</span><span class="strip-next-title">${esc(next.title)}</span>`;
 	} else if (focused) {
-		nextBody.innerHTML = `<span class="strip-next-empty">No pending bugs in ${esc(shortName)}</span><button class="btn btn--slim" id="clearFocusBtn">Clear focus</button>`;
+		nextEmpty = `<span class="strip-next-empty">No pending bugs in ${esc(shortName)}</span>`;
+	} else {
+		nextEmpty = `<span class="strip-next-empty">No pending bugs</span>`;
+	}
+	if (nextHtml) {
+		nextBody.innerHTML = nextHtml;
+		if (thumbBody) thumbBody.innerHTML = nextHtml;
+	} else if (focused) {
+		nextBody.innerHTML =
+			nextEmpty +
+			`<button class="btn btn--slim" id="clearFocusBtn">Clear focus</button>`;
+		if (thumbBody) thumbBody.innerHTML = nextEmpty;
 		document
 			.getElementById('clearFocusBtn')
 			?.addEventListener('click', (e) => {
@@ -119,13 +147,27 @@ export function updateChrome() {
 				setGlobalRepo(null);
 			});
 	} else {
-		nextBody.innerHTML = `<span class="strip-next-empty">No pending bugs</span>`;
+		nextBody.innerHTML = nextEmpty;
+		if (thumbBody) thumbBody.innerHTML = nextEmpty;
+	}
+	if (thumbOpen) thumbOpen.classList.toggle('is-hidden', !next);
+	if (thumbBody) thumbBody.classList.remove('is-hidden');
+	if (thumbOpen) {
+		if (nextLabel)
+			thumbOpen.setAttribute('aria-label', `Open next up: ${nextLabel}`);
+		else if (focused)
+			thumbOpen.setAttribute(
+				'aria-label',
+				`Open next up: no pending bugs in ${shortName}`,
+			);
+		else thumbOpen.setAttribute('aria-label', 'Open next up');
 	}
 	updateRefreshRing();
+	const p3n = S.overview.queue.filter((b) => b.priority === 'P3').length;
 	document.getElementById('footerLeft').textContent = focused
 		? `${qScoped.length} of ${S.overview.queue.length} bugs · focused on ${shortName}`
-		: S.overview.queue.filter((b) => b.priority === 'P3').length
-			? `6 more P3 — scroll or filter`
+		: p3n
+			? `${p3n} more P3 — scroll or filter`
 			: `${S.overview.queue.length} bugs — Detail is source of truth`;
 	// nav active
 	document.querySelectorAll('.nav-pill').forEach((el) => {
@@ -153,6 +195,48 @@ export function updateChrome() {
 			.getElementById('configBtn')
 			?.setAttribute('aria-current', 'page');
 	}
+	// mobile nav counts + fail badge stay live even though the mid-width
+	// hamburger is icon-only now (no per-view label to sync)
+	const mq = document.getElementById('mobileQueueCount');
+	if (mq) mq.textContent = String(qScoped.length);
+	const mr = document.getElementById('mobileReposCount');
+	if (mr) mr.textContent = String(S.overview.repos.length);
+	const mp = document.getElementById('mobilePrsCount');
+	if (mp) mp.textContent = totalPRs + ' open';
+	const mFail = document.getElementById('mobilePrsFailBadge');
+	if (mFail) {
+		if (ciCounts.fail > 0) {
+			mFail.textContent = '● ' + ciCounts.fail;
+			mFail.title =
+				ciCounts.fail +
+				' PR' +
+				(ciCounts.fail === 1 ? '' : 's') +
+				' with failing CI';
+			mFail.classList.add('is-visible');
+		} else {
+			mFail.classList.remove('is-visible');
+			mFail.title = '';
+		}
+	}
+	const viewToNav = {
+		queue: 'queue',
+		repos: 'repos',
+		repo: 'repos',
+		prs: 'prs',
+		pr: 'prs',
+		config: 'config',
+	};
+	const activeNav = viewToNav[S.view] || 'queue';
+	document
+		.querySelectorAll('#mobileNavMenu [data-mobile-nav]')
+		.forEach((el) => {
+			if (el.dataset.mobileNav === activeNav)
+				el.setAttribute('aria-current', 'true');
+			else el.removeAttribute('aria-current');
+		});
+	try {
+		updateContextMenu();
+	} catch {}
 	// show/hide chrome
 	const isQueue = S.view === 'queue';
 	const navStatsEverywhere = S.configData?.ui?.showNavStats !== false;
@@ -174,11 +258,144 @@ export function updateChrome() {
 	renderDiagnosticsBanner();
 }
 
-export function showToast(msg, ms = 2500) {
+export function showToast(msg, ms = 2500, actions = null) {
 	const el = document.getElementById('toast');
 	if (!el) return;
-	el.textContent = msg;
+	el.textContent = '';
+	const span = document.createElement('span');
+	span.textContent = msg;
+	el.appendChild(span);
+	const hasActions = Array.isArray(actions) && actions.length > 0;
+	// action toasts hold longer and wait while the user reads them: a
+	// 6s timer on a two-door failure toast punishes slow readers and
+	// keyboard users mid-tab.
+	if (hasActions && ms < 10000) ms = 10000;
+	const hide = () => el.classList.remove('is-visible');
+	const arm = (delay) => {
+		clearTimeout(el._t);
+		el._t = setTimeout(hide, delay);
+	};
+	if (hasActions) {
+		for (const a of actions) {
+			if (!a || !a.label) continue;
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.className = 'toast-action';
+			b.textContent = a.label;
+			b.addEventListener('click', () => {
+				clearTimeout(el._t);
+				hide();
+				try {
+					if (typeof a.onClick === 'function') a.onClick();
+				} catch {}
+			});
+			el.appendChild(b);
+		}
+		const hold = () => clearTimeout(el._t);
+		el.onmouseenter = hold;
+		el.onfocusin = hold;
+		el.onmouseleave = () => arm(2500);
+		el.onfocusout = () => arm(2500);
+	} else {
+		el.onmouseenter = null;
+		el.onfocusin = null;
+		el.onmouseleave = null;
+		el.onfocusout = null;
+	}
 	el.classList.add('is-visible');
-	clearTimeout(el._t);
-	el._t = setTimeout(() => el.classList.remove('is-visible'), ms);
+	arm(ms);
+}
+
+export function initMobileNav() {
+	const btn = document.getElementById('mobileNavBtn');
+	const menu = document.getElementById('mobileNavMenu');
+	const wrap = document.getElementById('mobileNavWrap');
+	if (!btn || !menu || !wrap) return;
+
+	function close(returnFocus) {
+		menu.classList.add('is-hidden');
+		menu.classList.remove('is-open');
+		btn.setAttribute('aria-expanded', 'false');
+		if (returnFocus) btn.focus();
+	}
+	function open(moveFocus) {
+		menu.classList.remove('is-hidden');
+		menu.classList.add('is-open');
+		btn.setAttribute('aria-expanded', 'true');
+		// APG menu-button: focus only moves into the menu on keyboard
+		// open (click detail === 0) — a mouse open leaves focus on the
+		// trigger so no focus ring appears for pointer users
+		if (!moveFocus) return;
+		const first =
+			menu.querySelector('[data-mobile-nav][aria-current="true"]') ||
+			menu.querySelector('[data-mobile-nav]');
+		try {
+			first?.focus();
+		} catch {}
+	}
+	btn.addEventListener('click', (e) => {
+		e.stopPropagation();
+		if (menu.classList.contains('is-hidden')) open(e.detail === 0);
+		else close();
+	});
+	menu.querySelectorAll('[data-mobile-nav]').forEach((el) => {
+		el.addEventListener('click', (e) => {
+			e.stopPropagation();
+			close();
+			const v = el.dataset.mobileNav;
+			if (v === 'queue') document.getElementById('navQueue')?.click();
+			else if (v === 'repos')
+				document.getElementById('navRepos')?.click();
+			else if (v === 'prs') document.getElementById('navPRs')?.click();
+			else if (v === 'config')
+				document.getElementById('configBtn')?.click();
+		});
+	});
+	document.addEventListener('click', (e) => {
+		if (!wrap.contains(e.target)) close();
+	});
+	document.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape' && !menu.classList.contains('is-hidden')) {
+			e.stopPropagation();
+			close(true);
+		}
+	});
+	menu.addEventListener('keydown', (e) => {
+		const items = [...menu.querySelectorAll('[data-mobile-nav]')];
+		const idx = items.indexOf(document.activeElement);
+		if (e.key === 'ArrowDown') {
+			e.preventDefault();
+			(items[idx + 1] || items[0])?.focus();
+		} else if (e.key === 'ArrowUp') {
+			e.preventDefault();
+			(items[idx - 1] || items[items.length - 1])?.focus();
+		} else if (e.key === 'Home') {
+			e.preventDefault();
+			items[0]?.focus();
+		} else if (e.key === 'End') {
+			e.preventDefault();
+			items[items.length - 1]?.focus();
+		}
+	});
+}
+
+// The topbar wraps its action cluster to its own line when one row can't
+// hold it, so its real height varies with viewport and counts. Every
+// sticky offset keys off --header-height — track the actual box or
+// sticky heads tuck under the taller header. The observer is held at
+// module scope: an unreferenced ResizeObserver can be GC'd before the
+// nav counts land and re-wrap the bar.
+let _headerRO = null;
+export function observeHeaderHeight() {
+	const topbar = document.querySelector('.topbar');
+	if (!topbar || typeof ResizeObserver === 'undefined') return;
+	const sync = () =>
+		document.documentElement.style.setProperty(
+			'--header-height',
+			`${topbar.offsetHeight}px`,
+		);
+	if (_headerRO) _headerRO.disconnect();
+	_headerRO = new ResizeObserver(sync);
+	_headerRO.observe(topbar);
+	sync();
 }

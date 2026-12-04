@@ -151,6 +151,8 @@
 	--task-lift: 0px;
 	--toast-lift: 0px;
 	--bottom-pad: 32px;
+	--ease-premium: 140ms ease;
+	--motion-fast: 120ms;
 
 	/* semantic — reference raw only */
 	--page-background: var(--white);
@@ -771,10 +773,10 @@
 :root[data-theme='dark'] .diff-line--del {
 	background: var(--diff-del-dark);
 }
-:root[data-theme='dark'] .diff-text--add {
+:root[data-theme='dark'] .diff-line--add .diff-text {
 	color: var(--green-200);
 }
-:root[data-theme='dark'] .diff-text--del {
+:root[data-theme='dark'] .diff-line--del .diff-text {
 	color: var(--red-200);
 }
 /* dark state rows — same precedence as light (autofix/draft/conflict win over selected) */
@@ -851,7 +853,6 @@
 :root[data-theme='dark'] .config__field-error,
 :root[data-theme='dark'] .strip-next-prio,
 :root[data-theme='dark'] .strip-ci-item--fail,
-:root[data-theme='dark'] .file-block.is-conflicted .file-glyph,
 :root[data-theme='dark'] .pr-detail__conflict-dot,
 :root[data-theme='dark'] .attach-thumb__remove:hover {
 	color: var(--red-400);

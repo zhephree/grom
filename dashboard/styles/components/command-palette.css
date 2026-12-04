@@ -89,9 +89,18 @@
 	cursor: pointer;
 }
 
-.cmd-palette__item:hover,
-.cmd-palette__item.is-selected {
+.cmd-palette__item:hover {
 	background: var(--surface-hover-background);
+}
+
+/* selected is unmistakable next to hover: stronger wash + a leading bar
+   in the focus-ring color, so keyboard position never hides under the mouse */
+.cmd-palette__item.is-selected {
+	background: var(--blue-50);
+}
+
+:root[data-theme='dark'] .cmd-palette__item.is-selected {
+	background: var(--selected-dark-background);
 }
 
 .cmd-palette__item-main {
@@ -118,7 +127,7 @@
 }
 
 .cmd-palette__hl {
-	background: transparent;
+	background: var(--banner-warn-background);
 	color: inherit;
 	font-weight: 700;
 }
@@ -128,6 +137,28 @@
 	padding: 10px 12px;
 	font-size: 13px;
 	color: var(--text-secondary);
+}
+
+/* capped-group hint — shows only when a group holds more than displayed */
+.cmd-palette__more {
+	padding: 8px 12px 10px;
+	margin-top: 4px;
+	border-top: 1px solid var(--border-default);
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+/* polite status announcements — same visually-hidden pattern as .sr-only,
+   heard by screen readers, never painted */
+.cmd-palette__status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

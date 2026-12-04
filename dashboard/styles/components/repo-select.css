@@ -1,0 +1,249 @@
+/* Desktop repo switcher — custom two-line dropdown replacing the native
+   select at ≥641px. Button stays single-line for topbar density; the menu
+   gives every repo a 13px name over an 11px detail line (bugs · PRs). */
+
+.repo-select-wrap {
+	position: relative;
+	display: none;
+}
+
+@media (min-width: 641px) {
+	.repo-select-wrap.is-ready {
+		display: inline-flex;
+	}
+}
+
+.repo-select-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 32px;
+	max-width: 260px;
+	padding: 4px 28px 4px 12px;
+	border: 1px solid var(--select-border-color);
+	border-color: color-mix(
+		in oklch,
+		var(--select-border-color) calc(100% - var(--select-border-mix)),
+		black
+	);
+	background-color: var(--white);
+	background-image:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236B7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+		linear-gradient(
+			to bottom,
+			var(--select-gradient-top),
+			var(--select-gradient-bottom)
+		);
+	background-repeat: no-repeat, no-repeat;
+	background-position:
+		right 8px center,
+		0 0;
+	background-size: 12px, auto;
+	background-clip: padding-box;
+	box-shadow: var(--select-shadow);
+	border-radius: var(--select-radius);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-secondary);
+	cursor: pointer;
+	white-space: nowrap;
+	transition:
+		transform 120ms ease,
+		box-shadow 120ms ease,
+		border-color 120ms ease;
+}
+
+.repo-select-btn:hover {
+	border-color: color-mix(
+		in oklch,
+		var(--select-border-color) calc(100% - var(--select-border-hover-mix)),
+		black
+	);
+	box-shadow: var(--select-shadow-hover);
+}
+
+.repo-select-btn:active {
+	transform: translateY(0.5px);
+	box-shadow: var(--select-shadow-active);
+}
+
+.repo-select-btn:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+	box-shadow: var(--select-shadow-focused);
+}
+
+.repo-select-btn.is-focused {
+	background-image:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23FFFFFF' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+		linear-gradient(
+			to bottom,
+			var(--select-focused-gradient-top),
+			var(--select-focused-gradient-bottom)
+		);
+	background-color: var(--black);
+	border-color: var(--black);
+	border-color: color-mix(
+		in oklch,
+		var(--black) calc(100% - var(--select-border-mix)),
+		black
+	);
+	color: var(--white);
+}
+
+.repo-select-btn__label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	min-width: 0;
+}
+
+/* menu-local repo filter — mirrors the repos-list repoFilter input */
+.repo-select-menu__filter {
+	padding: 8px 12px 4px;
+}
+
+.repo-select-menu__filter-input {
+	width: 100%;
+}
+
+/* filtered-out rows — the menuitem display rules (id-scoped flex) beat the
+   global .is-hidden utility, so the hide needs equal specificity */
+#repoSelectMenu [role='menuitem'].is-hidden,
+#repoMenu [role='menuitem'].is-hidden {
+	display: none;
+}
+
+.repo-select-wrap .dropdown {
+	left: 0;
+	right: auto;
+	min-width: 260px;
+	max-width: min(320px, calc(100vw - 32px));
+	max-height: min(60vh, 420px);
+	overflow-y: auto;
+}
+
+.repo-select-wrap .dropdown.is-hidden {
+	display: none;
+}
+
+#repoSelectMenu [role='menuitem'] {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 2px;
+	margin: 0;
+	width: 100%;
+	box-sizing: border-box;
+	border-radius: 0;
+	border-bottom: 1px solid var(--border-soft);
+	padding: 8px 12px;
+	min-height: 0;
+	text-align: left;
+	background: none;
+	border-left: none;
+	border-right: none;
+	border-top: none;
+	cursor: pointer;
+}
+
+#repoSelectMenu [role='menuitem']:last-child {
+	border-bottom: none;
+}
+
+#repoSelectMenu [role='menuitem']:hover {
+	background: var(--surface-hover-background);
+}
+
+#repoSelectMenu [role='menuitem']:focus-visible {
+	background: var(--blue-50);
+	outline: none;
+}
+
+:root[data-theme='dark'] #repoSelectMenu [role='menuitem']:focus-visible,
+:root[data-theme='dark'] #repoMenu [role='menuitem']:focus-visible {
+	background: var(--selected-dark-background);
+}
+
+#repoMenu [role='menuitem']:focus-visible {
+	background: var(--blue-50);
+	outline: none;
+}
+
+#repoSelectMenu [role='menuitem'][aria-current='true'] {
+	background: var(--surface-muted-background);
+}
+
+.repo-select-menu__name {
+	font-family: var(--font-sans);
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--text-primary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+#repoSelectMenu [role='menuitem'][aria-current='true'] .repo-select-menu__name {
+	font-weight: 700;
+}
+
+.repo-select-menu__detail {
+	font-family: var(--font-sans);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.repo-select-menu__fail {
+	color: var(--red-600);
+}
+
+:root[data-theme='dark'] .repo-select-btn {
+	background-image:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23FFFFFF' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+		linear-gradient(
+			to bottom,
+			var(--select-gradient-top),
+			var(--select-gradient-bottom)
+		);
+}
+
+:root[data-theme='dark'] .repo-select-menu__fail {
+	color: var(--red-400);
+}
+
+@media (max-width: 1023px) {
+	.repo-select-btn {
+		max-width: 200px;
+	}
+}
+
+@media (pointer: coarse) {
+	#repoSelectMenu [role='menuitem'] {
+		padding: 10px 12px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.repo-select-btn {
+		transition: none;
+		transform: none !important;
+	}
+}
+
+@media (forced-colors: active) {
+	.repo-select-btn {
+		border: 1px solid CanvasText;
+		box-shadow: none;
+	}
+	#repoSelectMenu [role='menuitem'] {
+		border-bottom: 1px solid CanvasText;
+	}
+}

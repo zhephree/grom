@@ -40,18 +40,21 @@ describe('nudge banner skips heads that are not on the remote', () => {
 });
 
 describe('create-PR modal warns on select and pushes from there', () => {
-	it('gates the banner on fetchOk + pushed and offers an inline push', () => {
+	it('gates the banner on fetchOk + pushed and offers a push in the action row', () => {
 		assert.match(SRC, /fetchOk: j\.fetchOk === true/);
 		assert.match(SRC, /data\.fetchOk && meta && meta\.pushed === false/);
-		assert.match(SRC, /data-push-branch="\$\{esc\(h\)\}"/);
-		assert.match(SRC, /data-push-branch\]/);
+		assert.match(SRC, /id="createPrPush"/);
+		assert.match(SRC, /pushBranchName/);
 	});
 
 	it('posts to the push endpoint, patches caches and binds once', () => {
 		assert.match(SRC, /\/api\/repos\/\$\{repo\}\/push/);
 		assert.match(SRC, /mark\(data\)/);
 		assert.match(SRC, /mark\(window\._branchesCache\?\.get\(repo\)\?\.data\)/);
-		assert.match(SRC, /warnBox\.dataset\.pushBound/);
+		assert.match(
+			SRC,
+			/getElementById\('createPrPush'\)\?\.addEventListener\('click'/,
+		);
 	});
 
 	it('only links server-supplied existingUrl for http(s) schemes', () => {

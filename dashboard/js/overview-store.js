@@ -566,6 +566,11 @@ export async function load(opts = {}) {
 	].includes(viewAtStart);
 	const hadOverview = !!S.overview;
 	const isAuto = !!opts.isAuto;
+	if (!hadOverview) {
+		try {
+			S._skeletonUntil = Date.now() + 400;
+		} catch {}
+	}
 	// Use cached S.overview only for the initial paint (no S.overview yet). On subsequent
 	// loads the in-memory S.overview may contain optimistic patches (e.g. bulk-merge
 	// removals or add-repo inserts) that haven't been written to S.overview.json yet.
@@ -594,6 +599,17 @@ export async function load(opts = {}) {
 	}
 	try {
 		const live = await fetchOverview(false);
+		// 400ms skeleton hold on first paint — hides cached→live flash.
+		if (!hadOverview) {
+			try {
+				const wait = Number(S._skeletonUntil || 0) - Date.now();
+				if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+			} catch {}
+			if (S.view !== viewAtStart) {
+				updateChrome();
+				return;
+			}
+		}
 		S.overview = live;
 		S.lastGeneratedAt = live.generatedAt;
 		resetRefreshClock();

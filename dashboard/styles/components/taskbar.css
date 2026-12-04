@@ -9,7 +9,8 @@
 	border: 1px solid var(--border-default);
 	border-radius: var(--card-border-radius);
 	box-shadow: 0 8px 28px var(--overlay-shadow);
-	z-index: 55;
+	/* float above page content but below topbar, thumb-bar, modals, menus, toasts */
+	z-index: 15;
 	display: none;
 	overflow: hidden;
 	transition:
@@ -94,7 +95,61 @@
 }
 
 .task-bar__row.is-done {
-	opacity: 0.62;
+	opacity: 1;
+}
+.task-bar__row.is-done .task-bar__type::after {
+	content: ' · done';
+	font-weight: 400;
+	color: var(--text-muted);
+}
+.task-bar__current,
+.task-bar__counts,
+.task-bar__time {
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+	color: var(--text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.task-bar__items {
+	margin-top: 4px;
+}
+.task-bar__items summary {
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-secondary);
+	cursor: pointer;
+}
+.task-bar__items-list {
+	margin-top: 6px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.task-bar__item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	overflow: hidden;
+}
+.task-bar__item .mono {
+	flex: 1;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.task-bar__item-status {
+	color: var(--text-muted);
+	white-space: nowrap;
+}
+.task-bar__item-err {
+	color: var(--red-600);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	flex: 2;
 }
 
 .task-bar__row-top {
@@ -214,4 +269,137 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
+}
+
+.tasks-stats {
+	display: flex;
+	gap: 12px;
+	margin: 12px 0;
+}
+.tasks-stat {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	min-width: 72px;
+	padding: 10px 12px;
+	background: var(--surface-raised-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-card);
+}
+.tasks-stat.is-failed {
+	background: var(--red-50);
+	border-color: var(--red-200);
+}
+.tasks-stat.is-failed .tasks-stat__num {
+	color: var(--red-600);
+}
+.tasks-stat.is-muted {
+	opacity: 0.85;
+}
+.tasks-stat__num {
+	font-size: 20px;
+	font-weight: 800;
+	line-height: 1;
+	color: var(--text-primary);
+	font-variant-numeric: tabular-nums;
+}
+.tasks-stat__label {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--text-muted);
+	margin-top: 2px;
+}
+.tasks-filters {
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--border-default);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	background: var(--surface-muted-background);
+}
+.tasks-filter-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+}
+.tasks-filter__search {
+	flex: 1 1 200px;
+	min-width: 160px;
+}
+.tasks-filter__pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.tasks-filter__pills .pill {
+	cursor: pointer;
+	user-select: none;
+	border: 1px solid transparent;
+}
+.tasks-filter__pills .pill--muted {
+	background: var(--surface-background);
+	border-color: var(--border-default);
+	color: var(--text-muted);
+}
+.tasks-filter__pills .pill--active {
+	background: var(--text-primary);
+	color: var(--surface-background);
+	border-color: var(--text-primary);
+}
+.tasks-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 32px 16px;
+	gap: 8px;
+	text-align: center;
+}
+.tasks-empty__icon {
+	width: 40px;
+	height: 40px;
+	display: grid;
+	place-items: center;
+	border-radius: var(--radius-pill);
+	background: var(--surface-raised-background);
+	border: 1px solid var(--border-default);
+	color: var(--text-muted);
+	font-size: 18px;
+}
+.tasks-empty__title {
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--text-primary);
+}
+/* washes + violet progress */
+.task-bar__row.is-running {
+	background: var(--blue-50);
+}
+.task-bar__row.is-failed {
+	background: var(--red-50);
+	border-left: 3px solid var(--red-600);
+	padding-left: 11px;
+}
+.task-bar__row.is-running .task-bar__fill.is-running {
+	background: var(--violet-600);
+}
+.task-bar__row.is-failed .task-bar__fill.is-failed {
+	background: var(--red-600);
+}
+.task-bar__row.is-done .task-bar__fill.is-done {
+	background: var(--gray-400);
+}
+:root[data-theme='dark'] .task-bar__row.is-running {
+	background: var(--selected-dark-background);
+}
+:root[data-theme='dark'] .task-bar__row.is-failed {
+	background: var(--diff-del-dark);
+}
+:root[data-theme='dark'] .tasks-stat.is-failed {
+	background: var(--diff-del-dark);
+	border-color: var(--red-800);
 }

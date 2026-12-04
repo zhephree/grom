@@ -59,7 +59,7 @@
 }
 .bug-detail__not-found {
 	background: var(--red-50);
-	border-radius: 8px;
+	border-radius: var(--radius-input);
 	border: 1px solid var(--red-200);
 	color: var(--banner-error-text-color);
 	padding: 12px;
@@ -75,11 +75,13 @@
 .bug-detail__repo-pill {
 	align-items: center;
 	background: var(--button-primary-background-color);
-	border-radius: 999px;
+	border: 0;
+	border-radius: var(--radius-pill);
 	color: var(--button-primary-text-color);
 	cursor: pointer;
 	display: flex;
 	flex-shrink: 0;
+	font: inherit;
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 600;
@@ -87,9 +89,13 @@
 	max-width: 100%;
 	padding: 6px 12px;
 }
+.bug-detail__repo-pill:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
 .bug-detail__repo-dot {
 	background: var(--button-primary-text-color);
-	border-radius: 999px;
+	border-radius: var(--radius-pill);
 	flex-shrink: 0;
 	height: 6px;
 	width: 6px;
@@ -174,6 +180,81 @@
 	gap: 8px;
 	padding: 8px 24px;
 }
+/* responsive contract: context (Back, View issue) left, actions right.
+   on narrow widths the actions drop as one unit instead of interleaving
+   with nav — row 1 orients, row 2 dispatches. */
+.toolbar-nav,
+.toolbar-actions {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
+}
+.toolbar-actions {
+	margin-left: auto;
+}
+/* narrow: one non-wrapping row, spread evenly. the groups flatten
+   (display: contents) so back shares the row instead of owning one
+   alone; every control takes an equal share. the toolbar View-issue
+   link hides — the description card head keeps the same link. */
+@media (max-width: 640px) {
+	.bug-detail__toolbar {
+		padding: 8px 16px;
+		flex-wrap: nowrap;
+		gap: 6px;
+	}
+	.toolbar-nav,
+	.toolbar-actions {
+		display: contents;
+	}
+	.bug-detail__toolbar-link {
+		display: none;
+	}
+	.toolbar-nav > .btn,
+	.toolbar-actions > .btn,
+	.toolbar-actions > .btn-group,
+	.toolbar-actions > .more-wrap {
+		flex: 1 1 0;
+		min-width: 0;
+	}
+	/* back stays a fixed 44px exit — it must not eat an equal share
+	   and scrunch the Close label. the id-qualified selector beats
+	   .toolbar-nav > .btn outright (0,3,0 over 0,2,0) so the floor
+	   holds no matter what else ties it. */
+	.toolbar-nav > .btn {
+		flex: none;
+	}
+	.toolbar-nav > .btn[id='backBtn'] {
+		min-width: 44px;
+	}
+	.bug-detail__toolbar .btn {
+		justify-content: center;
+		white-space: nowrap;
+		padding: 7px 8px;
+		font-size: 12px;
+		/* shares are fixed — long labels clip with an ellipsis instead of
+		   pushing the row past the viewport. the 12px narrow size keeps
+		   natural widths inside 360px viewports; the coarse-pointer
+		   44px floor still holds the touch target. */
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.toolbar-actions .btn-group,
+	.toolbar-actions .more-wrap {
+		display: flex;
+	}
+	.toolbar-actions .btn-group > .btn:first-child,
+	.toolbar-actions .more-wrap > .btn {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+	/* the split caret never shrinks — the text half absorbs it and the
+	   chevron stays a stable tap target. */
+	.toolbar-actions .btn--split-arrow {
+		flex: none;
+	}
+}
 .bug-detail__toolbar-link {
 	padding: 6px 12px;
 }
@@ -185,7 +266,7 @@
 }
 .bug-detail__evidence {
 	background: var(--surface-muted-background);
-	border-radius: 8px;
+	border-radius: var(--radius-input);
 	border: 1px solid var(--border-default);
 	margin-top: 12px;
 	padding: 10px 12px;
@@ -204,7 +285,7 @@
 }
 .bug-detail__evidence-body {
 	background: var(--surface-background);
-	border-radius: 6px;
+	border-radius: var(--radius-tag);
 	border: 1px solid var(--border-default);
 	font-family: JetBrains Mono;
 	font-size: 11px;
@@ -227,7 +308,7 @@
 .bug-detail__staged-banner {
 	align-items: center;
 	background: var(--amber-50);
-	border-radius: 8px;
+	border-radius: var(--radius-input);
 	border: 1px solid var(--amber-200);
 	display: flex;
 	flex-wrap: wrap;
@@ -250,7 +331,6 @@
 	padding: 5px 10px;
 }
 .bug-detail__layout {
-	align-items: flex-start;
 	background: var(--surface-muted-background);
 	box-sizing: border-box;
 	display: flex;
@@ -267,19 +347,19 @@
 }
 .bug-detail__card {
 	background: var(--surface-background);
-	border-radius: 12px;
+	border-radius: var(--radius-box);
 	border: 1px solid var(--border-default);
 	box-sizing: border-box;
 	max-width: 100%;
 	min-width: 0;
-	padding: 24px;
+	padding: 16px;
 }
 .bug-detail__card-head {
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	margin-bottom: 12px;
+	margin-bottom: 8px;
 	min-width: 0;
 }
 .bug-detail__card-title {
@@ -323,8 +403,10 @@
 	width: min(240px, 100%);
 }
 
-/* Phase 2 — rail stacks below the content column under the tablet gate. */
-@media (max-width: 640px) {
+/* rail stacks + un-sticks below the 980px system gate (utilities.css
+   also targets this, but this file loads later and wins ties — so the
+   gate has to live here too, not just at 640). */
+@media (max-width: 980px) {
 	.bug-detail__layout {
 		flex-direction: column;
 	}
@@ -358,20 +440,46 @@
 	flex-direction: column;
 	gap: 8px;
 }
+/* provenance group — file + introduced + linked issue stacked in one
+   property row instead of three. age is dropped (the header meta
+   already carries file · date · relative age). */
+.bug-detail__prov {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+.bug-detail__prov-row {
+	min-width: 0;
+}
+/* workflow status segmented control — statuses live with the Status
+   property; terminal close stays in the toolbar. checked look mirrors
+   the sort menuitemradio contract. */
+.seg-control {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.seg-control .btn[aria-pressed='true'] {
+	background: var(--surface-hover-background);
+	font-weight: 700;
+}
 .bug-detail__id-row {
 	align-items: center;
 	display: flex;
 	gap: 6px;
 }
 .bug-detail__copy-btn {
-	border-radius: 999px;
+	border-radius: var(--radius-pill);
 	border: 1px solid var(--border-default);
 	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
+	flex-shrink: 0;
 	font: inherit;
 	font-size: 10px;
 	padding: 2px 6px;
+	white-space: nowrap;
 }
 .bug-detail__empty-value {
 	color: var(--text-faint);
@@ -388,14 +496,15 @@
 .bug-detail__next-steps {
 	background: transparent;
 	border: none;
+	border-top: 1px solid var(--border-default);
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	padding: 0;
+	padding: 12px 0 0;
 }
 .bug-detail__pr-open-pill {
 	background: var(--green-50);
-	border-radius: 999px;
+	border-radius: var(--radius-pill);
 	border: 1px solid var(--green-200);
 	color: var(--green-600);
 	font-family: Space Grotesk;
@@ -415,11 +524,11 @@
 }
 .bug-detail__autofix-bar {
 	background: var(--surface-background);
-	border-radius: 12px;
+	border-radius: var(--radius-box);
 	border: 1px solid var(--border-default);
 	bottom: 24px;
 	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
-	margin: 16px 24px 32px;
+	margin: 16px 24px 24px;
 	overflow: hidden;
 	position: sticky;
 	z-index: 5;
@@ -435,7 +544,7 @@
 }
 .bug-detail__autofix-status {
 	color: var(--text-muted);
-	font-family: Space Grotesk;
+	font-family: JetBrains Mono;
 	font-size: 11px;
 }
 .bug-detail__autofix-spinner {
@@ -452,7 +561,7 @@
 .bug-detail__autofix-kill {
 	align-items: center;
 	background: var(--surface-background);
-	border-radius: 6px;
+	border-radius: var(--radius-tag);
 	border: 1px solid var(--red-200);
 	color: var(--red-600);
 	cursor: pointer;
@@ -460,15 +569,16 @@
 	display: none;
 	flex-shrink: 0;
 	font-size: 10px;
+	gap: 4px;
 	height: 20px;
 	justify-content: center;
 	line-height: 1;
-	width: 20px;
+	padding: 0 6px;
 }
 .bug-detail__autofix-toggle {
 	align-items: center;
 	background: var(--surface-background);
-	border-radius: 6px;
+	border-radius: var(--radius-tag);
 	border: 1px solid var(--border-default);
 	color: var(--text-muted);
 	cursor: pointer;
@@ -479,6 +589,22 @@
 	height: 20px;
 	justify-content: center;
 	width: 20px;
+}
+/* touch: copy/kill/collapse clear 44px without changing desktop
+   density — same coarse-pointer rule as the queue/PR bulk checks. */
+@media (pointer: coarse) {
+	.bug-detail__copy-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		min-width: 44px;
+	}
+	.bug-detail__autofix-kill,
+	.bug-detail__autofix-toggle {
+		min-height: 44px;
+		min-width: 44px;
+	}
 }
 .bug-detail__autofix-log {
 	display: none;
@@ -492,20 +618,31 @@
 	line-height: 16px;
 	padding: 14px 16px;
 }
+/* terminal bugs keep the bar as a docked head row — no idle nag */
+.bug-detail__autofix-bar.is-terminal #autoFix-body {
+	display: none;
+}
+/* stacked regime: the bar flows beneath the rail instead of
+   floating over facts mid-scroll (placed after the base sticky rule) */
+@media (max-width: 640px) {
+	.bug-detail__autofix-bar {
+		position: static;
+	}
+}
 .bug-detail__check-mark {
 	align-items: center;
 	background: var(--green-600);
-	border-radius: 999px;
+	border-radius: var(--radius-pill);
 	color: var(--white);
 	display: flex;
-	font-size: 9px;
+	font-size: 10px;
 	height: 12px;
 	justify-content: center;
 	width: 12px;
 }
 .bug-detail__no-pr-pill {
 	background: var(--amber-100);
-	border-radius: 999px;
+	border-radius: var(--radius-pill);
 	border: 1px solid var(--amber-200);
 	color: var(--banner-warn-text-color);
 	font-family: Space Grotesk;
@@ -531,7 +668,7 @@
 }
 .bug-detail__pr-fail-pill {
 	background: var(--red-50);
-	border-radius: 999px;
+	border-radius: var(--radius-pill);
 	border: 1px solid var(--red-200);
 	color: var(--red-600);
 	font-family: Space Grotesk;
@@ -592,11 +729,6 @@
 .af-btn {
 	padding: 6px 14px;
 }
-
-.bug-detail__toolbar .btn--promote {
-	font-size: 13px;
-	padding: 6px 14px;
-}
 .af-btn.is-busy {
 	opacity: 0.6;
 	cursor: not-allowed;
@@ -619,7 +751,7 @@
 .bug-timeline {
 	background: var(--surface-background);
 	border: 1px solid var(--border-default);
-	border-radius: var(--box-border-radius, 12px);
+	border-radius: var(--radius-box);
 	overflow: hidden;
 }
 .bug-timeline-head {
@@ -629,6 +761,9 @@
 	padding: 10px 14px;
 	cursor: pointer;
 	list-style: none;
+}
+.bug-timeline-head:hover {
+	background: var(--surface-muted-background);
 }
 .bug-timeline-head::-webkit-details-marker {
 	display: none;
@@ -651,8 +786,8 @@
 	margin-bottom: 8px;
 }
 .grom-card {
-	border: 1px solid var(--border, #333);
-	border-radius: 8px;
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-input);
 	padding: 8px 10px;
 }
 .grom-card__head {
@@ -686,7 +821,7 @@
 	text-decoration: none;
 	color: var(--text-muted);
 	border: 1px solid var(--border-default);
-	border-radius: 8px;
+	border-radius: var(--radius-input);
 	padding: 6px;
 	background: var(--surface-muted-background);
 }
@@ -694,7 +829,7 @@
 	width: 100%;
 	height: 80px;
 	object-fit: contain;
-	border-radius: 4px;
+	border-radius: var(--radius-small);
 	background: var(--surface-background);
 }
 .attach-gallery__name {
@@ -708,7 +843,7 @@
 .markdown img {
 	max-width: 100%;
 	height: auto;
-	border-radius: 6px;
+	border-radius: var(--radius-tag);
 	border: 1px solid var(--border-default);
 }
 

@@ -1,5 +1,7 @@
 // bug-detail.js — bug detail view (autofix, close/reopen) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
+import { skeletonFor } from './skeleton.js';
+import { icon } from './icons.js';
 import {
 	esc,
 	safeAttachmentUrl,
@@ -17,6 +19,9 @@ import {
 	statusBadge,
 	isTerminalStatus,
 	canonicalBugRef,
+	scmRepoUrl,
+	scmIssuesUrl,
+	getRepoScmHost,
 } from './utils.js';
 import {
 	fetchBugComments,
@@ -32,6 +37,9 @@ import {
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
+import { openShortcutOverlay, bugShortcutRows } from './queue.js';
+import { AUTOFIX_STOPPED } from './autofix.js';
+import { ensureFreshView } from './stale-banner.js';
 import {
 	load,
 	pruneBugFromOverview,
@@ -93,7 +101,7 @@ export function openEditGromModal(bug, repo) {
 			: [];
 	box.innerHTML =
 		`<div class="modal-pad create-issue-modal__form"><h3 class="modal-title">Edit ${esc(bug.id)} in ${esc(repo)}</h3>` +
-		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label" for="editIssueTitle">Title (required)</label><span class="meta" id="editIssueTitleCount">${esc(String((raw.title || bug.title || '').length))} / 240</span><button class="btn btn--slim" id="editIssueGenBtn">✨ Generate</button></div><input id="editIssueTitle" class="filter-input" value="${esc(raw.title || bug.title || '')}" maxlength="240">` +
+		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label" for="editIssueTitle">Title (required)</label><span class="meta" id="editIssueTitleCount">${esc(String((raw.title || bug.title || '').length))} / 240</span><button class="btn btn--slim" id="editIssueGenBtn">${icon('sparkles')} Generate</button></div><input id="editIssueTitle" class="filter-input" value="${esc(raw.title || bug.title || '')}" maxlength="240">` +
 		`<label class="filter-label" for="editIssueBody">Body (markdown, optional)</label><textarea id="editIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual">${esc(raw.body || bug.body || bug.summary || '')}</textarea><div class="attach-zone" id="editAttachZone"><div class="attach-drop" id="editAttachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="editAttachPickBtn">Attach images</button><input type="file" id="editAttachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="editAttachPreviews"></div><div class="attach-error meta" id="editAttachError"></div></div>` +
 		`<div class="edit-existing-attachments" id="editExistingAttachments"></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="editIssueLabels" class="filter-input" value="${esc(curLabels)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="editIssueLabelsSuggest"><span class="combo-list is-hidden" id="editIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="editIssuePriority" class="filter-select"><option value="">auto</option><option value="P1" ${curPriority === 'P1' ? 'selected' : ''}>P1</option><option value="P2" ${curPriority === 'P2' ? 'selected' : ''}>P2</option><option value="P3" ${curPriority === 'P3' ? 'selected' : ''}>P3</option><option value="none" ${curPriority === 'none' ? 'selected' : ''}>none</option></select></label></div>` +
@@ -145,7 +153,15 @@ export function openEditGromModal(bug, repo) {
 			existingWrap.innerHTML = '';
 			return;
 		}
-		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur.map((a) => { const u = safeAttachmentUrl(a.url); const img = u ? `<img src="${esc(u)}" alt="${esc(a.filename)}">` : ''; return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">✕</button></div>`; }).join('')}</div>`;
+		existingWrap.innerHTML = `<div class="filter-label">Existing attachments</div><div class="attach-previews">${cur
+			.map((a) => {
+				const u = safeAttachmentUrl(a.url);
+				const img = u
+					? `<img src="${esc(u)}" alt="${esc(a.filename)}">`
+					: '';
+				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(a.filename)}</span><button type="button" class="attach-thumb__remove" data-existing-rm="${esc(a.storedAs)}" aria-label="Remove ${esc(a.filename)}">${icon('x')}</button></div>`;
+			})
+			.join('')}</div>`;
 		existingWrap.querySelectorAll('[data-existing-rm]').forEach((btn) => {
 			btn.addEventListener('click', () => {
 				window._gromEditRemove.push(btn.dataset.existingRm);
@@ -174,8 +190,10 @@ export function openEditGromModal(bug, repo) {
 		attachPreviews.innerHTML = staged
 			.map((s) => {
 				const u = safeAttachmentUrl(s.url);
-				const img = u ? `<img src="${esc(u)}" alt="${esc(s.filename)}">` : '';
-				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">✕</button></div>`;
+				const img = u
+					? `<img src="${esc(u)}" alt="${esc(s.filename)}">`
+					: '';
+				return `<div class="attach-thumb">${img}<span class="attach-thumb__name">${esc(s.filename)}</span><button type="button" class="attach-thumb__remove" data-staged-rm="${esc(s.stagedId)}" aria-label="Remove ${esc(s.filename)}">${icon('x')}</button></div>`;
 			})
 			.join('');
 		attachPreviews.querySelectorAll('[data-staged-rm]').forEach((btn) => {
@@ -493,6 +511,7 @@ export function openEditGromModal(bug, repo) {
 }
 
 export function openBugCloseModal(bugId, repo, defaultState) {
+	ensureFreshView();
 	const ctx = window._bugCloseCtx || {};
 	const src =
 		ctx.source ||
@@ -618,7 +637,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 					closeResultSummaryHtml(j),
 				{ log: true },
 			);
-			btn.innerHTML = 'Done ✓';
+			btn.innerHTML = icon('check') + ' Done';
 			setTimeout(async () => {
 				closeDrawer({ clear: true });
 				const _mDone = document.getElementById('modal');
@@ -649,7 +668,9 @@ export function openBugReopenModal(bugId, repo) {
 			if (id.startsWith('gl-')) return 'gitlab';
 			if (id.startsWith('forgejo-')) return 'forgejo';
 			return 'detail';
-		} catch { return 'detail'; }
+		} catch {
+			return 'detail';
+		}
 	})();
 	const box = document.getElementById('modalBox');
 	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Reopen ${esc(bugId)}?`, `provider: ${_srcReopen}`)}<div class="pr-action-stack"><label class="field-col"><span class="field-label">Reason (optional — posted as a comment before reopen)</span><textarea id="bugReopenReason" class="config-input pr-action-text"></textarea></label><label class="modal-check"><input type="checkbox" id="bugReopenBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugReopenCancel">Cancel</button><button class="btn primary" id="bugReopenDo">Reopen</button></div></div>`;
@@ -718,7 +739,7 @@ export function openBugReopenModal(bugId, repo) {
 				),
 				{ log: true },
 			);
-			btn.innerHTML = 'Done ✓';
+			btn.innerHTML = icon('check') + ' Done';
 			setTimeout(async () => {
 				closeDrawer({ clear: true });
 				const _mDone2 = document.getElementById('modal');
@@ -739,7 +760,7 @@ export function openBugReopenModal(bugId, repo) {
 export async function renderBug() {
 	const bugId = S.selectedBugId;
 	const myGen = ++S.bugPollGen;
-	$app.innerHTML = `<div class="bug-detail__topbar"><button class="btn" id="backBtn">← Queue</button></div><div class="bug-detail__loading"><div class="card"><div class="card-b">Loading bug ${esc(bugId)}…</div></div></div>`;
+	$app.innerHTML = `<div class="bug-detail__topbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button></div>${skeletonFor('bug')}`;
 	document.getElementById('backBtn').addEventListener('click', () => {
 		S.view = 'queue';
 		pushUrl();
@@ -782,7 +803,7 @@ export async function renderBug() {
 	if (myGen !== S.bugPollGen || S.view !== 'bug' || S.selectedBugId !== bugId)
 		return;
 	if (!bug) {
-		$app.innerHTML = `<div class="bug-detail__topbar"><button class="btn" id="backBtn">← Queue</button></div><div class="bug-detail__not-found-wrap"><div class="bug-detail__not-found">Bug ${esc(bugId)} not found — it may have been closed or pruned.</div><div class="bug-detail__not-found-retry"><button class="btn" id="bugRetryBtn">Retry</button></div></div>`;
+		$app.innerHTML = `<div class="bug-detail__topbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button></div><div class="bug-detail__not-found-wrap"><div class="bug-detail__not-found">Bug ${esc(bugId)} not found — it may have been closed or pruned.</div><div class="bug-detail__not-found-retry"><button class="btn" id="bugRetryBtn">Retry</button></div></div>`;
 		document.getElementById('backBtn').addEventListener('click', () => {
 			S.view = 'queue';
 			pushUrl();
@@ -840,10 +861,10 @@ export async function renderBug() {
 		: '—';
 	const badgeHtml = badge(bug);
 	const introducedHtml = bug.introducedIn
-		? `${esc(bug.introducedIn.sha || '').slice(0, 7)} by ${esc(bug.introducedIn.author || '')}`
+		? `<span class="mono">${esc(bug.introducedIn.sha || '').slice(0, 7)}</span> by ${esc(bug.introducedIn.author || '')}`
 		: '';
 	let h = '';
-	h += `<div class="bug-detail__header"><div class="bug-detail__header-main"><div class="bug-detail__header-meta">${badgeHtml}${statusBadge(bug.status || bug.state || 'open', bug)}<span class="bug-detail__repo-pill" id="bugRepoBtn"><span class="bug-detail__repo-dot"></span><span class="bug-detail__repo-name">${esc(repoName)}</span></span><span class="bug-detail__file-meta">${esc(bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file')} · ${esc(age)} · ${esc(fmtAge(bug.createdAt))}</span></div><div class="bug-detail__title">${esc(bug.title || 'Bug')}</div><div class="bug-detail__header-meta"><span class="bug-detail__id" title="${esc(bug.id)}">${esc(bug.id)}</span>${introducedHtml ? `<span class="bug-detail__id-sep">·</span><span class="bug-detail__introduced">introduced ${introducedHtml}</span>` : ''}</div></div></div>`;
+	h += `<div class="bug-detail__header"><div class="bug-detail__header-main"><div class="bug-detail__header-meta">${badgeHtml}${statusBadge(bug.status || bug.state || 'open', bug)}<button type="button" class="bug-detail__repo-pill" id="bugRepoBtn" aria-label="Open repo ${esc(repoName)}"><span class="bug-detail__repo-dot" aria-hidden="true"></span><span class="bug-detail__repo-name">${esc(repoName)}</span></button><span class="bug-detail__file-meta">${esc(bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file')} · ${esc(age)} · ${esc(fmtAge(bug.createdAt))}</span></div><div class="bug-detail__title">${esc(bug.title || 'Bug')}</div><div class="bug-detail__header-meta"><span class="bug-detail__id" title="${esc(bug.id)}">${esc(canonicalBugRef(bug.id, repoName))}</span>${introducedHtml ? `<span class="bug-detail__id-sep">·</span><span class="bug-detail__introduced">introduced ${introducedHtml}</span>` : ''}</div></div></div>`;
 	const isScanBug =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const _isAutofixing = S.autofixRunning.has(bug.id);
@@ -856,27 +877,22 @@ export async function renderBug() {
 		(isScanBug
 			? ['fixed', 'dismissed', 'closed', 'resolved'].includes(_bugStatus)
 			: isTerminalStatus(_bugStatus));
+	const { scm: _bugScm, host: _bugHost } = getRepoScmHost(repoName);
 	const _autoFixBtnHtml = _isAutofixing
-		? `<button class="btn af-btn is-busy" id="autoFixBtn" disabled title="Autofix is running"><span class="spinner"></span> Autofixing…</button>`
-		: `<button class="btn af-btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR">Auto-fix</button>`;
-	let _lastCloseState = 'resolved';
-	try {
-		_lastCloseState =
-			localStorage.getItem('grom:bugCloseState') || 'resolved';
-	} catch {}
-	if (_lastCloseState !== 'resolved' && _lastCloseState !== 'dismissed')
-		_lastCloseState = 'resolved';
-	const _closeLabel =
-		_lastCloseState === 'dismissed' ? 'Dismissed' : 'Resolved';
+		? `<button class="btn primary af-btn is-busy" id="autoFixBtn" disabled title="Autofix is running"><span class="spinner"></span> Autofixing…</button>`
+		: `<button class="btn primary af-btn" id="autoFixBtn" title="Creates worktree if needed, then runs your configured agent to fix & open a PR (shortcut: a)">Autofix</button>`;
+	// terminal close lives in the toolbar with a fixed verb; workflow
+	// statuses live with the Status property in the rail (separate
+	// questions, separate controls — never one menu).
 	const _splitHtml = _isClosedBug
-		? `<button class="btn primary" id="bugReopenBtnTop" ${_isAutofixing ? 'disabled' : ''}>Reopen</button>`
-		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : ''}>Close · ${_closeLabel}</button><button class="btn btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="Status options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu">${isScanBug ? '' : `<button role="menuitem" data-status="in_progress">In Progress</button><button role="menuitem" data-status="blocked">Blocked</button><button role="menuitem" data-status="in_review">In Review</button><button role="menuitem" data-status="open">Open</button>`}<button role="menuitem" data-state="resolved">✓ Resolved — fixed</button><button role="menuitem" data-state="dismissed">⊘ Dismissed — won't fix</button></div></div>`;
+		? ''
+		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : 'title="Close this bug (shortcut: c)"'}>Close</button><button class="btn btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="Close options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu"><button role="menuitem" data-state="resolved">${icon('check')} Resolved — fixed</button><button role="menuitem" data-state="dismissed">${icon('circle-x')} Dismissed — won't fix</button></div></div>`;
 	const _scanCta = _isAutofixing
 		? isScanBug
-			? `<button class="btn primary btn--promote is-off" id="scanPromoteBtn" disabled>Promote to issue</button>`
+			? `<button class="btn is-off" id="scanPromoteBtn" aria-label="Promote to issue" disabled>Promote<span class="btn-long"> to issue</span></button>`
 			: ''
 		: isScanBug
-			? `<button class="btn primary btn--promote" id="scanPromoteBtn">Promote to issue</button>`
+			? `<button class="btn" id="scanPromoteBtn" aria-label="Promote to issue">Promote<span class="btn-long"> to issue</span></button>`
 			: '';
 	const _gromRaw = bug.raw || {};
 	const _gromPromoted = _gromRaw.promotedTo || bug.promotedTo;
@@ -895,13 +911,10 @@ export async function renderBug() {
 			: `<button role="menuitem" id="gromEditBtn">Edit</button>`;
 	const _moreItems = `${_gromEditHtml}${_gromPromoteHtml}`;
 	const _moreHtml = _moreItems
-		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn btn--caret" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Edit more actions">Edit</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
+		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn btn--caret" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">More</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
 		: '';
-	h += `<div class="bug-detail__toolbar"><button class="btn" id="backBtn">← Queue</button>${linkedShown[0]?.url ? `<a class="btn bug-detail__toolbar-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}<span class="bug-detail__toolbar-meta">${isScanBug ? `SCAN · ${esc(bug.category || '')} · ${esc(bug.confidence || '')} · fingerprint ${esc(String(bug.fingerprint || '').slice(7, 13))}` : linkedShown.length ? esc(linkedShown.length) + ' linked issue' + (linkedShown.length > 1 ? 's' : '') : 'No linked issue'}</span></div>`;
-	const renderedMd = linkifyFileRefs(
-		mdToHtml(bug.summary || ''),
-		repoName,
-	);
+	h += `<div class="bug-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button>${linkedShown[0]?.url ? `<a class="btn bug-detail__toolbar-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ↗</a>` : ''}</div><div class="toolbar-actions">${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}</div></div>`;
+	const renderedMd = linkifyFileRefs(mdToHtml(bug.summary || ''), repoName);
 	const isScanDetail =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const evidenceHtml =
@@ -936,22 +949,43 @@ export async function renderBug() {
 	}
 	const attachments = raw.attachments || bug.attachments || [];
 	const attachmentsHtml = attachments.length
-		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments.map((a) => { const u = safeAttachmentUrl(a.url); if (!u) return `<span class="attach-gallery__item"><span class="attach-gallery__name">${esc(a.filename)}</span></span>`; return `<a class="attach-gallery__item" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`; }).join('')}</div></div>`
+		? `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Attachments</span><span class="meta">${attachments.length} image${attachments.length === 1 ? '' : 's'}</span></div><div class="attach-gallery">${attachments
+				.map((a) => {
+					const u = safeAttachmentUrl(a.url);
+					if (!u)
+						return `<span class="attach-gallery__item"><span class="attach-gallery__name">${esc(a.filename)}</span></span>`;
+					return `<a class="attach-gallery__item" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(a.filename)}" loading="lazy"><span class="attach-gallery__name">${esc(a.filename)}</span></a>`;
+				})
+				.join('')}</div></div>`
 		: '';
 	if (attachmentsHtml) gromHtml += attachmentsHtml;
 	const gromBeforeTimeline = gromHtml
 		? `<div class="grom-stack">${gromHtml}</div>`
 		: '';
 	const lifecycleHtml = _isClosedBug
-		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div><div class="rail-step-ci">Reopen this bug without losing history</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
+		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
 		: '';
 	const labelsHtmlOut = labelsHtml(bug.labels);
 	const labelsRowHtml = labelsHtmlOut ? `<div class="bug-detail__property"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>` : '';
 	// grom-54: canonical reference (KEY-SRC-N or owner/repo#id) — what the
 	// copy button writes, so pasted refs are unambiguous
 	const canonRef = canonicalBugRef(bug.id, repoName);
-	h += `<div class="bug-detail-layout bug-detail__layout"><div class="bug-detail__main"><div class="bug-detail__card"><div class="bug-detail__card-head"><span class="bug-detail__card-title">Description</span>${linkedShown[0]?.url ? `<a class="bug-detail__card-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ↗</a>` : ''}</div><div class="markdown bug-detail__description">${renderedMd || '<span class="bug-detail__empty-description">No description yet</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div id="wt-out" class="stream bug-detail__worktree-out"></div></div><div class="bug-detail-rail bug-detail__rail"><div class="bug-detail__properties"><span class="bug-detail__section-label">Properties</span><div class="bug-detail__property"><span class="filter-label">ID</span><div class="bug-detail__id-row"><span class="pr__mono-text bug-id-trunc" title="${esc(canonRef)}">${esc(canonRef.length > 28 ? canonRef.slice(0, 16) + '…' + canonRef.slice(-6) : canonRef)}</span><button type="button" class="bug-detail__copy-btn" id="bugCopyBtn" aria-label="Copy bug reference">⧉</button></div></div><div class="bug-detail__property"><span class="filter-label">Status</span><span class="prop-labels">${statusBadge(bug.status || bug.state || 'open', bug)}</span></div>${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__property"><span class="filter-label">File</span>${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__property"><span class="filter-label">Introduced</span><span class="bug-detail__mono-muted">${introducedHtml}</span></div>` : ''}<div class="bug-detail__property"><span class="filter-label">Linked issue</span>${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div><div class="bug-detail__property"><span class="filter-label">Age</span><span class="pr__muted-text">${esc(age)} · ${fmtAge(bug.createdAt)}</span></div><div class="bug-detail__property"><span class="filter-label">Repo</span><a class="pr__link" href="https://github.com/${esc(repoName)}" target="_blank">${esc(repoName)} ↗</a></div>${labelsRowHtml}</div><div class="bug-detail__next-steps" id="nextStepsCard"><span class="bug-detail__section-label">Next steps</span>${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : `<div class="bug-detail__no-pr-note" title="Auto-fix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Auto-fix will open one.</div>`}${lifecycleHtml}</div></div></div>`;
-	h += `<div class="bug-detail__autofix-bar"><div class="bug-detail__autofix-head" id="autoFix-header"><span class="bug-detail__section-label">Autofix</span><span class="bug-detail__autofix-status" id="autoFix-status">idle</span><span class="bug-detail__autofix-spinner" id="autoFix-spinner"><span class="spinner pr__spinner--sm"></span></span><span class="bug-detail__autofix-step" id="autoFix-step"></span><span class="bug-detail__toolbar-meta" title="Worktree ~/.cache/grom/worktrees/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} — created on demand">agent: <span data-agent-cmd>opencode</span> · worktree on demand</span><button class="bug-detail__autofix-kill" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">⏹</button><button type="button" class="bug-detail__autofix-toggle" id="autoFix-toggle" aria-label="Collapse autofix log">−</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream bug-detail__autofix-log"></div><div class="bug-detail__autofix-idle" id="autoFix-idle">No run yet — press Auto-fix above to start.</div></div></div>`;
+	h += `<div class="bug-detail-layout bug-detail__layout"><div class="bug-detail__main"><div class="bug-detail__card"><div class="bug-detail__card-head"><span class="bug-detail__card-title">Description</span>${linkedShown[0]?.url ? `<a class="bug-detail__card-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ↗</a>` : ''}</div><div class="markdown bug-detail__description">${renderedMd || '<span class="bug-detail__empty-description">No description yet</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div id="wt-out" class="stream bug-detail__worktree-out"></div></div><div class="bug-detail-rail bug-detail__rail"><div class="bug-detail__properties"><span class="bug-detail__section-label">Properties</span><div class="bug-detail__property"><span class="filter-label">ID</span><div class="bug-detail__id-row"><span class="pr__mono-text bug-id-trunc" title="${esc(canonRef)}">${esc(canonRef.length > 28 ? '…' + canonRef.slice(-27) : canonRef)}</span><button type="button" class="bug-detail__copy-btn" id="bugCopyBtn" aria-label="Copy bug reference">${icon('copy')} Copy</button></div></div><div class="bug-detail__property"><span class="filter-label">Status</span><span class="prop-labels">${statusBadge(bug.status || bug.state || 'open', bug)}</span></div>${
+		isScanBug || _isClosedBug
+			? ''
+			: `<div class="bug-detail__property"><span class="filter-label">Workflow</span><div class="seg-control" role="group" aria-label="Workflow status">${[
+					['in_progress', 'In Progress'],
+					['blocked', 'Blocked'],
+					['in_review', 'In Review'],
+					['open', 'Open'],
+				]
+					.map(
+						([v, label]) =>
+							`<button type="button" class="btn btn--mini" data-rail-status="${v}" aria-pressed="${_bugStatus === v}">${label}</button>`,
+					)
+					.join('')}</div></div>`
+	}<div class="bug-detail__property"><span class="filter-label">Provenance</span><div class="bug-detail__prov">${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__prov-row">${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__prov-row"><span class="bug-detail__mono-muted">introduced ${introducedHtml}</span></div>` : ''}<div class="bug-detail__prov-row">${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ↗</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div></div></div><div class="bug-detail__property"><span class="filter-label">Repo</span><a class="pr__link" href="${esc(scmRepoUrl(repoName, _bugScm, _bugHost))}" target="_blank">${esc(repoName)} ↗</a></div>${labelsRowHtml}</div><div class="bug-detail__next-steps" id="nextStepsCard"><span class="bug-detail__section-label">Next steps</span>${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : _isClosedBug ? '' : `<div class="bug-detail__no-pr-note" title="Autofix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Autofix will open one.</div>`}${lifecycleHtml}</div></div></div>`;
+	h += `<div class="bug-detail__autofix-bar${_isClosedBug ? ' is-terminal' : ''}"><div class="bug-detail__autofix-head" id="autoFix-header"><span class="bug-detail__section-label">Autofix</span><span class="bug-detail__autofix-status" id="autoFix-status">idle</span><span class="bug-detail__autofix-spinner" id="autoFix-spinner"><span class="spinner pr__spinner--sm"></span></span><span class="bug-detail__autofix-step" id="autoFix-step"></span><span class="bug-detail__toolbar-meta" title="Worktree ${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} — created on demand">agent: <span data-agent-cmd>opencode</span> · …/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id.slice(0, 8))}</span><button class="bug-detail__autofix-kill" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">${icon('stop')} Stop</button><button type="button" class="bug-detail__autofix-toggle" id="autoFix-toggle" aria-label="Collapse Autofix log">${icon('chevron-up')}</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream bug-detail__autofix-log"></div><div class="bug-detail__autofix-idle" id="autoFix-idle">No run yet — press Autofix above to start.</div></div></div>`;
 	$app.innerHTML = h;
 	scheduleDockUpdate();
 	document
@@ -961,11 +995,44 @@ export async function renderBug() {
 				await navigator.clipboard.writeText(canonRef || '');
 				showToast('Copied ✓', 1500);
 			} catch {
-				prompt('Copy bug reference', canonRef || '');
+				// clipboard denied — drawer with selectable text, same
+				// modal-as-drawer as scan dismiss, never a native popup.
+				const box = document.getElementById('modalBox');
+				const _m = document.getElementById('modal');
+				box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Copy bug reference</h3><div class="mono modal-sub">Clipboard was denied — select and copy manually.</div><div class="mono modal-sub" id="bugCopyRef">${esc(canonRef || '')}</div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCopyCancel">Close</button><button class="btn primary" id="bugCopyRetry">Try again</button></div></div>`;
+				_m.classList.add('is-drawer');
+				_m.classList.add('open');
+				const done = (ok) => {
+					closeDrawer({ clear: true });
+					_m.classList.remove('is-drawer');
+					_m.classList.remove('open');
+					try {
+						document
+							.getElementById('bugCopyBtn')
+							?.focus({ preventScroll: true });
+					} catch {}
+					if (ok) showToast('Copied ✓', 1500);
+				};
+				document.getElementById('bugCopyCancel').onclick = () =>
+					done(false);
+				document.getElementById('bugCopyRetry').onclick = async () => {
+					try {
+						await navigator.clipboard.writeText(canonRef || '');
+						done(true);
+					} catch {
+						showToast('Copy failed — select the reference above');
+					}
+				};
 			}
 		});
-	// fill in which agent Auto-fix will run (per-repo > defaults > opencode)
-	(async () => {
+	// fill in which agent Autofix will run (per-repo > defaults > opencode)
+	// cached per repo for 60s — renderBug runs on every poll tick and the
+	// config rarely changes mid-triage (same pattern as branches).
+	if (
+		!window._agentCmdCache ||
+		window._agentCmdCache.repo !== repoName ||
+		Date.now() - window._agentCmdCache.ts > 60000
+	) {
 		try {
 			const r = await fetch('/api/config');
 			const j = await r.json();
@@ -974,14 +1041,27 @@ export async function renderBug() {
 				cfg.repos?.[repoName]?.agent ??
 				cfg.defaults?.agent ??
 				'opencode';
-			const cmd =
-				typeof raw === 'string'
-					? raw
-					: (raw && raw.command) || 'opencode';
-			const el = document.querySelector('[data-agent-cmd]');
-			if (el) el.textContent = cmd;
-		} catch {}
-	})();
+			window._agentCmdCache = {
+				repo: repoName,
+				cmd:
+					typeof raw === 'string'
+						? raw
+						: (raw && raw.command) || 'opencode',
+				ts: Date.now(),
+			};
+		} catch {
+			if (!window._agentCmdCache)
+				window._agentCmdCache = {
+					repo: repoName,
+					cmd: 'opencode',
+					ts: 0,
+				};
+		}
+	}
+	{
+		const el = document.querySelector('[data-agent-cmd]');
+		if (el) el.textContent = window._agentCmdCache?.cmd || 'opencode';
+	}
 	document.getElementById('backBtn').addEventListener('click', () => {
 		S.view = 'queue';
 		pushUrl();
@@ -1026,8 +1106,8 @@ export async function renderBug() {
 				await load();
 				renderBug();
 			} catch (e) {
-				alert('Promote failed: ' + e.message);
-				btn.textContent = 'Promote to issue';
+				showToast('Promote failed: ' + e.message);
+				btn.textContent = 'Retry promote';
 				btn.disabled = false;
 			}
 		});
@@ -1087,6 +1167,22 @@ export async function renderBug() {
 		menu.classList.toggle('is-hidden', !show);
 		menu.classList.toggle('is-open', show);
 		arrow.setAttribute('aria-expanded', show ? 'true' : 'false');
+		// flip against the viewport when right-aligned would stick out
+		// past its left edge (phone widths, wrap-row start) — the same
+		// cut the sort menus had inside .list-card. vertical second:
+		// a menu opened near the fold pins above the anchor instead.
+		// class only, no inline styles; the max-width cap bounds the
+		// right edge so the horizontal flip always has room to land.
+		if (show) {
+			menu.classList.toggle('is-above', false);
+			let r = menu.getBoundingClientRect();
+			menu.classList.toggle('is-flip', r.left < 4);
+			r = menu.getBoundingClientRect();
+			menu.classList.toggle(
+				'is-above',
+				r.bottom > window.innerHeight - 4 && r.top > r.height + 8,
+			);
+		}
 	};
 	document.addEventListener('click', window._bugMenuOutsideHandler);
 	const _closeArrow = document.getElementById('bugCloseArrow');
@@ -1109,38 +1205,35 @@ export async function renderBug() {
 			openBugCloseModal(bug.id, repoName, item.dataset.state);
 		});
 	});
-	_closeMenu?.querySelectorAll('[data-status]').forEach((item) => {
-		item.addEventListener('click', async () => {
-			_toggleBugMenuRef(false);
-			item.disabled = true;
+	// single workflow-status path for the rail segmented control (the
+	// close menu no longer carries statuses — terminal vs workflow are
+	// separate decisions).
+	async function applyWorkflowStatus(status, btn) {
+		if (btn) btn.disabled = true;
+		try {
+			const j = await updateBugStatus(repoName, bug.id, status);
+			if (j.warning) showToast(j.warning, 3500);
+			else showToast(`Status → ${status.replace(/_/g, ' ')}`, 2200);
 			try {
-				const j = await updateBugStatus(
-					repoName,
-					bug.id,
-					item.dataset.status,
-				);
-				if (j.warning) showToast(j.warning, 3500);
-				else
-					showToast(
-						`Status → ${item.dataset.status.replace(/_/g, ' ')}`,
-						2200,
-					);
-				try {
-					patchIssueInOverview(repoName, {
-						id: bug.id,
-						status: item.dataset.status,
-					});
-					bug.status = item.dataset.status;
-					if (bug.raw) bug.raw.status = item.dataset.status;
-					updateChrome();
-					renderBug();
-				} catch {}
-			} catch (e) {
-				showToast(e.message || 'status update failed', 3500);
-			} finally {
-				item.disabled = false;
-			}
-		});
+				patchIssueInOverview(repoName, {
+					id: bug.id,
+					status: status,
+				});
+				bug.status = status;
+				if (bug.raw) bug.raw.status = status;
+				updateChrome();
+				renderBug();
+			} catch {}
+		} catch (e) {
+			showToast(e.message || 'status update failed', 3500);
+		} finally {
+			if (btn) btn.disabled = false;
+		}
+	}
+	$app.querySelectorAll('[data-rail-status]').forEach((item) => {
+		item.addEventListener('click', () =>
+			applyWorkflowStatus(item.dataset.railStatus, item),
+		);
 	});
 	document
 		.getElementById('bugCloseGroup')
@@ -1171,6 +1264,19 @@ export async function renderBug() {
 		menu.classList.toggle('is-hidden', !show);
 		menu.classList.toggle('is-open', show);
 		btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+		// both axes, same class-only contract as the close menu: the one-row
+		// narrow toolbar can park this trigger mid-viewport, so left-edge
+		// stick-out is possible here too.
+		if (show) {
+			menu.classList.toggle('is-above', false);
+			let r = menu.getBoundingClientRect();
+			menu.classList.toggle('is-flip', r.left < 4);
+			r = menu.getBoundingClientRect();
+			menu.classList.toggle(
+				'is-above',
+				r.bottom > window.innerHeight - 4 && r.top > r.height + 8,
+			);
+		}
 	};
 	document.addEventListener('click', window._bugMoreOutsideHandler);
 	document.getElementById('bugMoreBtn')?.addEventListener('click', (e) => {
@@ -1194,11 +1300,43 @@ export async function renderBug() {
 			}
 		});
 	document
-		.getElementById('bugReopenBtnTop')
-		?.addEventListener('click', () => openBugReopenModal(bug.id, repoName));
-	document
 		.getElementById('bugReopenBtn')
 		?.addEventListener('click', () => openBugReopenModal(bug.id, repoName));
+	// single-key dispatch (a = Autofix, c = Close) with typing/modal guards.
+	// registered once — the handler reads live DOM, so re-renders never
+	// stale it, and element existence is the view guard (these ids only
+	// exist on the bug detail view).
+	if (!window._bugKeysInit) {
+		window._bugKeysInit = true;
+		window.addEventListener('keydown', (e) => {
+			if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented)
+				return;
+			const k = e.key.toLowerCase();
+			if (k !== 'a' && k !== 'c' && k !== '?') return;
+			const t = e.target;
+			if (
+				t &&
+				(t.tagName === 'INPUT' ||
+					t.tagName === 'TEXTAREA' ||
+					t.tagName === 'SELECT' ||
+					t.isContentEditable)
+			)
+				return;
+			const m = document.getElementById('modal');
+			if (m && m.classList.contains('open')) return;
+			if (k === '?') {
+				e.preventDefault();
+				openShortcutOverlay(bugShortcutRows());
+				return;
+			}
+			const btn = document.getElementById(
+				k === 'a' ? 'autoFixBtn' : 'bugClosePrimary',
+			);
+			if (!btn || btn.disabled) return;
+			e.preventDefault();
+			btn.click();
+		});
+	}
 	// conversation timeline — lazy, read-only, capped at 100 (mirrors PR timeline)
 	const _tl = document.getElementById('bugTimeline');
 	if (_tl) {
@@ -1228,7 +1366,7 @@ export async function renderBug() {
 						)
 						.join('') +
 					(out.more
-						? `<div class="empty-note">…and ${out.more} more — <a class="pr__more-link" href="https://github.com/${String(repoName).split('/').map(encodeURIComponent).join('/')}/issues" target="_blank">view all ↗</a></div>`
+						? `<div class="empty-note">…and ${out.more} more — <a class="pr__more-link" href="${esc(scmIssuesUrl(repoName, _bugScm, _bugHost))}" target="_blank">view all ↗</a></div>`
 						: '');
 			} catch (e) {
 				if (countEl) countEl.textContent = 'failed to load';
@@ -1255,16 +1393,32 @@ export async function renderBug() {
 				await load();
 				renderBug();
 			} catch (e) {
-				alert('Force PR failed: ' + e.message);
-				btn.textContent = 'Force PR';
+				showToast('Force PR failed: ' + e.message);
+				btn.textContent = 'Retry Force PR';
 				btn.disabled = false;
 			}
 		});
-	// auto-fix with animation
+	// Autofix with animation
 	let autoFixPoll = null;
 	window._autofixFinalMode = null;
 	window._bugAutoFixPoll = null;
 	window._bugAutoFixPollBugId = null;
+	// one painter for the rail status word — poll paths used to write their
+	// own lowercase copies ('done' vs 'Done'), splitting the surface voice.
+	// Canonical: Running / Idle / Done / Failed / Stopped.
+	function paintRailStatus(text) {
+		const canon = {
+			running: 'Running',
+			idle: 'Idle',
+			done: 'Done',
+			failed: 'Failed',
+			killed: 'Stopped',
+			stopped: 'Stopped',
+		};
+		const label = canon[String(text).toLowerCase()] || text;
+		const el = document.getElementById('autoFix-status');
+		if (el) el.textContent = label;
+	}
 	function setBugActionButtons(mode, opts = {}) {
 		// once we reach a terminal state (pr_opened / already_fixed) ignore stray 'running' updates until next autofix start
 		if (window._autofixFinalMode && mode === 'running') return;
@@ -1280,7 +1434,6 @@ export async function renderBug() {
 		const btn = document.getElementById('autoFixBtn');
 		const closePrimary = document.getElementById('bugClosePrimary');
 		const closeArrow = document.getElementById('bugCloseArrow');
-		const reopenTop = document.getElementById('bugReopenBtnTop');
 		const reopenRail = document.getElementById('bugReopenBtn');
 		const promote = document.getElementById('scanPromoteBtn');
 		const gromPromote = document.getElementById('gromPromoteBtn');
@@ -1288,7 +1441,6 @@ export async function renderBug() {
 		const worktree = document.getElementById('bugWorktreeBtn');
 		const hdrSpinner = document.getElementById('autoFix-spinner');
 		const hdrStep = document.getElementById('autoFix-step');
-		const hdrStatus = document.getElementById('autoFix-status');
 		// helper to set disabled+opacity
 		function setEl(el, disabled) {
 			if (!el) return;
@@ -1298,7 +1450,6 @@ export async function renderBug() {
 		const setClose = (disabled) => {
 			setEl(closePrimary, disabled);
 			setEl(closeArrow, disabled);
-			setEl(reopenTop, disabled);
 			setEl(reopenRail, disabled);
 		};
 		if (mode === 'running') {
@@ -1320,14 +1471,14 @@ export async function renderBug() {
 			setEl(gromEdit, true);
 			setEl(worktree, true);
 			if (hdrSpinner) hdrSpinner.classList.add('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'running';
+			paintRailStatus('Running');
 		} else if (mode === 'pr_opened') {
 			const k2 = document.getElementById('autoFixKill');
 			if (k2) k2.classList.remove('is-visible');
 			const n = opts.prNumber || '';
 			if (btn) {
 				btn.disabled = true;
-				btn.innerHTML = `PR #${n} opened ✓`;
+				btn.innerHTML = icon('check') + `PR #${n} opened`;
 				btn.classList.remove('is-busy', 'is-muted');
 				btn.classList.add('is-ok');
 				btn.title = 'PR opened — review it in the Next steps card';
@@ -1339,9 +1490,12 @@ export async function renderBug() {
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) {
 				hdrSpinner.classList.add('is-visible');
-				hdrSpinner.innerHTML = '<span class="bug-detail__check-mark">✓</span>';
+				hdrSpinner.innerHTML =
+					'<span class="bug-detail__check-mark">' +
+					icon('check') +
+					'</span>';
 			}
-			if (hdrStatus) hdrStatus.textContent = 'done';
+			paintRailStatus('Done');
 			if (hdrStep) {
 				hdrStep.textContent = `PR #${n} opened`;
 				hdrStep.classList.add('is-visible');
@@ -1351,7 +1505,7 @@ export async function renderBug() {
 			if (k2) k2.classList.remove('is-visible');
 			if (btn) {
 				btn.disabled = true;
-				btn.innerHTML = 'Already fixed ✓';
+				btn.innerHTML = icon('check') + 'Already fixed';
 				btn.classList.remove('is-busy', 'is-ok');
 				btn.classList.add('is-muted');
 				btn.title = 'Nothing to change — already fixed on main';
@@ -1362,7 +1516,7 @@ export async function renderBug() {
 			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'done';
+			paintRailStatus('Done');
 			if (hdrStep) {
 				hdrStep.textContent = 'Already fixed — no PR needed';
 				hdrStep.classList.add('is-visible');
@@ -1370,8 +1524,7 @@ export async function renderBug() {
 		} else if (mode === 'no_pr' || mode === 'failed' || mode === 'killed') {
 			if (btn) {
 				btn.disabled = false;
-				btn.innerHTML =
-					mode === 'failed' ? 'Retry auto-fix' : 'Auto-fix';
+				btn.innerHTML = mode === 'failed' ? 'Retry Autofix' : 'Autofix';
 				btn.classList.remove('is-busy', 'is-ok', 'is-muted');
 				btn.title =
 					mode === 'failed'
@@ -1386,13 +1539,19 @@ export async function renderBug() {
 			const k4 = document.getElementById('autoFixKill');
 			if (k4) k4.classList.remove('is-visible');
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'done';
+			paintRailStatus(
+				mode === 'failed'
+					? 'Failed'
+					: mode === 'killed'
+						? 'Stopped'
+						: 'Done',
+			);
 			if (hdrStep) {
 				hdrStep.textContent =
 					mode === 'failed'
 						? 'PR check failed'
 						: mode === 'killed'
-							? 'Killed'
+							? 'Stopped'
 							: 'Done — no PR opened';
 				hdrStep.classList.add('is-visible');
 			}
@@ -1402,7 +1561,7 @@ export async function renderBug() {
 			if (killHdr2) killHdr2.classList.remove('is-visible');
 			if (btn) {
 				btn.disabled = false;
-				btn.innerHTML = 'Auto-fix';
+				btn.innerHTML = 'Autofix';
 				btn.classList.remove('is-busy', 'is-ok', 'is-muted');
 				btn.title =
 					'Creates worktree if needed, then runs your configured agent to fix & open a PR';
@@ -1413,7 +1572,7 @@ export async function renderBug() {
 			setEl(gromEdit, false);
 			if (worktree) setEl(worktree, false);
 			if (hdrSpinner) hdrSpinner.classList.remove('is-visible');
-			if (hdrStatus) hdrStatus.textContent = 'idle';
+			paintRailStatus('Idle');
 			if (hdrStep) hdrStep.classList.remove('is-visible');
 		}
 	}
@@ -1421,7 +1580,6 @@ export async function renderBug() {
 		const spinner = document.getElementById('autoFix-spinner');
 		const step = document.getElementById('autoFix-step');
 		const idle = document.getElementById('autoFix-idle');
-		const status = document.getElementById('autoFix-status');
 		const out = document.getElementById('autoFix-out');
 		if (spinner) spinner.classList.toggle('is-visible', !!running);
 		if (step) step.classList.toggle('is-visible', !!running);
@@ -1435,7 +1593,7 @@ export async function renderBug() {
 						out.textContent.trim()
 					),
 			);
-		if (status) status.textContent = running ? 'running' : 'idle';
+		paintRailStatus(running ? 'Running' : 'Idle');
 		if (running) setBugActionButtons('running');
 		else setBugActionButtons('idle');
 	}
@@ -1573,7 +1731,7 @@ export async function renderBug() {
 						'detail bugs show',
 						'loading bug',
 					);
-					let step = 'agent is working…';
+					let step = 'Agent working…';
 					// pick the phase with the latest occurrence (greatest index), but only if it appears after the others
 					const maxIdx = Math.max(
 						idxOpening,
@@ -1628,7 +1786,6 @@ export async function renderBug() {
 					return;
 				}
 				if (!window._autoFixDoneAt) window._autoFixDoneAt = Date.now();
-				const statusEl = document.getElementById('autoFix-status');
 				const stepEl2 = document.getElementById('autoFix-step');
 				const spinnerEl2 = document.getElementById('autoFix-spinner');
 				const monitor = j.monitor || null;
@@ -1644,7 +1801,14 @@ export async function renderBug() {
 					if (!ns) return;
 					const safeReason = esc(reason);
 					const safeDetail = esc(detail || '');
-					ns.innerHTML = `<span class="bug-detail__section-label">Next steps</span><div class="repo__status-row"><span class="bug-detail__no-pr-pill">No PR opened</span></div><div class="bug-detail__no-pr-note">${safeReason}${safeDetail ? '<br><span class="bug-detail__fail-detail">' + safeDetail + '</span>' : ''}</div><div class="bug-detail__fail-note">${isAlreadyFixed ? 'already fixed on main — nothing to commit. Closing the finding may be the right next step.' : 'agent finished without pushing a branch.'} <button class="btn bug-detail__view-log-btn" onclick="document.getElementById('autoFix-out').scrollIntoView({behavior:'smooth'})">View log ↓</button></div>`;
+					ns.innerHTML = `<span class="bug-detail__section-label">Next steps</span><div class="repo__status-row"><span class="bug-detail__no-pr-pill">No PR opened</span></div><div class="bug-detail__no-pr-note">${safeReason}${safeDetail ? '<br><span class="bug-detail__fail-detail">' + safeDetail + '</span>' : ''}</div><div class="bug-detail__fail-note">${isAlreadyFixed ? 'already fixed on main — nothing to commit. Closing the finding may be the right next step.' : ''} <button type="button" class="btn bug-detail__view-log-btn" id="bugLogBtn">View log ${icon('arrow-down')}</button></div>`;
+					ns.querySelector('#bugLogBtn')?.addEventListener(
+						'click',
+						() =>
+							document
+								.getElementById('autoFix-out')
+								?.scrollIntoView({ behavior: 'smooth' }),
+					);
 				};
 				const renderLookupFailed = (err) => {
 					const ns = document.getElementById('nextStepsCard');
@@ -1676,7 +1840,7 @@ export async function renderBug() {
 				} catch {}
 				if (prNow2) {
 					if (isStaleBug()) return;
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent =
 							'PR #' + prNow2.number + ' opened';
@@ -1684,7 +1848,9 @@ export async function renderBug() {
 					}
 					if (spinnerEl2) {
 						spinnerEl2.innerHTML =
-							'<span class="bug-detail__check-mark">✓</span>';
+							'<span class="bug-detail__check-mark">' +
+							icon('check') +
+							'</span>';
 						spinnerEl2.classList.add('is-visible');
 					}
 					const ns2 = document.getElementById('nextStepsCard');
@@ -1714,7 +1880,7 @@ export async function renderBug() {
 					monitor.status === 'handed-off' &&
 					monitor.prFound
 				) {
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent =
 							'PR #' + monitor.prFound + ' opened';
@@ -1722,7 +1888,9 @@ export async function renderBug() {
 					}
 					if (spinnerEl2) {
 						spinnerEl2.innerHTML =
-							'<span class="bug-detail__check-mark">✓</span>';
+							'<span class="bug-detail__check-mark">' +
+							icon('check') +
+							'</span>';
 						spinnerEl2.classList.add('is-visible');
 					}
 					const ns2 = document.getElementById('nextStepsCard');
@@ -1743,15 +1911,15 @@ export async function renderBug() {
 					j.status === 'killed' ||
 					(monitor && monitor.status === 'killed')
 				) {
-					if (statusEl) statusEl.textContent = 'killed';
+					paintRailStatus('Stopped');
 					if (stepEl2) {
-						stepEl2.textContent = 'Killed by user';
+						stepEl2.textContent = 'Stopped by user';
 						stepEl2.classList.add('is-visible');
 					}
 					if (spinnerEl2) spinnerEl2.classList.remove('is-visible');
 					renderNoPr(
-						'Killed by user',
-						'autofix was killed — worktree kept at ' +
+						'Stopped by user',
+						'Autofix stopped — worktree kept at ' +
 							esc(j.worktreePath || ''),
 					);
 					setBugActionButtons('killed');
@@ -1761,7 +1929,7 @@ export async function renderBug() {
 					window._autoFixDoneAt = null;
 					return;
 				} else if (monitor && monitor.status === 'no-pr') {
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent = isAlreadyFixed
 							? 'Already fixed — no PR needed'
@@ -1784,7 +1952,7 @@ export async function renderBug() {
 					window._autoFixDoneAt = null;
 					return;
 				} else if (monitor && monitor.status === 'lookup-failed') {
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent = 'PR check failed';
 						stepEl2.classList.add('is-visible');
@@ -1804,7 +1972,7 @@ export async function renderBug() {
 						Date.now() - (window._autoFixDoneAt || Date.now());
 					const isTimedOut = elapsed > 90000;
 					if (isTimedOut) {
-						if (statusEl) statusEl.textContent = 'done';
+						paintRailStatus('done');
 						if (stepEl2) {
 							stepEl2.textContent = isAlreadyFixed
 								? 'Already fixed — no PR needed'
@@ -1828,7 +1996,7 @@ export async function renderBug() {
 						window._autoFixDoneAt = null;
 						return;
 					}
-					if (statusEl) statusEl.textContent = 'done';
+					paintRailStatus('done');
 					if (stepEl2) {
 						stepEl2.textContent = 'Checking for PR…';
 						stepEl2.classList.add('is-visible');
@@ -1844,7 +2012,9 @@ export async function renderBug() {
 					}
 					if (spinnerEl2) {
 						spinnerEl2.innerHTML =
-							'<span class="bug-detail__check-mark">✓</span>';
+							'<span class="bug-detail__check-mark">' +
+							icon('check') +
+							'</span>';
 						spinnerEl2.classList.add('is-visible');
 					}
 					if (autoFixPoll) clearTimeout(autoFixPoll);
@@ -1864,8 +2034,18 @@ export async function renderBug() {
 			setAutoFixRunning(false);
 		}
 	}
-	// show existing job if any
-	pollAutoFix();
+	// show existing job if any — but don't probe the server for bugs with
+	// no known run: GET /api/autofix/:id 404s for jobless bugs (server log
+	// spam, grom-71). The global 5s reconcile keeps S.autofixRunning fresh
+	// and the start flow calls pollAutoFix directly, so in-flight runs are
+	// always polled; before the first reconcile the set is unknown, poll once.
+	if (
+		!S._autofixPrimed ||
+		S.autofixRunning.has(bug.id) ||
+		S._optimisticAutofix.has(bug.id) ||
+		window._autoFixStartedBugId === bug.id
+	)
+		pollAutoFix();
 	// collapse toggle — header click collapses to just the header (banner), persisted
 	(() => {
 		const header = document.getElementById('autoFix-header');
@@ -1875,7 +2055,13 @@ export async function renderBug() {
 			if (!body || !toggle || !header) return;
 			const isCollapsed = S.autoFixCollapsed;
 			body.classList.toggle('is-hidden', isCollapsed);
-			toggle.textContent = isCollapsed ? '＋' : '−';
+			toggle.innerHTML = icon(
+				isCollapsed ? 'chevron-down' : 'chevron-up',
+			);
+			toggle.setAttribute(
+				'aria-label',
+				isCollapsed ? 'Expand Autofix log' : 'Collapse Autofix log',
+			);
 			header.classList.toggle('is-flat', isCollapsed);
 		};
 		apply();
@@ -1911,37 +2097,66 @@ export async function renderBug() {
 			apply();
 		};
 	})();
-	// kill handlers (top and header)
+	// kill handlers (top and header) — drawer confirm (same modal-as-drawer
+	// as scan dismiss), never a native popup; focus returns to Kill on cancel.
 	async function handleKillAutoFix(e) {
 		if (e) e.stopPropagation();
-		if (!confirm('Kill autofix for ' + bug.id + '?')) return;
-		const killBtn = document.getElementById('autoFixKill');
-		if (killBtn) {
-			killBtn.textContent = '…';
-			killBtn.disabled = true;
-		}
-		try {
-			const r = await fetch(
-				`/api/autofix/${encodeURIComponent(bug.id)}/kill`,
-				{ method: 'POST' },
-			);
-			const j = await r.json();
-			if (!r.ok) throw new Error(j.error || 'failed');
-			showToast('Killed — was ' + (j.killed ? 'running' : 'not running'));
-			setBugActionButtons('killed');
-			setAutoFixRunning(false);
-			if (autoFixPoll) clearTimeout(autoFixPoll);
-			autoFixPoll = null;
-			window._bugAutoFixPoll = null;
-			await load();
-			renderBug();
-		} catch (e) {
-			alert('Kill failed: ' + e.message);
+		const box = document.getElementById('modalBox');
+		const _m = document.getElementById('modal');
+		const returnFocus = () => {
+			try {
+				document
+					.getElementById('autoFixKill')
+					?.focus({ preventScroll: true });
+			} catch {}
+		};
+		box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Stop autofix?</h3><div class="mono modal-sub">Stop the run for ${esc(bug.id)} — partial work stays in the worktree.</div><div class="modal-row modal-row--spaced"><button class="btn" id="autoFixKillCancel">Cancel</button><button class="btn btn--destructive" id="autoFixKillDo">Stop</button></div></div>`;
+		_m.classList.add('is-drawer');
+		_m.classList.add('open');
+		document.getElementById('autoFixKillCancel').onclick = () => {
+			closeDrawer({ clear: true });
+			_m.classList.remove('is-drawer');
+			_m.classList.remove('open');
+			returnFocus();
+		};
+		document.getElementById('autoFixKillDo').onclick = async () => {
+			document.getElementById('autoFixKillDo').disabled = true;
+			document.getElementById('autoFixKillDo').textContent = 'Stopping…';
+			const killBtn = document.getElementById('autoFixKill');
 			if (killBtn) {
-				killBtn.textContent = '⏹';
-				killBtn.disabled = false;
+				killBtn.textContent = '…';
+				killBtn.disabled = true;
 			}
-		}
+			try {
+				const r = await fetch(
+					`/api/autofix/${encodeURIComponent(bug.id)}/kill`,
+					{ method: 'POST' },
+				);
+				const j = await r.json();
+				if (!r.ok) throw new Error(j.error || 'failed');
+				closeDrawer({ clear: true });
+				_m.classList.remove('is-drawer');
+				_m.classList.remove('open');
+				showToast(AUTOFIX_STOPPED);
+				setBugActionButtons('killed');
+				setAutoFixRunning(false);
+				if (autoFixPoll) clearTimeout(autoFixPoll);
+				autoFixPoll = null;
+				window._bugAutoFixPoll = null;
+				await load();
+				renderBug();
+			} catch (e) {
+				closeDrawer({ clear: true });
+				_m.classList.remove('is-drawer');
+				_m.classList.remove('open');
+				showToast('Stop failed: ' + e.message);
+				returnFocus();
+				if (killBtn) {
+					killBtn.innerHTML = icon('stop') + ' Stop';
+					killBtn.disabled = false;
+				}
+			}
+		};
 	}
 	document
 		.getElementById('autoFixKill')
@@ -1980,7 +2195,7 @@ export async function renderBug() {
 			const stepEl3 = document.getElementById('autoFix-step');
 			const spinnerEl3 = document.getElementById('autoFix-spinner');
 			if (stepEl3) {
-				stepEl3.textContent = 'Autofix starting… — agent is warming up';
+				stepEl3.textContent = 'Autofix starting… — warming up';
 				stepEl3.classList.add('is-visible');
 			}
 			if (spinnerEl3) spinnerEl3.classList.add('is-visible');

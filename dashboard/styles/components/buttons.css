@@ -1,6 +1,7 @@
 .btn {
 	border: 1px solid var(--border-default);
 	background: var(--button-background-color);
+	color: var(--text-primary);
 	border-radius: var(--radius-pill);
 	padding: 7px 14px;
 	font-size: 13px;
@@ -13,6 +14,12 @@
 
 .btn:hover:not(:where(:disabled)):not(:where(.is-off)):not(:where(.is-busy)) {
 	background: var(--button-background-hover-color);
+}
+
+/* busy creation trigger — the spinner swap carries the state, the wait
+   cursor confirms it for hover users */
+.btn.is-busy {
+	cursor: wait;
 }
 
 .btn.primary {
@@ -60,7 +67,6 @@
 .btn--open,
 .btn--promote,
 .btn--promoted,
-.btn--pr,
 .btn--mini,
 .btn--tiny,
 .btn--slim,
@@ -174,11 +180,72 @@
 .btn--countdown.is-failed::after {
 	opacity: 0.55;
 }
+/* behind marker (dismissed stale view): same ring slot in amber instead of
+   the refresh color, plus a visible badge so the state doesn't live in
+   hover text alone */
+.btn--countdown.is-behind {
+	--refresh-ring-color: var(--banner-warn-text-color);
+}
+.btn--countdown.is-behind::before {
+	content: '!';
+	position: absolute;
+	top: -7px;
+	right: -7px;
+	width: 16px;
+	height: 16px;
+	border-radius: var(--radius-pill);
+	background: var(--banner-warn-text-color);
+	color: var(--white);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 16px;
+	text-align: center;
+	pointer-events: none;
+}
+/* dismissed-stale marker: the view is behind the live overview until the
+   next render. Same ring slot as failed, amber instead of red. */
+.btn--countdown.is-behind::after {
+	background: conic-gradient(
+		var(--banner-warn-text-color) calc(var(--refresh-p) * 1turn),
+		transparent 0
+	);
+}
 .btn--countdown:disabled {
 	cursor: wait;
 }
 @media (prefers-reduced-motion: reduce) {
 	.btn--countdown.is-ticking::after {
 		animation: none;
+	}
+}
+
+/* touch: primary controls clear the 44px target without changing desktop
+   density. size-modified minis stay compact — they sit inside rows and
+   panels whose own hit zones already carry the target. */
+@media (pointer: coarse) {
+	.btn:not(.btn--tiny):not(.btn--mini) {
+		min-height: 44px;
+	}
+	.btn-review {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+}
+/* narrow: back buttons shed their text label and keep the arrow —
+   the toolbar keeps its exit without spending a row on it. the
+   aria-label carries the accessible name either way. same contract
+   for long button suffixes (Promote[ to issue]): short on narrow,
+   full on wide. */
+@media (max-width: 640px) {
+	[id='backBtn'] .btn-label {
+		display: none;
+	}
+	[id='backBtn'] {
+		min-width: 44px;
+		justify-content: center;
+	}
+	.btn .btn-long {
+		display: none;
 	}
 }

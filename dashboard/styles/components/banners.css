@@ -63,6 +63,15 @@
 .stale-banner.is-visible {
 	display: flex;
 }
+/* cosmetic-only tier: same row, no warn wash, no dot — the queue strip and
+   chrome already carry the live counts, so this whispers instead of chiming */
+.stale-banner.is-quiet {
+	background: var(--surface-muted-background);
+	border-color: var(--border-default);
+}
+.stale-banner.is-quiet .stale-banner__dot {
+	display: none;
+}
 .stale-banner__dot {
 	width: 8px;
 	height: 8px;
@@ -86,6 +95,22 @@
 .create-pr-modal__form {
 	display: flex;
 	flex-direction: column;
+}
+/* one field surface for every control in the form — text inputs otherwise
+   fall back to the UA default while textareas/selects ride the modal wash */
+.create-pr-modal__form .filter-input,
+.create-pr-modal__form .config-input,
+.create-pr-modal__form .filter-select {
+	background-color: var(--surface-muted-background);
+	color: var(--text-primary);
+}
+/* repo-gated fields join the modal-stack column flow instead of forming
+   their own inline block (which squeezed labels next to selects) */
+.create-pr-modal__form .create-pr-gated {
+	display: contents;
+}
+.create-pr-modal__form .create-pr-gated.is-hidden {
+	display: none;
 }
 /* roomier body field — matches #createIssueBody so more text is visible */
 #createPrBody {
@@ -112,6 +137,103 @@
 	background: var(--banner-error-background);
 	border-color: var(--banner-error-border-color);
 	color: var(--banner-error-text-color);
+}
+.create-pr-warn.is-ready {
+	background: var(--surface-muted-background);
+	border-color: var(--border-default);
+	color: var(--text-muted);
+}
+/* collapsed pre-create summary — commit count + subjects + stat, hidden
+   until the debounced prefetch returns something to show */
+.create-pr-preview {
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-input);
+	padding: 6px 10px;
+	background: var(--surface-muted-background);
+}
+.create-pr-preview.is-hidden {
+	display: none;
+}
+.create-pr-preview summary {
+	cursor: pointer;
+}
+/* disclosure chevron — same language as repo-views diag-fold: hide the
+   native solid triangle, one glyph rotating into its open state instead */
+.create-pr-preview > summary::-webkit-details-marker {
+	display: none;
+}
+.create-pr-preview > summary {
+	list-style: none;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.create-pr-preview__chev {
+	display: inline-flex;
+	flex-shrink: 0;
+	color: var(--text-muted);
+}
+.create-pr-preview__chev .icon {
+	display: block;
+	transition: transform 160ms ease-out;
+}
+.create-pr-preview[open] .create-pr-preview__chev .icon {
+	transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+	.create-pr-preview__chev .icon {
+		transition: none;
+	}
+}
+.create-pr-preview__body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: 6px;
+}
+/* preview sublists: bullets off, whole list indented beneath its group
+   heading — no per-item rule for the cascade to fight */
+.create-pr-preview__body ul {
+	list-style: none;
+	margin: 0 0 2px;
+	padding: 0 0 0 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.create-pr-preview__group {
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--text-muted);
+	margin: 6px 0 0;
+}
+.create-pr-preview__group:first-child {
+	margin-top: 0;
+}
+/* stat runs ride the diff marker palette — same green/red the file diff
+   uses, so the preview reads like the terminal without new tokens */
+.create-pr-preview__add {
+	color: var(--diff-add-marker);
+}
+.create-pr-preview__del {
+	color: var(--diff-del-marker);
+}
+/* hint lines under title + draft — same voice as config .field-hint */
+.create-pr-modal__form .field-hint {
+	margin-top: -2px;
+}
+/* push slot reservation — visibility keeps Cancel/Create pixel-stable
+   when Push mounts or leaves; hidden still drops it from tab order + AT */
+#createPrPush.is-parked {
+	visibility: hidden;
+}
+/* title counter: muted at/below the 72-char squash convention, warn
+   palette past it — maxlength stays 240 (GitHub-side), so this advises,
+   never blocks */
+#createPrTitleCount.is-over {
+	color: var(--banner-warn-text-color);
 }
 .create-pr-warn.is-warn {
 	background: var(--banner-warn-background);

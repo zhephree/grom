@@ -12,8 +12,16 @@ import {
 	setGlobalRepo,
 	syncGlobalRepoFromLocation,
 	topBug,
+	initRepoMenu,
+	initRepoSelectMenu,
 } from './repo-focus.js';
-import { updateChrome, showToast } from './chrome.js';
+import {
+	updateChrome,
+	showToast,
+	observeHeaderHeight,
+	initMobileNav,
+} from './chrome.js';
+import { initContextMenu, initThumbBar } from './context-menu.js';
 import { renderQueue } from './queue.js';
 import { renderPRsList } from './pr-list.js';
 import { renderPR, clearPrDetailPolls } from './pr-detail.js';
@@ -41,11 +49,129 @@ import { initGlobalNew } from './global-new.js';
 import './palette.js';
 import './sound.js';
 import { isPaletteOpen } from './command-palette.js';
+import { skeletonFor } from './skeleton.js';
+
+function prefersReducedMotion() {
+	try {
+		return (
+			typeof window.matchMedia === 'function' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		);
+	} catch {
+		return false;
+	}
+}
+
+// A superseded transition rejects its promises — rapid clicks routinely
+// abort the in-flight one, which is fine, not an error. Quiet ready +
+// finished so only updateCallbackDone (a real render throw) stays loud.
+function quietAbort(t) {
+	try {
+		t?.ready?.then?.(
+			() => {},
+			() => {},
+		);
+		t?.finished?.then?.(
+			() => {},
+			() => {},
+		);
+	} catch {}
+}
+
+function withViewSwap(fn) {
+	// File view highlights code — a fade would flash the highlight pass.
+	if (S.view === 'file' || prefersReducedMotion()) {
+		fn();
+		return;
+	}
+	try {
+		const doc = typeof document !== 'undefined' ? document : null;
+		if (doc && typeof doc.startViewTransition === 'function') {
+			quietAbort(
+				doc.startViewTransition(() => {
+					fn();
+				}),
+			);
+			return;
+		}
+	} catch {}
+	// Fallback: one short fade on #app.
+	try {
+		fn();
+		const appEl = document.getElementById('app');
+		if (!appEl) return;
+		appEl.classList.remove('is-entering');
+		void appEl.offsetWidth;
+		appEl.classList.add('is-entering');
+		clearTimeout(window._appEnterTimer);
+		window._appEnterTimer = setTimeout(() => {
+			appEl.classList.remove('is-entering');
+		}, 220);
+	} catch {
+		try {
+			fn();
+		} catch {}
+	}
+}
 
 export function render() {
-	renderInner();
-	// GH #113: snapshot what the screen now shows for staleness diffing
-	noteRendered();
+	// Background refresh renders (autofix/task polls, filter keystrokes,
+	// post-action re-renders) repaint the same view — transitioning those
+	// would shift the list under the cursor. Only navigate swaps transition.
+	const navChanged =
+		S.view !== S._lastRenderView ||
+		S.selectedPR !== S._lastRenderPR ||
+		S.selectedBugId !== S._lastRenderBug ||
+		S.selectedRepo !== S._lastRenderRepo;
+	const paint = () => {
+		renderInner();
+		// GH #113: snapshot what the screen now shows for staleness diffing
+		noteRendered();
+		// selection tracker for renderBarMorph's empty → active flip.
+		// -1 (off-queue/prs) keeps the previous value.
+		const n = selCountForView();
+		if (n >= 0) _prevHadSel = n > 0;
+	};
+	if (!navChanged) {
+		paint();
+		return;
+	}
+	withViewSwap(paint);
+}
+
+// Selection-only renders (bulk checkbox toggles, Clear) soften the bar's
+// empty → active flip with a one-shot arrive animation. Everything else
+// keeps using render() — filter keystrokes and poll refreshes must stay
+// instant, and fresh mounts with an already-active bar never animate.
+let _prevHadSel = false;
+
+function selCountForView() {
+	try {
+		if (S.view === 'prs') return S.bulkSelected.size;
+		if (S.view === 'queue') return S.bulkSelectedBugs.size;
+	} catch {}
+	return -1;
+}
+
+export function renderBarMorph() {
+	const hadSel = _prevHadSel === true;
+	render();
+	if (S.view !== 'queue' && S.view !== 'prs') return;
+	const bar = document.querySelector('.bulk-bar');
+	if (
+		!hadSel &&
+		bar &&
+		bar.classList.contains('is-active') &&
+		!prefersReducedMotion()
+	) {
+		bar.classList.remove('is-arriving');
+		void bar.offsetWidth;
+		bar.classList.add('is-arriving');
+		clearTimeout(window._bulkArriveTimer);
+		window._bulkArriveTimer = setTimeout(() => {
+			bar.classList.remove('is-arriving');
+		}, 320);
+	}
 }
 
 function renderInner() {
@@ -161,7 +287,7 @@ function renderInner() {
 		return;
 	}
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
+		$app.innerHTML = skeletonFor(S.view === 'prs' ? 'prs' : 'queue');
 		return;
 	}
 	if (S.view === 'queue') renderQueue();
@@ -188,7 +314,7 @@ window.addEventListener('popstate', (e) => {
 });
 document.getElementById('refreshBtn').addEventListener('click', async () => {
 	const btn = document.getElementById('refreshBtn');
-	const prev = btn.textContent;
+	const prev = btn.innerHTML;
 	btn.textContent = '⟳ Refreshing…';
 	btn.disabled = true;
 	btn.classList.add('is-refreshing');
@@ -205,7 +331,7 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 	} catch {
 		markRefreshFailed();
 	} finally {
-		btn.textContent = prev;
+		btn.innerHTML = prev;
 		btn.disabled = false;
 		btn.classList.remove('is-refreshing');
 	}
@@ -245,6 +371,7 @@ document.getElementById('configBtn').addEventListener('click', () => {
 	if (S.configSection === 'defaults') S.configSection = 'discovery';
 	else if (S.configSection === 'agent') S.configSection = 'automation';
 	else if (S.configSection === 'notify') S.configSection = 'notifications';
+	else if (S.configSection === 'tasks') S.configSection = 'discovery';
 	pushUrl();
 	render();
 });
@@ -262,7 +389,8 @@ document.getElementById('globalRepoSelect').addEventListener('change', (e) => {
 	setGlobalRepo(e.target.value || null);
 });
 // queue strip navigation
-document.getElementById('stripMetrics').addEventListener('click', () => {
+document.getElementById('stripMetricsLink')?.addEventListener('click', (e) => {
+	e.preventDefault();
 	S.view = 'queue';
 	pushUrl();
 	render();
@@ -282,8 +410,13 @@ const openStripNext = () => {
 	pushUrl();
 	render();
 };
-document.getElementById('stripNext').addEventListener('click', openStripNext);
-document.getElementById('stripNextOpen').addEventListener('click', (e) => {
+document.getElementById('stripNext')?.addEventListener('click', openStripNext);
+// teaser-only: the bar also holds New + refresh buttons, and a bar-wide
+// handler would navigate on those taps too (refresh once did exactly that).
+document
+	.getElementById('thumbNextBody')
+	?.addEventListener('click', openStripNext);
+document.getElementById('thumbNextOpen')?.addEventListener('click', (e) => {
 	e.stopPropagation();
 	openStripNext();
 });
@@ -332,7 +465,23 @@ window.addEventListener('keydown', (e) => {
 					_prev.focus();
 				} catch {}
 			}
+			return;
 		}
+		// Esc doubles as the visible back button. Guards: an earlier handler
+		// already consumed it, a drag gesture is live (band shown — Esc only
+		// cancels the selection), or focus is in text entry.
+		if (e.defaultPrevented) return;
+		if (document.querySelector('.ds-band[data-shown]')) return;
+		const t = e.target;
+		if (
+			t &&
+			(t.tagName === 'INPUT' ||
+				t.tagName === 'TEXTAREA' ||
+				t.tagName === 'SELECT' ||
+				t.isContentEditable)
+		)
+			return;
+		document.getElementById('backBtn')?.click();
 	}
 });
 
@@ -342,6 +491,12 @@ if (S.pendingGlobalRepo) setGlobalRepo(S.pendingGlobalRepo); // seed focus + fil
 replaceUrl();
 render();
 setupDockObservers();
+observeHeaderHeight();
+initMobileNav();
+initRepoMenu();
+initRepoSelectMenu();
+initContextMenu();
+initThumbBar();
 load();
 refreshAutofixRunning();
 refreshTasks();

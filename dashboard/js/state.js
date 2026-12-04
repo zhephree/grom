@@ -36,8 +36,12 @@ export const S = {
 	lastGeneratedAt: null,
 	lastRefreshAt: null,
 	refreshFailed: false,
+	_staleBehind: false,
 	autofixRunning: new Set(),
 	_autofixPrevRunning: new Set(),
+	// set on the first completed reconcile (either poll door): before that
+	// the running set is empty-but-unknown, after that empty means idle
+	_autofixPrimed: false,
 	bugPollGen: 0,
 	autofixJobs: [],
 	autofixPrKeys: new Set(),
@@ -60,7 +64,10 @@ export const S = {
 	tasksCache: [],
 	_optimisticTasks: new Map(),
 	_taskPrevStatus: new Map(),
+	_taskSettledAt: new Map(),
+	_dismissedTasks: new Set(),
 	taskBarExpanded: false,
+	tasksFilter: { q: '', status: 'all', type: 'all' },
 	_lastRenderView: null,
 	_lastRenderPR: null,
 	_lastRenderBug: null,
@@ -107,4 +114,5 @@ export const S = {
 	},
 	prFilterPanelOpen: false,
 	_themeMql: null,
+	_skeletonUntil: 0,
 };

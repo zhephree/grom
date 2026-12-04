@@ -74,16 +74,26 @@
 	margin-top: 0;
 }
 .table-head .col-prio {
-	width: auto;
+	width: 20px;
+	font-size: 0;
+	justify-content: center;
+}
+.table-head .col-prio .sort-arrow {
+	font-size: 9px;
 }
 /* pr.css loads after layout.css and redefines bare .col-* widths for the
    PR table — scope the queue header back to its row widths so each header
    text lines up with its data cells. */
 .table-head .col-status {
-	width: 104px;
+	width: 92px;
 }
 .table-head .col-action {
-	width: 210px;
+	width: 232px;
+}
+/* longest real pill is the agent "In Progress" (84px measured); the age
+   cell holds "55d / Oct 7" (40px measured). */
+.table-head .col-age {
+	width: 56px;
 }
 .row-repo {
 	width: 140px;
@@ -94,7 +104,7 @@
 	min-width: 0;
 }
 .row-repo .r1 {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 13px;
 	font-weight: 700;
 	line-height: 16px;
@@ -131,7 +141,7 @@
 	text-overflow: ellipsis;
 }
 .row-bug .m {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 500;
 	color: var(--text-muted);
@@ -147,37 +157,42 @@
 	min-width: 0;
 }
 .row-status {
-	width: 104px;
+	width: 92px;
 	flex-shrink: 0;
 	display: flex;
 	align-items: center;
 	min-width: 0;
 }
 .row-age {
-	width: 84px;
+	width: 56px;
 	text-align: right;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
 	flex-shrink: 0;
-	align-items: end;
+	align-items: flex-end;
 }
 .row-age .d {
 	font-size: 13px;
 	font-weight: 700;
 	color: var(--text-primary);
+	font-variant-numeric: tabular-nums;
 }
 .row-age .d2 {
-	font-family: Space Grotesk;
-	font-size: 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
 	font-weight: 500;
-	color: var(--text-faint);
+	color: var(--text-secondary);
 }
 .row-action {
-	width: 210px;
+	/* three-button scan rows (Promote + Dismiss + Open/View log) need ~224px
+	   on one line — narrower clips into the age column. */
+	width: 232px;
 	display: flex;
-	justify-content: end;
+	justify-content: flex-end;
 	flex-shrink: 0;
+	gap: 6px;
+	flex-wrap: nowrap;
 }
 .sec-flag {
 	display: flex;
@@ -185,7 +200,7 @@
 	gap: 4px;
 }
 .sec-flag .meta {
-	font-size: 10px;
+	font-size: 11px;
 	color: var(--banner-error-text-color);
 }
 /* filter panel */
@@ -196,7 +211,7 @@
 	border-bottom: 1px solid var(--border-default);
 	gap: 16px;
 	flex-wrap: wrap;
-	align-items: start;
+	align-items: flex-start;
 }
 .filter-panel.is-visible {
 	display: flex;
@@ -211,8 +226,8 @@
 	min-width: 180px;
 }
 .filter-label {
-	font-family: Space Grotesk;
-	font-size: 10px;
+	font-family: var(--font-sans);
+	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
@@ -226,6 +241,24 @@
 	align-items: center;
 	gap: 6px;
 	font-size: 12px;
+}
+/* touch: the whole label is the target — clear 44px in the filter panel. */
+@media (pointer: coarse) {
+	.filter-check {
+		min-height: 44px;
+	}
+	.bug-row .row-action .btn,
+	.bug-row .row-action .btn-review {
+		min-height: 44px;
+	}
+	.filter-chip__x {
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.kbd-head-btn {
+		min-height: 44px;
+		min-width: 44px;
+	}
 }
 .filter-repo-head {
 	display: flex;
@@ -324,7 +357,7 @@
 }
 
 .meta--exploitable {
-	font-size: 10px;
+	font-size: 11px;
 	color: var(--banner-error-text-color);
 }
 
@@ -360,10 +393,20 @@
 /* hover-reveal: rows read as content first, actions appear on intent.
    :focus-within keeps keyboard users at full opacity; disabled controls
    stay dim. (desktop-first: row tap still navigates on touch.) */
+/* hover-reveal: rows read as content first, actions appear on intent.
+   opacity swaps instantly (a fade window repaint-shimmers in Safari).
+   background eases in on enter only (transition lives on :hover, so
+   leave snaps back) — gated to no-preference below. */
 .bug-row .row-action > :not(.is-off):not(:disabled):not(.is-busy),
 .bug-row .bulk-check {
-	opacity: 0.45;
-	transition: opacity 120ms ease;
+	opacity: 0.8;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.bug-row:hover,
+	[data-bug-row]:hover,
+	[data-repo-row]:hover {
+		transition: background-color 120ms ease;
+	}
 }
 .bug-row:hover .row-action > :not(.is-off):not(:disabled):not(.is-busy),
 .bug-row:focus-within .row-action > :not(.is-off):not(:disabled):not(.is-busy),
@@ -371,20 +414,26 @@
 .bug-row:focus-within .bulk-check {
 	opacity: 1;
 }
+/* touch: no hover intent to reveal on — actions and checks stay at full
+   opacity instead of resting at the desktop 0.45 dim. */
+@media (hover: none) {
+	.bug-row .row-action > :not(.is-off):not(:disabled):not(.is-busy),
+	.bug-row .bulk-check {
+		opacity: 1;
+	}
+}
 
-/* Phase 2 — queue table becomes stacked cards below the tablet gate.
-   title takes its own line (2-line clamp), meta columns flow beneath. */
-@media (max-width: 640px) {
+/* Phase 2 — queue table becomes stacked cards below the 1024 tablet gate:
+   the 8 fixed columns need ~820px + a readable title, so anything narrower
+   gets the card layout (title takes its own line, 2-line clamp, meta flows).
+   Phone-only paddings stay under their own 640 gate below. */
+@media (max-width: 1023px) {
 	.table-head {
 		display: none;
-	}
-	.filter-panel {
-		padding: 12px 16px;
 	}
 	.bug-row {
 		flex-wrap: wrap;
 		row-gap: 8px;
-		padding: 12px 16px;
 	}
 	.row-bug {
 		flex: 1 1 100%;
@@ -415,13 +464,30 @@
 		margin-left: auto;
 	}
 }
-.btn--pr {
-	padding: 6px 10px;
+/* quiet PR ref in the mono ID cell — the row's single primary is the
+   Open → button. Invisible hit expansion keeps it tappable without
+   visual weight competing with the primary. */
+.row-pr-link {
+	display: inline-block;
+	font-family: var(--font-mono);
 	font-size: 11px;
-	line-height: 14px;
-	color: var(--text-primary);
-	font-weight: 600;
+	font-weight: 500;
+	color: var(--text-faint);
+	background: none;
+	border: 0;
+	padding: 6px 4px;
+	margin: -6px -4px;
+	cursor: pointer;
 	white-space: nowrap;
+}
+.row-pr-link:hover {
+	color: var(--link-color);
+	text-decoration: underline;
+}
+.row-pr-link:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+	border-radius: var(--radius-small);
 }
 .btn-review.is-busy {
 	opacity: 0.45;
@@ -433,7 +499,7 @@
 
 /* generated fallbacks — exact declarations moved from inline style="" */
 .queue__only-btn {
-	font-size: 10px;
+	font-size: 11px;
 	padding: 1px 5px;
 }
 .btn--mini.is-off,
@@ -554,7 +620,7 @@
 	border-radius: 4px;
 }
 .attach-thumb__name {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	max-width: 100px;
 	white-space: nowrap;
@@ -580,6 +646,155 @@
 /* breathing room between the strip and the card. */
 .queue-wrap {
 	margin-top: 12px;
+}
+/* active-filter chips: one-line scroll row under the list head, one
+   chip per applied restriction, × clears just that dimension. */
+.active-filters {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow-x: auto;
+	padding: 8px 28px;
+	border-bottom: 1px solid var(--border-default);
+	background: var(--surface-background);
+	scrollbar-width: none;
+}
+.active-filters::-webkit-scrollbar {
+	display: none;
+}
+.filter-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-secondary);
+	background: var(--surface-raised-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	padding: 3px 6px 3px 10px;
+}
+.filter-chip__x {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 28px;
+	min-height: 28px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: var(--text-muted);
+	font-size: 14px;
+	line-height: 1;
+	cursor: pointer;
+	padding: 0;
+}
+.filter-chip__x:hover {
+	color: var(--text-primary);
+	background: var(--surface-hover-background);
+}
+.filter-chip__x:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+/* sort menu anchor: same dropdown pattern as the other topbar menus. */
+.sort-menu-wrap {
+	position: relative;
+	display: inline-flex;
+}
+/* right-aligned by default; .is-flip (set in JS on open, measured
+   against .list-card) left-aligns when the menu would stick out past
+   the card's left edge — the card clips overflow, so an unflipped menu
+   gets cut on phone widths. max-height + internal scroll keeps the
+   tall grouped menu inside short cards. */
+.sort-menu-wrap .dropdown {
+	max-height: min(70vh, 560px);
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+.sort-menu-wrap .dropdown.is-flip {
+	left: 0;
+	right: auto;
+}
+#queueSortMenu [role='menuitemradio'],
+#prSortMenu [role='menuitemradio'] {
+	min-height: 44px;
+	display: flex;
+	align-items: center;
+	gap: var(--space-sm);
+	margin: 0;
+	width: 100%;
+	box-sizing: border-box;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	text-align: left;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--text-primary);
+	padding: 6px 12px;
+	cursor: pointer;
+}
+#queueSortMenu [role='menuitemradio']:hover,
+#prSortMenu [role='menuitemradio']:hover {
+	background: var(--surface-hover-background);
+}
+#queueSortMenu [role='menuitemradio']:focus-visible,
+#prSortMenu [role='menuitemradio']:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: -2px;
+}
+#queueSortMenu [role='menuitemradio'][aria-checked='true'],
+#prSortMenu [role='menuitemradio'][aria-checked='true'] {
+	background: var(--surface-hover-background);
+	font-weight: 700;
+}
+/* sort menu groups: six short decisions instead of one 14-item wall. */
+.sort-group + .sort-group {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--border-default);
+}
+.sort-group-label {
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-faint);
+	padding: 6px 12px 2px;
+}
+/* shared head ? button + overlay rows (overlay reuses modal-pad). */
+.kbd-head-btn {
+	margin-left: 2px;
+}
+.kbd-row {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	padding: 4px 0;
+	font-size: 13px;
+	color: var(--text-primary);
+}
+.kbd-keys {
+	min-width: 190px;
+	flex-shrink: 0;
+	color: var(--text-secondary);
+}
+.kbd-keys kbd {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	background: var(--surface-raised-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-small);
+	padding: 1px 6px;
+	white-space: nowrap;
+}
+@media (pointer: coarse) {
+	.kbd-head-btn {
+		min-height: 44px;
+		min-width: 44px;
+	}
 }
 /* queue bulk bar lives inside the card (like the PR list) — pr.css stays
    source, this just aligns it to queue row padding. */
@@ -613,13 +828,17 @@
 	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 }
+/* rows paint the generic ring inset — outset clips under overflow-x: clip
+   and the sticky table head, leaving a stray hairline instead of a ring. */
+.bug-row[tabindex]:focus-visible {
+	outline-offset: -2px;
+}
 
-/* 375px overflow guard — dropdowns live outside #app so no clipping. */
+/* 375px overflow guard lives at the sources now (min-width/max-width on the
+   flex chains, self-clipping rows) — #app must not clip, it breaks sticky
+   compositing in Safari and makes the rails judder while scrolling. */
 .bug-row {
 	min-width: 0;
-}
-#app {
-	overflow-x: clip;
 }
 
 /* queue meta in mono + secondary for AA (was muted/faint ~3.8:1).
@@ -632,7 +851,7 @@
 .bug-row .row-bug .m {
 	font-family: var(--font-mono);
 	font-size: 11px;
-	color: var(--text-secondary);
+	color: var(--text-muted);
 }
 .bug-row .row-age .d {
 	font-size: 13px;
@@ -640,7 +859,7 @@
 	color: var(--text-primary);
 }
 .bug-row .row-age .d2 {
-	font-family: var(--font-sans);
+	font-family: var(--font-mono);
 	font-size: 11px;
 	color: var(--text-secondary);
 }
@@ -648,23 +867,35 @@
 	color: var(--text-muted);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 1023px) {
 	.bug-row {
 		width: 100%;
 		min-width: 0;
+	}
+}
+/* phone trim: rows, toolbar and bulk bar tighten to the 16px mobile token. */
+@media (max-width: 640px) {
+	.filter-panel {
+		padding: 12px 16px;
+	}
+	.bug-row {
 		padding: 12px 16px;
 	}
 	.queue-controls,
 	.table-head,
+	.active-filters,
 	.list-wrap .bulk-bar--queue {
 		padding-inline: 16px;
 	}
 }
 /* queue strip (C1) — thin combined summary replacing the 4 stat cards.
-   sticky under the topbar; metrics left, next up right. */
+   sticky under the topbar; metrics left, next up right. wraps when the
+   line can't hold both (content-driven — never clips mid-word). */
 .queue-strip {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
+	row-gap: 4px;
 	gap: 16px;
 	min-height: 40px;
 	padding: 4px 28px;
@@ -679,18 +910,41 @@
 	align-items: center;
 	gap: 14px;
 	flex-shrink: 0;
-	background: none;
-	border: 0;
-	padding: 0;
-	margin: 0;
-	font: inherit;
+	min-width: 0;
+}
+.strip-metrics__link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+	padding: 2px 6px;
+	margin: -2px -6px;
+	border-radius: var(--radius-small);
 	color: inherit;
-	cursor: pointer;
-	text-align: left;
+	text-decoration: none;
+}
+.strip-metrics__link:hover {
+	text-decoration: none;
+	color: var(--text-primary);
+}
+.strip-metrics__link:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }
 .strip-label {
-	font-family: Space Grotesk;
-	font-size: 10px;
+	font-family: var(--font-sans);
+	font-size: 11px;
 	font-weight: 700;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
@@ -715,8 +969,8 @@
 	font-weight: 400;
 }
 .strip-scope {
-	font-family: 'JetBrains Mono';
-	font-size: 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
 	color: var(--text-faint);
 }
 .strip-sep {
@@ -741,8 +995,8 @@
 	fill: var(--border-default);
 }
 .strip-meta {
-	font-family: 'JetBrains Mono';
-	font-size: 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
 	color: var(--text-muted);
 	white-space: nowrap;
 }
@@ -755,7 +1009,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 }
 .strip-ci-item--pass {
@@ -780,7 +1034,36 @@
 	flex: 1;
 	min-width: 0;
 	justify-content: flex-end;
+	min-height: 44px;
+	padding: 2px 6px;
+	margin: -2px -6px;
+	border: 0;
+	border-radius: var(--radius-small);
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
 	cursor: pointer;
+}
+.strip-next:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.strip-next__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 28px;
+	padding: 4px 10px;
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	background: var(--surface-background);
+	font-family: var(--font-sans);
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-primary);
+	white-space: nowrap;
+	flex-shrink: 0;
 }
 .strip-next-body {
 	display: flex;
@@ -790,14 +1073,14 @@
 	min-width: 0;
 }
 .strip-next-prio {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 700;
 	color: var(--red-600);
 	flex-shrink: 0;
 }
 .strip-next-repo {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-mono);
 	font-size: 11px;
 	color: var(--text-muted);
 	flex-shrink: 0;
@@ -817,11 +1100,16 @@
 }
 
 /* strip wraps to two lines under the tablet gate: metrics row, then
-   full-width next up — no snap carousel needed now deploy is gone. */
-@media (max-width: 640px) {
-	#navStats.is-nonqueue {
-		display: none;
+   full-width next up — no snap carousel needed now deploy is gone.
+   Below the gate the next-up segment sizes from its content (basis auto)
+   so it drops to its own line instead of collapsing the title to 0px
+   and letting its shrink-0 children paint under the Open button. */
+@media (max-width: 1023px) {
+	.strip-next {
+		flex: 1 1 auto;
 	}
+}
+@media (max-width: 640px) {
 	.queue-strip {
 		flex-wrap: wrap;
 		row-gap: 4px;
@@ -836,7 +1124,87 @@
 		display: none;
 	}
 	.strip-next {
-		flex: 1 1 100%;
-		justify-content: flex-start;
+		display: none;
 	}
+	.strip-next__action {
+		min-height: 44px;
+		min-width: 44px;
+	}
+	/* non-queue phone: compact one-line strip instead of removing it */
+	#navStats.is-nonqueue {
+		display: block;
+	}
+	#navStats.is-nonqueue .queue-strip {
+		flex-wrap: nowrap;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 16px;
+		overflow: hidden;
+		border-bottom: 1px solid var(--border-default);
+		background: var(--surface-background);
+	}
+	#navStats.is-nonqueue .strip-metrics {
+		flex: 0 1 auto;
+		flex-wrap: nowrap;
+		gap: 8px;
+		min-width: 0;
+		overflow: hidden;
+	}
+	#navStats.is-nonqueue .strip-metrics__link {
+		min-width: 0;
+	}
+	#navStats.is-nonqueue .strip-counts {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	#navStats.is-nonqueue .queue-bar,
+	#navStats.is-nonqueue #stripPrioText,
+	#navStats.is-nonqueue .strip-meta,
+	#navStats.is-nonqueue .strip-metrics .strip-sep,
+	#navStats.is-nonqueue #stripCiSr {
+		display: none;
+	}
+	#navStats.is-nonqueue .strip-ci-item--pass,
+	#navStats.is-nonqueue .strip-ci-item--pending {
+		display: none;
+	}
+	#navStats.is-nonqueue .strip-next {
+		display: none;
+	}
+	#navStats.is-nonqueue .strip-next-body {
+		min-width: 0;
+		overflow: hidden;
+	}
+	#navStats.is-nonqueue .strip-next-title {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	#navStats.is-nonqueue .strip-next__action {
+		display: none;
+	}
+}
+/* dark twins for the fixed light washes above — same change, no raw hex. */
+:root[data-theme='dark'] .bug-row.is-selected,
+:root[data-theme='dark'] .queue-row.is-selected {
+	background: var(--selected-dark-background);
+}
+:root[data-theme='dark'] .bug-row.is-autofix,
+:root[data-theme='dark'] .bug-row.is-draft,
+:root[data-theme='dark'] .queue-row.is-autofix,
+:root[data-theme='dark'] .queue-row.is-draft,
+:root[data-theme='dark'] .bug-row.is-autofix.is-selected,
+:root[data-theme='dark'] .bug-row.is-draft.is-selected,
+:root[data-theme='dark'] .queue-row.is-autofix.is-selected,
+:root[data-theme='dark'] .queue-row.is-draft.is-selected {
+	background: var(--warn-dark-background);
+}
+:root[data-theme='dark'] .bug-row.is-conflict,
+:root[data-theme='dark'] .queue-row.is-conflict,
+:root[data-theme='dark'] .bug-row.is-conflict.is-selected,
+:root[data-theme='dark'] .queue-row.is-conflict.is-selected,
+:root[data-theme='dark'] .bug-row.sec,
+:root[data-theme='dark'] .pr-inline-head.is-conflict {
+	background: var(--diff-del-dark);
 }

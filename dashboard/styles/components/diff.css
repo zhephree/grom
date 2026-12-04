@@ -9,6 +9,7 @@
 	border-bottom: 1px solid var(--border-default);
 	padding: 3px 14px;
 	color: var(--diff-hunk-text);
+	font-family: 'JetBrains Mono', monospace;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
@@ -23,17 +24,58 @@
 
 .diff-gutter {
 	flex: none;
-	width: 28px;
-	min-width: 28px;
+	width: 20px;
+	min-width: 20px;
 	overflow: hidden;
 	text-align: right;
 	color: var(--text-faint);
-	font-family: 'JetBrains Mono';
+	font-family: 'JetBrains Mono', monospace;
 }
 
-.diff-gutter + .diff-gutter {
+/* old/new line numbers: narrow mono pair, blank where the row has no
+   number (adds show new only, dels old only, hunks none). reuses the
+   divider the second gutter used to carry. */
+.diff-nums {
+	flex: none;
+	display: flex;
+	gap: 8px;
 	border-right: 1px solid var(--diff-gutter-border);
 	padding-right: 12px;
+}
+
+/* shifted context rows (old≠new) keep both numbers honest: deepen the pair
+   a step so the divergence reads on desktop too, not just via the phone
+   exception below. faint stays the default for unshifted rows. */
+.diff-line--shifted .diff-lno {
+	color: var(--text-muted);
+}
+
+.diff-lno {
+	min-width: 4ch;
+	text-align: right;
+	color: var(--text-faint);
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 11px;
+}
+
+/* conflict markers are the must-not-miss rows: warn wash + deepened text
+   + inset stripe, same voice as the banner-warn family (dark twins ride
+   along from those tokens). */
+.diff-line--conflict {
+	background: var(--banner-warn-background);
+	color: var(--banner-warn-text-color);
+	box-shadow: inset 3px 0 0 var(--banner-warn-border-color);
+}
+
+/* file provenance (`+++`/`---`) is metadata, not a landmark: faint mono
+   meta, so the @@ hunk rows read as the section breaks. */
+.diff-line--meta {
+	color: var(--text-faint);
+	font-size: 11px;
+	font-family: 'JetBrains Mono', monospace;
+	padding: 1px 14px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 .diff-line--add .diff-gutter {
@@ -44,32 +86,37 @@
 	color: var(--diff-del-marker);
 }
 
-.diff-gutter--blank {
-	color: var(--diff-gutter-blank);
-}
-
 .diff-text {
 	flex: 1;
 	min-width: 0;
-	font-family: 'JetBrains Mono';
+	font-family: 'JetBrains Mono', monospace;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
-.diff-text--add {
-	color: var(--green-800);
-}
-
-.diff-text--del {
-	color: var(--red-800);
-}
-
+/* add/del text deepening — scoped to beat the base color below (the old
+   single-class rules lost to the row selector and every row read gray).
+   dark twins for the diff washes live in tokens.css (:root[data-theme='dark']
+   .diff-line--add/.diff-line--del/.diff-line--hunk) — pair them there, in
+   the same change, never here alone. */
 .diff-text {
 	color: var(--gray-700);
 }
 
-.diff-line .diff-text {
-	color: var(--gray-700);
+.diff-line--add .diff-text {
+	color: var(--green-800);
+}
+
+.diff-line--del .diff-text {
+	color: var(--red-800);
+}
+
+/* one-line key above the first file: the ! gutter lives nowhere else.
+   hunk rows are plain english inline, so the legend stays one clause. */
+.diff-legend {
+	color: var(--text-faint);
+	font-size: 11px;
+	padding: 8px 14px 4px;
 }
 
 .diff-more {
@@ -94,6 +141,43 @@
 .diff-wrap.is-nowrap .diff-line {
 	width: max-content;
 	min-width: 100%;
+}
+
+/* phone: the old-number column goes first — marker + new number carry the
+   row on 390px, and the numbers column never wraps the card. deleted lines
+   are the exception: their only number IS the old one, so it moves into the
+   surviving slot instead of vanishing with its column. shifted context rows
+   join the exception: the hunk's "(was …)" names the old range, so the row
+   must keep both numbers where the shift is visible. */
+@media (max-width: 640px) {
+	.diff-lno--old {
+		display: none;
+	}
+	.diff-line--del .diff-lno--old,
+	.diff-line--shifted .diff-lno--old {
+		display: inline;
+	}
+	.diff-line--del .diff-lno:not(.diff-lno--old) {
+		display: none;
+	}
+}
+
+/* forced-colors: the inset stripe (a shadow) is dropped by the OS, so the
+   conflict row gets a real border in a system color instead. washes and
+   markers already adapt. */
+@media (forced-colors: active) {
+	.diff-line--conflict {
+		box-shadow: none;
+		border-left: 3px solid Mark;
+	}
+}
+
+/* keyboard users must reach sideways content in nowrap mode: the scroll
+   container is focusable (tabindex set by syncNowrapTabindex) with the
+   global 2px signal-blue ring, inset so it never grows the scrolled width. */
+.diff-wrap.is-nowrap .file-pre:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: -2px;
 }
 
 .diff-wrap.is-nowrap .file-pre {

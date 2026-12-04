@@ -1,6 +1,10 @@
 // utils.js — pure display helpers (esc, dates, badges, scm urls, markdown, ansi) (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
 
+export function plural(n, one, many) {
+	return `${n} ${n === 1 ? one : many}`;
+}
+
 export function fmtAge(ts) {
 	if (!ts) return '—';
 	const d = new Date(ts);
@@ -89,12 +93,22 @@ const SCAN_STATUS_LABEL = {
 	promoted: 'Promoted',
 	'pr-open': 'PR open',
 };
+// scan findings never reach the shared workflow, so their pills carry
+// their own plain-language explainer (onboard: staged vs promoted)
+const SCAN_STATUS_TIP = {
+	staged: 'Found by scan — not filed anywhere yet',
+	promoted: 'Filed as a tracker issue',
+	'pr-open': 'A pull request is open for this finding',
+};
 export function statusBadge(status, bug) {
 	const raw = String(status ?? '')
 		.trim()
 		.toLowerCase();
-	if (SCAN_STATUS_LABEL[raw])
-		return `<span class="badge st-${raw.replace(/-/g, '')}">${SCAN_STATUS_LABEL[raw]}</span>`;
+	if (SCAN_STATUS_LABEL[raw]) {
+		const label = SCAN_STATUS_LABEL[raw];
+		const tip = SCAN_STATUS_TIP[raw] || label;
+		return `<span class="badge st-${raw.replace(/-/g, '')}" title="${esc(tip)}" aria-label="${esc(`${label}: ${tip}`)}">${label}</span>`;
+	}
 	const n = normStatus(status);
 	const agent =
 		bug != null &&
@@ -107,7 +121,7 @@ export function statusBadge(status, bug) {
 							.toLowerCase() === 'agent',
 				)));
 	if (n === 'in_progress' && agent)
-		return `<span class="badge st-in_progress is-agent" title="Agent working"><grom-rattle preset="breathe" aria-hidden="true"></grom-rattle>${STATUS_LABEL[n]}</span>`;
+		return `<span class="badge st-in_progress is-agent" title="Agent working"><grom-rattle preset="breathe" label="Agent working"></grom-rattle>${STATUS_LABEL[n]}</span>`;
 	return `<span class="badge st-${n}">${STATUS_LABEL[n]}</span>`;
 }
 // Queue IDs in one voice: GH-123, GL-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,
@@ -204,12 +218,33 @@ export function scmPrUrl(repo, n, scm, host) {
 		return `https://${host || 'codeberg.org'}/${repo}/pulls/${n}`;
 	return `https://github.com/${repo}/pull/${n}`;
 }
+// Files tab of the same PR — backs the per-file "View on …" diff link so it
+// is a real anchor instead of a span that looks actionable but is not.
+export function scmPrFilesUrl(repo, n, scm, host) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab')
+		return `https://${host || 'gitlab.com'}/${repo}/-/merge_requests/${n}/diffs`;
+	if (s === 'bitbucket')
+		return `https://bitbucket.org/${repo}/pull-requests/${n}/diff`;
+	if (s === 'forgejo')
+		return `https://${host || 'codeberg.org'}/${repo}/pulls/${n}/files`;
+	return `https://github.com/${repo}/pull/${n}/files`;
+}
 export function scmRepoUrl(repo, scm, host) {
 	const s = String(scm || 'github').toLowerCase();
 	if (s === 'gitlab') return `https://${host || 'gitlab.com'}/${repo}`;
 	if (s === 'bitbucket') return `https://bitbucket.org/${repo}`;
 	if (s === 'forgejo') return `https://${host || 'codeberg.org'}/${repo}`;
 	return `https://github.com/${repo}`;
+}
+export function scmIssuesUrl(repo, scm, host) {
+	const s = String(scm || 'github').toLowerCase();
+	if (s === 'gitlab')
+		return `https://${host || 'gitlab.com'}/${repo}/-/issues`;
+	if (s === 'bitbucket') return `https://bitbucket.org/${repo}/issues`;
+	if (s === 'forgejo')
+		return `https://${host || 'codeberg.org'}/${repo}/issues`;
+	return `https://github.com/${repo}/issues`;
 }
 export function scmIssueUrl(repo, n, scm, host) {
 	const s = String(scm || 'github').toLowerCase();
@@ -327,10 +362,7 @@ export function linkifyFileRefs(html, repo) {
 		(_, pre, file, line) =>
 			`${pre}<a href="/repos/${String(repo).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(file)}&line=${line}" data-nav-file data-repo="${esc(repo)}" data-path="${esc(file)}" data-line="${line}">${esc(file)}:${line}</a>`,
 	);
-	s = s.replace(
-		/\u0000FILETAG(\d+)\u0000/g,
-		(_, n) => tags[Number(n)] || '',
-	);
+	s = s.replace(/\u0000FILETAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;
 }
 export function reviewBadgeHtml(decision) {
@@ -840,4 +872,20 @@ export function canonicalBugRef(bugId, repo) {
 	const s = String(bugId || '');
 	if (s.startsWith('bug_') || /^scan-/i.test(s) || !repo) return s;
 	return `${repo}#${s}`;
+}
+
+// Shared list-head pattern (queue + PRs): title, sort control,
+// filter button. Controls differ per view; order, classes and
+// aria shapes stay identical so both lists read as one surface.
+export function listHeadHtml({
+	title,
+	sortLabel,
+	sortControl,
+	filterId,
+	filterLabel,
+	filterActive,
+	actions = '',
+}) {
+	const activeNote = filterActive ? `, ${filterActive} active` : '';
+	return `<div class="list-head"><span class="filter-label">${esc(title)}</span><div class="list-head-right"><span class="list-sort-label">${esc(sortLabel)}</span>${sortControl}<button class="btn btn--filter" id="${esc(filterId)}" aria-label="Show filters${activeNote}">${esc(filterLabel)}${filterActive ? ` (${filterActive})` : ''}</button>${actions}</div></div>`;
 }

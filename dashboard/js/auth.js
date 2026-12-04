@@ -7,18 +7,55 @@ export async function checkAuth() {
 		const j = await r.json();
 		const banner = document.getElementById('authBanner');
 		if (!banner) return;
-		banner.classList.toggle('is-visible', !!j.auth);
-		// update banner text to reflect enabled state vs needs login
-		const title = banner.querySelector('span:nth-child(2)');
-		if (title)
-			title.textContent = j.auth
-				? '🔒 Auth enabled — direct loopback bypasses, proxied requests need token'
-				: 'Authentication required';
+		if (!j.auth) {
+			banner.classList.remove('is-visible');
+			return;
+		}
+		const hasCookie = !!j.cookie;
+		if (j.authed) {
+			if (hasCookie) {
+				// cookie-authed: hide the token prompt, offer logout only
+				banner.classList.add('is-visible');
+				banner.classList.add('is-authed');
+				const title = banner.querySelector('.auth-title');
+				if (title) title.textContent = 'Logged in';
+				const input = document.getElementById('authTokenInput');
+				const loginBtn = document.getElementById('authLoginBtn');
+				if (input) input.style.display = 'none';
+				if (loginBtn) loginBtn.style.display = 'none';
+				const logoutBtn = document.getElementById('authLogoutBtn');
+				if (logoutBtn) logoutBtn.classList.remove('is-hidden');
+			} else {
+				// loopback bypass — no login needed, hide entirely
+				banner.classList.remove('is-visible');
+			}
+			return;
+		}
+		banner.classList.remove('is-authed');
+		banner.classList.add('is-visible');
+		// needs login: show prompt
+		const title = banner.querySelector('.auth-title');
+		if (title) title.textContent = 'Authentication required';
+		const input = document.getElementById('authTokenInput');
+		const loginBtn = document.getElementById('authLoginBtn');
+		if (input) input.style.display = '';
+		if (loginBtn) loginBtn.style.display = '';
 	} catch {}
 }
 export function showAuthBanner(show) {
 	const el = document.getElementById('authBanner');
-	if (el) el.classList.toggle('is-visible', !!show);
+	if (!el) return;
+	if (show) {
+		// forced visible (e.g. 401): ensure it's the login prompt, not the authed state
+		el.classList.remove('is-authed');
+		const input = document.getElementById('authTokenInput');
+		const loginBtn = document.getElementById('authLoginBtn');
+		if (input) input.style.display = '';
+		if (loginBtn) loginBtn.style.display = '';
+		const title = el.querySelector('.auth-title');
+		if (title) title.textContent = 'Authentication required';
+	}
+	el.classList.toggle('is-visible', !!show);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -58,8 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
 		await fetch('/api/auth/logout', { method: 'POST' });
 		location.reload();
 	});
-	// show logout if cookie present (best-effort)
-	if (document.cookie.includes('grom_token')) {
-		if (logoutBtn) logoutBtn.classList.remove('is-hidden');
-	}
+	// logout visibility is handled in checkAuth() via the server-reported
+	// cookie flag (the grom_token cookie is HttpOnly, invisible to
+	// document.cookie, so we can't detect it here).
 });

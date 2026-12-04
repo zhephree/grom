@@ -4,6 +4,10 @@ import { render } from './app.js';
 import { load } from './overview-store.js';
 import { updateChrome } from './chrome.js';
 import { dispatchSound } from './sound.js';
+// tasks.js owns the failure toast (both doors); this module feeds it ids.
+// (Static cycle tasks↔autofix, same as the existing tasks↔app one: both
+// sides use the cross-binding only inside functions, never at eval.)
+import { autofixFailureToast } from './tasks.js';
 
 export function isPrAutofixing(pr) {
 	if (!pr || !pr.repo) return false;
@@ -27,159 +31,201 @@ export function isPrAutofixing(pr) {
 	}
 	return false;
 }
+// One running-state store, two triggers (refreshAutofixRunning +
+// syncAutofixFromTasks). /api/autofix and /api/tasks read the same on-disk
+// jobs — the tasks list carries autofix adapters — so both polls feed this
+// single reconcile. The rail, the queue badges and the task bar can never
+// disagree about what is running.
+// Voice rule for this surface: the feature is `Autofix`, the running state
+// is `Autofixing…`, cramped badges fall back to `Autofix`.
+export const AUTOFIX_STOPPED =
+	'Autofix stopped — partial work stays in the worktree.';
+let _lastApiJobs = [];
+export function reconcileAutofixView(apiJobs) {
+	if (Array.isArray(apiJobs)) _lastApiJobs = apiJobs;
+	const jobs = Array.isArray(apiJobs) ? apiJobs : _lastApiJobs;
+	const byBug = new Map();
+	for (const j of jobs || [])
+		if (j && j.bugId && !byBug.has(j.bugId)) byBug.set(j.bugId, j);
+	// second door: active autofix adapters from the tasks poll (same jobs,
+	// tasksCache shape). Api detail wins on bugId collision — adapters lack
+	// headRefName/detailBugId, which isPrAutofixing matches on.
+	try {
+		for (const t of S.tasksCache || []) {
+			if (
+				t &&
+				t.type === 'autofix' &&
+				(t.status === 'running' || t.status === 'queued') &&
+				t.bugId &&
+				!byBug.has(t.bugId)
+			)
+				byBug.set(t.bugId, {
+					bugId: t.bugId,
+					repo: t.repo || null,
+					pr: t.pr != null ? String(t.pr) : null,
+					status: 'running',
+				});
+		}
+	} catch {}
+	const next = new Set();
+	const nextJobs = [];
+	const nextPrKeys = new Set();
+	for (const j of byBug.values()) {
+		// server's listJobs doesn't currently send `running` — status is the source
+		if (j.status === 'running') {
+			next.add(j.bugId);
+			nextJobs.push(j);
+			if (j.pr && j.repo) nextPrKeys.add(`${j.repo}:${j.pr}`);
+		}
+	}
+	const serverRunning = [...byBug.values()].filter(
+		(j) => j.status === 'running',
+	);
+	// Keep optimistic entries that haven't yet appeared in server list (grace 30s) so queue doesn't flicker and allows immediate double-click prevention
+	const now = Date.now();
+	for (const [key, entry] of S._optimisticAutofix.entries()) {
+		if (now - entry.ts > 30000) {
+			S._optimisticAutofix.delete(key);
+			continue;
+		}
+		// key is bugId for bug autofix or repo:pr for conflict
+		if (key.includes(':')) {
+			// prKey
+			if (!nextPrKeys.has(key)) {
+				nextPrKeys.add(key);
+				// also ensure job exists for isPrAutofixing
+				if (!nextJobs.some((j) => `${j.repo}:${j.pr}` === key)) {
+					nextJobs.push(entry.job);
+				}
+			}
+		} else {
+			// bugId
+			if (!next.has(key)) {
+				next.add(key);
+				if (!nextJobs.some((j) => j.bugId === key)) {
+					nextJobs.push(entry.job);
+				}
+			}
+		}
+	}
+	// Clean up optimistic entries that are now confirmed in server list
+	for (const key of [...S._optimisticAutofix.keys()]) {
+		if (key.includes(':')) {
+			if (
+				nextPrKeys.has(key) &&
+				nextJobs.some(
+					(j) =>
+						`${j.repo}:${j.pr}` === key && j.status === 'running',
+				)
+			) {
+				// check if server actually has it (not just optimistic, either door) - if server has it, remove optimistic
+				const serverHas = serverRunning.some(
+					(j) => `${j.repo}:${j.pr}` === key,
+				);
+				if (serverHas) S._optimisticAutofix.delete(key);
+			}
+		} else {
+			if (next.has(key)) {
+				const serverHas = serverRunning.some((j) => j.bugId === key);
+				if (serverHas) S._optimisticAutofix.delete(key);
+			}
+		}
+	}
+	const same =
+		next.size === S.autofixRunning.size &&
+		[...next].every((id) => S.autofixRunning.has(id)) &&
+		nextPrKeys.size === S.autofixPrKeys.size &&
+		[...nextPrKeys].every((k) => S.autofixPrKeys.has(k)) &&
+		nextJobs.length === S.autofixJobs.length;
+	const prevSize = S.autofixRunning.size;
+	// toast on terminal failure: a previously-running job that finished
+	// failed/timeout. Kills are announced by the kill action itself (one
+	// sentence in both doors), so the poll stays quiet for them. Look the id
+	// up in the api list first, then the tasks adapters — either door may
+	// have seen it last.
+	try {
+		const prevRunning = S._autofixPrevRunning || new Set();
+		for (const id of prevRunning) {
+			if (next.has(id)) continue;
+			const sj = [...byBug.values()].find((j) => j.bugId === id) || null;
+			if (
+				sj &&
+				(sj.status === 'failed' ||
+					sj.status === 'error' ||
+					sj.reason === 'timeout')
+			) {
+				try {
+					autofixFailureToast(id);
+				} catch {}
+				try {
+					dispatchSound('error', sj.repo);
+				} catch {}
+			} else {
+				try {
+					dispatchSound('task', sj?.repo);
+				} catch {}
+			}
+		}
+		S._autofixPrevRunning = new Set(next);
+	} catch {}
+	S.autofixRunning = next;
+	S.autofixJobs = nextJobs;
+	S.autofixPrKeys = nextPrKeys;
+	S._autofixPrimed = true;
+	if (!same) {
+		if (S.view === 'queue' || S.view === 'prs' || S.view === 'pr') render();
+		// A job finished (or new one started) — the set of open PRs may have changed
+		// (autofix creates a new PR on success). Refresh S.overview promptly so the
+		// nav PR count doesn't stay stale until the next 60s auto-refresh.
+		// NOTE: auto load() never re-renders (GH #113 banner instead), so chain
+		// an explicit render — otherwise the PR list keeps showing the old
+		// CI/mergeable status after autofix completes (#125).
+		if (prevSize !== next.size)
+			load({ isAuto: true }).then(() => {
+				try {
+					updateChrome();
+					if (S.view === 'prs' || S.view === 'queue') render();
+				} catch {}
+			});
+	}
+	// PR list live follow-up (#125): while an autofix is running and the user
+	// is on the PR list, ramp up S.overview refreshes so the row status flips
+	// promptly when autofix completes. Idle (no autofix) stays on the 60s tick.
+	try {
+		const prsAutofixActive =
+			S.autofixRunning.size > 0 || S.autofixPrKeys.size > 0;
+		if (S.view === 'prs' && prsAutofixActive) ensurePrsAutofixPoll();
+		else if (window._prsAutofixPoll && !prsAutofixActive) {
+			// last autofix just finished — one final refresh so the settled
+			// CI/mergeable status paints, then drop back to the 60s cadence.
+			clearInterval(window._prsAutofixPoll);
+			window._prsAutofixPoll = null;
+			load({ isAuto: true }).then(() => {
+				try {
+					updateChrome();
+					if (S.view === 'prs') render();
+				} catch {}
+			});
+		} else if (S.view !== 'prs' && window._prsAutofixPoll) {
+			clearInterval(window._prsAutofixPoll);
+			window._prsAutofixPoll = null;
+		}
+	} catch {}
+}
 export async function refreshAutofixRunning() {
 	try {
 		const r = await fetch('/api/autofix');
 		if (!r.ok) return;
 		const data = await r.json();
-		const jobs = data.jobs || [];
-		const next = new Set();
-		const nextJobs = [];
-		const nextPrKeys = new Set();
-		for (const job of jobs) {
-			// server's listJobs doesn't currently send `running` — status is the source
-			if (job.status === 'running') {
-				next.add(job.bugId);
-				nextJobs.push(job);
-				if (job.pr && job.repo) nextPrKeys.add(`${job.repo}:${job.pr}`);
-			}
-		}
-		// Keep optimistic entries that haven't yet appeared in server list (grace 30s) so queue doesn't flicker and allows immediate double-click prevention
-		const now = Date.now();
-		for (const [key, entry] of S._optimisticAutofix.entries()) {
-			if (now - entry.ts > 30000) {
-				S._optimisticAutofix.delete(key);
-				continue;
-			}
-			// key is bugId for bug autofix or repo:pr for conflict
-			if (key.includes(':')) {
-				// prKey
-				if (!nextPrKeys.has(key)) {
-					nextPrKeys.add(key);
-					// also ensure job exists for isPrAutofixing
-					if (!nextJobs.some((j) => `${j.repo}:${j.pr}` === key)) {
-						nextJobs.push(entry.job);
-					}
-				}
-			} else {
-				// bugId
-				if (!next.has(key)) {
-					next.add(key);
-					if (!nextJobs.some((j) => j.bugId === key)) {
-						nextJobs.push(entry.job);
-					}
-				}
-			}
-		}
-		// Clean up optimistic entries that are now confirmed in server list
-		for (const key of [...S._optimisticAutofix.keys()]) {
-			if (key.includes(':')) {
-				if (
-					nextPrKeys.has(key) &&
-					nextJobs.some(
-						(j) =>
-							`${j.repo}:${j.pr}` === key &&
-							j.status === 'running',
-					)
-				) {
-					// check if server actually has it (not just optimistic) - if server has it, remove optimistic
-					const serverHas = jobs.some(
-						(j) =>
-							j.status === 'running' &&
-							`${j.repo}:${j.pr}` === key,
-					);
-					if (serverHas) S._optimisticAutofix.delete(key);
-				}
-			} else {
-				if (next.has(key)) {
-					const serverHas = jobs.some(
-						(j) => j.status === 'running' && j.bugId === key,
-					);
-					if (serverHas) S._optimisticAutofix.delete(key);
-				}
-			}
-		}
-		const same =
-			next.size === S.autofixRunning.size &&
-			[...next].every((id) => S.autofixRunning.has(id)) &&
-			nextPrKeys.size === S.autofixPrKeys.size &&
-			[...nextPrKeys].every((k) => S.autofixPrKeys.has(k)) &&
-			nextJobs.length === S.autofixJobs.length;
-		const prevSize = S.autofixRunning.size;
-		// toast on terminal failure: a previously-running job that is now
-		// killed/failed/timeout (server list no longer reports running)
-		try {
-			const prevRunning = S._autofixPrevRunning || new Set();
-			for (const id of prevRunning) {
-				if (!next.has(id)) {
-					const sj = jobs.find((j) => j.bugId === id);
-					if (
-						sj &&
-						(sj.status === 'killed' ||
-							sj.status === 'failed' ||
-							sj.reason === 'timeout')
-					) {
-						try {
-							showToast(
-								`Autofix ${sj.reason || sj.status} for ${String(id).slice(0, 12)} — see PR rail`,
-								4500,
-							);
-						} catch {}
-						try {
-							dispatchSound('error', sj.repo);
-						} catch {}
-					} else {
-						try {
-							dispatchSound('task', sj?.repo);
-						} catch {}
-					}
-				}
-			}
-			S._autofixPrevRunning = new Set(next);
-		} catch {}
-		S.autofixRunning = next;
-		S.autofixJobs = nextJobs;
-		S.autofixPrKeys = nextPrKeys;
-		if (!same) {
-			if (S.view === 'queue' || S.view === 'prs' || S.view === 'pr')
-				render();
-			// A job finished (or new one started) — the set of open PRs may have changed
-			// (autofix creates a new PR on success). Refresh S.overview promptly so the
-			// nav PR count doesn't stay stale until the next 60s auto-refresh.
-			// NOTE: auto load() never re-renders (GH #113 banner instead), so chain
-			// an explicit render — otherwise the PR list keeps showing the old
-			// CI/mergeable status after autofix completes (#125).
-			if (prevSize !== next.size)
-				load({ isAuto: true }).then(() => {
-					try {
-						updateChrome();
-						if (S.view === 'prs' || S.view === 'queue') render();
-					} catch {}
-				});
-		}
-		// PR list live follow-up (#125): while an autofix is running and the user
-		// is on the PR list, ramp up S.overview refreshes so the row status flips
-		// promptly when autofix completes. Idle (no autofix) stays on the 60s tick.
-		try {
-			const prsAutofixActive =
-				S.autofixRunning.size > 0 || S.autofixPrKeys.size > 0;
-			if (S.view === 'prs' && prsAutofixActive) ensurePrsAutofixPoll();
-			else if (window._prsAutofixPoll && !prsAutofixActive) {
-				// last autofix just finished — one final refresh so the settled
-				// CI/mergeable status paints, then drop back to the 60s cadence.
-				clearInterval(window._prsAutofixPoll);
-				window._prsAutofixPoll = null;
-				load({ isAuto: true }).then(() => {
-					try {
-						updateChrome();
-						if (S.view === 'prs') render();
-					} catch {}
-				});
-			} else if (S.view !== 'prs' && window._prsAutofixPoll) {
-				clearInterval(window._prsAutofixPoll);
-				window._prsAutofixPoll = null;
-			}
-		} catch {}
+		reconcileAutofixView(data.jobs || []);
+	} catch {}
+}
+// tasks-poll door into the same store (called from refreshTasks after
+// S.tasksCache is set). Reuses the last api detail plus fresh adapters, so
+// the badges converge even when this poll wins the 5s race.
+export function syncAutofixFromTasks() {
+	try {
+		reconcileAutofixView();
 	} catch {}
 }
 // PR-list autofix poll (#125) — 10s S.overview refreshes while (and only while)

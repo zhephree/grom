@@ -1,39 +1,134 @@
 // repo-views.js — repos list + repo detail views (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import {
-	esc,
-	badge,
-	fmtAge,
-	fmtDate,
-	ciDot,
-	scmLabel,
-	getRepoScmHost,
-	scmPrUrl,
-	scmRepoUrl,
-	reviewBadgeHtml,
-} from './utils.js';
+import { esc, fmtAge, ciDot } from './utils.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
-import { updateChrome, showToast } from './chrome.js';
+import { showToast } from './chrome.js';
+import { setGlobalRepo } from './repo-focus.js';
+import { icon } from './icons.js';
 import { load } from './overview-store.js';
 import { mountCreatePrSlot } from './branches.js';
 import { bindRepoBugEvents } from './queue.js';
-import { openAddRepoModal } from './diagnostics.js';
+import { openAddRepoModal, diagCheckedAgo } from './diagnostics.js';
 import { openDeployModal } from './pr-detail.js';
 import { attachQuickDeploy } from './quick-actions.js';
+import { skeletonFor } from './skeleton.js';
+
+// strip the leading segments every visible row shares (same checkout
+// root) so the leaf stays in view instead of a wall of identical prefixes.
+// the full path stays in the row's title tooltip; phones keep the tail span.
+function commonRootSegs(paths) {
+	const split = paths.map((p) =>
+		String(p || '')
+			.split('/')
+			.filter(Boolean),
+	);
+	const min = Math.min(...split.map((s) => s.length));
+	let n = 0;
+	while (n < min && split.every((s) => s[n] === split[0][n])) n++;
+	return Math.max(0, Math.min(n, min - 1));
+}
+// mobile cards show the path tail — every checkout shares the same
+// $HOME prefix, so the leaf carries the information.
+function repoPathTail(path) {
+	const segs = String(path || '')
+		.split('/')
+		.filter(Boolean);
+	if (segs.length < 2) return path || 'no path';
+	return '…/' + segs.slice(-2).join('/');
+}
+
+// repos-list ranking state — persisted (a map keeps its zoom; the queue's
+// ephemeral drafts are the session, this is the map).
+let _repoSort = 'attention';
+let _repoFilter = '';
+try {
+	if (
+		['attention', 'bugs', 'alpha'].includes(
+			localStorage.getItem('grom:repoSort'),
+		)
+	)
+		_repoSort = localStorage.getItem('grom:repoSort');
+	_repoFilter = localStorage.getItem('grom:repoFilter') || '';
+} catch {}
+function persistRepoRank() {
+	try {
+		localStorage.setItem('grom:repoSort', _repoSort);
+		localStorage.setItem('grom:repoFilter', _repoFilter);
+	} catch {}
+}
+
+function repoP1Count(r) {
+	return (r.pendingBugs || []).filter((b) => b.priority === 'P1').length;
+}
+
+function repoSortRows(rows) {
+	return rows.sort((a, b) => {
+		const ae = a.enabled !== false;
+		const be = b.enabled !== false;
+		if (ae !== be) return ae ? -1 : 1;
+		if (_repoSort === 'alpha') return a.repo.localeCompare(b.repo);
+		if (_repoSort === 'bugs') {
+			const d =
+				(b.pendingBugs || []).length - (a.pendingBugs || []).length;
+			if (d) return d;
+			return a.repo.localeCompare(b.repo);
+		}
+		// attention: P1s first, then volume, then alpha
+		const p = repoP1Count(b) - repoP1Count(a);
+		if (p) return p;
+		const e = (b.pendingBugs || []).length - (a.pendingBugs || []).length;
+		if (e) return e;
+		const f = (b.openPRs || []).length - (a.openPRs || []).length;
+		if (f) return f;
+		return a.repo.localeCompare(b.repo);
+	});
+}
 
 export function renderReposList() {
 	if (!S.overview) {
-		$app.innerHTML = '<div class="load-fail" role="status">Loading…</div>';
+		$app.innerHTML = skeletonFor('queue');
 		return;
 	}
 	let h =
-		'<div class="page-toolbar"><button class="btn" id="backBtn">← Queue</button></div><div class="page-stack"><div class="list-card">';
-	h +=
-		'<div class="list-head"><span class="filter-label">Repos · ' +
-		S.overview.repos.length +
-		'</span><button class="btn primary btn--add" id="addRepoBtn">+ Add repo</button></div>';
-	for (const r of S.overview.repos) {
+		'<div class="page-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button></div><div class="page-stack"><div class="list-card">';
+	// ranking: worst-first so the dispatcher sees burning repos, not volume.
+	const _q = _repoFilter.trim().toLowerCase();
+	const _total = S.overview.repos.length;
+	const _rows = repoSortRows(
+		S.overview.repos.filter(
+			(r) =>
+				!_q ||
+				r.repo.toLowerCase().includes(_q) ||
+				String(r.path || '')
+					.toLowerCase()
+					.includes(_q),
+		),
+	);
+	const _sortOpts = [
+		['attention', 'Needs attention'],
+		['bugs', 'Most bugs'],
+		['alpha', 'A–Z'],
+	]
+		.map(
+			([v, l]) =>
+				`<option value="${v}"${_repoSort === v ? ' selected' : ''}>${l}</option>`,
+		)
+		.join('');
+	h += `<div class="list-head repo-list-head"><span class="filter-label">Repos · ${_rows.length}${_q ? ` of ${_total}` : ''}</span><div class="list-head-right"><label class="list-sort-label" for="repoSort">Sort</label><select id="repoSort" class="sort-select">${_sortOpts}</select><input type="search" id="repoFilter" class="filter-input" placeholder="Filter name or path…" aria-label="Filter repos by name or path" value="${esc(_repoFilter)}">${_q ? `<button class="btn btn--clear" id="repoFilterClear" aria-label="Clear repo filter">${icon('x', { size: 12 })} Clear</button>` : ''}<button class="btn primary btn--add" id="addRepoBtn">+ Add repo</button></div></div>`;
+	const _common = commonRootSegs(_rows.map((r) => r.path));
+	const _dispPath = (p) => {
+		const segs = String(p || '')
+			.split('/')
+			.filter(Boolean);
+		if (!segs.length) return 'no path';
+		if (_common > 0 && segs.length > _common)
+			return '…/' + segs.slice(_common).join('/');
+		return p;
+	};
+	if (!_rows.length)
+		h += `<div class="empty-note">${_q ? `No repos match “${esc(_repoFilter.trim())}”.` : 'No repos tracked yet — add one above.'}</div>`;
+	for (const r of _rows) {
 		const dep = r.deployConfigured
 			? '<span class="mini-pill mini-pill--ok">deploy</span>'
 			: '<span class="mini-pill mini-pill--muted">no deploy</span>';
@@ -44,35 +139,53 @@ export function renderReposList() {
 			(isFocus ? ' is-focus' : '') +
 			(enabled ? '' : ' is-disabled');
 		const toggleHtml = `<label class="switch" title="${enabled ? 'Enabled' : 'Disabled'}"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label>`;
+		const p1 = enabled ? repoP1Count(r) : 0;
 		const bugsLabel = enabled
-			? `${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
+			? `${p1 ? `P1 ${p1} · ` : ''}${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}"><span class="mono repo-name">${esc(r.repo)}</span><span class="mono repo-path" title="${esc(r.path || '')}">${esc(r.path || 'no path')}</span><span class="repo-meta">${bugsLabel}</span>${dep}${toggleHtml}<button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></div>`;
+		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}" tabindex="0" role="group" aria-label="${esc(r.repo)} — activate to open"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div>`;
 	}
 	h += '</div>';
 	// diagnostics sections — gaps / ignored / scan roots
 	const d = S.overview.diagnostics;
 	if (d) {
 		if (d.detailMode && d.gaps && d.gaps.length) {
-			h += `<div class="notice notice--warn"><div class="notice-head"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Gaps — Detail without local checkout · ${d.gaps.length}</span><span class="notice-note">no local checkout found</span></div>`;
-			for (const g of d.gaps) {
-				h += `<div class="notice-row"><span class="mono repo-name">${esc(g.fullName)}</span><span class="repo-meta">${esc(g.reason || 'no local checkout found')}</span><span class="repo-hint">Add in Config → Repos</span></div>`;
-			}
+			const _checked = d.generatedAt
+				? ` · checked ${diagCheckedAgo(d.generatedAt)}`
+				: '';
+			h += `<div class="notice notice--warn"><div class="notice-head"><span class="state-dot state-dot--amber"></span><span class="filter-label filter-label--warn">Gaps — repos tracked in Detail (your bug tracker) without a local checkout · ${d.gaps.length}${_checked}</span>`;
+			// bulk repair for small piles: walks the modal gap by gap.
+			// capped — past this count the paths need individual attention.
+			if (d.gaps.length > 1 && d.gaps.length <= 10)
+				h += ` <button class="btn btn--slim" data-bulk-pin>Pin all ${d.gaps.length}</button>`;
+			h += `</div>`;
+			d.gaps.forEach((g, i) => {
+				// one repair entry everywhere: the rows open the same modal
+				// the banner's + Add repo used to open (now retired) instead
+				// of routing to Config.
+				const _hide = i >= 5 ? ' is-hidden' : '';
+				h += `<div class="notice-row notice-row--gap${_hide}" data-gap-row><span class="mono repo-name">${esc(g.fullName)}</span><span class="repo-meta">${esc(g.reason || 'no local checkout found')}</span><button class="btn btn--slim" data-gap-add="${esc(g.fullName)}">+ Add repo</button></div>`;
+			});
+			if (d.gaps.length > 5)
+				h += `<div class="notice-more"><button class="btn btn--clear" data-gaps-toggle>Show all ${d.gaps.length} gaps</button></div>`;
 			h += `</div>`;
 		} else if (d.detailMode) {
-			h += `<div class="notice notice--ok"><div class="notice-head"><span class="state-dot state-dot--ok"></span><span class="filter-label filter-label--ok">All Detail repos have a local checkout ✓</span></div></div>`;
+			const _okChecked = d.generatedAt
+				? ` · checked ${diagCheckedAgo(d.generatedAt)}`
+				: '';
+			h += `<div class="notice notice--ok"><div class="notice-head"><span class="state-dot state-dot--ok"></span><span class="filter-label filter-label--ok">All Detail repos have a local checkout${_okChecked} ${icon('check', { size: 12 })}</span></div></div>`;
 		}
 		if (d.detailMode && d.ignored && d.ignored.length) {
-			h += `<div class="notice notice--plain"><div class="notice-head notice-head--muted"><span class="filter-label">Local checkouts not in Detail scope · ${d.ignoredCount}</span><span class="repo-hint">hybrid mode would track these</span></div>`;
+			h += `<details class="notice notice--plain diag-fold"><summary class="notice-head notice-head--muted"><span class="filter-label">Local checkouts outside Detail scope · ${d.ignoredCount}</span><span class="repo-hint">not tracked</span><span class="diag-fold-toggle" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span></summary>`;
 			for (const ig of d.ignored) {
 				h += `<div class="notice-row notice-row--sm"><span class="mono repo-path-ellipsis">${esc(ig.path)}</span><span class="mono repo-path">${esc(ig.fullName || ig.origin || '')}</span></div>`;
 			}
 			if (d.ignoredCount > d.ignored.length)
 				h += `<div class="notice-more">…and ${d.ignoredCount - d.ignored.length} more</div>`;
-			h += `</div>`;
+			h += `</details>`;
 		}
 		if (d.truncated) {
-			h += `<div class="notice notice--warn notice--pad"><span class="notice-strong">${esc(String(d.truncated.totalDiscovered))} repos discovered, showing ${esc(String(d.truncated.shown))} (maxAutoDiscovered=${esc(String(d.truncated.maxAutoDiscovered))})</span><span class="repo-meta">— narrow scanRoots or raise limit in Config</span></div>`;
+			h += `<div class="notice notice--warn notice--pad"><span class="notice-strong">${esc(String(d.truncated.totalDiscovered))} repos discovered, showing ${esc(String(d.truncated.shown))} (auto-discover limit ${esc(String(d.truncated.maxAutoDiscovered))})</span><span class="repo-meta">— narrow scan roots or raise the limit in Config</span></div>`;
 		}
 		if (d.missingRoots && d.missingRoots.length) {
 			h += `<div class="notice notice--err notice--pad"><span class="notice-strong-err">Scan root missing:</span><span class="mono code-chip code-chip--err">${esc(d.missingRoots.join(', '))}</span></div>`;
@@ -80,8 +193,11 @@ export function renderReposList() {
 		if (!d.detailMode && d.detailError) {
 			h += `<div class="notice notice--err notice--pad"><span class="dot dot--fail"></span><span class="notice-strong-err-sm">Detail unavailable — ${esc(d.detailError.slice(0, 160))}</span></div>`;
 		}
-		// scan roots footer
-		h += `<div class="notice notice--muted notice--pad notice--wrap"><span class="filter-label">Scan</span><span class="mono repo-path">${d.scanRoots.length ? esc(d.scanRoots.join(', ')) : 'no scan roots'}</span><span class="repo-hint">· ${d.localFindingsCount} checkouts found</span><a href="#" id="editScanRoots" class="diag-link diag-link--push">Edit in Config →</a></div>`;
+		// scan roots footer — neutral on the 100th visit, so it folds.
+		// scanRoots is optional on the payload; a missing key must not blank
+		// the list below the fold.
+		const _roots = d.scanRoots || [];
+		h += `<details class="notice notice--muted diag-fold"><summary class="notice-head notice-head--muted"><span class="filter-label">Scan</span><span class="repo-hint">· ${d.localFindingsCount} checkouts found</span><span class="diag-fold-toggle" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span></summary><div class="notice-row notice-row--sm"><span class="mono repo-path">${_roots.length ? esc(_roots.join(', ')) : 'no scan roots'}</span></div><div class="notice-row"><a href="#" id="editScanRoots" class="diag-link diag-link--push">Edit in Config →</a></div></details>`;
 	}
 	h += '</div>';
 	$app.innerHTML = h;
@@ -100,6 +216,64 @@ export function renderReposList() {
 	document
 		.getElementById('addRepoBtn')
 		?.addEventListener('click', () => openAddRepoModal(null));
+	$app.querySelectorAll('[data-gap-add]').forEach((b) =>
+		b.addEventListener('click', () => {
+			openAddRepoModal(b.dataset.gapAdd || null);
+		}),
+	);
+	$app.querySelectorAll('[data-bulk-pin]').forEach((b) =>
+		b.addEventListener('click', () => {
+			const names = [...$app.querySelectorAll('[data-gap-row]')]
+				.map((r) => r.querySelector('[data-gap-add]')?.dataset.gapAdd)
+				.filter(Boolean);
+			if (!names.length) return;
+			const [first, ...rest] = names;
+			openAddRepoModal(first, {
+				bulkQueue: rest,
+				bulkTotal: names.length,
+				bulkDone: 0,
+			});
+		}),
+	);
+	document.querySelectorAll('[data-gaps-toggle]').forEach((b) =>
+		b.addEventListener('click', () => {
+			const rows = [...$app.querySelectorAll('[data-gap-row]')];
+			// only rows past the first five ever hide — the head five
+			// stay put so the toggle never blanks the section.
+			const extra = rows.slice(5);
+			const hidden = extra.some((r) => r.classList.contains('is-hidden'));
+			for (const r of extra) r.classList.toggle('is-hidden', !hidden);
+			b.textContent = hidden
+				? 'Show fewer gaps'
+				: `Show all ${rows.length} gaps`;
+		}),
+	);
+	document.getElementById('repoSort')?.addEventListener('change', (e) => {
+		_repoSort = e.target.value;
+		persistRepoRank();
+		renderReposList();
+	});
+	document
+		.getElementById('repoFilterClear')
+		?.addEventListener('click', () => {
+			_repoFilter = '';
+			persistRepoRank();
+			renderReposList();
+			document.getElementById('repoFilter')?.focus();
+		});
+	document.getElementById('repoFilter')?.addEventListener('input', (e) => {
+		_repoFilter = e.target.value;
+		persistRepoRank();
+		renderReposList();
+		// re-render swaps the input — hand focus back, caret at the end.
+		const _nf = document.getElementById('repoFilter');
+		if (_nf) {
+			_nf.focus();
+			try {
+				_nf.setSelectionRange(_nf.value.length, _nf.value.length);
+			} catch {}
+		}
+	});
 	$app.querySelectorAll('[data-repo]').forEach((b) =>
 		b.addEventListener('click', () => {
 			S.selectedRepo = b.dataset.repo;
@@ -108,6 +282,15 @@ export function renderReposList() {
 			render();
 		}),
 	);
+	// Focus sits next to Open on every row so both verbs are visible where
+	// the decision happens (data-repo-focus never collides with the data-repo
+	// navigator above — distinct attribute, own delegation)
+	$app.querySelectorAll('[data-repo-focus]').forEach((b) => {
+		b.addEventListener('click', (e) => {
+			e.stopPropagation();
+			setGlobalRepo(b.dataset.repoFocus);
+		});
+	});
 	$app.querySelectorAll('[data-repo-row]').forEach((row) => {
 		row.addEventListener('click', (e) => {
 			if (
@@ -121,12 +304,94 @@ export function renderReposList() {
 			pushUrl();
 			render();
 		});
+		row.addEventListener('keydown', (e) => {
+			if (e.target !== row) return;
+			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+				S.selectedRepo = row.dataset.repoRow;
+				S.view = 'repo';
+				pushUrl();
+				render();
+				return;
+			}
+			// no bulk on the repos list — Space stays native, only movement
+			// mirrors the queue/pr-list contract.
+			const dir =
+				e.key === 'ArrowDown' || e.key === 'j'
+					? 1
+					: e.key === 'ArrowUp' || e.key === 'k'
+						? -1
+						: 0;
+			if (!dir) return;
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-repo-row]')];
+			const i = rows.indexOf(row) + dir;
+			if (rows[i]) rows[i].focus();
+		});
 	});
-	$app.querySelectorAll('[data-toggle-enabled]').forEach((cb) => {
+	bindEnabledToggles($app);
+	bindReposListKeys();
+	if (S.globalRepo) {
+		const _row = $app.querySelector(
+			`[data-repo-row="${CSS.escape(S.globalRepo)}"]`,
+		);
+		const _reduced = window.matchMedia?.(
+			'(prefers-reduced-motion: reduce)',
+		).matches;
+		_row?.scrollIntoView(
+			_reduced
+				? { block: 'center' }
+				: { behavior: 'smooth', block: 'center' },
+		);
+	}
+}
+
+// repos-list keys, registered once (same guards as the queue/pr lists:
+// no modifiers, not typing, no open modal). '/' lands in the repo filter,
+// j/k from the body focuses the first row — row-level Enter/arrows live on
+// the rows themselves above. '?' is owned by the queue's dispatch, which
+// picks repos rows by S.view.
+let reposKeysBound = false;
+function bindReposListKeys() {
+	if (reposKeysBound) return;
+	reposKeysBound = true;
+	document.addEventListener('keydown', (e) => {
+		if (S.view !== 'repos') return;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		const t = e.target;
+		if (
+			t &&
+			(t.tagName === 'INPUT' ||
+				t.tagName === 'TEXTAREA' ||
+				t.tagName === 'SELECT' ||
+				t.isContentEditable)
+		)
+			return;
+		if (document.querySelector('#modal.open')) return;
+		if (e.key === '/') {
+			if (!document.getElementById('repoFilter')) return;
+			e.preventDefault();
+			document.getElementById('repoFilter')?.focus();
+			return;
+		}
+		if (e.key !== 'j' && e.key !== 'k') return;
+		if (e.target?.closest?.('[data-repo-row]')) return;
+		if (e.target?.closest?.('.topbar')) return;
+		const rows = $app.querySelectorAll('[data-repo-row]');
+		if (!rows.length) return;
+		e.preventDefault();
+		rows[0].focus();
+	});
+}
+
+// one enable/disable toggle path for both repo views: full-config PUT with
+// the input locked mid-flight, toast (never alert) on failure.
+function bindEnabledToggles(root) {
+	root.querySelectorAll('[data-toggle-enabled]').forEach((cb) => {
 		const label = cb.closest('label.switch');
-		// stop label clicks from bubbling to row
+		// stop label clicks from bubbling to the row (the input bubbles
+		// through the label, so one stop covers both)
 		if (label) label.addEventListener('click', (e) => e.stopPropagation());
-		cb.addEventListener('click', (e) => e.stopPropagation());
 		cb.addEventListener('change', async () => {
 			const repo = cb.dataset.toggleEnabled;
 			const on = cb.checked;
@@ -146,12 +411,6 @@ export function renderReposList() {
 				cfg.repos[repo] = cfg.repos[repo] || {};
 				if (on) delete cfg.repos[repo].enabled;
 				else cfg.repos[repo].enabled = false;
-				if (
-					!on &&
-					Object.keys(cfg.repos[repo]).length === 1 &&
-					cfg.repos[repo].enabled === false
-				) {
-				}
 				const r = await fetch('/api/config', {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
@@ -163,7 +422,7 @@ export function renderReposList() {
 				await load();
 				render();
 			} catch (e) {
-				alert('Toggle failed: ' + e.message);
+				showToast('Toggle failed: ' + e.message);
 				const cur2 = liveInput();
 				if (cur2) cur2.checked = !on;
 			} finally {
@@ -175,16 +434,23 @@ export function renderReposList() {
 			}
 		});
 	});
-	if (S.globalRepo)
-		$app.querySelector(`[data-repo-row="${S.globalRepo}"]`)?.scrollIntoView(
-			{ behavior: 'smooth', block: 'center' },
-		);
+}
+// one "next" action for the repo detail: header button, rail button, and the
+// first row's Open all resolve here so the three never drift apart again.
+function goToNextBug(r) {
+	const next = r.pendingBugs[0];
+	if (!next) return false;
+	S.selectedBugId = next.id;
+	S.view = 'bug';
+	pushUrl();
+	render();
+	return true;
 }
 
 export function renderRepo() {
 	const r = S.overview.repos.find((x) => x.repo === S.selectedRepo);
 	if (!r) {
-		$app.innerHTML = `<div class="repo-missing"><div class="empty-card"><h1 class="empty-title">Repo not found</h1><p class="empty-sub">“${esc(S.selectedRepo || '')}” isn’t in the overview — it may have been removed, renamed, or never discovered.</p><button class="btn primary" id="backBtn" aria-label="Return to queue">← Queue</button></div></div>`;
+		$app.innerHTML = `<div class="repo-missing"><div class="empty-card"><h1 class="empty-title">Repo not found</h1><p class="empty-sub">“${esc(S.selectedRepo || '')}” isn’t in the overview — it may have been removed, renamed, or never discovered.</p><button class="btn primary" id="backBtn" aria-label="Return to queue">← <span class="btn-label">Queue</span></button></div></div>`;
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'queue';
 			pushUrl();
@@ -194,17 +460,17 @@ export function renderRepo() {
 	}
 	const enabled = r.enabled !== false;
 	const bugCount = r.pendingBugs.length;
-	const openPRsOnly = (r.openPRs || []).filter(
-		(pr) => String(pr.state).toUpperCase() === 'OPEN',
-	);
+	const openPRsOnly = (r.openPRs || [])
+		.filter((pr) => String(pr.state).toUpperCase() === 'OPEN')
+		.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
 	const prCount = openPRsOnly.length;
-	let h = `<div class="detail-head"><button class="btn" id="backBtn">← Repos</button><span class="detail-title">${esc(r.repo)}</span><span class="detail-sub">· ${bugCount} bug${bugCount === 1 ? '' : 's'} · ${prCount} PR${prCount === 1 ? '' : 's'}</span></div>`;
+	let h = `<div class="detail-head"><button class="btn" id="backBtn" aria-label="Back to repos">← <span class="btn-label">Repos</span></button><span class="detail-title">${esc(r.repo)}</span><span class="detail-sub">· ${bugCount} bug${bugCount === 1 ? '' : 's'} · ${prCount} PR${prCount === 1 ? '' : 's'}</span></div>`;
 	h += `<div class="repo-detail-layout repo-detail-body">`;
 	// Left: lists
 	h += `<div class="detail-main">`;
 	h += `<div id="createPrSlot"></div>`;
 	// Pending bugs card
-	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Pending bugs · ${bugCount}</span><div id="autoFixNextHeader" class="autofix-next${bugCount ? '' : ' is-off'}"><span class="autofix-next-label">Auto-fix next</span><span class="autofix-next-arrow">→</span></div></div>`;
+	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Pending bugs · ${bugCount}</span></div>`;
 	if (!r.pendingBugs.length)
 		h += `<div class="empty-note">No pending bugs.</div>`;
 	for (let i = 0; i < r.pendingBugs.length; i++) {
@@ -223,7 +489,7 @@ export function renderRepo() {
 			badgeLabel = 'P3';
 		}
 		const isLast = i === r.pendingBugs.length - 1;
-		h += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · ${esc(b.id.slice(0, 8))} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div>`;
+		h += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div>`;
 	}
 	h += `</div>`;
 	// Open PRs card
@@ -252,18 +518,20 @@ export function renderRepo() {
 	h += `</div>`;
 	// Right rail
 	const deployLive = r.deployedSha
-		? esc(r.deployedSha) + ' ✓'
+		? esc(r.deployedSha) + ` ${icon('check', { size: 12 })}`
 		: r.lastRun?.ok
-			? 'last run ' + new Date(r.lastRun.at).toLocaleDateString() + ' ✓'
+			? 'last run ' +
+				new Date(r.lastRun.at).toLocaleDateString() +
+				` ${icon('check', { size: 12 })}`
 			: 'unknown';
 	h += `<div class="repo-detail-rail repo-rail">`;
 	// Repo card
-	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Repo</span></div><div class="panel-body"><div class="repo-title">${esc(r.repo)}</div><div class="path-row"><span class="mono path-chip">${esc(r.path || 'no path')}</span><button class="btn btn--copy" id="copyPathBtn">Copy</button></div><div class="enabled-row"><span class="repo-meta">Enabled</span><label class="switch switch--push"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label></div></div></div>`;
+	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Repo</span></div><div class="panel-body"><div class="repo-title">${esc(r.repo)}</div><div class="path-row"><span class="mono path-chip" id="copyPathChip">${esc(r.path || 'no path')}</span><button class="btn btn--copy" id="copyPathBtn">Copy</button></div><div class="enabled-row"><span class="repo-meta">Enabled</span><label class="switch switch--push"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label></div></div></div>`;
 	// Deploy card (black)
 	const mergeLabel = r.merge || 'squash';
-	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="mono deploy-line"><span>main</span><span class="deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha">→</span><span class="deploy-live">${esc(deployLive)}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div><button class="btn btn--deploy" id="deployBtn">Deploy now</button></div></div>`;
+	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="deploy-line"><span>main</span><span class="mono deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha" aria-hidden="true">→</span><span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div><button class="btn btn--deploy" id="deployBtn">Deploy now</button></div></div>`;
 	// Next card
-	h += `<div class="next-card"><div class="filter-label">Next</div><button class="btn primary btn--autofix-next${bugCount ? '' : ' is-off'}" id="autoFixRepoBtn" ${bugCount ? '' : 'disabled'}>Auto-fix next bug →</button></div>`;
+	h += `<div class="next-card"><div class="filter-label">Next</div><button class="btn primary btn--autofix-next${bugCount ? '' : ' is-off'}" id="autoFixRepoBtn" ${bugCount ? '' : 'disabled'}>Autofix next bug →</button></div>`;
 	h += `</div>`;
 	h += `</div>`;
 	$app.innerHTML = h;
@@ -281,7 +549,17 @@ export function renderRepo() {
 				b.textContent = 'Copied!';
 				setTimeout(() => (b.textContent = 'Copy'), 1200);
 			} catch {
-				prompt('Copy path', r.path || '');
+				// clipboard denied — select the chip so keyboard copy
+				// still works, instead of a focus-trapping dialog.
+				const chip = document.getElementById('copyPathChip');
+				try {
+					const range = document.createRange();
+					range.selectNodeContents(chip);
+					const sel = window.getSelection();
+					sel.removeAllRanges();
+					sel.addRange(range);
+				} catch {}
+				showToast('Copy failed — path selected for manual copy');
 			}
 		});
 	document
@@ -290,16 +568,6 @@ export function renderRepo() {
 	attachQuickDeploy(document.getElementById('deployBtn'), r.repo, {
 		enabled: !!r.deployConfigured,
 	});
-	document
-		.getElementById('autoFixNextHeader')
-		?.addEventListener('click', () => {
-			const next = r.pendingBugs[0];
-			if (!next) return;
-			S.selectedBugId = next.id;
-			S.view = 'bug';
-			pushUrl();
-			render();
-		});
 	$app.querySelectorAll('[data-pr]').forEach((btn) =>
 		btn.addEventListener('click', (e) => {
 			e.stopPropagation();
@@ -325,61 +593,12 @@ export function renderRepo() {
 	const autoBtn = document.getElementById('autoFixRepoBtn');
 	if (autoBtn) {
 		autoBtn.addEventListener('click', () => {
-			const next = r.pendingBugs[0];
-			if (!next) {
-				alert('No pending bugs in this repo');
-				return;
-			}
-			S.selectedBugId = next.id;
-			S.view = 'bug';
-			pushUrl();
-			render();
+			// disabled while empty, so this is belt-and-braces — toast,
+			// never a focus-trapping alert.
+			if (!goToNextBug(r)) showToast('No pending bugs in this repo');
 		});
 	}
-	// enabled toggle (same logic as repos list, reuse)
-	$app.querySelectorAll('[data-toggle-enabled]').forEach((cb) => {
-		const label = cb.closest('label.switch');
-		if (label) label.addEventListener('click', (e) => e.stopPropagation());
-		cb.addEventListener('click', (e) => e.stopPropagation());
-		cb.addEventListener('change', async () => {
-			const repo = cb.dataset.toggleEnabled;
-			const on = cb.checked;
-			const liveInput = () =>
-				document.querySelector(
-					'[data-toggle-enabled="' + CSS.escape(repo) + '"]',
-				);
-			const cur = liveInput();
-			if (cur) cur.disabled = true;
-			if (label) label.classList.add('is-disabled');
-			try {
-				const rc = await fetch('/api/config');
-				const j = await rc.json();
-				const cfg = j.config || {};
-				cfg.repos = cfg.repos || {};
-				cfg.repos[repo] = cfg.repos[repo] || {};
-				if (on) delete cfg.repos[repo].enabled;
-				else cfg.repos[repo].enabled = false;
-				const resp = await fetch('/api/config', {
-					method: 'PUT',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(cfg),
-				});
-				const jr = await resp.json();
-				if (!resp.ok)
-					throw new Error((jr.errors || [jr.error]).join(', '));
-				await load();
-				render();
-			} catch (e) {
-				alert('Toggle failed: ' + e.message);
-				const cur2 = liveInput();
-				if (cur2) cur2.checked = !on;
-			} finally {
-				const cur3 = liveInput();
-				if (cur3) cur3.disabled = false;
-				if (label) label.classList.remove('is-disabled');
-				cb.disabled = false;
-			}
-		});
-	});
+	// enabled toggle (same path as the repos list)
+	bindEnabledToggles($app);
 	mountCreatePrSlot(S.selectedRepo, 'createPrSlot');
 }

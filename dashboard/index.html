@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>grom — queue</title>
 <script>(function(){try{var k='grom:theme',ls=null;try{ls=localStorage.getItem(k);}catch(e){}var sys=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';var t=ls==='light'||ls==='dark'?ls:(ls==='system'?sys:sys);if(ls==='light'||ls==='dark'||ls==='system'||ls===null){document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}}catch(e){}})();</script>
 <script>try{var p=localStorage.getItem('grom:priorityScheme');if(['classic','violet','ocean','ember'].includes(p))document.documentElement.dataset.palette=p;else document.documentElement.dataset.palette='classic';}catch(e){}</script>
@@ -20,11 +20,13 @@
 <link rel="stylesheet" href="/styles/components/drag-select.css">
 <link rel="stylesheet" href="/styles/components/forms.css">
 <link rel="stylesheet" href="/styles/components/selects.css">
+<link rel="stylesheet" href="/styles/components/repo-select.css">
 <link rel="stylesheet" href="/styles/components/switches.css">
 <link rel="stylesheet" href="/styles/components/badges.css">
 <link rel="stylesheet" href="/styles/components/cards.css">
 <link rel="stylesheet" href="/styles/components/modals.css">
 <link rel="stylesheet" href="/styles/components/feedback.css">
+<link rel="stylesheet" href="/styles/components/skeleton.css">
 <link rel="stylesheet" href="/styles/components/taskbar.css">
 <link rel="stylesheet" href="/styles/components/diagnostics.css">
 <link rel="stylesheet" href="/styles/components/diff.css">
@@ -51,24 +53,51 @@
     <a href="/" id="brandLink" class="brand-link"><div class="logo">◈</div><div class="brand">grom</div></a>
     <nav class="nav nav--in-topbar" id="globalNav" aria-label="Primary">
       <button type="button" class="nav-pill active" id="navQueue" aria-current="page"><span>Queue</span><span class="count" id="queueCount">—</span></button>
-      <button type="button" class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">13</span></button>
+      <button type="button" class="nav-pill" id="navRepos"><span>Repos</span><span class="count" id="reposCount">—</span></button>
       <button type="button" class="nav-pill" id="navPRs"><span>PRs</span><span class="count" id="prsCount">—</span><span id="prsFailBadge" class="prs-fail-badge"></span></button>
     </nav>
+    <div class="mobile-nav-wrap" id="mobileNavWrap">
+      <button type="button" class="mobile-nav-btn" id="mobileNavBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Navigation menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h12M2 8h12M2 11.5h12"/></svg></button>
+      <div class="dropdown is-hidden" id="mobileNavMenu" role="menu" aria-label="Navigation">
+        <button type="button" role="menuitem" data-mobile-nav="queue"><span>Queue</span><span class="count" id="mobileQueueCount">—</span></button>
+        <button type="button" role="menuitem" data-mobile-nav="repos"><span>Repos</span><span class="count" id="mobileReposCount">—</span></button>
+        <button type="button" role="menuitem" data-mobile-nav="prs"><span>PRs</span><span class="count" id="mobilePrsCount">—</span><span id="mobilePrsFailBadge" class="prs-fail-badge"></span></button>
+      </div>
+    </div>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
+    <div class="repo-select-wrap" id="repoSelectWrap">
+      <button type="button" class="repo-select-btn" id="repoSelectBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Focus repo"><span class="repo-select-btn__label" id="repoSelectLabel">All repos</span></button>
+      <div class="dropdown is-hidden" id="repoSelectMenu" role="menu" aria-label="Focus repo"></div>
+    </div>
+    <div class="repo-menu-wrap" id="repoMenuWrap">
+      <button type="button" class="repo-menu-btn" id="repoMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Focus repo"><span class="repo-menu-btn__label" id="repoMenuLabel">All repos</span><span class="repo-menu-btn__chevron" aria-hidden="true"></span></button>
+      <div class="dropdown is-hidden" id="repoMenu" role="menu" aria-label="Focus repo"></div>
+    </div>
+    <div class="context-menu-wrap" id="contextMenuWrap">
+      <button type="button" class="context-menu-btn" id="contextMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Queue and repo"><span class="context-menu-btn__label" id="contextMenuLabel">Queue • All repos</span><span class="context-menu-btn__chevron" aria-hidden="true"></span></button>
+      <div class="dropdown is-hidden" id="contextMenu" role="menu" aria-label="Queue and repo">
+        <div class="dropdown__section" role="group" aria-label="View"><div class="dropdown__section-label">View</div><button type="button" role="menuitem" data-context-view="queue"><span>Queue</span><span class="count" id="ctxQueueCount">—</span></button><button type="button" role="menuitem" data-context-view="repos"><span>Repos</span><span class="count" id="ctxReposCount">—</span></button><button type="button" role="menuitem" data-context-view="prs"><span>PRs</span><span class="count" id="ctxPrsCount">—</span><span id="ctxPrsFailBadge" class="prs-fail-badge"></span></button><button type="button" role="menuitem" data-context-view="config"><span>Config</span></button></div>
+        <div class="dropdown__section" role="group" aria-label="Scope"><div class="dropdown__section-label">Scope</div><input type="search" id="ctxRepoSearch" class="filter-input ctx-repo-search" placeholder="Filter repos…" aria-label="Filter repos" title="Type to narrow · / focuses search · Tab then ↑↓ to move" autocomplete="off"><div class="meta ctx-repo-hint">Type to narrow · <kbd>/</kbd> focuses · Tab then ↑↓</div><div id="ctxRepoList"></div></div>
+      </div>
+    </div>
 
   </div>
   <div class="topbar-right">
-    <button class="btn btn--countdown" id="refreshBtn" aria-label="Refresh, auto-refreshes every 60 seconds" title="">↻ Refresh</button>
-    <button class="btn btn--slim" id="cmdPaletteBtn" aria-label="Open command palette (Cmd+K)" title="Command palette (&#8984;K)">&#8984;K</button>
     <button class="btn primary" id="gromNextBtn">grom next</button>
     <div class="global-new-wrap">
-      <button class="btn primary" id="globalNewBtn" aria-haspopup="menu" aria-expanded="false">+ New</button>
-      <div class="dropdown is-hidden" id="globalNewMenu" role="menu">
-        <button role="menuitem" data-global-new="pr">New PR…</button>
-        <button role="menuitem" data-global-new="issue">New issue…</button>
+      <button class="btn" id="globalNewBtn" aria-haspopup="menu" aria-expanded="false" aria-label="+ New" title="+ New">+ <span class="global-new__label">New</span></button>
+      <div class="dropdown is-hidden" id="globalNewMenu" role="menu" aria-label="Create new">
+        <div class="dropdown__section-label" id="globalNewScope">pick a repo</div>
+        <button type="button" role="menuitem" data-global-new="pr">New PR…</button>
+        <button type="button" role="menuitem" data-global-new="issue">New issue…</button>
       </div>
     </div>
-    <button id="configBtn" class="config-btn" title="Config" aria-label="Config"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.761 10.188L21.877 10.436L21.877 13.564L18.761 13.812L18.062 15.5L20.09 17.878L17.878 20.09L15.5 18.062L13.812 18.761L13.564 21.877L10.436 21.877L10.188 18.761L8.5 18.062L6.122 20.09L3.91 17.878L5.938 15.5L5.239 13.812L2.123 13.564L2.123 10.436L5.239 10.188L5.938 8.5L3.91 6.122L6.122 3.91L8.5 5.938L10.188 5.239L10.436 2.123L13.564 2.123L13.812 5.239L15.5 5.938L17.878 3.91L20.09 6.122L18.062 8.5Z"></path><circle cx="12" cy="12" r="2.8"></circle></svg></button>
+    <div class="topbar-utility">
+      <span class="topbar-utility__divider" aria-hidden="true"></span>
+      <button class="btn btn--countdown" id="refreshBtn" aria-label="Refresh, auto-refreshes every 60 seconds" title=""><span aria-hidden="true">↻</span><span class="refresh-btn__label">Refresh</span></button>
+      <button class="btn btn--slim" id="cmdPaletteBtn" aria-label="Command palette" title="Command palette (&#8984;K)"><svg class="cmd-palette-btn__icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L13.5 13.5"></path></svg><span class="cmd-palette-btn__label">Search</span><span class="cmd-palette-btn__kbd" aria-hidden="true">&#8984;K</span></button>
+      <button id="configBtn" class="config-btn" title="Config" aria-label="Config"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.761 10.188L21.877 10.436L21.877 13.564L18.761 13.812L18.062 15.5L20.09 17.878L17.878 20.09L15.5 18.062L13.812 18.761L13.564 21.877L10.436 21.877L10.188 18.761L8.5 18.062L6.122 20.09L3.91 17.878L5.938 15.5L5.239 13.812L2.123 13.564L2.123 10.436L5.239 10.188L5.938 8.5L3.91 6.122L6.122 3.91L8.5 5.938L10.188 5.239L10.436 2.123L13.564 2.123L13.812 5.239L15.5 5.938L17.878 3.91L20.09 6.122L18.062 8.5Z"></path><circle cx="12" cy="12" r="2.8"></circle></svg></button>
+    </div>
   </div>
 </div>
 
@@ -76,24 +105,27 @@
      combined summary: metrics left, next up right. deploy card dropped. -->
 <div id="navStats">
   <div class="queue-strip" id="queueStrip" role="region" aria-label="Queue summary">
-    <button class="strip-metrics" id="stripMetrics" title="Go to bug list">
+    <div class="strip-metrics" id="stripMetrics">
       <span class="strip-label">Queue</span>
-      <span class="strip-counts"><strong id="stripBugCount">—</strong><span class="strip-unit">bugs</span><span class="strip-sep">·</span><strong id="stripPrCount">—</strong><span class="strip-unit">PRs</span><span class="strip-scope" id="stripScope"></span></span>
-      <svg class="queue-bar" id="stripPrioBar" width="48" height="6" role="img" aria-label="Priority breakdown"></svg>
+      <a class="strip-metrics__link" id="stripMetricsLink" href="#" title="Go to queue" aria-label="Go to queue">
+        <span class="strip-counts"><strong id="stripBugCount">—</strong><span class="strip-unit">bugs</span><span class="strip-sep" aria-hidden="true">·</span><strong id="stripPrCount">—</strong><span class="strip-unit">PRs</span><span class="strip-scope" id="stripScope"></span></span>
+      </a>
+      <svg class="queue-bar" id="stripPrioBar" width="48" height="6" aria-hidden="true" focusable="false"></svg>
       <span class="strip-meta" id="stripPrioText" title=""></span>
-      <span class="strip-sep">·</span>
-      <span class="strip-ci" id="stripCi" role="img" aria-label="CI summary"></span>
-    </button>
+      <span class="strip-sep" aria-hidden="true">·</span>
+      <span class="strip-ci" id="stripCi" aria-hidden="true"></span>
+      <span class="sr-only" id="stripCiSr"></span>
+    </div>
     <span class="strip-divider" aria-hidden="true"></span>
-    <div class="strip-next" id="stripNext" title="Open next bug">
+    <button class="strip-next" id="stripNext" type="button" aria-label="Next up">
       <span class="strip-label">Next up</span>
       <span class="strip-next-body" id="stripNextBody"><span class="strip-next-empty">—</span></span>
-      <button class="btn-review" id="stripNextOpen">Open →</button>
-    </div>
+      <span class="strip-next__action" aria-hidden="true">Open →</span>
+    </button>
   </div>
 </div>
 
-<div id="authBanner" class="auth-banner"><span class="auth-emoji">🔒</span><span class="auth-title">Authentication required</span><input id="authTokenInput" class="auth-input" type="password" placeholder="GROM_TOKEN" aria-label="Authentication token"><button class="btn primary auth__login-btn" id="authLoginBtn">Login</button><button class="btn btn--slim is-hidden" id="authLogoutBtn">Logout</button><span id="authMsg" class="auth-msg"></span></div>
+<div id="authBanner" class="auth-banner"><span class="auth-emoji"><svg class="icon icon--lock" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span><span class="auth-title">Authentication required</span><input id="authTokenInput" class="auth-input" type="password" placeholder="GROM_TOKEN" aria-label="Authentication token"><button class="btn primary auth__login-btn" id="authLoginBtn">Login</button><button class="btn btn--slim is-hidden" id="authLogoutBtn">Logout</button><span id="authMsg" class="auth-msg"></span></div>
 
 <div id="diagnosticsBanner" class="diagnostics-banner"></div>
 
@@ -141,20 +173,9 @@
   </div>
   <div class="filter-col filter-col--wide">
     <label class="filter-label" for="filterSearch">Search</label>
-    <input id="filterSearch" class="filter-input" placeholder="title or file path">
-    <label class="filter-label filter-label--spaced" for="filterSort">Sort</label>
-    <select id="filterSort" class="filter-select">
-      <option value="priority">P1 → P3 (security, oldest)</option>
-      <option value="priority_desc">P3 → P1 (newest)</option>
-      <option value="age_asc">Oldest first</option>
-      <option value="age_desc">Newest first</option>
-      <option value="repo">Repo A→Z</option>
-      <option value="repo_desc">Repo Z→A</option>
-      <option value="title_asc">Title A→Z</option>
-      <option value="title_desc">Title Z→A</option>
-      <option value="status_asc">Status open → dismissed</option>
-      <option value="status_desc">Status dismissed → open</option>
-    </select>
+    <input id="filterSearch" class="filter-input" placeholder="title, id, or path">
+    <span class="filter-label filter-label--spaced">Sort</span>
+    <span class="filter-hint">Sort lives in the Queue header pill — one control, in sync everywhere.</span>
   </div>
   <div class="filter-actions">
     <button class="btn btn--clear" id="filterClear">Clear</button>
@@ -165,6 +186,17 @@
 
 <div class="footer" id="queueFooter"><div class="footer-left"><span class="dot dot--live"></span><span class="meta" id="footerLeft">—</span></div></div>
 
+<div id="thumbBar" class="thumb-bar" role="region" aria-label="Next up">
+	<div class="thumb-bar__inner">
+		<button type="button" class="thumb-bar__next" id="thumbNextBody" aria-label="Open next up"><span class="strip-next-empty">—</span></button>
+		<button class="btn primary thumb-bar__act" id="thumbNextOpen" aria-label="Open next up">Open →</button>
+		<div class="thumb-new-wrap">
+			<button class="btn thumb-bar__icon" id="thumbNewBtn" aria-haspopup="menu" aria-expanded="false" aria-label="New" title="New">+</button>
+			<div class="dropdown is-hidden" id="thumbNewMenu" role="menu" aria-label="Create new"><div class="dropdown__section-label" id="thumbNewScope">pick a repo</div><button type="button" role="menuitem" data-thumb-new="pr">New PR…</button><button type="button" role="menuitem" data-thumb-new="issue">New issue…</button></div>
+		</div>
+		<button class="btn btn--countdown thumb-bar__icon" id="thumbRefreshBtn" aria-label="Refresh, auto-refreshes every 60 seconds" title=""><span aria-hidden="true">↻</span></button>
+	</div>
+</div>
 <div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="taskBar" class="task-bar" aria-live="polite"></div>

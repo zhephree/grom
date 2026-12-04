@@ -11,7 +11,7 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger),
+	):not(.danger):not(.warn):not(.btn--danger):not(.btn--danger-secondary),
 .btn--filter,
 .btn--clear,
 .btn--tiny,
@@ -20,7 +20,6 @@
 .btn--open,
 .btn--open-strong:not(.is-ready):not(.is-conflict),
 .btn--mini,
-.btn--pr,
 .btn--review-pr:not(.is-warn):not(.is-conflict),
 .btn--diag,
 .btn--add,
@@ -56,9 +55,9 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger):hover:not(:disabled):not(
-		.is-off
-	):not(.is-busy),
+	):not(.danger):not(.warn):not(.btn--danger):not(
+		.btn--danger-secondary
+	):hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--filter:hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--clear:hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--tiny:hover:not(:disabled):not(.is-off):not(.is-busy),
@@ -69,7 +68,6 @@
 		.is-off
 	):not(.is-busy),
 .btn--mini:hover:not(:disabled):not(.is-off):not(.is-busy),
-.btn--pr:hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--review-pr:hover:not(.is-warn):not(.is-conflict):not(:disabled):not(
 		.is-off
 	):not(.is-busy),
@@ -100,9 +98,9 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger):active:not(:disabled):not(
-		.is-off
-	):not(.is-busy),
+	):not(.danger):not(.warn):not(.btn--danger):not(
+		.btn--danger-secondary
+	):active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--filter:active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--clear:active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--tiny:active:not(:disabled):not(.is-off):not(.is-busy),
@@ -113,7 +111,6 @@
 		.is-off
 	):not(.is-busy),
 .btn--mini:active:not(:disabled):not(.is-off):not(.is-busy),
-.btn--pr:active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--review-pr:active:not(.is-warn):not(.is-conflict):not(:disabled):not(
 		.is-off
 	):not(.is-busy),
@@ -139,7 +136,6 @@
 .btn--open:focus-visible,
 .btn--open-strong:focus-visible,
 .btn--mini:focus-visible,
-.btn--pr:focus-visible,
 .btn--review-pr:focus-visible,
 .btn--diag:focus-visible,
 .btn--add:focus-visible,
@@ -155,10 +151,59 @@
 		inset 0 1px 0 var(--white-fade-95);
 }
 
-/* disabled/busy/off wins last */
+/* grom-67 rule: action buttons are dimensional, selection stays pill.
+   these survivors were excluded from the secondary family above (dark-card
+   whites, warn/conflict carriers) so they inherited the .btn pill — bring
+   them into the same 12px machined geometry, keeping their own colors.
+   tabs (.btn--tab) and status (.btn--promoted) stay pill on purpose. */
+.btn--bulk-clear,
+.btn--deploy,
+.btn--clear-focus,
+.btn--rail,
+.btn--rail-light,
+.btn--rail-light-dim,
+.btn--review-pr,
+.btn--open-strong,
+.merge-btn {
+	border-radius: var(--button-secondary-radius);
+	box-shadow: var(--button-secondary-shadow);
+	transition:
+		transform 120ms ease,
+		box-shadow 120ms ease,
+		border-color 120ms ease,
+		background 120ms ease;
+}
+
+.btn--bulk-clear:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--deploy:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--clear-focus:hover:not(:disabled):not(.is-off):not(.is-busy),
+.btn--rail:hover:not(:disabled),
+.btn--rail-light:hover:not(:disabled),
+.btn--rail-light-dim:hover:not(:disabled),
+.btn--review-pr:hover:not(.is-warn):not(.is-conflict):not(:disabled),
+.btn--open-strong:hover:not(.is-conflict):not(:disabled),
+.merge-btn:hover:not(.is-blocked):not(:disabled) {
+	box-shadow: var(--button-secondary-shadow-hover);
+}
+
+.btn--bulk-clear:active:not(:disabled),
+.btn--deploy:active:not(:disabled),
+.btn--clear-focus:active:not(:disabled),
+.btn--rail:active:not(:disabled),
+.btn--rail-light:active:not(:disabled),
+.btn--rail-light-dim:active:not(:disabled),
+.btn--review-pr:active:not(.is-warn):not(.is-conflict):not(:disabled),
+.btn--open-strong:active:not(.is-conflict):not(:disabled),
+.merge-btn:active:not(.is-blocked):not(:disabled) {
+	transform: translateY(1px);
+	box-shadow: var(--button-secondary-shadow-active);
+}
+
+/* disabled/busy/off/blocked wins last */
 .btn:disabled,
 .btn.is-off,
 .btn.is-busy,
+.merge-btn.is-blocked,
 .btn--filter.is-off,
 .btn--mini.is-off {
 	box-shadow: none;
@@ -172,7 +217,6 @@
 	.btn--tiny,
 	.btn--slim,
 	.btn--mini,
-	.btn--pr,
 	.btn--copy,
 	.btn--open,
 	.btn--open-strong,
@@ -189,7 +233,6 @@
 	.btn,
 	.btn--filter,
 	.btn--mini,
-	.btn--pr,
 	.btn--copy,
 	.btn--open {
 		box-shadow: none;

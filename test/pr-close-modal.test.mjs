@@ -48,7 +48,7 @@ describe('close card reflects just-closed bugs (grom-45)', () => {
 			assert.ok(STORE.includes(fn), `expected ${fn} in overview-store.js`);
 		}
 		assert.ok(STORE.includes('grom:closedBugs'), 'expected localStorage persistence for closed bugs');
-		assert.ok(JS.includes('Closed ✓</button></div></div>'), 'expected a disabled Closed ✓ card variant');
+		assert.ok(JS.includes('id="railClose" disabled>${icon('), 'expected a disabled Closed card variant');
 		assert.ok(MODAL.includes('markBugClosed(bugId)'), 'expected the PR close modal to record the close');
 		assert.ok(BUGJS.includes('markBugClosed(bugId)') && BUGJS.includes('unmarkBugClosed(bugId)'), 'expected bug-detail close/reopen to mark/unmark');
 	});
