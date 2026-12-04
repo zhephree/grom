@@ -1823,6 +1823,38 @@ export async function renderPR() {
 		}
 		try {
 			const r = await _diffP;
+			if (!r.ok) {
+				if (_ctrl.signal.aborted) return;
+				let msg = 'diff failed';
+				let code = null;
+				try {
+					const t = await r.text();
+					try {
+						const j = JSON.parse(t);
+						if (j && j.error) msg = String(j.error).slice(0, 300);
+						if (j && j.code) code = String(j.code);
+					} catch {
+						if (t.trim()) msg = t.slice(0, 300);
+					}
+				} catch {}
+				const isTooLarge = code === 'DIFF_TOO_LARGE';
+				const el = document.getElementById('diffWrap');
+				if (el) {
+					el.innerHTML = diffErrorHtml(
+						isTooLarge
+							? 'Diff too large to show'
+							: "Diff didn't load",
+						msg,
+						diffFilesOpts(repo, prNum),
+						!isTooLarge,
+					);
+					el.dataset.loaded = '1';
+				}
+				updateDiffStats('');
+				if (window._prDiffPending === _ctrl)
+					window._prDiffPending = null;
+				return;
+			}
 			const text = await r.text();
 			if (_ctrl.signal.aborted) return;
 			window._diffCache = window._diffCache || {};
@@ -1847,7 +1879,12 @@ export async function renderPR() {
 			if (e.name === 'AbortError') return;
 			const el = document.getElementById('diffWrap');
 			if (el)
-				el.innerHTML = `<div class="pr-detail__diff-error">Diff failed: ${esc(e.message)}</div>`;
+				el.innerHTML = diffErrorHtml(
+					"Diff didn't load",
+					e.message || 'diff failed',
+					diffFilesOpts(repo, prNum),
+					true,
+				);
 		} finally {
 			if (window._prDiffPending === _ctrl) window._prDiffPending = null;
 		}
@@ -1868,6 +1905,18 @@ function updateDiffStats(diffText) {
 		const d = document.getElementById('diffDelCount');
 		if (d) d.textContent = `-${s.dels}`;
 	} catch {}
+}
+
+// Diff error card (GROM-g-77): the fetch failed or GitHub capped the diff,
+// so paint a titled wash band with a real action — never the raw payload
+// as a fake file block. Warn wash for the expected too-large cap, error
+// wash for genuine failures.
+function diffErrorHtml(title, note, opts, isError) {
+	const link =
+		opts && opts.filesUrl
+			? `<a class="btn btn--slim" href="${esc(opts.filesUrl)}" target="_blank" rel="noopener"><span>View on ${esc(opts.filesLabel || 'GitHub')}</span> ${icon('external', { size: 12 })}</a>`
+			: '';
+	return `<div class="pr-detail__diff-error${isError ? ' is-error' : ''}" role="status"><span class="pr-detail__diff-error-icon" aria-hidden="true">${icon('warning', { size: 16 })}</span><div class="pr-detail__diff-error-body"><div class="pr-detail__diff-error-title">${esc(title)}</div><div class="pr-detail__diff-error-note">${esc(note)}</div></div>${link}</div>`;
 }
 
 // Expand-all head button: one press expands every truncated file (each
