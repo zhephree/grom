@@ -2,6 +2,7 @@
 // bug/PR bodies). Syntax highlight via vendored twinkleplop (dynamic import
 // per extension, queue pays nothing); editor launch via POST /api/open-in-editor.
 import { S, $app } from './state.js';
+import { icon } from './icons.js';
 import { esc, getRepoScmHost, scmLabel, scmRepoUrl } from './utils.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
@@ -472,8 +473,8 @@ export async function renderFile() {
 			if (myGen !== fileGen || S.view !== 'file') return;
 			const { scm, host } = getRepoScmHost(repo);
 			const repoUrl = scmRepoUrl(repo, scm, host);
-			const ghLink = `<a class="btn" href="${esc(repoUrl)}" target="_blank" rel="noopener">View repo ↗</a>`;
-			const ghMenuLink = `<a role="menuitem" href="${esc(repoUrl)}" target="_blank" rel="noopener">View repo ↗</a>`;
+			const ghLink = `<a class="btn" href="${esc(repoUrl)}" target="_blank" rel="noopener">View repo ${icon('external', { size: 12 })}</a>`;
+			const ghMenuLink = `<a role="menuitem" href="${esc(repoUrl)}" target="_blank" rel="noopener">View repo ${icon('external', { size: 12 })}</a>`;
 			const note =
 				code === 'NO_CHECKOUT'
 					? `No local checkout of ${esc(repo)} on the server — file view needs one.`
@@ -530,8 +531,8 @@ export async function renderFile() {
 			: base;
 		const hostName = scmLabel(scm);
 		const label = onBranch
-			? `View on ${hostName} ↗`
-			: `View repo on ${hostName} ↗`;
+			? `View on ${hostName} ${icon('external', { size: 12 })}`
+			: `View repo on ${hostName} ${icon('external', { size: 12 })}`;
 		const title = onBranch
 			? ''
 			: ` title="${esc(`${data.path || file} isn't on ${data.defaultBranch || 'the default branch'} yet`)}"`;

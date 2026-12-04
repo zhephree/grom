@@ -77,7 +77,7 @@ describe('dashboard linkifyFileRefs', () => {
 			);
 		}
 		const linked = linkifyFileRefs(
-			'<p><a href="https://x.com">lib/a.mjs:3 ↗</a> done</p>',
+			'<p><a href="https://x.com">lib/a.mjs:3 [keep]</a> done</p>',
 			'o/r',
 		);
 		assert.equal((linked.match(/<a[\s>]/g) || []).length, 1, linked);

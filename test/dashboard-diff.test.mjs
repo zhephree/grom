@@ -352,8 +352,8 @@ describe('dashboard diff renderer', () => {
 				'aria-label="src/foo.js — View on GitHub"',
 			),
 		);
-		// the arrow is visual only — screen readers hear the filename first
-		assert.ok(withUrl.includes('<span aria-hidden="true">↗</span>'));
+		// the external icon is visual only — screen readers hear the filename first
+		assert.ok(withUrl.includes('icon--external'));
 		assert.ok(!renderDiff(SMALL).includes('file-link'));
 	});
 
