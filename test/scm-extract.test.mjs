@@ -4,6 +4,8 @@ import { extractBugId as githubExtract } from '../lib/scm/github.mjs';
 import { extractBugId as gitlabExtract } from '../lib/scm/gitlab.mjs';
 import { extractBugId as bitbucketExtract } from '../lib/scm/bitbucket.mjs';
 import { extractBugId as forgejoExtract } from '../lib/scm/forgejo.mjs';
+import { GithubScm } from '../lib/scm/github.mjs';
+import { GitlabScm } from '../lib/scm/gitlab.mjs';
 
 const providers = {
   github: githubExtract,
@@ -63,5 +65,32 @@ describe('scm extractBugId parity', () => {
       assert.equal(fn(null), null, name);
       assert.equal(fn('no bug here'), null, name);
     }
+  });
+});
+
+describe('scm keyed-ref linkage (GROM-g-84)', () => {
+  // gap this fills: bodies referencing the canonical KEY-SRC-N form (what
+  // the dashboard shows and agents repeat) linked nothing — extractBugId
+  // has no key vocabulary, so merge-time auto-close silently skipped them.
+  const cfg = { repos: { 'zhephree/grom': { key: 'GROM' } }, defaults: {} };
+  const keyed = { title: 'fix thing', body: 'Fixes GROM-g-84 (queue pill clip)' };
+  for (const [name, Ctor] of Object.entries({ github: GithubScm, gitlab: GitlabScm })) {
+    it(`${name}: keyed-only body resolves to the bare id`, () => {
+      const p = new Ctor({ repo: 'zhephree/grom' });
+      assert.equal(p.prLinkedBugId(keyed, { config: cfg, repo: 'zhephree/grom' }), 'grom-84');
+    });
+  }
+  it('unknown keys and missing config resolve to null, never throw', () => {
+    const p = new GithubScm({ repo: 'zhephree/grom' });
+    assert.equal(p.prLinkedBugId({ body: 'Fixes XXX-g-1' }, { config: cfg }), null);
+    assert.equal(p.prLinkedBugId(keyed, {}), null);
+    assert.equal(p.prLinkedBugId(keyed), null);
+  });
+  it('explicit detailBugId still wins over a keyed ref', () => {
+    const p = new GithubScm({ repo: 'zhephree/grom' });
+    assert.equal(
+      p.prLinkedBugId({ ...keyed, detailBugId: 'bug_abc' }, { config: cfg, repo: 'zhephree/grom' }),
+      'bug_abc',
+    );
   });
 });
