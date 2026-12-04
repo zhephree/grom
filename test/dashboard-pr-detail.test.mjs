@@ -245,15 +245,7 @@ describe('dashboard command palette view commands and shortcut overlay', () => {
 	});
 
 	it('both detail views honor ? for the overlay', () => {
-		for (const k of [
-			"k !== 'm'",
-			"k !== 'c'",
-			"k !== 'a'",
-			"k !== 'f'",
-			"k !== '?'",
-		]) {
-			assert.ok(JS.includes(k), `PR dispatch must accept ${k}`);
-		}
+		for (const k of ["k !== 'm'", "k !== 'c'", "k !== 'a'", "k !== 'f'", "k !== '?'"]) assert.ok(JS.includes(k), `PR dispatch must accept ${k}`);
 		const bugJs = fs.readFileSync(
 			path.join(__dirname, '..', 'dashboard/js/bug-detail.js'),
 			'utf8',
@@ -266,11 +258,7 @@ describe('dashboard command palette view commands and shortcut overlay', () => {
 	it('f parks focus in the file dropdown', () => {
 		assert.ok(JS.includes("getElementById('diffFileSelect')"));
 		assert.ok(JS.includes('sel.focus()'));
-		assert.ok(
-			queueJs.includes(
-				"['<kbd>F</kbd>', 'Jump to a file in the diff']",
-			),
-		);
+		assert.ok(queueJs.includes("['<kbd>F</kbd>', 'Jump to a file in the diff']"));
 	});
 });
 
