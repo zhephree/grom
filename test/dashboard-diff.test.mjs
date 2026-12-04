@@ -120,16 +120,4 @@ describe('dashboard diff renderer', () => {
 		assert.ok(PR.includes("Diff didn't load"));
 		assert.ok(PR.includes('DIFF_TOO_LARGE'));
 	});
-
-	it('diff fetch errors never render as files (GROM-g-77)', () => {
-		// large PRs 406 the gh diff (20k-line cap) — the server 502s JSON
-		// and the old client painted that JSON as a fake file block with
-		// a node:internal/child_process stack. r.ok gates the render.
-		assert.ok(PR.includes('if (!r.ok)'));
-		assert.ok(PR.includes('pr-detail__diff-error'));
-		assert.ok(PR.includes('Diff too large to show'));
-		assert.ok(PR.includes("Diff didn't load"));
-		assert.ok(PR.includes('diffErrorHtml'));
-		assert.ok(PR.includes('DIFF_TOO_LARGE'));
-	});
 });
