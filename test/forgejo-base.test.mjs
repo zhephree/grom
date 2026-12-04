@@ -97,7 +97,15 @@ describe('scan promote sends the forgejo token to the repo host only (bug_81dcfe
     process.env.FORGEJO_TOKEN = 'secret-token';
     const calls = [];
     global.fetch = async (url, opts) => {
-      calls.push({ url, headers: opts?.headers || {}, body: opts?.body });
+      calls.push({ url, headers: opts?.headers || {}, body: opts?.body, method: opts?.method });
+      const u = String(url);
+      if (u.endsWith('/labels?limit=100')) {
+        return { ok: true, json: async () => [{ id: 1, name: 'scan:dead-code' }, { id: 2, name: 'priority:low' }] };
+      }
+      if (u.endsWith('/labels') && opts?.method === 'POST') {
+        const name = JSON.parse(String(opts.body)).name;
+        return { ok: true, json: async () => ({ id: name === 'scan:dead-code' ? 1 : 2, name }) };
+      }
       return { ok: true, json: async () => ({ number: 7, html_url: 'https://git.myco.com/myco/widget/issues/7' }) };
     };
     const config = multiHostConfig();
@@ -108,8 +116,7 @@ describe('scan promote sends the forgejo token to the repo host only (bug_81dcfe
     assert.ok(issueCalls[0].url.startsWith('https://git.myco.com/api/v1/repos/myco/widget/issues'), `posted to ${issueCalls[0].url}`);
     assert.equal(issueCalls[0].headers.Authorization, 'token secret-token');
     const payload = JSON.parse(issueCalls[0].body);
-    assert.ok(payload.labels.includes('scan:dead-code'), `labels: ${payload.labels}`);
-    assert.ok(payload.labels.includes('priority:low'), `labels: ${payload.labels}`);
+    assert.deepEqual([...payload.labels].sort(), [1, 2], `labels must be numeric IDs: ${payload.labels}`);
     assert.match(payload.body, /# Summary/);
     assert.equal(res.priority, 'P3');
   });

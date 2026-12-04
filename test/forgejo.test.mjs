@@ -60,6 +60,33 @@ describe('forgejo providers mocked fetch', () => {
 			global.fetch = origFetch;
 		}
 	});
+
+	it('createBug resolves label names to numeric IDs (forgejo create takes int64)', async () => {
+		const origFetch = global.fetch;
+		const seen = [];
+		global.fetch = async (url, opts = {}) => {
+			seen.push({ url: String(url), opts });
+			const u = String(url);
+			if (u.endsWith('/labels?limit=100')) {
+				return { ok: true, json: async () => [{ id: 5, name: 'priority:low' }] };
+			}
+			if (u.endsWith('/labels') && opts.method === 'POST') {
+				const name = JSON.parse(String(opts.body)).name;
+				return { ok: true, json: async () => ({ id: 9, name }) };
+			}
+			return { ok: true, json: async () => ({ number: 3, html_url: 'https://codeberg.org/o/r/issues/3' }) };
+		};
+		try {
+			const { forgejoProvider } = await import('../lib/bugs/forgejo.mjs');
+			const created = await forgejoProvider.createBug('o/r', { title: 't', labels: ['priority:low', 42], status: 'in_review' });
+			const post = seen.find(s => s.opts.method === 'POST' && /\/issues$/.test(s.url));
+			assert.ok(post, 'expected a POST /issues call');
+			assert.deepEqual(JSON.parse(String(post.opts.body)).labels, [5, 42, 9]);
+			assert.equal(created.id, 'forgejo-3');
+		} finally {
+			global.fetch = origFetch;
+		}
+	});
 });
 
 describe('forgejo close routing (regression: forgejo ids must not fall through to detail)', () => {
