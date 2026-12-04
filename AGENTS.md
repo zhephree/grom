@@ -133,8 +133,9 @@ node --test test/state.test.mjs   # single suite
 - Suite files are `test/*.test.mjs` using `node:test` (`describe`/`it` + `assert`).
 - Tests must earn their keep: one integration path with real I/O per user-facing flow (queue/overview, bug close/reopen + bulk, PR create/close/merge+auto-merge, deploy probe, auth/serve, scan daemon heartbeat). See `/Users/geoffreygauchet/.opencode/plan/2026-11-19-grom-23-test-audit.md` for the seam checklist and XSS exception.
 - For pure helpers, one happy + one error `it()` max, parameterized — not one `it()` per permutation. Forge parity is one `describe.each([github, gitlab, forgejo, bitbucket])` table, not one file per platform.
+- No static markup pins: never `readFileSync('dashboard/js/...')` + `assert(JS.includes(...))` or CSS equivalents. The server integration suite (`server-branches`, `server-pr-actions`) owns that contract; dashboard text pins only duplicate it and go stale on rename. Exceptions are XSS/security assertions and a named deploy-break guard like GROM-g-77, which have no integration path.
 - Do not add a regression test with every bug fix. Add one only if you can name the deploy-verification gap it fills and note which existing suite would have missed it (put that in the PR description).
-- Aim for `npm test` <15s and `test/` LOC ≤ `lib/` LOC. Prefer deleting a low-value test to adding a new one.
+- Aim for `npm test` <15s and `test/` LOC ≤ `lib/` LOC. Prefer deleting a low-value test to adding a new one. CI fails past 15000 test lines — collapse into tables, don't bump the cap.
 - Keep suites focused: `discover*.test.mjs` for URL/host logic, `auth.test.mjs` for token bypass, `priority.test.mjs` minimal, `scan` store tests for fingerprint dedup — but don't create a new file to test a single helper.
 - Shared fixtures live in `test/helpers/` (`repo.mjs`, `server.mjs`) — use them instead of copying `mkdtempSync + git init + http.request` boilerplate.
 - Run the relevant suite before claiming done; run `npm test` before a PR.

@@ -138,45 +138,23 @@ describe('doc-drift prose/shell fences', () => {
     }
   });
 
-  it('skips AGENTS.md commands sh fence (scan-doc-drift-2cc269)', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'AGENTS.md': '# grom\n\n```sh\ngrom bug list|show|create|comment|comments|close|reopen|bulk-close|bulk-reopen|promote  # --where detail|github|forgejo|grom|scan, --repo, --json, --dry-run, --yes\ngrom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)\ngrom pr close <repo> <pr> [--delete-branch] [--close-issue] [-m "reason"] [--dry-run] [--yes]\n```\n\n```js\nnoSuchFnXyzFor2cc269();\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.ok(!out.some((c) => c.summary.includes("'grom()'")), JSON.stringify(out));
-      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor2cc269')), JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('skips autofix() from AGENTS.md sh fence (scan-doc-drift-05db1a)', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'AGENTS.md': '# grom\n\n```sh\ngrom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)\n```\n\n```js\nnoSuchFnXyzFor05db1a();\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.ok(!out.some((c) => c.summary.includes("'autofix()'")), JSON.stringify(out));
-      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor05db1a')), JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('skips example dot-segment in sh fence but still flags js drift (scan-doc-drift-4d49f4)', async () => {
-    const dir = await initRepo({
-      'lib/foo.mjs': 'export function realFn() {}\n',
-      'README.md': '# tool\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor4d49f4();\n```\n',
-    });
-    try {
-      const out = await findDriftCandidates(dir, []);
-      assert.ok(!out.some((c) => c.summary.includes("'example()'")), JSON.stringify(out));
-      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzFor4d49f4')), JSON.stringify(out));
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+  it('skips sh-fence noise but still flags js drift (scan-doc-drift-2cc269/05db1a/4d49f4)', async () => {
+    for (const [md, pinned, noise] of [
+      ['# grom\n\n```sh\ngrom bug list|show|create|comment|comments|close|reopen|bulk-close|bulk-reopen|promote  # --where detail|github|forgejo|grom|scan, --repo, --json, --dry-run, --yes\ngrom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)\ngrom pr close <repo> <pr> [--delete-branch] [--close-issue] [-m "reason"] [--dry-run] [--yes]\n```\n\n```js\nnoSuchFnXyzFor2cc269();\n```\n', 'noSuchFnXyzFor2cc269', "'grom()'"],
+      ['# grom\n\n```sh\ngrom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)\n```\n\n```js\nnoSuchFnXyzFor05db1a();\n```\n', 'noSuchFnXyzFor05db1a', "'autofix()'"],
+      ['# tool\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor4d49f4();\n```\n', 'noSuchFnXyzFor4d49f4', "'example()'"],
+    ]) {
+      const dir = await initRepo({
+        'lib/foo.mjs': 'export function realFn() {}\n',
+        'AGENTS.md': md,
+      });
+      try {
+        const out = await findDriftCandidates(dir, []);
+        assert.ok(!out.some((c) => c.summary.includes(noise)), JSON.stringify(out));
+        assert.ok(out.some((c) => c.summary.includes(pinned)), JSON.stringify(out));
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     }
   });
 });
