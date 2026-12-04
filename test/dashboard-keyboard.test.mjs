@@ -36,10 +36,9 @@ describe('dashboard keyboard coverage (grom-64)', () => {
 	});
 
 	it('one autofix key (a) on both detail views', () => {
-		assert.ok(
-			prJs.includes("k !== 'm' && k !== 'c' && k !== 'a'"),
-			'PR dispatch must accept a, not f',
-		);
+		for (const k of ["k !== 'm'", "k !== 'c'", "k !== 'a'"]) {
+			assert.ok(prJs.includes(k), `PR dispatch must accept ${k}`);
+		}
 		assert.ok(
 			!prJs.includes('(shortcut: f)'),
 			'no stale f shortcut titles on PR buttons',

@@ -674,7 +674,7 @@ export async function renderPR() {
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
 		const _statDels = _cachedStats ? `-${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span><span class="diff-conflict-cluster"><span class="pr__pill--danger is-hidden" id="diffConflictCount" role="status"></span><button class="btn btn--clear is-hidden" id="diffConflictJump">Next conflict</button><button class="btn btn--clear is-hidden" id="diffConflictPrev">Previous conflict</button></span><button class="btn btn--clear is-hidden" id="diffExpandAll">Expand all</button><span class="sr-only" role="status" id="diffConflictLive"></span><span class="sr-only" role="status" id="diffBulkLive"></span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch" title="Wrap long lines (off = sideways scroll, keeps lines aligned)"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines (off means sideways scroll)"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="diff-file-index is-hidden" id="diffFileIndex" role="navigation" aria-label="Files in this diff"></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
+		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span><span class="diff-conflict-cluster"><span class="pr__pill--danger is-hidden" id="diffConflictCount" role="status"></span><button class="btn btn--clear is-hidden" id="diffConflictJump">Next conflict</button><button class="btn btn--clear is-hidden" id="diffConflictPrev">Previous conflict</button></span><button class="btn btn--clear is-hidden" id="diffExpandAll">Expand all</button><select class="filter-select diff-file-select is-hidden" id="diffFileSelect" aria-label="Jump to a file in this diff"></select><span class="sr-only" role="status" id="diffConflictLive"></span><span class="sr-only" role="status" id="diffBulkLive"></span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch" title="Wrap long lines (off = sideways scroll, keeps lines aligned)"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines (off means sideways scroll)"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
 		h += `<div class="right-rail">`;
 		{
 			const _riskHead = pr.headRefName || pr.branch || '';
@@ -983,18 +983,26 @@ export async function renderPR() {
 			pushUrl();
 			render();
 		});
-		// single-key dispatch (m = merge, c = close, a = autofix) with
-		// typing/modal guards. registered once — the handler reads live DOM,
-		// so re-renders never stale it, and element existence is the view
-		// guard (these ids only exist on the PR detail view). a prefers the
-		// fail-card Retry (it is the failure moment), else the repair button.
+		// single-key dispatch (m = merge, c = close, a = autofix,
+		// f = file select) with typing/modal guards. registered once — the
+		// handler reads live DOM, so re-renders never stale it, and element
+		// existence is the view guard (these ids only exist on the PR detail
+		// view). a prefers the fail-card Retry (it is the failure moment),
+		// else the repair button.
 		if (!window._prKeysInit) {
 			window._prKeysInit = true;
 			window.addEventListener('keydown', (e) => {
 				if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented)
 					return;
 				const k = e.key.toLowerCase();
-				if (k !== 'm' && k !== 'c' && k !== 'a' && k !== '?') return;
+				if (
+					k !== 'm' &&
+					k !== 'c' &&
+					k !== 'a' &&
+					k !== 'f' &&
+					k !== '?'
+				)
+					return;
 				const t = e.target;
 				if (
 					t &&
@@ -1009,6 +1017,17 @@ export async function renderPR() {
 				if (k === '?') {
 					e.preventDefault();
 					openShortcutOverlay(prShortcutRows());
+					return;
+				}
+				// f parks focus in the file dropdown (hidden under two
+				// files — absent/hidden means nothing to jump to). the
+				// select itself is a typing guard above, so native
+				// type-ahead keeps working once focus lands.
+				if (k === 'f') {
+					const sel = document.getElementById('diffFileSelect');
+					if (!sel || sel.classList.contains('is-hidden')) return;
+					e.preventDefault();
+					sel.focus();
 					return;
 				}
 				let btn = null;
@@ -2042,7 +2061,9 @@ function collapseBackButton(b, focus = true) {
 
 // Open a file block (unhide a head-collapsed body), scroll it into view,
 // and land focus on its head. Shared by the conflict jump and the file
-// index — one triage motion for both.
+// index — one triage motion for both. Parks below the sticky bars (topbar
+// + diff head), measured live: a bare scrollIntoView start tucks the file
+// head underneath them.
 function focusFileBlock(block) {
 	try {
 		if (!block) return false;
@@ -2055,7 +2076,27 @@ function focusFileBlock(block) {
 			if (wrap) wrap.classList.add('is-open');
 			head.setAttribute('aria-expanded', 'true');
 		}
-		block.scrollIntoView({ block: 'start' });
+		const topbarH =
+			document.querySelector('.topbar')?.getBoundingClientRect().height ||
+			0;
+		const stickyH =
+			block
+				.closest('.diff-card')
+				?.querySelector('.diff-head')
+				?.getBoundingClientRect().height || 0;
+		const y =
+			block.getBoundingClientRect().top +
+			window.scrollY -
+			topbarH -
+			stickyH -
+			8;
+		const reduced = window.matchMedia?.(
+			'(prefers-reduced-motion: reduce)',
+		).matches;
+		window.scrollTo({
+			top: Math.max(0, y),
+			behavior: reduced ? 'auto' : 'smooth',
+		});
 		if (head) head.focus({ preventScroll: true });
 		return true;
 	} catch (e) {
@@ -2064,61 +2105,56 @@ function focusFileBlock(block) {
 	}
 }
 
-// File index for the diff head: one chip per file, churn-sorted, conflict
-// flags riding along — the ranking a 20-file clean PR otherwise lacks.
-// Hidden under two files (nothing to triage). Rebuilt on every render and
-// every conflict patch; clicks reuse the shared focus motion.
+// File index for the diff head: one dropdown option per file, in display
+// order, conflict flags riding along in the label. A select instead of the
+// old chip cloud: with a dozen files the chips wrapped the sticky head
+// into a wall and scrolled out of reach. Display order, not churn — the
+// dropdown is navigation, so option N must be block N. Hidden under two
+// files (nothing to triage). Rebuilt on every render and every conflict
+// patch; choosing an option reuses the shared focus motion, then resets
+// to the placeholder so the same file can be picked again.
 export function buildDiffFileIndex() {
 	try {
 		const wrap = document.getElementById('diffWrap');
-		const box = document.getElementById('diffFileIndex');
-		if (!wrap || !box) return;
+		const sel = document.getElementById('diffFileSelect');
+		if (!wrap || !sel) return;
 		// every render rebuilds the list, so the cycle restarts with it —
 		// same staleness guard as the conflict-set patch above.
 		resetConflictJump();
 		const blocks = [...wrap.querySelectorAll('.file-block')];
 		if (blocks.length < 2) {
-			box.classList.add('is-hidden');
-			box.innerHTML = '';
+			sel.classList.add('is-hidden');
+			sel.innerHTML = '';
 			return;
 		}
-		const rows = blocks
-			.map((b) => {
-				const name = (b.dataset && b.dataset.diffFile) || 'file';
-				const counts =
-					b.querySelector('.file-counts')?.textContent?.trim() || '';
-				const m = /\+(\d+)\s*−(\d+)/.exec(counts);
-				return {
-					name,
-					counts,
-					churn: m ? Number(m[1]) + Number(m[2]) : 0,
-					conflicted: b.classList.contains('is-conflicted'),
-				};
-			})
-			// churn first, conflicted pins above clean on ties, name last —
-			// the ranking answers biggest-first and, on equal churn,
-			// riskiest-first.
-			.sort(
-				(a, b) =>
-					b.churn - a.churn ||
-					Number(b.conflicted) - Number(a.conflicted) ||
-					(a.name < b.name ? -1 : 1),
-			);
-		box.innerHTML = rows
-			.map(
-				(r) =>
-					`<button class="btn btn--clear diff-file-chip${r.conflicted ? ' is-conflicted' : ''}" data-index-file="${esc(r.name)}"><span class="mono">${esc(r.name)}</span><span class="mono diff-file-chip-counts">${esc(r.counts)}</span>${r.conflicted ? '<span class="sr-only">, conflicted</span>' : ''}</button>`,
-			)
-			.join('');
-		box.classList.remove('is-hidden');
-		box.querySelectorAll('[data-index-file]').forEach((ch) => {
-			ch.addEventListener('click', () => {
-				const target = [...wrap.querySelectorAll('.file-block')].find(
-					(b) => b.dataset.diffFile === ch.dataset.indexFile,
-				);
-				focusFileBlock(target);
-			});
+		const rows = blocks.map((b) => {
+			const name = (b.dataset && b.dataset.diffFile) || 'file';
+			const counts =
+				b.querySelector('.file-counts')?.textContent?.trim() || '';
+			return {
+				name,
+				counts,
+				conflicted: b.classList.contains('is-conflicted'),
+			};
 		});
+		sel.innerHTML =
+			`<option value="">${blocks.length} files…</option>` +
+			rows
+				.map(
+					(r) =>
+						`<option value="${esc(r.name)}">${esc(r.name)} ${esc(r.counts)}${r.conflicted ? ' — conflicted' : ''}</option>`,
+				)
+				.join('');
+		sel.classList.remove('is-hidden');
+		sel.value = '';
+		sel.onchange = () => {
+			if (!sel.value) return;
+			const target = [...wrap.querySelectorAll('.file-block')].find(
+				(b) => b.dataset.diffFile === sel.value,
+			);
+			focusFileBlock(target);
+			sel.value = '';
+		};
 	} catch (e) {
 		console.warn('[grom:diff] buildDiffFileIndex failed', e);
 	}

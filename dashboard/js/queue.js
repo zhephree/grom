@@ -82,6 +82,7 @@ export function prShortcutRows() {
 		['<kbd>M</kbd>', 'Merge this PR'],
 		['<kbd>C</kbd>', 'Close this PR'],
 		['<kbd>A</kbd>', 'Autofix this PR'],
+		['<kbd>F</kbd>', 'Jump to a file in the diff'],
 		['<kbd>?</kbd>', 'This panel'],
 		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
 		['<kbd>⌘K</kbd>', 'Command palette'],
@@ -184,6 +185,10 @@ document.addEventListener('keydown', (e) => {
 	if (e.key !== 'Escape') return;
 	if (!document.getElementById('kbdOverlayClose')) return;
 	if (!document.getElementById('modal')?.classList.contains('open')) return;
+	// consumed here: app.js's Esc handler runs after this one and backs
+	// out of the view when no modal is open — without this it would see
+	// the just-closed overlay and kick the user to the list.
+	e.preventDefault();
 	closeShortcutOverlay();
 });
 

@@ -585,10 +585,9 @@ describe('dashboard diff styles', () => {
 		assert.ok(PR_CSS.includes('.file-block-head-toggle:focus-visible'));
 	});
 
-	it('file index chips ride tokens', () => {
-		assert.ok(PR_CSS.includes('.diff-file-index {'));
-		assert.ok(PR_CSS.includes('.diff-file-chip.is-conflicted'));
-		assert.ok(PR_CSS.includes('var(--red-50)'));
+	it('file index dropdown rides tokens', () => {
+		assert.ok(PR_CSS.includes('.diff-file-select {'));
+		assert.ok(!PR_CSS.includes('.diff-file-chip'));
 	});
 
 	it('hunk and meta rows keep the mono face', () => {
@@ -724,25 +723,30 @@ describe('dashboard diff wrap wiring (static pins — no DOM here)', () => {
 		assert.ok(PR.includes("'Collapse all'"));
 	});
 
-	it('file index ranks and jumps', () => {
-		assert.ok(PR.includes('id="diffFileIndex"'));
+	it('file index mirrors display order and jumps', () => {
+		assert.ok(PR.includes('id="diffFileSelect"'));
 		assert.ok(PR.includes('buildDiffFileIndex'));
-		assert.ok(PR.includes('data-index-file'));
+		assert.ok(PR.includes('<option value="">'));
+		assert.ok(PR.includes('sel.onchange'));
 		assert.ok(PR.includes('focusFileBlock'));
-		assert.ok(PR.includes('b.churn - a.churn'));
+		// navigation, not ranking: no re-sort between the blocks and the
+		// options, so option N is block N.
+		assert.ok(!PR.includes('b.churn - a.churn'));
 	});
 
+	it('file jump parks below the sticky bars', () => {
+		assert.ok(PR.includes("querySelector('.topbar')"));
+		assert.ok(PR.includes("querySelector('.diff-head')"));
+		assert.ok(PR.includes('behavior: reduced ?'));
+	});
 	it('expanded files survive re-renders', () => {
 		assert.ok(PR.includes('window._diffExpanded'));
 		assert.ok(PR.includes('rememberExpanded'));
 		assert.ok(PR.includes('reapplyExpanded(window._lastDiffKey)'));
 	});
 
-	it('index chips announce conflict and pin it on ties', () => {
-		assert.ok(PR.includes('sr-only">, conflicted'));
-		assert.ok(
-			PR.includes('Number(b.conflicted) - Number(a.conflicted)'),
-		);
+	it('index options announce conflict', () => {
+		assert.ok(PR.includes('— conflicted'));
 	});
 
 	it('conflict navigation goes both directions', () => {
