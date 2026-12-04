@@ -1152,33 +1152,13 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 6px;
 	flex-wrap: wrap;
 }
-/* file index: one chip per file, churn-sorted, for the N-file triage the
-   head counts can't answer. hidden under two files; class selector only
-   so the global .is-hidden utility (loaded later) always wins the tie. */
-.diff-file-index {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	padding: 8px 14px;
-	border-bottom: 1px solid var(--border-default);
-	background: var(--surface-background);
-}
-.diff-file-chip {
-	font-family: 'JetBrains Mono', monospace;
-	font-size: 11px;
-	padding: 2px 7px;
-	gap: 6px;
-}
-.diff-file-chip-counts {
-	color: var(--text-muted);
-}
-.diff-file-chip.is-conflicted {
-	background: var(--red-50);
-	border-color: var(--red-200);
-	color: var(--red-800);
-}
-.diff-file-chip.is-conflicted .diff-file-chip-counts {
-	color: var(--red-800);
+/* file index: a dropdown in the sticky head, in display order, for the
+   triage the head counts can't answer. hidden under two files; class
+   selector only so the global .is-hidden utility (loaded later) always
+   wins the tie. native select, so keyboard (arrows, type-ahead) is free. */
+.diff-file-select {
+	max-width: min(320px, 40vw);
+	text-overflow: ellipsis;
 }
 .btn--tab {
 	padding: 6px 10px;
