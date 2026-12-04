@@ -23,7 +23,9 @@ function commonRootSegs(paths) {
 			.split('/')
 			.filter(Boolean),
 	);
-	const min = Math.min(...split.map((s) => s.length));
+	const min = paths.length
+		? Math.min(...split.map((s) => s.length))
+		: 0;
 	let n = 0;
 	while (n < min && split.every((s) => s[n] === split[0][n])) n++;
 	return Math.max(0, Math.min(n, min - 1));
