@@ -300,6 +300,12 @@ export function prLinkedBugIdOf(pr, scm) {
 }
 // Linkify closing keywords + bare #n refs in already-escaped PR body HTML.
 // Skips code/pre/a blocks via placeholders (same stash trick as mdToHtml).
+// Inline external-link SVG (mirrors icon('external', {size:12}) in icons.js).
+// Local on purpose: tests extract linkifyIssues via string slice, so it
+// can't rely on the module import.
+function externalIcon() {
+	return `<svg class="icon icon--external" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 3.5H3.5v9h9V9.5M9 3h4v4M13 3l-5.5 5.5"/></svg>`;
+}
 export function linkifyIssues(html, repo, scm, host) {
 	if (!html || !repo) return html;
 	const tags = [];
@@ -312,20 +318,20 @@ export function linkifyIssues(html, repo, scm, host) {
 		},
 	);
 	const issueUrl = (n) => scmIssueUrl(repo, n, scm, host);
-	// Bare #n first: it inserts <a>…#n ↗</a>, and the closing-keyword pass
+	// Bare #n first: it inserts <a>…#n [icon]</a>, and the closing-keyword pass
 	// below needs literal `keyword #n` adjacency — the inserted tag between
 	// keyword and #n means it can't re-match inside its own output. The old
 	// keyword-first order let the bare pass match #n inside the just-created
-	// anchor (preceded by `>`), nesting anchors and doubling the ↗.
+	// anchor (preceded by `>`), nesting anchors and doubling the icon.
 	s = s.replace(
 		/(^|[\s(>"'])#(\d+)\b/g,
 		(_, pre, n) =>
-			`${pre}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
+			`${pre}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ${externalIcon()}</a>`,
 	);
 	s = s.replace(
 		/((?:clos(?:e[sd]?|ing)|fix(?:e[sd])?|fixing|resolv(?:e|es|ed|ing))\s*:?\s*)#(\d+)\b/gi,
 		(_, kw, n) =>
-			`${kw}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ↗</a>`,
+			`${kw}<a href="${issueUrl(n)}" target="_blank" rel="noopener">#${n} ${externalIcon()}</a>`,
 	);
 	// GROM-21: bare `grom-21` links to the internal bug view via the app's
 	// data-nav-bug delegation (same-tab SPA nav, like queue rows) — not a
@@ -337,7 +343,7 @@ export function linkifyIssues(html, repo, scm, host) {
 	s = s.replace(/\b(grom-\d+)\b/gi, (_, id) => {
 		const bug = String(id).toLowerCase();
 		const label = String(id).toUpperCase();
-		return `<a href="/bugs/${bug}" data-nav-bug="${bug}">${label} ↗</a>`;
+		return `<a href="/bugs/${bug}" data-nav-bug="${bug}">${label} ${externalIcon()}</a>`;
 	});
 	s = s.replace(/\u0000LINKTAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;

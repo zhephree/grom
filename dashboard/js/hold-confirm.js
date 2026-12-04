@@ -148,10 +148,13 @@ export function attachHoldConfirm(button, opts = {}) {
 		const wasHolding = button.dataset.state === 'holding';
 		if (wasHolding) {
 			button.dataset.state = 'idle';
-			if (performance.now() - holdStart > 300) setStatus('Cancelled');
-			// a released long press is a deliberate gesture, not a click —
-			// don't let the trailing click pop the confirmation dialog
-			if (swallowClick)
+			// touch taps routinely exceed the 120ms arm delay, so a release
+			// just past it is a tap, not a cancelled hold — only swallow the
+			// trailing click when the press lasted long enough to feel
+			// deliberate (same 300ms the 'Cancelled' notice uses).
+			const heldMs = performance.now() - holdStart;
+			if (heldMs > 300) setStatus('Cancelled');
+			if (swallowClick && heldMs > 300)
 				swallowClickUntil = performance.now() + CANCEL_CLICK_SWALLOW_MS;
 		}
 		// also covers a release inside the arm-delay window, where the

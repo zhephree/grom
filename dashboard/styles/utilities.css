@@ -87,6 +87,7 @@
 	}
 	.split {
 		flex-direction: column;
+		gap: 12px;
 	}
 	.right-rail {
 		width: auto;

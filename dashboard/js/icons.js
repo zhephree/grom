@@ -82,6 +82,21 @@ export const ICON_SET = {
 		inner: '<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" stroke="none"/>',
 		strokeWidth: 1.6,
 	},
+	// external link (replaces ↗ used as an icon — renders as emoji on iOS)
+	external: {
+		inner: '<path d="M6.5 3.5H3.5v9h9V9.5M9 3h4v4M13 3l-5.5 5.5"/>',
+		strokeWidth: 1.6,
+	},
+	// refresh (replaces ↻ / ⟳ used as icons)
+	refresh: {
+		inner: '<path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/>',
+		strokeWidth: 1.6,
+	},
+	// chevron-right (replaces › used as an icon; up/down already exist)
+	'chevron-right': {
+		inner: '<path d="m6 4 4 4-4 4"/>',
+		strokeWidth: 1.8,
+	},
 };
 
 const DEFAULT_VIEWBOX = '0 0 16 16';

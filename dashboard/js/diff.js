@@ -2,6 +2,7 @@
 // Pure string builder (no DOM access), runs under node for tests.
 // Markup matches the old hand-rolled renderDiff/renderDiffLines exactly;
 // only the file-block id prefix changed (df-N, deterministic counter).
+import { icon } from './icons.js';
 
 const ESC_MAP = {
 	'&': '&amp;',
@@ -261,9 +262,9 @@ export function renderDiff(diffText, conflictedSet, opts = {}) {
 		// that looks actionable but is not) — omit it instead of faking it.
 		// the aria-label names the file: N files render N otherwise identical
 		// "View on …" links, indistinguishable in a screen-reader link list.
-		// filename first (that's the distinguishing part), ↗ hidden.
+		// filename first (that's the distinguishing part), icon hidden.
 		const filesLink = opts.filesUrl
-			? `<a class="mono file-link" href="${escDiff(opts.filesUrl)}" target="_blank" rel="noopener" aria-label="${escDiff(f.name)} — ${escDiff(opts.filesLabel || 'View')}">${escDiff(opts.filesLabel || 'View')} <span aria-hidden="true">↗</span></a>`
+			? `<a class="mono file-link" href="${escDiff(opts.filesUrl)}" target="_blank" rel="noopener" aria-label="${escDiff(f.name)} — ${escDiff(opts.filesLabel || 'View')}">${escDiff(opts.filesLabel || 'View')} ${icon('external', { size: 12 })}</a>`
 			: '';
 		// the more-row lives OUTSIDE the #id wrapper: toggling replaces only
 		// the <pre>, so the button survives to swap labels instead of

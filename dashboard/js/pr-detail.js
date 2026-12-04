@@ -554,7 +554,7 @@ export async function renderPR() {
 				_linkedIssues
 					.map(
 						(n) =>
-							`<a class="pr__link" href="${esc(scmIssueUrl(repo, n, _scm, _host))}" target="_blank">Closes #${esc(n)} ↗</a>`,
+							`<a class="pr__link" href="${esc(scmIssueUrl(repo, n, _scm, _host))}" target="_blank">Closes #${esc(n)} ${icon('external', { size: 12 })}</a>`,
 					)
 					.join(' ')
 			);
@@ -592,7 +592,7 @@ export async function renderPR() {
 			}
 			return (
 				badgeHtml +
-				`<a class="pr__link" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ↗</a>`
+				`<a class="pr__link" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ${icon('external', { size: 12 })}</a>`
 			);
 		})()}</div><div class="pr-detail__title">${esc(pr.title)}</div></div></div>`;
 		h += `</div></div>`;
@@ -630,11 +630,11 @@ export async function renderPR() {
 				: String(pr.state || 'OPEN').toUpperCase();
 		const _tbCloseLabel = _scm === 'bitbucket' ? 'Decline' : 'Close';
 		if (isMerged) {
-			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ↗</a></div><div class="toolbar-actions"><span class="pr-detail__toolbar-meta">merged</span></div></div>`;
+			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ${icon('external', { size: 12 })}</a></div><div class="toolbar-actions"><span class="pr-detail__toolbar-meta">merged</span></div></div>`;
 		} else if (_tbState === 'CLOSED') {
-			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ↗</a></div><div class="toolbar-actions"><button class="btn primary" id="reopenBtnTop">Reopen</button></div></div>`;
+			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ${icon('external', { size: 12 })}</a></div><div class="toolbar-actions"><button class="btn primary" id="reopenBtnTop">Reopen</button></div></div>`;
 		} else {
-			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ↗</a></div><div class="toolbar-actions"><button class="btn btn--danger-secondary" id="closeBtnTop" title="Close this PR (shortcut: c)" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button></div></div>`;
+			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ${icon('external', { size: 12 })}</a></div><div class="toolbar-actions"><button class="btn btn--danger-secondary" id="closeBtnTop" title="Close this PR (shortcut: c)" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button></div></div>`;
 		}
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';
@@ -646,7 +646,7 @@ export async function renderPR() {
 				`<div class="pr-detail__desc-head">` +
 				`<span class="filter-label">Description</span>` +
 				`<span class="pr-detail__desc-actions">` +
-				`<a class="pr-detail__raw-link" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ↗</a>` +
+				`<a class="pr-detail__raw-link" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ${icon('external', { size: 12 })}</a>` +
 				`</span>` +
 				`</div>` +
 				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyFileRefs(linkifyIssues(mdToHtml(pr.body), repo, _scm, _host), repo)}</div></div>` +
@@ -800,7 +800,7 @@ export async function renderPR() {
 					const url =
 						chk.detailsUrl || chk.targetUrl || chk.url || '';
 					const nameHtml = url
-						? `<a class="pr-detail__check-link" href="${esc(url)}" target="_blank">${name} \u2197</a>`
+						? `<a class="pr-detail__check-link" href="${esc(url)}" target="_blank">${name} ${icon('external', { size: 12 })}</a>`
 						: `<span class="pr__mono-text">${name}</span>`;
 					h += `<div class="${rowCls}"><span class="${iconCls}">${stateGlyph}</span>${nameHtml}<span class="pr-check-state${isChkFail ? ' pr-check-state--fail' : isChkPending ? ' pr-check-state--pending' : ' pr-check-state--ok'}">${conclusion}</span></div>`;
 				}
@@ -812,9 +812,9 @@ export async function renderPR() {
 							s === 'FAILURE' || s === 'FAILED' || s === 'ERROR'
 						);
 					}).length;
-					h += `<div class="pr-detail__more-row">+${remaining} more${failedRemaining ? ` (${failedRemaining} failing)` : ''} \u2014 <a class="pr__more-link" href="${esc(_prUrl)}" target="_blank">view on ${_hostLabel} \u2197</a></div>`;
+					h += `<div class="pr-detail__more-row">+${remaining} more${failedRemaining ? ` (${failedRemaining} failing)` : ''} \u2014 <a class="pr__more-link" href="${esc(_prUrl)}" target="_blank">view on ${_hostLabel} ${icon('external', { size: 12 })}</a></div>`;
 				} else if (isFail) {
-					h += `<div class="pr-detail__logs-wrap"><a class="pr__error-text" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} \u2197</a></div>`;
+					h += `<div class="pr-detail__logs-wrap"><a class="pr__error-text" href="${esc(_prUrl)}" target="_blank">View logs on ${_hostLabel} ${icon('external', { size: 12 })}</a></div>`;
 				}
 			}
 			// conflict takes precedence: while the PR is CONFLICTING the merge
@@ -856,7 +856,7 @@ export async function renderPR() {
 			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn" role="img" aria-label="Draft, not ready for review">${icon('half')}</span><div class="draft-main"><div class="draft-note">${_scm === 'github' ? 'GitHub blocks merge until this PR is marked <b>Ready for review</b>.' : 'This PR is marked as draft — mark it <b>Ready for review</b> to merge.'}</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button>${_scm === 'github' ? `<div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div>` : ''}</div></div>`;
 		}
 		if (isMerged) {
-			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok" role="img" aria-label="Step 1 of 3: merged">${icon('check')}</span><div class="rail-step-title">Merged</div></div><div class="rail-step-main"><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div>` : ''}</div></div>`;
+			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok" role="img" aria-label="Step 1 of 3: merged">${icon('check')}</span><div class="rail-step-title">Merged</div><div class="rail-step-main"><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div>` : ''}</div></div>`;
 		} else {
 			// last merge attempt failed (recorded by openMergeModal) — flag it here
 			// so it's still visible after the modal closes
@@ -1071,11 +1071,11 @@ export async function renderPR() {
 							c.comments
 								.map(
 									(cm) =>
-										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="pr-detail__check-link" href="${esc(cm.url)}" target="_blank">↗</a>` : ''}</div><div class="markdown pr-comment-body">${linkifyFileRefs(mdToHtml(cm.body || ''), repo)}</div></div>`,
+										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="pr-detail__check-link" href="${esc(cm.url)}" target="_blank" aria-label="View comment">${icon('external', { size: 12 })}</a>` : ''}</div><div class="markdown pr-comment-body">${linkifyFileRefs(mdToHtml(cm.body || ''), repo)}</div></div>`,
 								)
 								.join('') +
 							(c.more
-								? `<div class="pr-detail__more-row">+${c.more} more — <a class="pr__more-link" href="${esc(c.moreLink || _prUrl)}" target="_blank">view on ${_hostLabel} ↗</a></div>`
+								? `<div class="pr-detail__more-row">+${c.more} more — <a class="pr__more-link" href="${esc(c.moreLink || _prUrl)}" target="_blank">view on ${_hostLabel} ${icon('external', { size: 12 })}</a></div>`
 								: '') +
 							(c.note
 								? `<div class="meta">${esc(c.note)}</div>`

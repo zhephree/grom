@@ -89,8 +89,8 @@ describe('dashboard mdToHtml emphasis vs URLs', () => {
 
 describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 	// Regression: the closing-keyword pass ran first and inserted
-	// `<a …>#n ↗</a>`; the bare-#n pass then re-matched #n inside that anchor
-	// (preceded by `>`), nesting anchors and rendering `#123 ↗↗`.
+	// `<a …>#n [icon]</a>`; the bare-#n pass then re-matched #n inside that anchor
+	// (preceded by `>`), nesting anchors and rendering double icons.
 	const count = (s, re) => (s.match(re) || []).length;
 
 	it('Closes #n renders one link with one arrow, never nested', () => {
@@ -101,7 +101,7 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 			1,
 			`nested/double anchors: ${out}`,
 		);
-		assert.equal(count(out, /↗/g), 1, `double arrows: ${out}`);
+		assert.equal(count(out, /icon--external/g), 1, `double icons: ${out}`);
 		assert.ok(
 			out.includes('Closes <a href="https://github.com/o/r/issues/123"'),
 			out,
@@ -116,7 +116,7 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 			'github',
 		);
 		assert.equal(count(out, /<a[\s>]/g), 2, out);
-		assert.equal(count(out, /↗/g), 2, out);
+		assert.equal(count(out, /icon--external/g), 2, out);
 		const bare = linkifyIssues('<p>see #456</p>', 'o/r', 'github');
 		assert.equal(count(bare, /<a[\s>]/g), 1, bare);
 		const nospace = linkifyIssues('<p>Fixes#5</p>', 'o/r', 'github');
@@ -132,11 +132,11 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 			'github',
 		);
 		assert.equal(count(out, /<a[\s>]/g), 2, out);
-		assert.equal(count(out, /↗/g), 2, out);
+		assert.equal(count(out, /icon--external/g), 2, out);
 		// caps display text, lowercase id in href + data-nav-bug for SPA nav
 		assert.ok(
 			out.includes(
-				'<a href="/bugs/grom-21" data-nav-bug="grom-21">GROM-21 ↗</a>',
+				'<a href="/bugs/grom-21" data-nav-bug="grom-21">GROM-21 ',
 			),
 			out,
 		);
@@ -147,12 +147,12 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 	it('code blocks and pre-existing links are left alone', () => {
 		const { linkifyIssues } = loadLinkify();
 		const linked = linkifyIssues(
-			'<p><a href="https://x.com">#9 ↗</a> done</p>',
+			'<p><a href="https://x.com">#9 [keep]</a> done</p>',
 			'o/r',
 			'github',
 		);
 		assert.equal(count(linked, /<a[\s>]/g), 1, linked);
-		assert.equal(count(linked, /↗/g), 1, linked);
+		assert.equal(count(linked, /\[keep\]/g), 1, linked);
 		for (const html of [
 			'<p><code>Closes #3</code></p>',
 			'<p><code>Closes grom-21</code></p>',

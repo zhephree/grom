@@ -13,3 +13,17 @@
 	letter-spacing: -0.04em;
 	flex-shrink: 0;
 }
+
+/* inline link/status glyphs rendered via icon() — sit on the text
+   baseline like the ↗/●/◐ characters they replace */
+.icon--external,
+.icon--dot,
+.icon--half,
+.icon--clock,
+.icon--copy,
+.icon--refresh,
+.icon--chevron-right,
+.icon--chevron-up,
+.icon--chevron-down {
+	vertical-align: -2px;
+}

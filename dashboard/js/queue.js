@@ -1197,7 +1197,7 @@ export function renderQueue() {
 				const url = b.raw?.promotedUrl || '';
 				const num = url ? url.split('/').pop() : '';
 				scanActions = url
-					? `<a class="btn btn--promoted" href="${esc(url)}" target="_blank">Promoted → #${esc(num)} ↗</a><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`
+					? `<a class="btn btn--promoted" href="${esc(url)}" target="_blank">Promoted → #${esc(num)} ${icon('external', { size: 12 })}</a><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`
 					: `<span class="mini-pill mini-pill--done">Promoted</span><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
 			} else if (isStaged) {
 				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}" title="Promote files this as a tracker issue" aria-label="Promote as tracker issue">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
