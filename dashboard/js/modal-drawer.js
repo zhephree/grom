@@ -69,10 +69,11 @@ export function closeDrawer(opts = {}) {
 	if (inner) inner.classList.remove('is-log');
 }
 
-// New PR / new issue modals hold user-typed drafts — backdrop click and
+// New PR / new issue modals hold user drafts — backdrop click and
 // Escape must not silently discard them. Implicit dismiss is allowed only
 // while every field is still empty; Cancel stays the explicit discard path.
-// (Head/base selects always carry a value, so only typed fields count.)
+// (Head/base selects always carry a value once loaded, so they can't signal
+// dirtiness — repo picks and Draft/Also toggles can, so they count.)
 export function isCreateFormDirty() {
 	const val = (id) => document.getElementById(id)?.value;
 	const textIds = [
@@ -88,6 +89,18 @@ export function isCreateFormDirty() {
 		'createIssueFiles',
 	];
 	if (textIds.some((id) => String(val(id) ?? '').trim() !== '')) return true;
+	if (
+		['createPrRepo', 'createIssueRepo'].some(
+			(id) => String(val(id) ?? '') !== '',
+		)
+	)
+		return true;
+	if (
+		['createPrDraft', 'createIssueAlso'].some(
+			(id) => document.getElementById(id)?.checked,
+		)
+	)
+		return true;
 	if (Array.isArray(window._gromStaged) && window._gromStaged.length)
 		return true;
 	return false;

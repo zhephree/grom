@@ -11,7 +11,12 @@ import {
 	attachIssueAutocomplete,
 	detachIssueAutocomplete,
 } from './issue-autocomplete.js';
-import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
+import {
+	openDrawer,
+	closeDrawer,
+	modalHeaderHtml,
+	isCreateFormDirty,
+} from './modal-drawer.js';
 
 export async function ensureBranches(repo, opts = {}) {
 	const force = !!opts.force;
@@ -936,10 +941,16 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	if (window._createPrTrap)
 		document.removeEventListener('keydown', window._createPrTrap, true);
 	window._createPrTrap = (e) => {
-		// local Escape: same path as Cancel (draft guard lives in the
-		// generic app.js closer, but an explicit in-modal key never hurts)
+		// local Escape: same guard as the generic app.js closer — a dirty
+		// draft stays open with a toast, only an empty form discards.
+		// stopPropagation keeps the app.js handler from double-toasting.
 		if (e.key === 'Escape') {
 			e.preventDefault();
+			e.stopPropagation();
+			if (isCreateFormDirty()) {
+				showToast('Draft kept — use Cancel to discard it', 2500);
+				return;
+			}
 			document.getElementById('createPrCancel')?.click();
 			return;
 		}
