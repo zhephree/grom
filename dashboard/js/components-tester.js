@@ -168,7 +168,7 @@ $('ctlShowDrawer')?.addEventListener('click', () => {
 		m.classList.add('open');
 		if (!$('modalBox').innerHTML.trim())
 			$('modalBox').innerHTML =
-				`<div class="modal-pad">${modalHeaderHtml('Drawer preview', $('ctlProvider').value ? `provider: ${$('ctlProvider').value}` : '')}<div class="meta">No modal — just the drawer</div><div class="modal-row modal-row--spaced"><button class="btn" id="labCancel">Cancel</button><button class="btn primary" id="labDo">Done</button></div></div>`;
+				`<div class="modal-pad">${modalHeaderHtml('Drawer preview', $('ctlProvider').value ? `provider: ${esc($('ctlProvider').value)}` : '')}<div class="meta">No modal — just the drawer</div><div class="modal-row modal-row--spaced"><button class="btn" id="labCancel">Cancel</button><button class="btn primary" id="labDo">Done</button></div></div>`;
 		$('labCancel')?.addEventListener('click', closeModal);
 	}
 });
