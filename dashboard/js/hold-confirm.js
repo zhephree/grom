@@ -164,6 +164,11 @@ export function attachHoldConfirm(button, opts = {}) {
 
 	const onBlur = () => {
 		if (!blurArmed) return;
+		// poll-driven re-renders replace the view DOM mid-hold and the
+		// removed button fires blur on its way out while the finger is
+		// still down — keep the timer so a completed hold still confirms.
+		// A real release still arrives via window pointerup and cancels.
+		if (!button.isConnected) return;
 		cancelHold();
 	};
 
@@ -238,6 +243,10 @@ export function attachHoldConfirm(button, opts = {}) {
 	button.addEventListener(
 		'lostpointercapture',
 		(e) => {
+			// removing the node mid-hold (poll re-render) releases capture
+			// without the user letting go — window pointerup still reports
+			// the real release, so ignore capture loss on a detached node.
+			if (!button.isConnected) return;
 			if (activePointer !== null && e.pointerId === activePointer)
 				cancelHold();
 		},
