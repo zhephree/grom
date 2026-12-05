@@ -789,6 +789,7 @@
 :root[data-theme='dark'] .queue-row.is-autofix,
 :root[data-theme='dark'] .queue-row.is-draft,
 :root[data-theme='dark'] .pr-row.is-autofix,
+:root[data-theme='dark'] .pr-row.is-merging,
 :root[data-theme='dark'] .pr-row.is-draft,
 :root[data-theme='dark'] .pr-row.is-mergefail,
 :root[data-theme='dark'] .bug-row.is-autofix {
