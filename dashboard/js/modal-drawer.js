@@ -1,5 +1,30 @@
 // modal-drawer.js — Aqua drawer helper for all status-capable modals.
 import { esc } from './utils.js';
+import { showToast } from './chrome.js';
+
+// GROM-g-92: one shared dismiss path — backdrop tap, Escape, and the
+// sheet swipe-down gesture all funnel through here. Drafts are never
+// silently eaten: a dirty create form keeps the modal and says so.
+export function dismissModal() {
+	const modal = document.getElementById('modal');
+	if (!modal || !modal.classList.contains('open')) return true;
+	if (isCreateFormDirty()) {
+		showToast('Draft kept — use Cancel to discard it', 2500);
+		return false;
+	}
+	closeDrawer({ clear: true });
+	modal.classList.remove('is-drawer');
+	modal.classList.remove('open');
+	// a modal that stashed its opener (Create PR) gives focus back
+	const _prev = window._createPrPrevFocus || null;
+	window._createPrPrevFocus = null;
+	if (_prev && document.contains(_prev)) {
+		try {
+			_prev.focus();
+		} catch {}
+	}
+	return true;
+}
 
 export function ensureModalDrawer() {
 	const modal = document.getElementById('modal');

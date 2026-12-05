@@ -22,6 +22,7 @@ import {
 	initMobileNav,
 } from './chrome.js';
 import { initContextMenu, initThumbBar } from './context-menu.js';
+import { initGestures } from './gestures.js';
 import { renderQueue } from './queue.js';
 import { renderPRsList } from './pr-list.js';
 import { renderPR, clearPrDetailPolls } from './pr-detail.js';
@@ -39,7 +40,7 @@ import {
 	staleRefresh,
 	staleDismiss,
 } from './stale-banner.js';
-import { closeDrawer, isCreateFormDirty } from './modal-drawer.js';
+import { dismissModal } from './modal-drawer.js';
 import {
 	setupDockObservers,
 	teardownDockForViewSwitch,
@@ -424,22 +425,8 @@ document.getElementById('thumbNextOpen')?.addEventListener('click', (e) => {
 document.getElementById('modal').addEventListener('click', (e) => {
 	if (e.target.id === 'modal') {
 		// New PR / new issue drafts: a stray backdrop click must not wipe
-		// typed work — only dismiss when every field is still empty.
-		if (isCreateFormDirty()) {
-			showToast('Draft kept — use Cancel to discard it', 2500);
-			return;
-		}
-		closeDrawer({ clear: true });
-		e.currentTarget.classList.remove('is-drawer');
-		e.currentTarget.classList.remove('open');
-		// a modal that stashed its opener (Create PR) gives focus back
-		const _prev = window._createPrPrevFocus || null;
-		window._createPrPrevFocus = null;
-		if (_prev && document.contains(_prev)) {
-			try {
-				_prev.focus();
-			} catch {}
-		}
+		// typed work — dismissModal keeps dirty forms and says so.
+		dismissModal();
 	}
 });
 window.addEventListener('keydown', (e) => {
@@ -450,21 +437,7 @@ window.addEventListener('keydown', (e) => {
 		const m = document.getElementById('modal');
 		if (m && m.classList.contains('open')) {
 			// Same guard as backdrop: Escape must not eat a draft either.
-			if (isCreateFormDirty()) {
-				showToast('Draft kept — use Cancel to discard it', 2500);
-				return;
-			}
-			closeDrawer({ clear: true });
-			m.classList.remove('is-drawer');
-			m.classList.remove('open');
-			// a modal that stashed its opener (Create PR) gives focus back
-			const _prev = window._createPrPrevFocus || null;
-			window._createPrPrevFocus = null;
-			if (_prev && document.contains(_prev)) {
-				try {
-					_prev.focus();
-				} catch {}
-			}
+			dismissModal();
 			return;
 		}
 		// Esc doubles as the visible back button. Guards: an earlier handler
@@ -497,6 +470,7 @@ initRepoMenu();
 initRepoSelectMenu();
 initContextMenu();
 initThumbBar();
+initGestures();
 load();
 refreshAutofixRunning();
 refreshTasks();

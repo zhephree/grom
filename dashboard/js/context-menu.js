@@ -149,7 +149,7 @@ function openContextMenu(moveFocus) {
 	cur?.focus();
 }
 
-function closeContextMenu(returnFocus) {
+export function closeContextMenu(returnFocus) {
 	const btn = document.getElementById('contextMenuBtn');
 	const menu = document.getElementById('contextMenu');
 	if (!btn || !menu) return;

@@ -57,6 +57,12 @@
 		0 8px 24px var(--shadow-md),
 		0 2px 8px var(--shadow-sm);
 }
+/* GROM-g-92: the dismiss gesture owns the transform while the finger is
+   down — same data-swiping contract as the bottom sheet. */
+.cmd-palette__card[data-swiping],
+#contextMenu[data-swiping] {
+	transition: none;
+}
 
 .cmd-palette__list {
 	max-height: 50vh;

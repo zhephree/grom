@@ -218,6 +218,35 @@
 		animation: none;
 	}
 }
+/* GROM-g-92: pull-to-refresh indicator. Fixed under the topbar, hidden
+   above the viewport until a top-of-page drag pulls it down 1:1 with the
+   finger; JS owns the transform, so no transition while tracking. */
+.pull-refresh {
+	position: fixed;
+	top: var(--header-height);
+	left: 50%;
+	transform: translate(-50%, -200%);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	padding: 6px 14px 6px 10px;
+	font-size: 12px;
+	color: var(--text-secondary);
+	white-space: nowrap;
+	z-index: 8;
+	pointer-events: none;
+	box-shadow:
+		0 4px 16px rgba(0, 0, 0, 0.18),
+		0 1px 4px rgba(0, 0, 0, 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+	.pull-refresh .spinner {
+		animation: none;
+	}
+}
 
 /* touch: primary controls clear the 44px target without changing desktop
    density. size-modified minis stay compact — they sit inside rows and

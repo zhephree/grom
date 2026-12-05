@@ -263,20 +263,28 @@ body:has(#modal.open) {
 }
 
 /* GROM-g-76: phones get a full-width bottom sheet instead of a floating
-   card — no side gutters to clip, and the slide-up reads as a new layer. */
-@keyframes modal-sheet-up {
-	from {
-		transform: translateY(24px);
-	}
-	to {
-		transform: translateY(0);
-	}
-}
+   card — no side gutters to clip, and the slide-up reads as a new layer.
+   GROM-g-92: the entrance is a transition, not a keyframe, so the
+   swipe-down gesture can catch the sheet mid-flight (keyframes restart
+   from zero and ignore inline transform writes while running). */
 @media (max-width: 640px) {
 	.modal {
 		padding: 0;
 		align-items: flex-end;
 		justify-content: center;
+		background: transparent;
+	}
+	/* GROM-g-92: the dimmer lives on a dedicated layer so the gesture can
+	   fade it with opacity (compositor-only) instead of repainting the
+	   whole page background on every touchmove. pointer-events off so
+	   backdrop taps still land on .modal itself. */
+	.modal::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: var(--modal-overlay-background);
+		opacity: calc(1 - var(--sheet-p, 0) * 0.9);
+		pointer-events: none;
 	}
 	.modal-box {
 		width: 100%;
@@ -325,9 +333,35 @@ body:has(#modal.open) {
 	.modal-row {
 		flex-wrap: wrap;
 	}
+	/* GROM-g-92: the sticky header is the sheet's grab zone — vertical
+	   drags start here, so tell the browser not to take the pan. */
+	.modal-pad > .modal-title:first-child,
+	.modal-pad > .modal-header-row:first-child {
+		touch-action: pan-x;
+	}
+	/* finger down: the gesture owns the transform 1:1, no transition.
+	   Sticky chrome freezes to plain boxes for the drag — at scrollTop 0
+	   sticky and static render identically, and iOS recomputing sticky
+	   inside a transformed ancestor is a known jump source. */
+	.modal-box[data-swiping] {
+		transition: none;
+		will-change: transform;
+	}
+	.modal-box[data-swiping] .modal-pad > .modal-title:first-child,
+	.modal-box[data-swiping] .modal-pad > .modal-header-row:first-child,
+	.modal-box[data-swiping] .modal-pad > .modal-row:last-child {
+		position: static;
+	}
 }
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+	.modal .modal-box {
+		transform: translateY(24px);
+	}
 	.modal.open .modal-box {
-		animation: modal-sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+		transform: translateY(0);
+		transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+	}
+	.modal[data-closing]::before {
+		transition: opacity 500ms ease-out;
 	}
 }
