@@ -104,4 +104,40 @@ describe('jobs liveness', () => {
       try { fs.rmSync(watchDir, { recursive: true, force: true }); } catch {}
     }
   });
+
+  it('getJob resolves autofix jobs across bare/keyed/qualified id forms', async () => {
+    // isolated cache so fixtures never touch the real ~/.cache
+    const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-jobs-xform-'));
+    const prev = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CACHE_HOME = tmpCache;
+    try {
+      const { getJob, getJobLog } = await import('../lib/jobs.mjs');
+      const { getJob: getAutofixJob, killJob, getJobWithLog } = await import('../lib/autofix.mjs');
+      const mkJob = (dirName, bugId) => {
+        const dir = path.join(tmpCache, 'grom/autofix', dirName);
+        fs.mkdirSync(dir, { recursive: true });
+        const logPath = path.join(dir, 'log.txt');
+        fs.writeFileSync(logPath, 'log');
+        fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify({ bugId, pid: 999999, status: 'done', startedAt: new Date().toISOString(), logPath }));
+      };
+      mkJob('gh-12', 'gh-12');
+      mkJob('GROM-gh-99', 'GROM-gh-99'); // legacy pre-normalization keyed dir
+      for (const id of ['gh-12', 'GROM-gh-12', 'owner/repo#gh-12']) {
+        assert.ok(getJob(id), `jobs getJob(${id})`);
+        assert.ok(getAutofixJob(id), `autofix getJob(${id})`);
+        assert.ok(getJobWithLog(id), `autofix getJobWithLog(${id})`);
+        assert.ok(getJobLog(id), `jobs getJobLog(${id})`);
+      }
+      for (const id of ['gh-99', 'GROM-gh-99', 'owner/repo#gh-99']) {
+        assert.ok(getJob(id), `jobs getJob(${id}) legacy`);
+        assert.ok(getAutofixJob(id), `autofix getJob(${id}) legacy`);
+      }
+      const killed = killJob('GROM-gh-12', { reason: 'test' });
+      assert.equal(killed.ok, true);
+    } finally {
+      if (prev === undefined) delete process.env.XDG_CACHE_HOME;
+      else process.env.XDG_CACHE_HOME = prev;
+      try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
+    }
+  });
 });
