@@ -493,7 +493,7 @@ export function openEditGromModal(bug, repo) {
 				patchIssueInOverview(repo, issue);
 			} catch {}
 			if (window._bugCommentsCache)
-				delete window._bugCommentsCache[bug.id];
+				delete window._bugCommentsCache[`${repo || ''}:${bug.id}`];
 			updateChrome();
 			renderBug();
 			load({ isAuto: true })
@@ -620,7 +620,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 				updateChrome();
 			} catch {}
 			if (window._bugCommentsCache)
-				delete window._bugCommentsCache[bugId];
+				delete window._bugCommentsCache[`${repo || ''}:${bugId}`];
 			if (j.warning) showToast(j.warning, 3500);
 			else
 				showToast(
@@ -725,7 +725,7 @@ export function openBugReopenModal(bugId, repo) {
 				return;
 			}
 			if (window._bugCommentsCache)
-				delete window._bugCommentsCache[bugId];
+				delete window._bugCommentsCache[`${repo || ''}:${bugId}`];
 			try {
 				unmarkBugClosed(bugId);
 			} catch {}

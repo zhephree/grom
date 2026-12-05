@@ -30,8 +30,9 @@ export async function fetchPrComments(repo, prNum, { force = false } = {}) {
 }
 export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 	window._bugCommentsCache = window._bugCommentsCache || {};
-	if (!force && window._bugCommentsCache[bugId])
-		return window._bugCommentsCache[bugId];
+	const key = `${repo || ''}:${bugId}`;
+	if (!force && window._bugCommentsCache[key])
+		return window._bugCommentsCache[key];
 	const qs = repo ? `?repo=${encodeURIComponent(repo)}` : '';
 	const r = await fetch(
 		`/api/bugs/${encodeURIComponent(bugId)}/comments${qs}`,
@@ -45,7 +46,7 @@ export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 		note: j.note || null,
 		source: j.source || null,
 	};
-	window._bugCommentsCache[bugId] = out;
+	window._bugCommentsCache[key] = out;
 	return out;
 }
 
