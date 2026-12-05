@@ -127,10 +127,12 @@ describe('shell audit (GROM-55)', () => {
 		const { entries } = exec.readShellLog({ limit: 10, repo: 'o/r' });
 		assert.ok(entries.length >= 1);
 		assert.equal(entries[0].taskId, 'tid-1');
-		// grep guard: audit completeness — future direct imports fail here
+		// grep guard: audit completeness — future direct imports fail here.
+		// Covers static imports, dynamic import() (which evaded the old
+		// `from 'node:child_process'` pattern), and require().
 		const { stdout } = await execFileAsync(
 			'grep',
-			['-R', "from 'node:child_process'", 'lib', 'bin'],
+			['-RE', `from ['"]node:child_process['"]|import\\(['"]node:child_process['"]\\)|require\\(['"]node:child_process['"]\\)|require\\(['"]child_process['"]\\)`, 'lib', 'bin'],
 			{ cwd: process.cwd() },
 		);
 		const hits = stdout.trim().split('\n').filter(Boolean);
