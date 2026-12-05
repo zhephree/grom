@@ -5,6 +5,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { findSecurityCandidates } from '../lib/scan/detectors/security.mjs';
 import { findA11yCandidates } from '../lib/scan/detectors/a11y.mjs';
+import { findDefectCandidates } from '../lib/scan/detectors/defects.mjs';
+import { isStdlib, isImportLine, isMemberAccess, getLanguageForFile, getLanguageForFence } from '../lib/scan/languages.mjs';
 import { parseFindings, enrichFindings } from '../lib/scan/runner.mjs';
 import { scoreRisk } from '../lib/scan/risk.mjs';
 import { runDetectors } from '../lib/scan/daemon.mjs';
@@ -116,6 +118,67 @@ describe('daemon routes new detectors', () => {
 			assert.ok(a11y.length >= 1);
 			const defects = await runDetectors(dir, 'defects', { ignorePatterns: [] });
 			assert.deepEqual(defects, []);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('runDetectors dispatches defects for fail-open delete shape', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-route-def-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'clean.js'), 'async function isWorktreeDir(p) { try { await x(); return true; } catch { return false; } }\nfs.rmSync(p, { recursive: true, force: true });');
+			const defects = await runDetectors(dir, 'defects', { ignorePatterns: [] });
+			assert.ok(defects.some(d => d.summary.includes('Fail-open probe')));
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('defects detector (generic)', () => {
+	it('flags fail-open probe before destructive delete', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-def-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'a.js'), 'async function probe(p) { try { await check(p); return true; } catch { return false; } }\nif (!probe) { fs.rmSync(p, { recursive: true, force: true }); }');
+			const res = await findDefectCandidates(dir, []);
+			assert.ok(res.some(r => r.summary.includes('Fail-open probe')));
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it('returns empty when clean', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-def-clean-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'b.js'), 'export function add(a, b) { return a + b; }\n');
+			const res = await findDefectCandidates(dir, []);
+			assert.deepEqual(res, []);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe('language registry (generic extension point)', () => {
+	it('maps extensions/fences and filters stdlib/import/member', () => {
+		assert.equal(getLanguageForFile('a.ts'), 'js');
+		assert.equal(getLanguageForFile('app.py'), 'python');
+		assert.equal(getLanguageForFence('TS'), 'js');
+		assert.ok(isStdlib('js', 'console') && isStdlib('js', 'log'));
+		assert.ok(!isStdlib('js', 'listBugs'));
+		assert.ok(isImportLine('js', 'import { x } from "y";'));
+		assert.ok(isMemberAccess('console.log(', 8));
+		assert.ok(!isMemberAccess('log(', 0));
+	});
+});
+
+describe('security dynamic import + doc-drift stdlib filter', () => {
+	it('flags dynamic child_process import', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-sec-dyn-'));
+		try {
+			fs.writeFileSync(path.join(dir, 'n.js'), "const { execFileSync } = await import('node:child_process');\nexecFileSync('ls');");
+			const res = await findSecurityCandidates(dir, []);
+			assert.ok(res.some(r => r.summary.includes('Dynamic child_process')));
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}

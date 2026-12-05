@@ -176,7 +176,7 @@ describe('daemon tick empty chunk', () => {
           enabled: true,
           daemon: { intervalMinutes: 60, chunkSize: 50 },
           categories: {
-            'defects': { enabled: true, schedule: 'full-only' },
+            'test-llm-cat': { enabled: true, schedule: 'full-only' },
             'doc-drift': { enabled: false },
             'dead-code': { enabled: false },
           },
