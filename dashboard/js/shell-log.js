@@ -134,8 +134,18 @@ export async function refreshShellLog() {
 		} catch {}
 	_abort = new AbortController();
 	const prevScroll = box.scrollTop;
-	const hadFocus =
-		document.activeElement && box.contains(document.activeElement);
+	const activeEl =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
+	let focusKey = null;
+	if (activeEl && box.contains(activeEl)) {
+		const copyVal = activeEl.getAttribute?.('data-copy-row');
+		const repoVal = activeEl.getAttribute?.('data-filter-repo');
+		if (copyVal != null) focusKey = { type: 'copy', value: copyVal };
+		else if (repoVal != null) focusKey = { type: 'repo', value: repoVal };
+		else focusKey = { type: 'first' };
+	}
 	try {
 		const r = await fetch('/api/shell-log?' + p.toString(), {
 			signal: _abort.signal,
@@ -230,10 +240,29 @@ export async function refreshShellLog() {
 			.join('');
 		// preserve scroll if same filter set didn't change top
 		if (!isNewTop && prevScroll) box.scrollTop = prevScroll;
-		if (hadFocus)
+		if (focusKey) {
 			try {
-				document.activeElement?.focus();
+				let target = null;
+				if (focusKey.type === 'copy') {
+					for (const btn of box.querySelectorAll('[data-copy-row]')) {
+						if (btn.getAttribute('data-copy-row') === focusKey.value) {
+							target = btn;
+							break;
+						}
+					}
+				} else if (focusKey.type === 'repo') {
+					for (const btn of box.querySelectorAll('[data-filter-repo]')) {
+						if (btn.getAttribute('data-filter-repo') === focusKey.value) {
+							target = btn;
+							break;
+						}
+					}
+				}
+				(target || box.querySelector('.shell-copy'))?.focus({
+					preventScroll: true,
+				});
 			} catch {}
+		}
 	} catch (e) {
 		if (e && e.name === 'AbortError') return;
 		if (count) count.textContent = 'failed to load';
