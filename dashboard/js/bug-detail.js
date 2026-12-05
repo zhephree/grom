@@ -2165,6 +2165,11 @@ export async function renderBug() {
 		.getElementById('autoFixBtn')
 		.addEventListener('click', async () => {
 			window._autoFixDoneAt = null;
+			// the retry IS the next start: clear the terminal-state latch or
+			// setBugActionButtons('running') below early-returns and the button
+			// stays enabled with no spinner — a second tap then dispatches a
+			// duplicate run (GROM-g-90).
+			window._autofixFinalMode = null;
 			window._autoFixStartedAt = Date.now();
 			window._autoFixStartedBugId = bug.id;
 			const btn = document.getElementById('autoFixBtn');
