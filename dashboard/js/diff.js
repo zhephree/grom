@@ -150,6 +150,10 @@ function lineHtml(line, nums, isConflicted) {
 		const label = nums && nums.seen ? `old line ${nums.old}` : '';
 		return `<div class="diff-line diff-line--del"><span class="diff-gutter" aria-hidden="true">-</span><span class="diff-nums" aria-hidden="true"><span class="diff-lno diff-lno--old">${num(nums && nums.old)}</span><span class="diff-lno"></span></span>${sr(label)}<span class="diff-text diff-text--del">${escDiff(line.slice(1))}</span></div>`;
 	}
+	// `\ No newline at end of file` is provenance, not a content line on
+	// either side: muted meta row, counters untouched.
+	if (line.startsWith('\\'))
+		return `<div class="diff-line diff-line--meta">${escDiff(line)}</div>`;
 	// Context lines keep the marker column aligned too: strip the single
 	// leading space (lines like `\ No newline` have no prefix — keep those).
 	const ctx = line.startsWith(' ') ? line.slice(1) : line;
