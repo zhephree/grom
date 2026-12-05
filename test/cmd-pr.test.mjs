@@ -88,4 +88,27 @@ describe('cmd pr dry-run', () => {
     assert.equal(c.flags.closeIssue, true);
     assert.equal(c.closeState, 'resolved');
   });
+
+  it('parseArgs --delete-branch never swallows flags or positionals', async () => {
+    const { parseArgs } = await import('../lib/cmd/shared.mjs');
+    // pr close documents a boolean --delete-branch: -y/-m after it must survive
+    let r = parseArgs(['node', 'grom', 'pr', 'close', 'o/r', '7', '--delete-branch', '-y']);
+    assert.equal(r.flags.deleteBranch, true);
+    assert.equal(r.flags.yes, true);
+    assert.deepEqual(r.positionals, ['pr', 'close', 'o/r', '7']);
+    r = parseArgs(['node', 'grom', 'pr', 'close', 'o/r', '7', '--dry-run', '--delete-branch', '-m', 'work done']);
+    assert.equal(r.flags.deleteBranch, true);
+    assert.equal(r.flags.body, 'work done');
+    assert.deepEqual(r.positionals, ['pr', 'close', 'o/r', '7']);
+    r = parseArgs(['node', 'grom', 'pr', 'close', '--delete-branch', 'o/r', '7']);
+    assert.equal(r.flags.deleteBranch, true);
+    assert.deepEqual(r.positionals, ['pr', 'close', 'o/r', '7']);
+    // bug close keeps the documented optional branch value, but not flags
+    r = parseArgs(['node', 'grom', 'bug', 'close', 'gh-1', '--delete-branch', '-y']);
+    assert.equal(r.flags.deleteBranch, true);
+    assert.equal(r.flags.yes, true);
+    r = parseArgs(['node', 'grom', 'bug', 'close', 'gh-1', '--delete-branch', 'fix/foo-bar']);
+    assert.equal(r.flags.deleteBranch, 'fix/foo-bar');
+    assert.deepEqual(r.positionals, ['bug', 'close', 'gh-1']);
+  });
 });
