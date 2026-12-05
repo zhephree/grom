@@ -398,6 +398,13 @@ export function attachIssueAutocomplete(textarea, repo) {
 	textarea._issueAcAttached = true;
 	const repoVal = repo;
 	const inputHandler = () => showForTextarea(textarea, repoVal);
+	const keyupHandler = (e) => {
+		if (
+			['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)
+		)
+			return;
+		showForTextarea(textarea, repoVal);
+	};
 	const clickHandler = () => showForTextarea(textarea, repoVal);
 	const scrollHandler = () => {
 		if (active && active.textarea === textarea)
@@ -408,7 +415,7 @@ export function attachIssueAutocomplete(textarea, repo) {
 			if (active && active.textarea === textarea) hideOverlay();
 		}, 150);
 	textarea.addEventListener('input', inputHandler);
-	textarea.addEventListener('keyup', inputHandler);
+	textarea.addEventListener('keyup', keyupHandler);
 	textarea.addEventListener('click', clickHandler);
 	textarea.addEventListener('scroll', scrollHandler);
 	textarea.addEventListener('blur', blurHandler);
@@ -419,7 +426,7 @@ export function attachIssueAutocomplete(textarea, repo) {
 	syncAria(textarea, false);
 	const detach = () => {
 		textarea.removeEventListener('input', inputHandler);
-		textarea.removeEventListener('keyup', inputHandler);
+		textarea.removeEventListener('keyup', keyupHandler);
 		textarea.removeEventListener('click', clickHandler);
 		textarea.removeEventListener('scroll', scrollHandler);
 		textarea.removeEventListener('blur', blurHandler);
