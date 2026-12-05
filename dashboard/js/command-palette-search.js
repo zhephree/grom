@@ -87,7 +87,7 @@ export function getMRU() {
 export function pushMRU(id) {
 	const key = String(id || '');
 	if (!key) return;
-	mruMem = [key, ...mruMem.filter((x) => x !== key)].slice(0, 10);
+	mruMem = [key, ...getMRU().filter((x) => x !== key)].slice(0, 10);
 	try {
 		localStorage.setItem(RECENT_KEY, JSON.stringify(mruMem));
 	} catch {}
