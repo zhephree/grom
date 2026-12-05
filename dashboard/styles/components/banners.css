@@ -249,6 +249,14 @@
 	justify-content: space-between;
 	gap: 8px;
 }
+/* GROM-g-76: same nowrap overflow as the issue title row — let the
+   Generate button drop below the label on phones. */
+@media (max-width: 640px) {
+	.pr-gen-row {
+		flex-wrap: wrap;
+		row-gap: 6px;
+	}
+}
 .pr-gen-note {
 	font-size: 12px;
 	color: var(--text-muted);

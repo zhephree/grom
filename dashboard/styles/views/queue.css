@@ -536,6 +536,17 @@
 	grid-template-columns: 1fr 1fr;
 	gap: 8px;
 }
+/* GROM-g-76: stack the two-column grids on phones — ~155px columns
+   squeeze filter-inputs into overflow and clip the whole modal. */
+@media (max-width: 640px) {
+	.create-issue-modal__form .issue-grid {
+		grid-template-columns: 1fr;
+	}
+	.create-issue-modal__form .issue-title-row {
+		flex-wrap: wrap;
+		row-gap: 6px;
+	}
+}
 .btn--new-issue {
 	flex-shrink: 0;
 }
