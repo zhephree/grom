@@ -56,6 +56,15 @@
 	gap: 16px;
 	background: var(--page-background);
 }
+/* GROM-g-93: same gutter trim as .list-wrap — repo cards were inset ~15%
+   on phones for no reason. */
+@media (max-width: 640px) {
+	.page-toolbar,
+	.page-stack {
+		padding-left: 8px;
+		padding-right: 8px;
+	}
+}
 .btn--add {
 	padding: 6px 12px;
 	font-size: 11px;

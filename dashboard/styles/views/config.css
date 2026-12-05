@@ -446,6 +446,75 @@ input.config-input {
 	font-size: 10px;
 	margin-top: 6px;
 }
+/* GROM-g-93: wide tables become stacked cards on phones — the 5-column
+   category table rendered 1250px+ inside a ~386px card, hiding most
+   selects behind blind sideways scroll. thead stays for AT, paints nothing. */
+@media (max-width: 640px) {
+	.config__table thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	.config__table,
+	.config__table tbody,
+	.config__table tr,
+	.config__table td {
+		display: block;
+	}
+	.config__table {
+		border: none;
+		background: none;
+	}
+	.config__table tbody > tr {
+		background: var(--surface-background);
+		border: 1px solid var(--border-default);
+		border-radius: var(--card-border-radius);
+		padding: 12px 12px 14px;
+		margin-bottom: 8px;
+	}
+	/* per-repo disclosure row continues the card above it */
+	.config__table tbody > tr[data-scan-cat-row]:has(+ .config__per-repo-sub) {
+		margin-bottom: 0;
+		border-bottom: none;
+		border-radius: var(--card-border-radius) var(--card-border-radius) 0 0;
+	}
+	.config__table tr.config__per-repo-sub {
+		border-top: 1px dashed var(--border-default);
+		border-radius: 0 0 var(--card-border-radius) var(--card-border-radius);
+	}
+	.config__table tr.config__per-repo-sub td {
+		padding: 0;
+		border: none;
+	}
+	.config__table td.config__table-cell,
+	.config__table td.config__per-repo-cell,
+	.config__table td.config__per-repo-cell--center {
+		padding: 0;
+		border: none;
+	}
+	.config__table td[data-label] {
+		margin-top: 10px;
+	}
+	.config__table td[data-label]::before {
+		content: attr(data-label);
+		display: block;
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--text-secondary);
+		margin-bottom: 4px;
+	}
+	.config__table .config-input {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
+	}
+}
 .config__hint {
 	font-size: 11px;
 	margin-top: 4px;
