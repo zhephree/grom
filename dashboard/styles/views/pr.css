@@ -18,6 +18,10 @@
 	background: var(--amber-50);
 	--row-stripe: var(--amber-500);
 }
+.pr-row.is-merging {
+	background: var(--amber-50);
+	--row-stripe: var(--amber-500);
+}
 .pr-row.is-draft {
 	background: var(--amber-50);
 	--row-stripe: var(--amber-500);

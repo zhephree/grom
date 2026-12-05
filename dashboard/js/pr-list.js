@@ -23,6 +23,7 @@ import {
 	getPrMergeFailure,
 	clearPrMergeFailure,
 	isAutoMergeQueued,
+	isPrMergePending,
 } from './overview-store.js';
 import { trackBackgroundTask } from './tasks.js';
 import { renderTaskBar } from './tasks.js';
@@ -293,10 +294,36 @@ export function openBulkMergeModal() {
 				});
 		}, 2000);
 		try {
+			// drop PRs whose merge went in flight while the modal was open
+			// (GROM-g-89) — merging them again would double-dispatch. reassign
+			// so labels/counts below describe what was actually sent; skipped
+			// ones stay selected for a later retry.
+			const skippedMerging = selected.filter((pr) =>
+				isPrMergePending(pr.repo, pr.number),
+			);
+			selected = selected.filter(
+				(pr) => !isPrMergePending(pr.repo, pr.number),
+			);
 			const merges = selected.map((pr) => ({
 				repo: pr.repo,
 				pr: String(pr.number),
 			}));
+			if (!merges.length) {
+				clearTimeout(moveTimer);
+				S.bulkMerging = false;
+				btn.disabled = false;
+				btn.textContent = 'Merge PRs';
+				showToast(
+					'Merge already in progress — wait for it to settle',
+					4000,
+				);
+				return;
+			}
+			if (skippedMerging.length)
+				showToast(
+					`Skipping ${skippedMerging.length} PR${skippedMerging.length === 1 ? '' : 's'} with a merge already in progress`,
+					4000,
+				);
 			const r = await fetch('/api/merge/bulk', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -840,6 +867,16 @@ export function renderPRsList() {
 			openSelected.every((p) => p.scm === 'bitbucket')
 				? 'Decline'
 				: 'Close';
+		// a hold-to-confirm merge in flight for any selected PR (GROM-g-89) —
+		// block a second bulk merge of it until the task settles
+		const mergingSelected = (() => {
+			let c = 0;
+			for (const k of S.bulkSelected) {
+				const [repo, num] = String(k).split(':');
+				if (repo && num && isPrMergePending(repo, num)) c++;
+			}
+			return c;
+		})();
 		h += '<div class="bulk-actions">';
 		h +=
 			'<span class="bulk-count">' +
@@ -853,7 +890,10 @@ export function renderPRsList() {
 			'<button class="btn btn--bulk-clear" id="bulkClear">Clear</button>';
 		h +=
 			'<button class="btn primary btn--bulk-merge" id="bulkMergeBtn" ' +
-			(S.bulkMerging ? 'disabled' : '') +
+			(S.bulkMerging || mergingSelected ? 'disabled' : '') +
+			(mergingSelected && !S.bulkMerging
+				? ` title="Merge in progress for ${mergingSelected} selected PR${mergingSelected === 1 ? '' : 's'} — wait for it to settle"`
+				: '') +
 			'>' +
 			(S.bulkMerging
 				? '<span class="spinner"></span> Merging…'
@@ -935,19 +975,24 @@ export function renderPRsList() {
 			const isDraft = !!pr.isDraft;
 			const mergeFail = getPrMergeFailure(pr.repo, pr.number);
 			const autoQueued = isAutoMergeQueued(pr.repo, pr.number, pr);
+			// a hold-to-confirm merge is in flight for this PR (GROM-g-89) — the
+			// mark self-prunes when the PR leaves OPEN, so no state guard needed
+			const isMerging = isPrMergePending(pr.repo, pr.number);
 			const rowCls =
 				'pr-row' +
-				(isAutofix
-					? ' is-autofix'
-					: isDraft
-						? ' is-draft'
-						: isConflict
-							? ' is-conflict'
-							: mergeFail
-								? ' is-mergefail'
-								: autoQueued
-									? ' is-automerge'
-									: '') +
+				(isMerging
+					? ' is-merging'
+					: isAutofix
+						? ' is-autofix'
+						: isDraft
+							? ' is-draft'
+							: isConflict
+								? ' is-conflict'
+								: mergeFail
+									? ' is-mergefail'
+									: autoQueued
+										? ' is-automerge'
+										: '') +
 				(sel ? ' is-selected' : '');
 			const headName = pr.headRefName || pr.branch || '';
 			const isScanPr =
@@ -968,28 +1013,31 @@ export function renderPRsList() {
 					? `<span class="pill pill--risk pill--risk-${riskVal}" title="${esc(riskTip || `risk: ${riskVal}`)}">risk:${esc(riskVal)}</span>`
 					: '';
 			// single status cluster, worst-of: state > failed CI > notable risk > passing CI > low risk
-			const statusPill = isAutofix
-				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Autofix</span>`
-				: isDraft
-					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
-					: isConflict
-						? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
-						: mergeFail
-							? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
-							: autoQueued
-								? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
-								: pr.ci === 'fail'
-									? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
-									: (riskVal === 'medium' ||
-												riskVal === 'high') &&
-										  isScanPr
-										? riskPill
-										: pr.ci === 'pass' ||
-											  pr.ci === 'pending'
-											? ciPill
-											: riskVal === 'low' && isScanPr
-												? riskPill
-												: `<span class="pr-empty" title="No failing signals">—</span>`;
+			// (in-flight merge beats everything — it is the freshest signal)
+			const statusPill = isMerging
+				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Merging…</span>`
+				: isAutofix
+					? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Autofix</span>`
+					: isDraft
+						? `<span class="pill pill--warn pill--strong">◐ draft</span>`
+						: isConflict
+							? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
+							: mergeFail
+								? `<span class="pill pill--warn" title="Merge failed · ${esc(mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
+								: autoQueued
+									? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
+									: pr.ci === 'fail'
+										? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
+										: (riskVal === 'medium' ||
+													riskVal === 'high') &&
+											  isScanPr
+											? riskPill
+											: pr.ci === 'pass' ||
+												  pr.ci === 'pending'
+												? ciPill
+												: riskVal === 'low' && isScanPr
+													? riskPill
+													: `<span class="pr-empty" title="No failing signals">—</span>`;
 			// tap-pinned detail: every signal behind the worst-of pill,
 			// revealed on demand (click/Enter/Space), never hover-only
 			let statusDetail = '';
@@ -1000,6 +1048,7 @@ export function renderPRsList() {
 				statusDetailCount += 1;
 				if (rich) statusDetailRich = true;
 			};
+			if (isMerging) dRow('State', 'Merge in progress');
 			if (isAutofix) dRow('State', 'Autofix running');
 			if (isDraft) dRow('State', 'Draft — not mergeable');
 			if (isConflict)
