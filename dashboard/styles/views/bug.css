@@ -540,7 +540,29 @@
 	cursor: pointer;
 	display: flex;
 	gap: 8px;
+	min-width: 0;
 	padding: 10px 14px;
+}
+/* head text truncates instead of pushing Stop off-screen (GROM-g-87):
+   the agent meta + step share one shrinking slot, buttons never shrink. */
+.bug-detail__autofix-head > .bug-detail__section-label,
+.bug-detail__autofix-head > .bug-detail__autofix-status {
+	flex-shrink: 0;
+}
+.bug-detail__autofix-head > .bug-detail__autofix-step {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bug-detail__autofix-head > .bug-detail__toolbar-meta {
+	flex: 1 1 auto;
+	margin-left: auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .bug-detail__autofix-status {
 	color: var(--text-muted);
@@ -627,6 +649,11 @@
 @media (max-width: 640px) {
 	.bug-detail__autofix-bar {
 		position: static;
+	}
+	/* last resort if truncation still overflows: wrap the head so Stop
+	   drops to its own row instead of clipping (GROM-g-87). */
+	.bug-detail__autofix-head {
+		flex-wrap: wrap;
 	}
 }
 .bug-detail__check-mark {

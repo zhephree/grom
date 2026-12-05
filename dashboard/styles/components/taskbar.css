@@ -265,6 +265,11 @@
 
 /* Phase 2 — task subjects wrap instead of clipping on narrow screens. */
 @media (max-width: 640px) {
+	.task-bar {
+		left: 12px;
+		right: 12px;
+		width: auto;
+	}
 	.task-bar__subject {
 		white-space: normal;
 		overflow-wrap: anywhere;

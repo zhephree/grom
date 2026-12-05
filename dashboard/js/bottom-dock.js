@@ -34,7 +34,11 @@ export function updateDock() {
 		const inter = _io ? _saveIntersect : _isIntersecting(save);
 		if (inter) taskLift = Math.max(taskLift, saveH + 16);
 	}
-	if (bug && bugH) {
+	// narrow screens leave the autofix bar static (bug.css 640px gate) so it
+	// scrolls away on its own — lifting the fixed task bar by its full
+	// height parks the pill mid-viewport over tappable content (GROM-g-87).
+	const narrow = window.innerWidth <= 640;
+	if (bug && bugH && !narrow) {
 		const inter = _io ? _bugIntersect : _isIntersecting(bug);
 		if (inter) taskLift = Math.max(taskLift, bugH + 16);
 	}
