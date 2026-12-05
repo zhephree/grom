@@ -124,6 +124,28 @@ export function statusBadge(status, bug) {
 		return `<span class="badge st-in_progress is-agent" title="Agent working"><grom-rattle preset="breathe" label="Agent working"></grom-rattle>${STATUS_LABEL[n]}</span>`;
 	return `<span class="badge st-${n}">${STATUS_LABEL[n]}</span>`;
 }
+// GROM-g-91: brief freshness flash on rows patched in place by
+// auto-refresh. Class-only (no inline styles); the animation lives in CSS
+// and is gated behind prefers-reduced-motion, so a lingering class when
+// animation events never fire is harmless.
+export function flashFresh(row) {
+	try {
+		if (!row || !row.classList) return;
+		row.classList.remove('is-fresh');
+		// restart the animation when a row patches twice in a row
+		void row.offsetWidth;
+		row.classList.add('is-fresh');
+		row.addEventListener(
+			'animationend',
+			() => {
+				try {
+					row.classList.remove('is-fresh');
+				} catch {}
+			},
+			{ once: true },
+		);
+	} catch {}
+}
 // Queue IDs in one voice: GH-123, GL-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,
 // DETAIL-cc02. Raw ids stay in data attributes / titles; this is display only.
 export function normBugId(id) {

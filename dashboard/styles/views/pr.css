@@ -37,6 +37,13 @@
 .pr-row.is-selected {
 	background: var(--blue-50);
 }
+/* GROM-g-91: freshness flash — added by flashFresh() only when a row was
+   actually patched, removed on animationend. */
+@media (prefers-reduced-motion: no-preference) {
+	.pr-row.is-fresh {
+		animation: row-fresh 1.4s ease-out;
+	}
+}
 .pr-num {
 	font-size: 12px;
 	width: 64px;

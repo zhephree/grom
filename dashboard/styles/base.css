@@ -38,6 +38,20 @@ a:hover {
 		transform: translateX(100%);
 	}
 }
+/* GROM-g-91: freshness flash for rows patched in place by auto-refresh.
+   Outline so layout never shifts; motion-gated like every other animation.
+   Same color as the refresh countdown ring, so silent updates read as
+   the same freshness signal. */
+@keyframes row-fresh {
+	from {
+		outline: 2px solid var(--refresh-ring-color);
+		outline-offset: -2px;
+	}
+	to {
+		outline: 2px solid transparent;
+		outline-offset: -2px;
+	}
+}
 .markdown {
 	overflow-wrap: anywhere;
 	word-break: break-word;

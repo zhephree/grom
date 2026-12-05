@@ -12,6 +12,7 @@ import {
 	statusBadge,
 	keyedBugRef,
 	listHeadHtml,
+	flashFresh,
 } from './utils.js';
 import {
 	getFilteredQueue,
@@ -1102,6 +1103,70 @@ export function openBulkBugModal(action) {
 			S.bulkBugging = false;
 		}
 	};
+}
+
+function bugPrioClassName(prio) {
+	const p = prio || 'none';
+	return p === 'P1'
+		? 'is-p1'
+		: p === 'P2'
+			? 'is-p2'
+			: p === 'P3'
+				? 'is-p3'
+				: 'is-none';
+}
+// GROM-g-91 slice 1: patch queue status pills + priority in place on
+// auto-refresh. Same contract as patchPrRows: true when the screen fully
+// matches live data (banner stays down); false on any membership/order
+// change (banner path, as before). Never touches selection, action cells,
+// labels, or age — status and priority only.
+export function patchQueueRows() {
+	try {
+		if (!S.overview) return false;
+		if (document.getElementById('modal')?.classList.contains('open'))
+			return false;
+		const q = getFilteredQueue();
+		const rows = [...$app.querySelectorAll('[data-bug-row]')];
+		if (!q.length || !rows.length || q.length !== rows.length) return false;
+		for (let i = 0; i < q.length; i++)
+			if (rows[i].getAttribute('data-bug-row') !== q[i].id) return false;
+		const prios = ['is-p1', 'is-p2', 'is-p3', 'is-none'];
+		for (let i = 0; i < q.length; i++) {
+			const b = q[i];
+			const row = rows[i];
+			const cell = row.querySelector('.row-status');
+			if (!cell) return false;
+			if (cell.contains(document.activeElement)) return false;
+			let changed = false;
+			const want = statusBadge(b.status || b.state || 'open', b);
+			if (cell.innerHTML !== want) {
+				cell.innerHTML = want;
+				changed = true;
+			}
+			const prio = b.priority || 'none';
+			const wantPrio = bugPrioClassName(prio);
+			for (const c of prios)
+				if (row.classList.contains(c) !== (c === wantPrio)) {
+					row.classList.toggle(c, c === wantPrio);
+					changed = true;
+				}
+			const keyRef = keyedBugRef(b.id, b.repo) || normBugId(b.id);
+			const aria = `${prio} ${keyRef}: ${b.title} — activate to open`;
+			if (row.getAttribute('aria-label') !== aria) {
+				row.setAttribute('aria-label', aria);
+				changed = true;
+			}
+			const title = `${prio} · ${keyRef} · ${b.title}`;
+			if (row.getAttribute('title') !== title) {
+				row.setAttribute('title', title);
+				changed = true;
+			}
+			if (changed) flashFresh(row);
+		}
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 export function renderQueue() {
