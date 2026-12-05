@@ -110,6 +110,19 @@ describe('doc-drift prose/shell fences', () => {
     }
   });
 
+  it('does not flag stdlib/member/import/local symbols in js fences (bug_ea1b8145)', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```js\nimport { spawn } from "node:child_process";\nconst child = spawn("ls");\nconsole.log(child.pid);\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some((c) => /'(child|spawn|log)\(\)'/.test(c.summary)), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('skips sh-fence config/json noise but flags js drift (8e7ce7/0991f8/ce2af1)', async () => {
     const dir = await initRepo({
       'lib/foo.mjs': 'export function realFn() {}\n',
