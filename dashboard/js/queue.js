@@ -1497,7 +1497,6 @@ export function bindQueueEvents() {
 				cur?.focus();
 			};
 			btn.addEventListener('click', (e) => {
-				e.stopPropagation();
 				if (menu.classList.contains('is-hidden')) open(e.detail === 0);
 				else close(true);
 			});

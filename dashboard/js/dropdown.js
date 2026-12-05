@@ -31,7 +31,6 @@ export function initDropdownMenu({ btn, menu, wrap, onOpen }) {
 	}
 
 	btn.addEventListener('click', (e) => {
-		e.stopPropagation();
 		// busy guard — a creation fetch is already in flight, the menu
 		// stays shut instead of stacking a second submit
 		if (btn.classList.contains('is-busy')) return;

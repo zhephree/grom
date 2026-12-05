@@ -184,7 +184,6 @@ export function initContextMenu() {
 	const menu = document.getElementById('contextMenu');
 	if (!btn || !menu) return;
 	btn.addEventListener('click', (e) => {
-		e.stopPropagation();
 		toggleContextMenu(e.detail === 0);
 	});
 	// view picks reuse existing pill clicks
