@@ -1,6 +1,6 @@
 // tasks.js — background task queue (bar, /tasks view, kill/log/prune) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc } from './utils.js';
+import { ansiToHtml, esc } from './utils.js';
 import { showToast, updateChrome } from './chrome.js';
 import { render } from './app.js';
 import { pushUrl } from './router.js';
@@ -679,9 +679,12 @@ export async function taskLog(id) {
 			if (!o || _taskLogId !== id) return;
 			const atBottom =
 				o.scrollTop + o.clientHeight >= o.scrollHeight - 40;
-			o.textContent =
+			// render ANSI colors (GROM-g-80) — ansiToHtml escapes HTML first,
+			// so log output stays inert; the copy button reads textContent.
+			o.innerHTML = ansiToHtml(
 				(j.truncated ? '(truncated to last 200KB)\n' : '') +
-				(j.log || '(empty)');
+					(j.log || '(empty)'),
+			);
 			if (atBottom) o.scrollTop = o.scrollHeight;
 			const t = S.tasksCache.find((x) => x.id === id);
 			if (t && !isTaskActive(t)) clearTaskLogPoll();
