@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { classifyWorktree, classifyJob, isAlive, isDirty, executeClean } from '../lib/clean.mjs';
+import { classifyWorktree, classifyJob, isAlive, isDirty, isWorktreeDir, executeClean } from '../lib/clean.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -79,6 +79,50 @@ describe('executeClean fail-closed', () => {
     const res = await executeClean({ worktrees: [{ wpath, bugId: 'testclean123', parent, repo: null, isWorktree: true, decision: 'remove' }], jobs: [] });
     assert.equal(res.removedW, 1);
     assert.ok(!fs.existsSync(wpath), 'clean worktree dir should be gone');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('isWorktreeDir fails closed: real worktree true, plain dir false, probe error true', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-clean-probe-'));
+    const parent = await initParentRepo(tmp, 'parent');
+    const wpath = path.join(tmp, 'wt');
+    await execFileAsync('git', ['-C', parent, 'worktree', 'add', wpath, '-b', 'fix/testprobe123']);
+    assert.equal(await isWorktreeDir(wpath), true);
+    const plain = path.join(tmp, 'plain');
+    fs.mkdirSync(plain);
+    fs.writeFileSync(path.join(plain, 'junk.txt'), 'stale\n');
+    assert.equal(await isWorktreeDir(plain), false);
+    // probe error that is not a definitive "not a git repository"
+    // (e.g. missing path / timed-out git) must fail closed, not read as stale
+    assert.equal(await isWorktreeDir(path.join(tmp, 'does-not-exist')), true);
+    await execFileAsync('git', ['-C', parent, 'worktree', 'remove', wpath, '--force']);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('stale-dir plan entry pointing at a real worktree is kept (re-probe guard)', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-clean-flake-'));
+    const parent = await initParentRepo(tmp, 'parent');
+    const wpath = path.join(tmp, 'wt');
+    await execFileAsync('git', ['-C', parent, 'worktree', 'add', wpath, '-b', 'fix/testflake123']);
+    const dirtyFile = path.join(wpath, 'uncommitted.txt');
+    fs.writeFileSync(dirtyFile, 'work in progress\n');
+    // simulate a flaked plan-time probe: isWorktree false for a real worktree
+    const res = await executeClean({ worktrees: [{ wpath, bugId: 'testflake123', parent, repo: null, isWorktree: false, decision: 'remove' }], jobs: [] });
+    assert.equal(res.removedW, 0);
+    assert.ok(fs.existsSync(wpath), 'misclassified worktree must survive');
+    assert.equal(fs.readFileSync(dirtyFile, 'utf8'), 'work in progress\n');
+    await execFileAsync('git', ['-C', parent, 'worktree', 'remove', wpath, '--force']);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('genuine stale dirs are still removed', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-clean-stale-'));
+    const stale = path.join(tmp, 'stale');
+    fs.mkdirSync(stale);
+    fs.writeFileSync(path.join(stale, 'junk.txt'), 'stale\n');
+    const res = await executeClean({ worktrees: [{ wpath: stale, bugId: 'stale123', parent: null, repo: null, isWorktree: false, decision: 'remove' }], jobs: [] });
+    assert.equal(res.removedW, 1);
+    assert.ok(!fs.existsSync(stale), 'genuine stale dir should be gone');
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 });
