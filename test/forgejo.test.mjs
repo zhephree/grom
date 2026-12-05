@@ -47,8 +47,33 @@ describe('forgejo providers mocked fetch', () => {
 		}
 	});
 
-	it('listBugs maps labels to priority/security', async () => {
+	it('forgejoPrList queries state=all unless openOnly', async () => {
 		const origFetch = global.fetch;
+		const origUrl = process.env.FORGEJO_URL;
+		const seen = [];
+		process.env.FORGEJO_URL = 'https://forgejo.test';
+		global.fetch = async (url) => {
+			seen.push(String(url));
+			return { ok: true, json: async () => [] };
+		};
+		try {
+			const { forgejoPrList } = await import('../lib/scm/forgejo.mjs');
+			await forgejoPrList('o/r', {});
+			await forgejoPrList('o/r', { openOnly: false });
+			await forgejoPrList('o/r', { openOnly: true });
+			const pulls = seen.filter((u) => u.includes('/pulls?'));
+			assert.equal(pulls.length, 3);
+			assert.ok(pulls[0].includes('state=all'), `default should ask all, got: ${pulls[0]}`);
+			assert.ok(pulls[1].includes('state=all'), `openOnly:false should ask all, got: ${pulls[1]}`);
+			assert.ok(pulls[2].includes('state=open'), `openOnly should ask open, got: ${pulls[2]}`);
+		} finally {
+			global.fetch = origFetch;
+			if (origUrl === undefined) delete process.env.FORGEJO_URL;
+			else process.env.FORGEJO_URL = origUrl;
+		}
+	});
+
+	it('listBugs maps labels to priority/security', async () => {		const origFetch = global.fetch;
 		try {
 			global.fetch = async () => ({ ok: true, json: async () => [{ number: 42, title: 'oops', body: 'body', labels: [{ name: 'p0' }, { name: 'security' }], html_url: 'https://codeberg.org/o/r/issues/42', created_at: '2024-01-01T00:00:00Z' }] });
 			const { forgejoProvider } = await import('../lib/bugs/forgejo.mjs');
