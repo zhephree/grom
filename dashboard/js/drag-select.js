@@ -218,6 +218,8 @@ export function attachDragSelect(root, opts) {
 		);
 		const delta = autoscrollStep({
 			y: drag.y,
+			startY: drag.startY,
+			slop: drag.slop,
 			scroller: sp,
 			headHeight: head ? head.getBoundingClientRect().height : 0,
 			elapsed,
@@ -250,6 +252,8 @@ export function attachDragSelect(root, opts) {
 			snapshot: states(),
 			pointerId: event.pointerId,
 			y: event.clientY,
+			startY: event.clientY,
+			slop: event.pointerType === 'touch' ? 10 : 2,
 			frame: 0,
 			time: 0,
 			shown: false,
