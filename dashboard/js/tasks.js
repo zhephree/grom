@@ -14,7 +14,11 @@ import {
 } from './overview-store.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 import { dispatchSound } from './sound.js';
-import { syncAutofixFromTasks, AUTOFIX_STOPPED } from './autofix.js';
+import {
+	syncAutofixFromTasks,
+	AUTOFIX_STOPPED,
+	isAutofixFailureOutcome,
+} from './autofix.js';
 import { renderConfigRail } from './config.js';
 import { skeletonFor } from './skeleton.js';
 
@@ -179,9 +183,20 @@ export async function refreshTasks() {
 			) {
 				const p = taskProgress(t);
 				const frac = p.total > 1 ? ` (${p.succeeded}/${p.total})` : '';
-				showToast(`${taskTypeLabel(t)} ${t.status}${frac}`);
+				// a PR-less autofix settles done but produced nothing — say
+				// failed like the reconcile poll does, not "Autofix done".
+				const autofixNoPr =
+					t.type === 'autofix' &&
+					t.status === 'done' &&
+					isAutofixFailureOutcome(t);
+				showToast(
+					autofixNoPr
+						? `${taskTypeLabel(t)} failed — no PR was opened${frac}`
+						: `${taskTypeLabel(t)} ${t.status}${frac}`,
+				);
 				try {
-					if (t.status === 'failed') dispatchSound('error', t.repo);
+					if (t.status === 'failed' || autofixNoPr)
+						dispatchSound('error', t.repo);
 					else if (
 						t.status === 'done' &&
 						(t.type === 'scan' ||

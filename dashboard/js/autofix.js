@@ -40,6 +40,29 @@ export function isPrAutofixing(pr) {
 // is `Autofixing…`, cramped badges fall back to `Autofix`.
 export const AUTOFIX_STOPPED =
 	'Autofix stopped — partial work stays in the worktree.';
+// Outcomes that mean the run did not produce a PR: a crashed agent
+// (pid-dead with no monitor verdict), a monitor that found nothing, or a
+// monitor that could not check. Killed runs are intentionally absent —
+// the kill action toasts itself, so the poll stays quiet for them.
+export function isAutofixFailureOutcome(j) {
+	if (!j) return false;
+	if (j.status === 'failed' || j.status === 'error' || j.status === 'dead')
+		return true;
+	const r = typeof j.reason === 'string' ? j.reason : '';
+	return (
+		r === 'timeout' ||
+		r === 'pid-dead' ||
+		r === 'crashed' ||
+		r === 'no-pr' ||
+		r === 'lookup-failed'
+	);
+}
+export function isAutofixKilledOutcome(j) {
+	if (!j) return false;
+	if (j.status === 'killed') return true;
+	const r = typeof j.reason === 'string' ? j.reason : '';
+	return /^killed\b/i.test(r);
+}
 let _lastApiJobs = [];
 export function reconcileAutofixView(apiJobs) {
 	if (Array.isArray(apiJobs)) _lastApiJobs = apiJobs;
@@ -148,18 +171,16 @@ export function reconcileAutofixView(apiJobs) {
 		for (const id of prevRunning) {
 			if (next.has(id)) continue;
 			const sj = [...byBug.values()].find((j) => j.bugId === id) || null;
-			if (
-				sj &&
-				(sj.status === 'failed' ||
-					sj.status === 'error' ||
-					sj.reason === 'timeout')
-			) {
+			if (!sj) continue;
+			if (isAutofixFailureOutcome(sj)) {
 				try {
 					autofixFailureToast(id);
 				} catch {}
 				try {
 					dispatchSound('error', sj.repo);
 				} catch {}
+			} else if (isAutofixKilledOutcome(sj)) {
+				// user-stopped: the kill action already announced it.
 			} else {
 				try {
 					dispatchSound('task', sj?.repo);
