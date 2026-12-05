@@ -1,0 +1,49 @@
+/* row-actions.css — swipe-revealed quick actions on queue/PR rows (GROM-g-92).
+   Overlay pattern: the panel slides in OVER the row (never moves row
+   content), so future row washes need no twin rules. Rows need
+   position + clip so the parked panel never bleeds past the card. */
+.bug-row,
+.pr-row {
+	position: relative;
+	overflow: clip;
+}
+.row-actions {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	display: flex;
+	align-items: stretch;
+	transform: translateX(102%);
+	z-index: 3;
+	background: var(--surface-background);
+	border-left: 1px solid var(--border-default);
+	box-shadow: -8px 0 16px rgba(0, 0, 0, 0.18);
+}
+.row-actions__btn {
+	border: 0;
+	border-radius: 0;
+	min-width: 76px;
+	padding: 8px 14px;
+	font-family:
+		Space Grotesk,
+		system-ui,
+		sans-serif;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	color: var(--text-primary);
+	background: var(--surface-raised-background);
+}
+.row-actions__btn--merge {
+	color: var(--button-primary-text-color);
+	background: var(--button-primary-background-color);
+}
+.row-actions__btn--close {
+	color: var(--button-danger-text);
+	background: var(--button-danger-background);
+}
+.row-actions__btn:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
