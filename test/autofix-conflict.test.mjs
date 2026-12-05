@@ -142,4 +142,15 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
       /refusing/,
     );
   });
+
+  it('buildConflictContext reads sides from refs on a clean worktree, skips unknown files', async () => {
+    const { buildConflictContext } = await import('../lib/autofix/context.mjs');
+    // repoPath is clean (no unmerged stages) — stage reads fail, ref fallback must kick in
+    const { sides } = await buildConflictContext({ worktreePath: repoPath, baseRef: 'main', headRef: 'my-feature', conflictedFiles: ['a.txt'] });
+    assert.equal(sides.length, 1);
+    assert.match(sides[0].ours, /feature/);
+    assert.match(sides[0].theirs, /hi/);
+    const hollow = await buildConflictContext({ worktreePath: repoPath, baseRef: 'main', headRef: 'my-feature', conflictedFiles: ['nope-missing.txt'] });
+    assert.equal(hollow.sides.length, 0);
+  });
 });
