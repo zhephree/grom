@@ -7,7 +7,11 @@ import { render } from './app.js';
 import { updateChrome } from './chrome.js';
 import { refreshAutofixRunning } from './autofix.js';
 import { refreshTasks } from './tasks.js';
-import { maybeShowStaleBanner, hideStaleBanner } from './stale-banner.js';
+import {
+	maybeShowStaleBanner,
+	hideStaleBanner,
+	noteRendered,
+} from './stale-banner.js';
 import { resetRefreshClock, markRefreshFailed } from './refresh-ring.js';
 import { dispatchSound } from './sound.js';
 
@@ -638,6 +642,21 @@ export async function load(opts = {}) {
 				render();
 				return;
 			}
+			// GROM-g-91 slice 1: status-only changes patch in place (with a
+			// freshness flash) instead of raising the banner; membership and
+			// order changes still banner as before.
+			try {
+				if (S.view === 'queue' || S.view === 'prs') {
+					const { patchQueueRows } = await import('./queue.js');
+					const { patchPrRows } = await import('./pr-list.js');
+					const patched =
+						S.view === 'queue' ? patchQueueRows() : patchPrRows();
+					if (patched) {
+						noteRendered();
+						return;
+					}
+				}
+			} catch {}
 			maybeShowStaleBanner();
 			return;
 		}
