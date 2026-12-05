@@ -138,8 +138,7 @@ describe('doc-drift prose/shell fences', () => {
     }
   });
 
-  it('skips sh-fence noise but still flags js drift (scan-doc-drift-2cc269/05db1a/4d49f4)', async () => {
-    for (const [md, pinned, noise] of [
+  it('skips sh-fence noise but still flags js drift (scan-doc-drift-2cc269/05db1a/4d49f4)', async () => {    for (const [md, pinned, noise] of [
       ['# grom\n\n```sh\ngrom bug list|show|create|comment|comments|close|reopen|bulk-close|bulk-reopen|promote  # --where detail|github|forgejo|grom|scan, --repo, --json, --dry-run, --yes\ngrom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)\ngrom pr close <repo> <pr> [--delete-branch] [--close-issue] [-m "reason"] [--dry-run] [--yes]\n```\n\n```js\nnoSuchFnXyzFor2cc269();\n```\n', 'noSuchFnXyzFor2cc269', "'grom()'"],
       ['# grom\n\n```sh\ngrom autofix kill <bug_id>      # kill a running autofix (also: POST /api/autofix/:id/kill, Kill button in bug detail)\n```\n\n```js\nnoSuchFnXyzFor05db1a();\n```\n', 'noSuchFnXyzFor05db1a', "'autofix()'"],
       ['# tool\n\n```sh\ngrom init   # writes ~/.config/grom/config.json from config.example.json\n```\n\n```js\nnoSuchFnXyzFor4d49f4();\n```\n', 'noSuchFnXyzFor4d49f4', "'example()'"],
@@ -155,6 +154,22 @@ describe('doc-drift prose/shell fences', () => {
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
+    }
+  });
+
+  it('ignores stdlib/builtin/member/local symbols in js fences', async () => {
+    const dir = await initRepo({
+      'lib/foo.mjs': 'export function realFn() {}\n',
+      'README.md': '# tool\n\n```js\nimport { spawn } from "node:child_process";\nconst child = spawn("ls");\nconsole.log(child.pid);\nnoSuchFnXyzStdlib();\n```\n',
+    });
+    try {
+      const out = await findDriftCandidates(dir, []);
+      assert.ok(!out.some((c) => c.summary.includes("'spawn()'")), JSON.stringify(out));
+      assert.ok(!out.some((c) => c.summary.includes("'log()'")), JSON.stringify(out));
+      assert.ok(!out.some((c) => c.summary.includes("'child()'")), JSON.stringify(out));
+      assert.ok(out.some((c) => c.summary.includes('noSuchFnXyzStdlib')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
