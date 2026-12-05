@@ -57,6 +57,7 @@ export function updateChrome() {
 				.getElementById('navPRs')
 				?.setAttribute('data-has-fail', '1');
 		} else {
+			prsFailBadge.textContent = '';
 			prsFailBadge.classList.remove('is-visible');
 			prsFailBadge.title = '';
 			document.getElementById('navPRs')?.removeAttribute('data-has-fail');
@@ -214,6 +215,7 @@ export function updateChrome() {
 				' with failing CI';
 			mFail.classList.add('is-visible');
 		} else {
+			mFail.textContent = '';
 			mFail.classList.remove('is-visible');
 			mFail.title = '';
 		}
