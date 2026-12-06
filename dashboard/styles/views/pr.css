@@ -397,6 +397,14 @@
 .list-wrap {
 	padding: 0 28px 20px;
 }
+/* GROM-g-93: phones give the list card nearly the full width — 28px
+   gutters ate ~15% of a 390px screen and starved the rows. */
+@media (max-width: 640px) {
+	.list-wrap {
+		padding-left: 8px;
+		padding-right: 8px;
+	}
+}
 .list-card {
 	border: 1px solid var(--border-default);
 	border-radius: var(--card-border-radius);
