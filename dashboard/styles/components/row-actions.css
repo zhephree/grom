@@ -1,12 +1,42 @@
 /* row-actions.css — swipe-revealed quick actions on queue/PR rows (GROM-g-92).
-   Overlay pattern: the panel slides in OVER the row (never moves row
-   content), so future row washes need no twin rules. Rows need
-   position + clip so the parked panel never bleeds past the card. */
+   True underlay: the row's own content slides left inside .row-slide,
+   revealing buttons parked beneath. The slide carries the row's flex
+   layout (mirrored below) plus its background, and the status stripe
+   moved inside it too — the whole layer travels as one, so no overlay,
+   no ghosting and no twin rules ever drift. */
 .bug-row,
 .pr-row {
 	position: relative;
 	overflow: clip;
 }
+.bug-row > .row-slide,
+.pr-row > .row-slide {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1 1 auto;
+	min-width: 0;
+	/* containing block for the stripe; opaque like the row itself so the
+	   sliding text never mashes with the buttons it passes over */
+	position: relative;
+	z-index: 1;
+	background: inherit;
+}
+@media (max-width: 1023px) {
+	.bug-row > .row-slide,
+	.pr-row > .row-slide {
+		flex-wrap: wrap;
+		row-gap: 8px;
+	}
+}
+.bug-row[data-swiping] > .row-slide,
+.pr-row[data-swiping] > .row-slide {
+	will-change: transform;
+	/* the sliding edge casts onto the revealed recess — the depth seam */
+	box-shadow: 12px 0 20px -8px rgba(0, 0, 0, 0.5);
+}
+/* the parked container: same card meter, recessed with an inset shadow
+   so it reads as a track the row slides out of (not a card on top) */
 .row-actions {
 	position: absolute;
 	top: 0;
@@ -14,11 +44,39 @@
 	bottom: 0;
 	display: flex;
 	align-items: stretch;
-	transform: translateX(102%);
-	z-index: 3;
-	background: var(--surface-background);
-	border-left: 1px solid var(--border-default);
-	box-shadow: -8px 0 16px rgba(0, 0, 0, 0.18);
+	visibility: hidden;
+	background: var(--surface-muted-background);
+	box-shadow:
+		inset 14px 0 18px -10px rgba(0, 0, 0, 0.5),
+		inset 0 1px 0 var(--border-default),
+		inset 0 -1px 0 var(--border-default);
+}
+.row-actions.is-open {
+	visibility: visible;
+}
+/* on phones the row's own actions live in the underlay, not inline —
+   the slide keeps its room for content until swiped */
+@media (max-width: 640px) {
+	.row-slide > .row-action,
+	.row-slide > .pr-action-slot {
+		display: none;
+	}
+}
+/* moved-in row buttons fill the bar like the hold buttons beside them */
+.row-actions .row-action,
+.row-actions .pr-action-slot {
+	display: flex;
+	align-items: stretch;
+}
+.row-actions .btn,
+.row-actions .btn-review {
+	align-self: stretch;
+	height: auto;
+	border-radius: 0;
+	border-width: 0;
+	margin: 0;
+	flex: 1 1 auto;
+	white-space: nowrap;
 }
 .row-actions__btn {
 	border: 0;
@@ -33,7 +91,7 @@
 	font-weight: 600;
 	cursor: pointer;
 	color: var(--text-primary);
-	background: var(--surface-raised-background);
+	background: transparent;
 }
 .row-actions__btn--merge {
 	color: var(--button-primary-text-color);

@@ -232,57 +232,95 @@ function rowKey(row) {
 		: 'p:' + row.getAttribute('data-pr-row');
 }
 
+function parkSlot(row, panel) {
+	// the row's own actions ride the underlay while open and move back
+	// home on close, so desktop rows (and screen readers) never lose them
+	if (!document.contains(row) || !document.contains(panel)) return;
+	const slot = panel.querySelector(
+		':scope > .row-action, :scope > .pr-action-slot',
+	);
+	if (!slot) return;
+	const slide = row.querySelector(':scope > .row-slide');
+	(slide || row).appendChild(slot);
+}
+
 function closeOpenRow() {
 	if (!openRow) return;
-	const { panel, row } = openRow;
+	const { row, slide, panel } = openRow;
 	openRow = null;
-	if (!document.contains(panel)) return;
-	panel.style.transition = 'transform 180ms ease-out';
-	panel.style.transform = 'translateX(102%)';
+	if (!document.contains(row)) return;
+	row.removeAttribute('data-swiping');
+	slide.style.transition = 'transform 180ms ease-out';
+	slide.style.transform = 'translateX(0)';
 	window.setTimeout(() => {
-		panel.remove();
+		slide.style.transition = '';
+		slide.style.transform = '';
+		panel.classList.remove('is-open');
+		panel.setAttribute('aria-hidden', 'true');
+		parkSlot(row, panel);
 	}, 200);
 }
 
 function buildRowPanel(row) {
-	row.querySelector(':scope > [data-row-actions]')?.remove();
+	// wrap-once: row content slides inside .row-slide; the row's OWN action
+	// slot moves into the parked underlay (listeners travel with the node),
+	// plus one hold-to-confirm action where a direct path exists
+	let slide = row.querySelector(':scope > .row-slide');
+	if (!slide) {
+		slide = document.createElement('div');
+		slide.className = 'row-slide';
+		while (row.firstChild) {
+			const n = row.firstChild;
+			if (n instanceof Element && n.hasAttribute('data-row-actions'))
+				break;
+			slide.appendChild(n);
+		}
+		row.insertBefore(slide, row.firstChild);
+	}
+	let panel = row.querySelector(':scope > [data-row-actions]');
 	const isPR = row.hasAttribute('data-pr-row');
-	const panel = document.createElement('div');
-	panel.className = 'row-actions';
-	panel.setAttribute('data-row-actions', '');
-	panel.setAttribute('role', 'group');
-	panel.setAttribute('aria-label', 'Quick actions');
-	panel.setAttribute('aria-hidden', 'true');
-	const openLabel = isPR ? 'Review →' : 'Open →';
-	panel.innerHTML =
-		`<button type="button" class="row-actions__btn" data-row-open tabindex="-1">${openLabel}</button>` +
-		(isPR
-			? '<button type="button" class="row-actions__btn row-actions__btn--merge" data-row-merge tabindex="-1">Merge</button>'
-			: '<button type="button" class="row-actions__btn row-actions__btn--close" data-row-close tabindex="-1">Close</button>');
-	row.appendChild(panel);
-	panel.querySelector('[data-row-open]').addEventListener('click', () => {
-		closeOpenRow();
-		const target = row.querySelector(
-			'[data-bug-open], .pr-action-slot .btn',
-		);
-		try {
-			target?.click();
-		} catch {}
-	});
-	wireRowHold(row, panel);
-	return panel;
+	const isScan =
+		!isPR &&
+		!!row.querySelector('[data-scan-promote], [data-scan-dismiss]');
+	if (!panel) {
+		panel = document.createElement('div');
+		panel.className = 'row-actions';
+		panel.setAttribute('data-row-actions', '');
+		panel.setAttribute('role', 'group');
+		panel.setAttribute('aria-label', 'Quick actions');
+		panel.setAttribute('aria-hidden', 'true');
+		row.appendChild(panel);
+	}
+	// relocate the row's own actions under the panel (idempotent)
+	const slot = slide.querySelector(
+		':scope > .row-action, :scope > .pr-action-slot',
+	);
+	if (slot && slot.parentElement !== panel) {
+		panel.insertBefore(slot, panel.firstChild);
+		wireRowHold(row, panel, isPR, isScan);
+	}
+	return { slide, panel };
 }
-
-function wireRowHold(row, panel) {
-	const actBtn = panel.querySelector('[data-row-merge], [data-row-close]');
-	if (!actBtn) return;
+function wireRowHold(row, panel, isPR, isScan) {
+	// scan rows keep their inline trio (Promote/Dismiss/Open) — the moved
+	// slot already covers them, no hold action applies
+	if (isScan || panel.querySelector('[data-row-hold]')) return;
+	const holdBtn = document.createElement('button');
+	holdBtn.type = 'button';
+	holdBtn.className =
+		'row-actions__btn ' +
+		(isPR ? 'row-actions__btn--merge' : 'row-actions__btn--close');
+	holdBtn.textContent = isPR ? 'Merge' : 'Close';
+	holdBtn.setAttribute('data-row-hold', '');
+	panel.appendChild(holdBtn);
+	const actBtn = holdBtn;
 	// warm the cache at swipe start; by the time a 1s hold completes the
 	// wiring below has long landed
 	const qaP = import('./quick-actions.js').catch(() => null);
 	const fP = import('./filters.js').catch(() => null);
 	Promise.all([qaP, fP]).then(([qa, f]) => {
 		if (!qa || !document.contains(actBtn)) return;
-		if (row.hasAttribute('data-pr-row')) {
+		if (isPR) {
 			const sep = String(row.getAttribute('data-pr-row')).lastIndexOf(
 				':',
 			);
@@ -346,6 +384,11 @@ function wireRowHold(row, panel) {
 					}
 				},
 			});
+		}
+		// the panel may have grown (webfonts, hold layers) — refresh the
+		// clamp width if this row is still mid-swipe
+		if (active && active.type === 'row' && active.row === row) {
+			active.width = panel.offsetWidth || active.width;
 		}
 	});
 }
@@ -634,11 +677,11 @@ function trackCard(dy, e) {
 }
 
 function trackRow(dx, e) {
-	const { panel, width } = active;
+	const { row, slide, width } = active;
 	const off = Math.min(-dx, width);
 	active.dx = -off;
 	pushSample(active.moves, active.lastX, active.lastY);
-	panel.style.transform = `translateX(${width - off}px)`;
+	slide.style.transform = `translateX(${-off}px)`;
 	if (e && e.cancelable) {
 		try {
 			e.preventDefault();
@@ -690,6 +733,13 @@ function onTouchMove(e) {
 	if (!active) return;
 	const t = [...(e.touches || [])].find((x) => x.identifier === active.id);
 	if (!t) return;
+	// render() rebuilds rows (auto-refresh tick, filter sync, task settle)
+	// — if our row was replaced mid-drag there is nothing left to track,
+	// so drop the gesture instead of driving a detached node
+	if (active.row && !document.contains(active.row)) {
+		active = null;
+		return;
+	}
 	if (active.type === 'sheet') {
 		active.lastX = t.clientX;
 		active.lastY = t.clientY;
@@ -764,13 +814,12 @@ function onTouchMove(e) {
 						e.preventDefault();
 					} catch {}
 				}
-				const panel = buildRowPanel(active.row);
-				if (!panel) {
-					active = null;
-					return;
-				}
+				const { slide, panel } = buildRowPanel(active.row);
+				active.slide = slide;
 				active.panel = panel;
 				active.width = panel.offsetWidth || 160;
+				active.row.setAttribute('data-swiping', '');
+				panel.classList.add('is-open');
 				active.engaged = true;
 				active.engageX = t.clientX;
 				active.moves = [
@@ -884,6 +933,10 @@ function onTouchEnd(e) {
 		(x) => x.identifier === active.id,
 	);
 	if (!t) return;
+	if (active.row && !document.contains(active.row)) {
+		active = null;
+		return;
+	}
 	// a queued frame must never paint over the release pose
 	if (rafId) {
 		cancelAnimationFrame(rafId);
@@ -975,31 +1028,44 @@ function onTouchEnd(e) {
 		return;
 	}
 	if (active.type === 'row') {
-		const { row, panel, width, engaged } = active;
+		const { row, slide, panel, width, engaged } = active;
 		if (!engaged) {
+			row.removeAttribute('data-swiping');
 			active = null;
 			return;
 		}
 		const v = sampleVelocity(active.moves, 'x');
 		const off = Math.min(-active.dx, width);
+		// re-measure: webfonts and hold-confirm layers land after commit
+		// and can widen the panel past the width tracked against
+		const liveW = panel.offsetWidth || width;
 		const go =
-			off > Math.max(64, width * 0.35) || (off > 30 && v < -ROW_VELOCITY);
+			off > Math.max(64, liveW * 0.35) || (off > 30 && v < -ROW_VELOCITY);
 		const dur = REDUCED ? 120 : 200;
 		active = null;
 		if (go) {
-			panel.style.transition = `transform ${dur}ms ease-out`;
-			panel.style.transform = 'translateX(0)';
+			// data-swiping stays while open: the seam shadow persists until close
+			slide.style.transition = `transform ${dur}ms ease-out`;
+			slide.style.transform = `translateX(${-liveW}px)`;
+			panel.classList.add('is-open');
 			panel.removeAttribute('aria-hidden');
 			panel
 				.querySelectorAll('button')
 				.forEach((b) => b.removeAttribute('tabindex'));
-			openRow = { row, panel, key: rowKey(row) };
+			openRow = { row, slide, panel, key: rowKey(row) };
 		} else {
-			panel.style.transition = `transform ${dur}ms ease-out`;
-			panel.style.transform = 'translateX(102%)';
+			slide.style.transition = `transform ${dur}ms ease-out`;
+			slide.style.transform = 'translateX(0)';
+			const s = slide;
 			const p = panel;
+			const r = row;
 			window.setTimeout(() => {
-				p.remove();
+				s.style.transition = '';
+				s.style.transform = '';
+				r.removeAttribute('data-swiping');
+				p.classList.remove('is-open');
+				p.setAttribute('aria-hidden', 'true');
+				parkSlot(r, p);
 			}, dur + 30);
 		}
 		return;
@@ -1048,9 +1114,23 @@ function onTouchCancel(e) {
 		if (active.type === 'sheet') abortSheet(true);
 		else if (active.type === 'card') abortCard(true);
 		else if (active.type === 'row') {
-			const { panel } = active;
+			const { row, slide, panel } = active;
 			active = null;
-			if (panel) panel.remove();
+			if (row) row.removeAttribute('data-swiping');
+			if (slide) {
+				slide.style.transition = 'transform 180ms ease-out';
+				slide.style.transform = 'translateX(0)';
+				const s = slide;
+				window.setTimeout(() => {
+					s.style.transition = '';
+					s.style.transform = '';
+				}, 200);
+			}
+			if (panel) {
+				panel.classList.remove('is-open');
+				panel.setAttribute('aria-hidden', 'true');
+				if (row) parkSlot(row, panel);
+			}
 		} else if (active.type === 'pull') {
 			active = null;
 			hidePull(true);

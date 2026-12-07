@@ -2,9 +2,14 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 14px 28px;
+	/* padding lives on .row-slide so the swipe underlay aligns edge to
+	   edge (same values, same breakpoints — keep them in sync) */
+	padding: 0;
 	background: var(--list-background);
 	cursor: pointer;
+}
+.bug-row > .row-slide {
+	padding: 14px 28px;
 }
 .bug-row + .bug-row {
 	border-top: 1px solid var(--border-default);
@@ -907,6 +912,9 @@
 		padding: 12px 16px;
 	}
 	.bug-row {
+		padding: 0;
+	}
+	.bug-row > .row-slide {
 		padding: 12px 16px;
 	}
 	.queue-controls,

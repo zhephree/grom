@@ -1274,6 +1274,7 @@ export function renderQueue() {
 			}
 		}
 		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" tabindex="0" role="group" aria-label="${esc(`${prio} ${keyRef}: ${b.title} — activate to open`)}" title="${esc(prio)} · ${esc(keyRef)} · ${esc(b.title)}">
+      <div class="row-slide">
       <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(prio)} ${esc(bugId)}"></label>
       <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${b.isSecurityVulnerability ? '<span class="badge sec">SEC</span>' : ''}${autofixHtml}</div></div>
       <div class="row-id" title="${esc(b.id)}"><span class="row-id-text">${esc(keyRef)}</span>${hasPR ? `<button type="button" class="row-pr-link" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" title="Open PR #${hit.pr.number} in ${esc(hit.repo)}">PR #${hit.pr.number}</button>` : ''}</div>
@@ -1281,6 +1282,7 @@ export function renderQueue() {
       <div class="row-status">${statusBadge(b.status || b.state || 'open', b)}</div>
       <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>
       <div class="row-action row-action--queue">${hasPR ? '' : scanActions}${isAutofix ? `<button class="btn-review is-busy" data-task="log" data-id="${esc(b.id)}" title="Autofix running — view the task log${!hasPR && scanActions ? ' · click the row title to open the bug' : ''}">View log →</button>${!hasPR && scanActions ? '' : `<button class="btn btn--mini" data-bug-open="${esc(b.id)}" title="Open the bug">Open</button>`}` : `<button class="btn-review" data-bug-open="${esc(b.id)}">Open →</button>`}</div>
+      </div>
     </div>`;
 	}
 	filterPanel?.remove();
