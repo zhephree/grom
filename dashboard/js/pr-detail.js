@@ -26,7 +26,15 @@ import {
 	ansiToHtml,
 	stripAnsi,
 	renderConflictPreview,
+	deployTagHtml,
 } from './utils.js';
+import {
+	prefetchTags,
+	nameProblem,
+	submitTag,
+	tagErrorCopy,
+	mountTagForm,
+} from './tag-release.js';
 import { fetchPrComments } from './api.js';
 import {
 	renderDiff,
@@ -833,7 +841,9 @@ export async function renderPR() {
 			}
 			h += `</div>`;
 		}
-		const _deployShaNote = repoState.deployedSha
+		const _deployShaNote = repoState.deployedTag
+			? esc(repoState.deployedTag) + ' ' + icon('check')
+			: repoState.deployedSha
 			? 'SHA ' + esc(repoState.deployedSha) + ' ' + icon('check')
 			: repoState.lastRun?.at
 				? 'last run ' + esc(fmtAge(repoState.lastRun.at))
@@ -947,14 +957,16 @@ export async function renderPR() {
 			? repoState.deployEnvironments.map((e) => {
 				const sha = repoState.deployedShas?.[e];
 				const lr = repoState.lastRun?.byEnv?.[e];
-				const txt = sha ? 'SHA ' + esc(sha) + ' ' + icon('check') : lr?.ok ? 'last run ok' : 'unknown';
-				return `<div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}">${esc(e)} \u00b7 ${txt}</div>`;
+				const ref = deployTagHtml(repoState, e);
+				const live = ref ? ref + ' ' + icon('check') : lr?.ok ? 'last run ok' : 'unknown';
+				const cls = ref || lr?.ok ? ' is-live' : '';
+				return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-rail-env="${esc(e)}"${deployEnabled ? ' checked' : ' disabled'}> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;
 			}).join('')
 			: '';
 		if (!isMerged && !_bugClosed) {
 			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? `Deploy${_deployWhere}${_deployEnvNames} and close unlock after merge` : `Deploy${_deployWhere}${_deployEnvNames} unlocks after merge`}</div></div></div>`;
 		} else {
-			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main"><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div>${_deployEnvRows}<div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
+			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main"><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div>${_deployEnvRows}<div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-btn-row"><button class="btn btn--rail btn--rail-light-dim" id="railTag" ${deployEnabled && repoState.path ? '' : 'disabled'}${!repoState.path ? ' title="Needs a local checkout"' : ''}>Tag release…</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
 			if (_bugClosed) {
 				h += `<div class="rail-step is-disabled"><div class="field-grid"><span class="step-num step-num--ok" role="img" aria-label="Step 3 of 3: closed">${icon('check')}</span><div class="rail-step-title is-muted">Close bug</div></div><div class="rail-step-main"><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · ${icon('check')} Closed</div><button class="btn merge-btn is-blocked" id="railClose" disabled>${icon('check')} Closed</button></div></div>`;
 			} else {
@@ -1011,6 +1023,7 @@ export async function renderPR() {
 					k !== 'c' &&
 					k !== 'a' &&
 					k !== 'f' &&
+					k !== 't' &&
 					k !== '?'
 				)
 					return;
@@ -1028,6 +1041,10 @@ export async function renderPR() {
 				if (k === '?') {
 					e.preventDefault();
 					openShortcutOverlay(prShortcutRows());
+					return;
+				}
+				if (k === 't') {
+					document.getElementById('railTag')?.click();
 					return;
 				}
 				// f parks focus in the file dropdown (hidden under two
@@ -1207,15 +1224,35 @@ export async function renderPR() {
 				await renderPR();
 				updateChrome();
 			});
+		const railEnvs = () =>
+			[...document.querySelectorAll('[data-rail-env]')].filter((n) => n.checked).map((n) => n.getAttribute('data-rail-env')).filter(Boolean);
+		const hasRailPicker = !!document.querySelector('[data-rail-env]');
 		document
 			.getElementById('railDeploy')
-			?.addEventListener('click', () => openDeployModal(repo));
+			?.addEventListener('click', () => openDeployModal(repo, hasRailPicker ? railEnvs() : null));
+		const railDeployBtn = document.getElementById('railDeploy');
+		railDeployBtn?.closest('.rail-step-main')?.addEventListener('change', () => {
+			if (hasRailPicker) railDeployBtn.disabled = railEnvs().length === 0;
+		});
 		attachQuickDeploy(document.getElementById('railDeploy'), repo, {
 			enabled: deployEnabled,
+			getEnvs: hasRailPicker ? railEnvs : undefined,
 		});
 		document
 			.getElementById('railDry')
-			?.addEventListener('click', () => openDeployModal(repo));
+			?.addEventListener('click', () => openDeployModal(repo, hasRailPicker ? railEnvs() : null));
+		if (repoState.path) prefetchTags(repo).catch(() => {});
+		document.getElementById('railTag')?.addEventListener('click', (e) => {
+			const btn = e.currentTarget;
+			if (btn.disabled) return;
+			const main = btn.closest('.rail-step-main');
+			if (!main) return;
+			if (main.querySelector('[data-tag-form]')) {
+				main.querySelector('[data-tag-name]')?.focus();
+				return;
+			}
+			mountTagForm(main, { repo, targetNoun: 'main', invoker: btn });
+		});
 		document
 			.getElementById('railClose')
 			?.addEventListener('click', () => openCloseModal(_linkedBug, repo));
@@ -2824,7 +2861,7 @@ export function openDeployModal(repo, presetEnvs = null) {
 	const box = document.getElementById('modalBox');
 	const deployEnvs = Array.isArray(rInfo?.deployEnvironments) ? rInfo.deployEnvironments : [];
 	const envChecks = deployEnvs.length
-		? `<div class="repo__section--spaced">${deployEnvs.map((e) => `<label class="modal-check"><input type="checkbox" data-deploy-env="${esc(e)}"${!presetEnvs || presetEnvs.includes(e) ? ' checked' : ''}> ${esc(e)}</label>`).join('')}</div>`
+		? `<div class="repo__section--spaced">${deployEnvs.map((e) => `<label class="modal-check"><input type="checkbox" data-deploy-env="${esc(e)}"${!presetEnvs || presetEnvs.includes(e) ? ' checked' : ''}> ${esc(e)}${(() => { const _t = deployTagHtml(rInfo, e); return _t ? ` · ${_t}` : '' })()}</label>`).join('')}</div>`
 		: '';
 	const selectedDeployEnvs = () => {
 		const nodes = [...document.querySelectorAll('[data-deploy-env]')];
@@ -2832,10 +2869,20 @@ export function openDeployModal(repo, presetEnvs = null) {
 		const picked = nodes.filter((n) => n.checked).map((n) => n.getAttribute('data-deploy-env')).filter(Boolean);
 		return picked.length ? picked : [];
 	};
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div>${envChecks}<label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div>${envChecks}<div class="repo__section--spaced"><label class="config-label" for="dTagName">Tag</label><input id="dTagName" class="config-input" placeholder="vX.Y.Z" autocomplete="off" spellcheck="false" maxlength="200"><div class="mono field-err is-hidden" data-tag-error></div></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
 	const _modalDeploy = document.getElementById('modal');
 	_modalDeploy.classList.add('is-drawer');
 	_modalDeploy.classList.add('open');
+	let tagHead = null;
+	prefetchTags(repo)
+		.then((d) => {
+			tagHead = d?.head || null;
+			if (d?.suggestion) {
+				const input = document.getElementById('dTagName');
+				if (input && !input.value) input.placeholder = d.suggestion;
+			}
+		})
+		.catch(() => {});
 	document.getElementById('dCancel').onclick = () => {
 		closeDrawer({ clear: true });
 		const _m = document.getElementById('modal');
@@ -2864,6 +2911,56 @@ export function openDeployModal(repo, presetEnvs = null) {
 		const btn = document.getElementById('dDo');
 		const cancelBtn = document.getElementById('dCancel');
 		const dryBtn = document.getElementById('dDry');
+		let tagDone = null;
+		const tagInput = document.getElementById('dTagName');
+		const tagName = (tagInput?.value || '').trim();
+		const tagErrBox = () => document.querySelector('[data-tag-error]');
+		const showTagError = (msg) => {
+			const box = tagErrBox();
+			if (!box) return;
+			box.textContent = msg || '';
+			box.classList.toggle('is-hidden', !msg);
+		};
+		showTagError('');
+		// Explicit-empty envs would 400 on the server — bail before tagging
+		// so a validation miss can't leave an orphan tag behind.
+		const preEnvs = selectedDeployEnvs();
+		if (preEnvs && preEnvs.length === 0) {
+			openDrawer(ansiToHtml('Failed: pick at least one environment.'), { log: true });
+			return;
+		}
+		if (tagName) {
+			const problem = nameProblem(tagName);
+			if (!problem && !tagHead) {
+				try {
+					const fresh = await prefetchTags(repo);
+					tagHead = fresh.head || null;
+				} catch {}
+			}
+			const err =
+				problem ||
+				(!tagHead
+					? 'Still loading tag info — try again in a moment.'
+					: '');
+			if (err) { showTagError(err); tagInput?.focus(); return; }
+			btn.disabled = true;
+			btn.textContent = 'Tagging…';
+			try {
+				tagDone = await submitTag(repo, tagName, tagHead.sha);
+			} catch (e) {
+				showTagError(
+					tagErrorCopy(e.code, tagName, e.message) +
+						(e.code === 'TAG_AUTH' || e.code === 'TAG_PUSH_FAILED'
+							? ` Run \`${e.cleanup || `git tag -d ${tagName}`}\` to clean up.`
+							: ''),
+				);
+				btn.disabled = false;
+				btn.textContent = 'Deploy now';
+				return;
+			}
+			btn.disabled = false;
+			btn.textContent = 'Deploy now';
+		}
 		openDrawer(
 			`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Deploying…</span></div><div class="shimmer-bar repo__section--spaced"></div><div class="mono repo__foot-note">${esc(cmd)}</div><div class="repo__live-log" id="dLive"></div>`,
 			{ log: true },
@@ -2902,6 +2999,12 @@ export function openDeployModal(repo, presetEnvs = null) {
 				_mBg.classList.remove('is-drawer');
 				_mBg.classList.remove('open');
 				trackBackgroundTask(bj.taskId, 'deploy', 'Deploying ' + repo);
+				if (tagDone)
+					showToast(
+						tagDone.reused
+							? `Tag ${tagDone.tag} already in place · deploy queued`
+							: `Tagged ${tagDone.tag} · deploy queued`,
+					);
 				return;
 			} catch (be) {
 				openDrawer(ansiToHtml('Failed: ' + be.message), { log: true });
@@ -2956,6 +3059,9 @@ export function openDeployModal(repo, presetEnvs = null) {
 			} catch {}
 			openDrawer(
 				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">${icon('check')}</span> Deployed</div>` +
+					(tagDone
+						? `<div class="mono">${tagDone.reused ? `Tag ${esc(tagDone.tag)} already in place` : `Tagged ${esc(tagDone.tag)}`} ${icon('check')}</div>`
+						: '') +
 					ansiToHtml(all),
 				{ log: true },
 			);
