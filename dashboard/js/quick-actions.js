@@ -31,15 +31,15 @@ async function postJson(url, payload) {
 	return j;
 }
 
-export async function quickDeploy(repo) {
+export async function quickDeploy(repo, opts = {}) {
 	const pr =
 		S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null
 			? String(S.selectedPR)
 			: null;
-	const j = await postJson(
-		'/api/deploy',
-		pr ? { repo, background: true, pr } : { repo, background: true },
-	);
+	const body = pr ? { repo, background: true, pr } : { repo, background: true };
+	if (opts.envs && opts.envs.length) body.envs = opts.envs;
+	else if (opts.env) body.env = opts.env;
+	const j = await postJson('/api/deploy', body);
 	if (!j.taskId) throw new Error(j.error || 'deploy did not start');
 	trackBackgroundTask(j.taskId, 'deploy', 'Deploying ' + repo);
 	return j;

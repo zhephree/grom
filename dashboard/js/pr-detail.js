@@ -2811,7 +2811,17 @@ export function openDeployModal(repo) {
 		}
 	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
+	const deployEnvs = Array.isArray(rInfo?.deployEnvironments) ? rInfo.deployEnvironments : [];
+	const envChecks = deployEnvs.length
+		? `<div class="repo__section--spaced">${deployEnvs.map((e) => `<label class="modal-check"><input type="checkbox" data-deploy-env="${esc(e)}" checked> ${esc(e)}</label>`).join('')}</div>`
+		: '';
+	const selectedDeployEnvs = () => {
+		const nodes = [...document.querySelectorAll('[data-deploy-env]')];
+		if (!nodes.length) return null;
+		const picked = nodes.filter((n) => n.checked).map((n) => n.getAttribute('data-deploy-env')).filter(Boolean);
+		return picked.length ? picked : [];
+	};
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div>${envChecks}<label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
 	const _modalDeploy = document.getElementById('modal');
 	_modalDeploy.classList.add('is-drawer');
 	_modalDeploy.classList.add('open');
@@ -2862,14 +2872,16 @@ export function openDeployModal(repo) {
 				: null;
 		if (bg0) {
 			try {
+				const bgEnvs = selectedDeployEnvs();
 				const br = await fetch('/api/deploy', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(
-						deployPr
-							? { repo, background: true, pr: deployPr }
-							: { repo, background: true },
-					),
+					body: JSON.stringify({
+						repo,
+						background: true,
+						...(deployPr ? { pr: deployPr } : {}),
+						...(bgEnvs ? { envs: bgEnvs } : {}),
+					}),
 				});
 				const bj = await br.json();
 				if (!br.ok && !bj.background)
@@ -3039,10 +3051,11 @@ export function openDeployModal(repo) {
 			);
 		};
 		try {
+			const streamEnvs = selectedDeployEnvs();
 			const r = await fetch('/api/deploy?stream=1', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ repo }),
+				body: JSON.stringify(streamEnvs ? { repo, envs: streamEnvs } : { repo }),
 			});
 			const ct = r.headers.get('content-type') || '';
 			if (!r.ok && ct.includes('application/json')) {
