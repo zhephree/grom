@@ -393,16 +393,6 @@ export function linkifyFileRefs(html, repo) {
 	s = s.replace(/\u0000FILETAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;
 }
-export function reviewBadgeHtml(decision) {
-	const d = String(decision || '').toUpperCase();
-	if (d === 'CHANGES_REQUESTED')
-		return `<span class="review-badge review-badge--changes prio-tag--sm">changes requested</span>`;
-	if (d === 'APPROVED')
-		return `<span class="review-badge review-badge--approved prio-tag--sm">approved</span>`;
-	if (d === 'COMMENTED')
-		return `<span class="review-badge review-badge--commented prio-tag--sm">commented</span>`;
-	return '';
-}
 export function normalizeMergeConfigClient(v) {
 	if (v == null || v === '')
 		return {
