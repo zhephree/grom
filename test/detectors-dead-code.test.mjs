@@ -137,6 +137,24 @@ describe('dead-code js regression', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('ignores export-like text inside comments', async () => {
+    // the detector documents its own export regex in a comment
+    // (`export class Foo`) — the regex matched the comment and reported a
+    // phantom unused export 'Foo' (scan-dead-code-34a7d0).
+    const dir = await initRepo({
+      'a.js': '// covers `export function foo`, `export class Foo`\n/* export const bar */\nexport function realFn() { return 1; }\n',
+      'b.js': 'import { realFn } from "./a.js";\nrealFn();\n',
+    });
+    try {
+      const out = await findUnusedExports(dir, []);
+      assert.ok(!out.some(c => c.summary.includes("'Foo'")), `comment Foo false positive: ${JSON.stringify(out)}`);
+      assert.ok(!out.some(c => c.summary.includes("'foo'") || c.summary.includes("'bar'")), JSON.stringify(out));
+      assert.ok(!byFile(out, 'a.js').some(s => s.includes('realFn')), JSON.stringify(out));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('dead-code $-prefixed identifiers', () => {
