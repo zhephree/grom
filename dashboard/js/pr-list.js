@@ -1201,13 +1201,15 @@ export function renderPRsList() {
 
 			h +=
 				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}" tabindex="0" role="group" aria-label="PR #${pr.number} in ${esc(pr.repo)}: ${esc(pr.title)} — activate to open">` +
+				`<div class="row-slide">` +
 				`<label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--${tone}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}"></label>` +
 				`<span class="mono pr-num">#${pr.number}</span>` +
 				`<span class="mono pr-repo" title="${esc(pr.repo)}">${esc(pr.repo.split('/')[1] || pr.repo)}</span>` +
 				`<div class="pr-main"><div class="pr-title pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(headName)}${bugFrag}</div></div>` +
 				`<div class="pr-status"${statusDi >= 0 ? ` tabindex="0" role="button" aria-expanded="false" aria-label="Status details for PR #${pr.number}" title="Show status details" data-di="${statusDi}" data-pr-label="${esc(pr.repo)}#${pr.number}"` : ''}>${statusPill}${statusDi >= 0 ? '<span class="status-caret" aria-hidden="true"></span>' : ''}</div>` +
 				`<div class="pr-age"><div class="d">${esc(ageRel)}</div>${ageDate ? `<div class="d2">${esc(ageDate)}</div>` : ''}</div>` +
-				`<div class="pr-action-slot"><button class="btn btn--review-pr${tone === 'warn' ? ' is-warn' : tone === 'err' ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div></div>`;
+				`<div class="pr-action-slot"><button class="btn btn--review-pr${tone === 'warn' ? ' is-warn' : tone === 'err' ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>` +
+				`</div></div>`;
 		}
 	}
 	h += '</div></div>';
