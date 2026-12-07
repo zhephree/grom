@@ -3146,6 +3146,93 @@ export async function saveConfigGlobal(opts = {}) {
 					?.value.trim()
 					.toUpperCase() || '';
 			const merge = card.querySelector('[data-f="merge"]')?.value.trim();
+			const bugs = card.querySelector('[data-f="bugs"]')?.value.trim();
+			const scm = card.querySelector('[data-f="scm"]')?.value.trim();
+			const prioRaw = card
+				.querySelector('[data-f="priorityLabels"]')
+				?.value.trim();
+			const enabledEl = card.querySelector('[data-f="enabled"]');
+			const enabled = enabledEl
+				? enabledEl.checked
+				: ((S.configData.repos || {})[repo] || {}).enabled !== false;
+			const e = {};
+			if (pathVal) e.path = pathVal;
+			if (keyVal) e.key = keyVal;
+			const mergeBlock = card.querySelector(
+				'[data-f="mergeBlock"]',
+			)?.checked;
+			const mergeRisk =
+				card
+					.querySelector('[data-f="mergeRisk"]')
+					?.value.trim()
+					.toLowerCase() || '';
+			if (mergeBlock || (mergeRisk && mergeRisk !== 'off'))
+				e.merge = {
+					...(merge ? { strategy: merge } : {}),
+					...(mergeBlock ? { blockOnChangesRequested: true } : {}),
+					...(mergeRisk && mergeRisk !== 'off'
+						? { autoMergeRisk: mergeRisk }
+						: {}),
+				};
+			else if (merge) e.merge = merge;
+			if (bugs) e.bugs = bugs;
+			if (scm) e.scm = scm;
+			const scmIssues = card.querySelector(
+				'[data-f="includeScmIssues"]',
+			)?.value;
+			if (scmIssues === 'true') e.includeScmIssues = true;
+			else if (scmIssues === 'false') e.includeScmIssues = false;
+			const gromIssues = card.querySelector(
+				'[data-f="includeGromIssues"]',
+			)?.value;
+			if (gromIssues === 'true') e.includeGromIssues = true;
+			else if (gromIssues === 'false') e.includeGromIssues = false;
+			const syncMode = card
+				.querySelector('[data-f="issueSyncMode"]')
+				?.value.trim();
+			const syncRepo = card
+				.querySelector('[data-f="issueSyncRepo"]')
+				?.value.trim();
+			const syncInt = card
+				.querySelector('[data-f="issueSyncInterval"]')
+				?.value.trim();
+			if (syncMode || syncRepo || syncInt) {
+				const next = {};
+				if (syncMode) next.mode = syncMode;
+				if (syncRepo) next.repo = syncRepo;
+				if (syncInt) next.intervalMinutes = Number(syncInt);
+				e.issueSync = next;
+			}
+			if (enabled === false) e.enabled = false;
+			const autofixModelVal = card
+				.querySelector('[data-f="autofixModel"]')
+				?.value.trim();
+			if (autofixModelVal) e.autofixModel = autofixModelVal;
+			const prGenVal = card
+				.querySelector('[data-f="prGenerateModel"]')
+				?.value.trim();
+			if (prGenVal) e.prGenerateModel = prGenVal;
+			const issueGenVal = card
+				.querySelector('[data-f="issueGenerateModel"]')
+				?.value.trim();
+			if (issueGenVal) e.issueGenerateModel = issueGenVal;
+			const autofixTimeoutVal = card
+				.querySelector('[data-f="autofixTimeout"]')
+				?.value.trim();
+			if (autofixTimeoutVal) e.autofixTimeout = autofixTimeoutVal;
+			if (prioRaw) {
+				try {
+					const parsed = JSON.parse(prioRaw);
+					if (
+						parsed &&
+						typeof parsed === 'object' &&
+						Object.keys(parsed).length
+					)
+						e.priorityLabels = parsed;
+				} catch {
+					e.priorityLabels = prioRaw;
+				}
+			}
 			// grom-85: one field set edits the picked env target — stash it, then compose deploy/deployByEnv/environments
 			const dui = deployEnvUiFor(repo, (S.configData.repos || {})[repo] || {}, S.configData.defaults || {});
 			dui.vals[dui.sel] = deployEnvReadFields(card);
