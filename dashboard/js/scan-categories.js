@@ -69,7 +69,3 @@ export const SCAN_CATEGORIES = [
 export const SCAN_CATEGORY_KEYS = SCAN_CATEGORIES.map((c) => c.key);
 
 export const SEVERITY_LEVELS = ['critical', 'high', 'medium', 'low', 'info'];
-
-export function scanCategoryMeta(key) {
-	return SCAN_CATEGORIES.find((c) => c.key === key) || null;
-}
