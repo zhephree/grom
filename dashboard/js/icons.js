@@ -123,5 +123,3 @@ export function icon(name, opts = {}) {
 		`${def.inner}</svg>`
 	);
 }
-
-export const ICON_NAMES = Object.keys(ICON_SET);
