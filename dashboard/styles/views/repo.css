@@ -89,9 +89,14 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 12px 14px;
+	/* padding lives on .row-slide so the swipe underlay aligns edge to
+	   edge (same values, same breakpoints — keep them in sync) */
+	padding: 0;
 	border-bottom: 1px solid var(--border-default);
 	background: var(--list-background);
+}
+.repo-row > .row-slide {
+	padding: 12px 14px;
 }
 .repo-row.is-focus {
 	border: 1px solid var(--black);
@@ -135,7 +140,9 @@
    conditional, and a bare 6-track grid left the 7th child (Open) to wrap
    onto its own stretched row. */
 @media (min-width: 641px) {
-	.repo-row {
+	/* attribute-qualified to outrank the shared flex base in
+	   row-actions.css (attribute selectors count a class level) */
+	.repo-row[data-repo-row] > .row-slide {
 		display: grid;
 		grid-template-columns:
 			minmax(150px, 230px) minmax(0, 1fr)
@@ -150,12 +157,10 @@
 		text-align: right;
 	}
 }
-.repo-row .mini-pill {
-	flex-shrink: 0;
-}
 /* uniform pill column: same box every row, centered text, so the counts
    and the pills each form one clean column. */
-.repo-row > .mini-pill {
+.repo-row .mini-pill {
+	flex-shrink: 0;
 	justify-self: stretch;
 	text-align: center;
 	min-width: 78px;
@@ -185,9 +190,7 @@
 /* Phase 2 — repo rows collapse to name-over-meta below the tablet gate;
    the absolute path truncates instead of forcing scroll. */
 @media (max-width: 640px) {
-	.repo-row {
-		flex-wrap: wrap;
-		row-gap: 8px;
+	.repo-row > .row-slide {
 		padding: 12px 16px;
 	}
 	.repo-name {
@@ -420,6 +423,16 @@ label.switch.is-disabled {
 	padding: 20px 28px 32px;
 	background: var(--surface-muted-background);
 }
+/* phone gutter trim sits AFTER the desktop bases above — same specificity,
+   so it must come later in the file to win (the top-of-file 640 block only
+   covers selectors whose bases precede it). */
+@media (max-width: 640px) {
+	.detail-head,
+	.repo-detail-body {
+		padding-left: 8px;
+		padding-right: 8px;
+	}
+}
 .detail-main {
 	flex: 1;
 	min-width: 0;
@@ -529,6 +542,19 @@ label.switch.is-disabled {
 .queue-row.is-last {
 	border-bottom: none;
 }
+.queue-row {
+	/* padding lives on .row-slide so the swipe underlay aligns edge to
+	   edge — same pattern as the queue/PR rows */
+	padding: 0;
+}
+.queue-row > .row-slide {
+	padding: 12px 14px;
+}
+/* status pills ride the slide like any other content (never the underlay) —
+   and never shrink: the CI pill has no flex-shrink of its own. */
+.repo-detail-body .pr-row > .row-slide > .pill {
+	flex-shrink: 0;
+}
 .queue-main {
 	flex: 1;
 	min-width: 0;
@@ -608,6 +634,9 @@ label.switch.is-disabled {
 	border-radius: var(--radius-tag);
 	padding: 4px 8px;
 	flex: 1;
+	/* shrinkable, or the unbreakable path wedges the whole rail wider
+	   than the viewport and every rail card overflows with it */
+	min-width: 0;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -637,6 +666,8 @@ label.switch.is-disabled {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
+	row-gap: 4px;
 }
 .deploy-merge {
 	font-family: Space Grotesk;

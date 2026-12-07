@@ -56,7 +56,7 @@ function boxFor(t) {
 function onInteractive(t) {
 	if (!(t instanceof Element)) return true;
 	return !!t.closest(
-		'input, textarea, select, button, a, summary, [contenteditable], .bulk-check-hit',
+		'input, textarea, select, button, a, label, summary, [contenteditable], .bulk-check-hit',
 	);
 }
 
@@ -222,11 +222,13 @@ let swallowRowClick = null; // {key, until}
 
 function rowOf(t) {
 	return t instanceof Element
-		? t.closest('[data-bug-row], [data-pr-row]')
+		? t.closest('[data-bug-row], [data-pr-row], [data-repo-row]')
 		: null;
 }
 
 function rowKey(row) {
+	if (row.hasAttribute('data-repo-row'))
+		return 'r:' + row.getAttribute('data-repo-row');
 	return row.hasAttribute('data-bug-row')
 		? 'b:' + row.getAttribute('data-bug-row')
 		: 'p:' + row.getAttribute('data-pr-row');
@@ -237,7 +239,7 @@ function parkSlot(row, panel) {
 	// home on close, so desktop rows (and screen readers) never lose them
 	if (!document.contains(row) || !document.contains(panel)) return;
 	const slot = panel.querySelector(
-		':scope > .row-action, :scope > .pr-action-slot',
+		':scope > .row-action, :scope > .pr-action-slot, :scope > .queue-controls-actions',
 	);
 	if (!slot) return;
 	const slide = row.querySelector(':scope > .row-slide');
@@ -279,8 +281,10 @@ function buildRowPanel(row) {
 	}
 	let panel = row.querySelector(':scope > [data-row-actions]');
 	const isPR = row.hasAttribute('data-pr-row');
+	const isRepo = row.hasAttribute('data-repo-row');
 	const isScan =
 		!isPR &&
+		!isRepo &&
 		!!row.querySelector('[data-scan-promote], [data-scan-dismiss]');
 	if (!panel) {
 		panel = document.createElement('div');
@@ -293,18 +297,20 @@ function buildRowPanel(row) {
 	}
 	// relocate the row's own actions under the panel (idempotent)
 	const slot = slide.querySelector(
-		':scope > .row-action, :scope > .pr-action-slot',
+		':scope > .row-action, :scope > .pr-action-slot, :scope > .queue-controls-actions',
 	);
 	if (slot && slot.parentElement !== panel) {
 		panel.insertBefore(slot, panel.firstChild);
-		wireRowHold(row, panel, isPR, isScan);
+		wireRowHold(row, panel, isPR, isScan, isRepo);
 	}
 	return { slide, panel };
 }
-function wireRowHold(row, panel, isPR, isScan) {
+function wireRowHold(row, panel, isPR, isScan, isRepo) {
 	// scan rows keep their inline trio (Promote/Dismiss/Open) — the moved
-	// slot already covers them, no hold action applies
-	if (isScan || panel.querySelector('[data-row-hold]')) return;
+	// slot already covers them, no hold action applies. repo list rows are
+	// the same: Open/Focus (+ the enable toggle) ride the underlay, nothing
+	// to hold-confirm.
+	if (isScan || isRepo || panel.querySelector('[data-row-hold]')) return;
 	const holdBtn = document.createElement('button');
 	holdBtn.type = 'button';
 	holdBtn.className =
@@ -430,7 +436,7 @@ function onTouchStart(e) {
 		if (t.target instanceof Element && openRow.row.contains(t.target)) {
 			if (
 				!t.target.closest(
-					'button, a, input, select, textarea, .bulk-check-hit, [data-row-actions]',
+					'button, a, input, select, textarea, label, .bulk-check-hit, [data-row-actions]',
 				)
 			) {
 				const key = rowKey(openRow.row);
@@ -1158,10 +1164,12 @@ export function initGestures() {
 				Date.now() < until &&
 				t instanceof Element &&
 				!t.closest(
-					'button, a, input, select, textarea, .bulk-check-hit, [data-row-actions]',
+					'button, a, input, select, textarea, label, .bulk-check-hit, [data-row-actions]',
 				)
 			) {
-				const row = t.closest('[data-bug-row], [data-pr-row]');
+				const row = t.closest(
+					'[data-bug-row], [data-pr-row], [data-repo-row]',
+				);
 				if (row && rowKey(row) === key) {
 					e.stopImmediatePropagation();
 					e.preventDefault();

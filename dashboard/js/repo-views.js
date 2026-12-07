@@ -23,9 +23,7 @@ function commonRootSegs(paths) {
 			.split('/')
 			.filter(Boolean),
 	);
-	const min = paths.length
-		? Math.min(...split.map((s) => s.length))
-		: 0;
+	const min = paths.length ? Math.min(...split.map((s) => s.length)) : 0;
 	let n = 0;
 	while (n < min && split.every((s) => s[n] === split[0][n])) n++;
 	return Math.max(0, Math.min(n, min - 1));
@@ -145,7 +143,7 @@ export function renderReposList() {
 		const bugsLabel = enabled
 			? `${p1 ? `P1 ${p1} · ` : ''}${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}" tabindex="0" role="group" aria-label="${esc(r.repo)} — activate to open"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div>`;
+		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}" tabindex="0" role="group" aria-label="${esc(r.repo)} — activate to open"><div class="row-slide"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div></div>`;
 	}
 	h += '</div>';
 	// diagnostics sections — gaps / ignored / scan roots
@@ -491,7 +489,7 @@ export function renderRepo() {
 			badgeLabel = 'P3';
 		}
 		const isLast = i === r.pendingBugs.length - 1;
-		h += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div>`;
+		h += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}"><div class="row-slide"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><div class="row-action"><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div></div></div>`;
 	}
 	h += `</div>`;
 	// Open PRs card
@@ -514,7 +512,7 @@ export function renderRepo() {
 					day: 'numeric',
 				})
 			: fmtAge(pr.updatedAt);
-		h += `<div class="pr-row${isConflict ? ' is-conflict' : ''}${isLast ? ' is-last' : ''}" data-pr-row="${esc(r.repo)}:${pr.number}">${isConflict ? `<span class="conflict-dot"></span>` : ''}<span class="mono ${isConflict ? 'pr-num is-conflict' : 'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict ? 'pr-title is-conflict' : 'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · ${esc(updatedStr)}</div></div><div class="pr-action-slot">${ciPill}<button class="btn btn--open-strong${isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div></div>`;
+		h += `<div class="pr-row${isConflict ? ' is-conflict' : ''}${isLast ? ' is-last' : ''}" data-pr-row="${esc(r.repo)}:${pr.number}"><div class="row-slide">${isConflict ? `<span class="conflict-dot"></span>` : ''}<span class="mono ${isConflict ? 'pr-num is-conflict' : 'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict ? 'pr-title is-conflict' : 'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · ${esc(updatedStr)}</div></div>${ciPill}<div class="pr-action-slot"><button class="btn btn--open-strong${isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div></div></div>`;
 	}
 	h += `</div>`;
 	h += `</div>`;

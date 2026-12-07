@@ -40,6 +40,11 @@
 	}
 	.repo-detail-rail {
 		width: auto;
+		/* row mode pins align-self:flex-start for the sticky rail — in a
+		   column that shrink-wraps the rail and strands it left with a dead
+		   void beside it. stretch fills the column instead (same as
+		   .right-rail below). */
+		align-self: stretch;
 		position: static;
 		max-height: none;
 		overflow: visible;

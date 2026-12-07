@@ -1,16 +1,20 @@
-/* row-actions.css — swipe-revealed quick actions on queue/PR rows (GROM-g-92).
+/* row-actions.css — swipe-revealed quick actions on queue/PR/repo rows (GROM-g-92).
    True underlay: the row's own content slides left inside .row-slide,
    revealing buttons parked beneath. The slide carries the row's flex
-   layout (mirrored below) plus its background, and the status stripe
-   moved inside it too — the whole layer travels as one, so no overlay,
-   no ghosting and no twin rules ever drift. */
+   layout (mirrored below, grid on repo list desktop) plus its background,
+   and the status stripe moved inside it too — the whole layer travels as
+   one, so no overlay, no ghosting and no twin rules ever drift. */
 .bug-row,
-.pr-row {
+.pr-row,
+.repo-row[data-repo-row],
+.queue-row[data-bug-row] {
 	position: relative;
 	overflow: clip;
 }
 .bug-row > .row-slide,
-.pr-row > .row-slide {
+.pr-row > .row-slide,
+.repo-row[data-repo-row] > .row-slide,
+.queue-row[data-bug-row] > .row-slide {
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -24,13 +28,17 @@
 }
 @media (max-width: 1023px) {
 	.bug-row > .row-slide,
-	.pr-row > .row-slide {
+	.pr-row > .row-slide,
+	.repo-row[data-repo-row] > .row-slide,
+	.queue-row[data-bug-row] > .row-slide {
 		flex-wrap: wrap;
 		row-gap: 8px;
 	}
 }
 .bug-row[data-swiping] > .row-slide,
-.pr-row[data-swiping] > .row-slide {
+.pr-row[data-swiping] > .row-slide,
+.repo-row[data-swiping] > .row-slide,
+.queue-row[data-swiping] > .row-slide {
 	will-change: transform;
 	/* the sliding edge casts onto the revealed recess — the depth seam */
 	box-shadow: 12px 0 20px -8px rgba(0, 0, 0, 0.5);
@@ -64,16 +72,27 @@
 }
 /* moved-in row buttons fill the bar like the hold buttons beside them */
 .row-actions .row-action,
-.row-actions .pr-action-slot {
+.row-actions .pr-action-slot,
+.row-actions .queue-controls-actions {
 	display: flex;
 	align-items: stretch;
 }
-.row-actions .btn,
-.row-actions .btn-review {
+/* moved-in row buttons fill the bar like the hold buttons beside them.
+   scoped one level deeper than `.row-actions .btn`: the variant rules for
+   open-strong/review-pr carry :not() chains ((0,3,0)) that beat a bare
+   descendant selector, so the reset names the slot too — the later file
+   order breaks the tie. */
+.row-actions .row-action .btn,
+.row-actions .row-action .btn-review,
+.row-actions .pr-action-slot .btn,
+.row-actions .queue-controls-actions .btn {
 	align-self: stretch;
 	height: auto;
 	border-radius: 0;
 	border-width: 0;
+	/* secondary buttons carry a resting shadow — killed here, or the
+	   parked button reads raised next to the flat hold action */
+	box-shadow: none;
 	margin: 0;
 	flex: 1 1 auto;
 	white-space: nowrap;
