@@ -1022,7 +1022,7 @@ export function openBulkBugModal(action) {
 			for (const rr of results) {
 				const lbl = `${esc(rr.bugId || '')}`;
 				if (rr.ok)
-					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : rr.alreadyOpen ? 'already open' : isClose ? 'closed ✓' : 'reopened ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : rr.alreadyOpen ? 'already open' : isClose ? 'closed' : 'reopened'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
 					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}

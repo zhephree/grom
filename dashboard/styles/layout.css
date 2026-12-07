@@ -56,6 +56,9 @@
 	text-decoration: none;
 	color: inherit;
 }
+.brand-link .logo svg {
+	display: block;
+}
 .loopback {
 	border-left: 1px solid var(--border-soft);
 	padding-left: 14px;

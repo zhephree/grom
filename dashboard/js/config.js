@@ -295,7 +295,7 @@ export function annotateFieldKeys() {
 		b.className = 'field-key';
 		b.title = 'Copy config key';
 		b.dataset.key = key;
-		b.innerHTML = `<span>${esc(key)}</span><span aria-hidden="true">⧉</span>`;
+		b.innerHTML = `<span>${esc(key)}</span>${icon('copy', { size: 12 })}`;
 		b.addEventListener('click', async (e) => {
 			e.stopPropagation();
 			try {

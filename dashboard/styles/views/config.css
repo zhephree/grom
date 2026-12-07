@@ -1669,8 +1669,10 @@ details.config-card > summary:hover {
 	background: var(--red-50);
 	border-left-color: var(--red-600);
 }
-.shell-row.is-fail .shell-exit::before {
-	content: '✕ ';
+.shell-exit {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 }
 .shell-row.is-new {
 	animation: shell-new 800ms ease;
