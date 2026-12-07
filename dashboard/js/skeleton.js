@@ -1,7 +1,6 @@
 // skeleton.js — shared loading shells (B track, whisper-quiet).
 // Neutral washes only; file view keeps its own file-skel. All shells are
 // aria-hidden so screen readers keep the Loading… live text.
-import { S } from './state.js';
 
 function rows(n, cls) {
 	let h = '';
@@ -24,12 +23,4 @@ export function skeletonFor(view) {
 		return `<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections" aria-hidden="true"></div><div class="config-pane" id="configPane"><div class="skel-card" role="status" aria-label="Loading config"><span class="skel-live">Loading config…</span><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--meta skel-box--sm"></span></div></div></div>`;
 	}
 	return `<div class="list-wrap queue-wrap"><div class="list-card"><div class="skel-wrap" role="status" aria-label="Loading queue"><span class="skel-live">Loading…</span>${rows(7, 'skel-row')}</div></div></div>`;
-}
-
-export function skeletonHoldActive() {
-	try {
-		return Date.now() < Number(S._skeletonUntil || 0);
-	} catch {
-		return false;
-	}
 }
