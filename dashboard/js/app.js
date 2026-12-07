@@ -316,7 +316,8 @@ window.addEventListener('popstate', (e) => {
 document.getElementById('refreshBtn').addEventListener('click', async () => {
 	const btn = document.getElementById('refreshBtn');
 	const prev = btn.innerHTML;
-	btn.textContent = '⟳ Refreshing…';
+	btn.innerHTML =
+		'<span class="spinner" aria-hidden="true"></span> Refreshing…';
 	btn.disabled = true;
 	btn.classList.add('is-refreshing');
 	try {

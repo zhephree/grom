@@ -1,6 +1,7 @@
 // shell-log.js — Shell audit log pane (GROM-55): read-only, filters + 5s poll.
 import { S } from './state.js';
 import { esc } from './utils.js';
+import { icon } from './icons.js';
 
 let _pollTimer = null;
 let _debounceTimer = null;
@@ -105,7 +106,7 @@ function rowHtml(e, isNew) {
 		.join(' ');
 	const failLabel = isFail ? 'failed' : 'succeeded';
 	const rel = timeAgo(e.ts);
-	return `<div class="${classes}" role="listitem" aria-label="${esc(e.cmd)} ${failLabel} exit ${esc(exitVal)}" data-cmd="${esc(e.cmd)}" data-repo="${esc(e.repo || '')}"><div class="shell-row__top"><span class="pill ${exitClass} shell-exit" title="exit code">exit=${esc(exitVal)}${sig}</span>${detachedChip}${truncatedChip}<div class="mono shell-cmd" title="${esc(rawCmdLine)}">${esc(e.cmd)} ${args}</div><button class="btn btn--slim btn--tiny shell-copy" type="button" data-copy-row="${esc(rawCmdLine)}" aria-label="Copy ${esc(shortLabel)}" title="Copy ${esc(rawCmdLine)}"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><rect x="5.2" y="5.2" width="7.3" height="7.3" rx="1.2" stroke="currentColor" stroke-width="1.25"/><path d="M9.5 2.8H4.1A1.3 1.3 0 0 0 2.8 4.1V9.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div class="shell-meta"><span class="shell-meta__primary"><span class="pill pill--muted shell-trigger">${esc(e.trigger)}</span>${repoBtn}${task}</span><span class="shell-meta__secondary"><span class="mono shell-ts" title="${esc(e.ts)}">${esc(rel)}</span><span class="mono shell-duration" title="pid ${esc(String(e.pid))} · ${esc(e.ts)}">${e.durationMs}ms</span></span></div><div class="mono shell-cwd" title="${esc(e.cwd || '')}">${esc(e.cwd || '')}</div></div>`;
+	return `<div class="${classes}" role="listitem" aria-label="${esc(e.cmd)} ${failLabel} exit ${esc(exitVal)}" data-cmd="${esc(e.cmd)}" data-repo="${esc(e.repo || '')}"><div class="shell-row__top"><span class="pill ${exitClass} shell-exit" title="exit code">${isFail ? icon('x', { size: 12 }) : ''}exit=${esc(exitVal)}${sig}</span>${detachedChip}${truncatedChip}<div class="mono shell-cmd" title="${esc(rawCmdLine)}">${esc(e.cmd)} ${args}</div><button class="btn btn--slim btn--tiny shell-copy" type="button" data-copy-row="${esc(rawCmdLine)}" aria-label="Copy ${esc(shortLabel)}" title="Copy ${esc(rawCmdLine)}">${icon('copy')}</button></div><div class="shell-meta"><span class="shell-meta__primary"><span class="pill pill--muted shell-trigger">${esc(e.trigger)}</span>${repoBtn}${task}</span><span class="shell-meta__secondary"><span class="mono shell-ts" title="${esc(e.ts)}">${esc(rel)}</span><span class="mono shell-duration" title="pid ${esc(String(e.pid))} · ${esc(e.ts)}">${e.durationMs}ms</span></span></div><div class="mono shell-cwd" title="${esc(e.cwd || '')}">${esc(e.cwd || '')}</div></div>`;
 }
 
 export async function refreshShellLog() {

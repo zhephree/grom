@@ -384,7 +384,7 @@ export function openBulkMergeModal() {
 				const ok = rr.ok;
 				const label = `${esc(rr.repo)}#${esc(String(rr.pr))}`;
 				if (ok)
-					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${rr.alreadyMerged ? 'already merged' : 'merged ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${rr.alreadyMerged ? 'already merged' : 'merged'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
 					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(rr.error || 'failed')}</span></div>`;
 			}
@@ -653,7 +653,7 @@ export function openBulkCloseModal() {
 				const ok = rr.ok;
 				const lbl = `${esc(rr.repo || '')}#${esc(String(rr.pr || ''))}`;
 				if (ok)
-					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd ✓'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
+					html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${rr.alreadyClosed ? 'already closed' : label.toLowerCase() + 'd'}${rr.warning ? ' · ' + esc(rr.warning) : ''}</span></div>`;
 				else
 					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${lbl}</span><span class="pr__small-text">${esc(rr.error || rr.code || 'failed')}</span></div>`;
 			}

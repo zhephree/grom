@@ -92,6 +92,21 @@ export const ICON_SET = {
 		inner: '<path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/>',
 		strokeWidth: 1.6,
 	},
+	// hamburger (mobile nav; mirrors the inline markup in index.html)
+	menu: {
+		inner: '<path d="M2 4.5h12M2 8h12M2 11.5h12"/>',
+		strokeWidth: 1.6,
+	},
+	// magnifier (command palette; mirrors the inline markup in index.html)
+	search: {
+		inner: '<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L13.5 13.5"/>',
+		strokeWidth: 1.6,
+	},
+	// gear (config; scaled from the product's own 24-grid gear, same teeth)
+	gear: {
+		inner: '<path d="M12.51 6.79L14.58 6.96L14.58 9.04L12.51 9.21L12.04 10.33L13.39 11.92L11.92 13.39L10.33 12.04L9.21 12.51L9.04 14.58L6.96 14.58L6.79 12.51L5.67 12.04L4.08 13.39L2.61 11.92L3.96 10.33L3.49 9.21L1.42 9.04L1.42 6.96L3.49 6.79L3.96 5.67L2.61 4.08L4.08 2.61L5.67 3.96L6.79 3.49L6.96 1.42L9.04 1.42L9.21 3.49L10.33 3.96L11.92 2.61L13.39 4.08L12.04 5.67Z"/><circle cx="8" cy="8" r="1.87"/>',
+		strokeWidth: 1.6,
+	},
 	// chevron-right (replaces › used as an icon; up/down already exist)
 	'chevron-right': {
 		inner: '<path d="m6 4 4 4-4 4"/>',
