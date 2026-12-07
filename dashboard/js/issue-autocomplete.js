@@ -385,14 +385,6 @@ function onKeyDown(e) {
 	}
 }
 
-function attachHandlers(textarea) {
-	const onInput = () => {
-		if (!active || active.textarea !== textarea) return;
-		// will be re-evaluated via showForTextarea on next input event from main listener
-	};
-	// we use the main listeners below
-}
-
 export function attachIssueAutocomplete(textarea, repo) {
 	if (!textarea || textarea._issueAcAttached) return () => {};
 	textarea._issueAcAttached = true;
@@ -445,13 +437,3 @@ export function detachIssueAutocomplete(textarea) {
 		textarea._issueAcDetach();
 	else hideOverlay();
 }
-
-// for tests
-export const _test = {
-	detectToken,
-	isInCode,
-	filterIssues,
-	getIssuesForRepo,
-	getClosedIssuesForRepo,
-	getFilteredForRepo,
-};
