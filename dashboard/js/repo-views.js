@@ -1,6 +1,6 @@
 // repo-views.js — repos list + repo detail views (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, fmtAge, ciDot } from './utils.js';
+import { esc, fmtAge, ciDot, deployTagHtml } from './utils.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { showToast } from './chrome.js';
@@ -12,6 +12,7 @@ import { bindRepoBugEvents } from './queue.js';
 import { openAddRepoModal, diagCheckedAgo } from './diagnostics.js';
 import { openDeployModal } from './pr-detail.js';
 import { attachQuickDeploy } from './quick-actions.js';
+import { mountTagForm, prefetchTags } from './tag-release.js';
 import { skeletonFor } from './skeleton.js';
 
 // strip the leading segments every visible row shares (same checkout
@@ -351,6 +352,25 @@ export function renderReposList() {
 // j/k from the body focuses the first row — row-level Enter/arrows live on
 // the rows themselves above. '?' is owned by the queue's dispatch, which
 // picks repos rows by S.view.
+
+let tagKeysBound = false;
+function bindTagKeys() {
+	if (tagKeysBound) return;
+	tagKeysBound = true;
+	document.addEventListener('keydown', (e) => {
+		if (S.view !== 'repo') return;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		const t = e.target;
+		if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+		if (document.querySelector('#modal.open')) return;
+		if (e.key !== 't') return;
+		const btn = document.querySelector('[data-tag-open]');
+		if (!btn || btn.disabled) return;
+		e.preventDefault();
+		btn.click();
+	});
+}
+
 let reposKeysBound = false;
 function bindReposListKeys() {
 	if (reposKeysBound) return;
@@ -531,14 +551,14 @@ export function renderRepo() {
 	const mergeLabel = r.merge || 'squash';
 	const envRows = Array.isArray(r.deployEnvironments) && r.deployEnvironments.length
 		? r.deployEnvironments.map((e) => {
-				const sha = r.deployedShas?.[e];
+				const ref = deployTagHtml(r, e);
 				const lr = r.lastRun?.byEnv?.[e];
-				const live = sha ? esc(sha) + ` ${icon('check', { size: 12 })}` : lr?.ok ? 'ok ' + ` ${icon('check', { size: 12 })}` : 'unknown';
-				const cls = sha || lr?.ok ? ' is-live' : '';
-				return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-card-env="${esc(e)}" checked> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${sha || lr?.ok ? 'live' : 'unknown'}</span></label>`;
+				const live = ref ? ref + ` ${icon('check', { size: 12 })}` : lr?.ok ? 'ok ' + ` ${icon('check', { size: 12 })}` : 'unknown';
+				const cls = ref || lr?.ok ? ' is-live' : '';
+				return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-card-env="${esc(e)}" checked> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;
 			}).join('')
 		: '';
-	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="deploy-line"><span>main</span><span class="mono deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha" aria-hidden="true">→</span><span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div>${envRows}<button class="btn btn--deploy" id="deployBtn">Deploy now</button></div></div>`;
+	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="deploy-line"><span>main</span><span class="mono deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha" aria-hidden="true">→</span><span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div>${envRows}<button class="btn btn--deploy" id="deployBtn">Deploy now</button><button class="btn btn--slim" data-tag-open${r.path ? '' : ' disabled'} title="Tag a release${r.path ? '' : ' (needs a local checkout)'}">Tag release…</button></div></div>`;
 	// Next card
 	h += `<div class="next-card"><div class="filter-label">Next</div><button class="btn primary btn--autofix-next${bugCount ? '' : ' is-off'}" id="autoFixRepoBtn" ${bugCount ? '' : 'disabled'}>Autofix next bug →</button></div>`;
 	h += `</div>`;
@@ -585,6 +605,25 @@ export function renderRepo() {
 		enabled: !!r.deployConfigured,
 		getEnvs: hasCardPicker ? cardEnvs : undefined,
 	});
+	document
+		.querySelector('[data-tag-open]')
+		?.addEventListener('click', (e) => {
+			const btn = e.currentTarget;
+			if (btn.disabled) return;
+			const body = btn.closest('.deploy-card-body');
+			if (!body) return;
+			if (body.querySelector('[data-tag-form]')) {
+				body.querySelector('[data-tag-name]')?.focus();
+				return;
+			}
+			mountTagForm(body, {
+				repo: r.repo,
+				targetNoun: 'main',
+				invoker: btn,
+			});
+		});
+	bindTagKeys();
+	if (r.path) prefetchTags(r.repo).catch(() => {});
 	$app.querySelectorAll('[data-pr]').forEach((btn) =>
 		btn.addEventListener('click', (e) => {
 			e.stopPropagation();

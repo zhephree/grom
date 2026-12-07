@@ -25,6 +25,21 @@
 	color: var(--text-faint);
 }
 
+/* tag-release form — compact by design, inherits card type scale */
+.tag-form {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	font-size: 12px;
+}
+.tag-form .config-input {
+	font-size: 12px;
+}
+.tag-form__sub {
+	font-size: 11px;
+	color: var(--white-fade-55);
+}
+
 .mode-box {
 	border: 1px solid var(--border-default);
 	border-radius: var(--radius-input);

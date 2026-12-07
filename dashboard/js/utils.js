@@ -507,6 +507,29 @@ export function prCommentDate(ts) {
 		return '';
 	}
 }
+// release tags: exact tag on the live commit wins over the short SHA;
+// multiple tags collapse to winner +n with the full list on hover.
+export function deployTagHtml(r, env) {
+	r = r || {};
+	const lists = r.deployedTagLists || {};
+	const tags = r.deployedTags || {};
+	const shas = r.deployedShas || {};
+	const list =
+		Array.isArray(lists[env]) && lists[env].length
+			? lists[env]
+			: tags[env]
+				? [tags[env]]
+				: [];
+	if (!list.length) return esc((shas[env] || '').slice(0, 7));
+	const [w, ...rest] = list;
+	return (
+		esc(w) +
+		(rest.length
+			? ` <span title="${esc(list.join(', '))}">+${rest.length}</span>`
+			: '')
+	);
+}
+
 export function esc(s) {
 	return String(s || '').replace(
 		/[&<>"']/g,
