@@ -529,7 +529,16 @@ export function renderRepo() {
 	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Repo</span></div><div class="panel-body"><div class="repo-title">${esc(r.repo)}</div><div class="path-row"><span class="mono path-chip" id="copyPathChip">${esc(r.path || 'no path')}</span><button class="btn btn--copy" id="copyPathBtn">Copy</button></div><div class="enabled-row"><span class="repo-meta">Enabled</span><label class="switch switch--push"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label></div></div></div>`;
 	// Deploy card (black)
 	const mergeLabel = r.merge || 'squash';
-	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="deploy-line"><span>main</span><span class="mono deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha" aria-hidden="true">→</span><span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div><button class="btn btn--deploy" id="deployBtn">Deploy now</button></div></div>`;
+	const envRows = Array.isArray(r.deployEnvironments) && r.deployEnvironments.length
+		? r.deployEnvironments.map((e) => {
+				const sha = r.deployedShas?.[e];
+				const lr = r.lastRun?.byEnv?.[e];
+				const live = sha ? esc(sha) + ` ${icon('check', { size: 12 })}` : lr?.ok ? 'ok ' + ` ${icon('check', { size: 12 })}` : 'unknown';
+				const cls = sha || lr?.ok ? ' is-live' : '';
+				return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-card-env="${esc(e)}" checked> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${sha || lr?.ok ? 'live' : 'unknown'}</span></label>`;
+			}).join('')
+		: '';
+	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="deploy-line"><span>main</span><span class="mono deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha" aria-hidden="true">→</span><span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div>${envRows}<button class="btn btn--deploy" id="deployBtn">Deploy now</button></div></div>`;
 	// Next card
 	h += `<div class="next-card"><div class="filter-label">Next</div><button class="btn primary btn--autofix-next${bugCount ? '' : ' is-off'}" id="autoFixRepoBtn" ${bugCount ? '' : 'disabled'}>Autofix next bug →</button></div>`;
 	h += `</div>`;
@@ -564,9 +573,17 @@ export function renderRepo() {
 		});
 	document
 		.getElementById('deployBtn')
-		?.addEventListener('click', () => openDeployModal(r.repo));
+		?.addEventListener('click', () => openDeployModal(r.repo, hasCardPicker ? cardEnvs() : null));
+	const cardEnvs = () =>
+		[...document.querySelectorAll('[data-card-env]')].filter((n) => n.checked).map((n) => n.getAttribute('data-card-env')).filter(Boolean);
+	const hasCardPicker = !!document.querySelector('[data-card-env]');
+	document.querySelector('.deploy-card-body')?.addEventListener('change', () => {
+		const btn = document.getElementById('deployBtn');
+		if (btn) btn.disabled = cardEnvs().length === 0;
+	});
 	attachQuickDeploy(document.getElementById('deployBtn'), r.repo, {
 		enabled: !!r.deployConfigured,
+		getEnvs: hasCardPicker ? cardEnvs : undefined,
 	});
 	$app.querySelectorAll('[data-pr]').forEach((btn) =>
 		btn.addEventListener('click', (e) => {

@@ -703,6 +703,13 @@ label.switch.is-disabled {
 .deploy-state.is-live {
 	color: var(--green-400);
 }
+.deploy-envpick {
+	cursor: pointer;
+}
+.deploy-envpick input {
+	accent-color: var(--green-400);
+	margin: 0;
+}
 .btn--deploy {
 	background: var(--white);
 	color: var(--black);

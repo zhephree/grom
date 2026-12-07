@@ -31,15 +31,15 @@ async function postJson(url, payload) {
 	return j;
 }
 
-export async function quickDeploy(repo) {
+export async function quickDeploy(repo, opts = {}) {
 	const pr =
 		S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null
 			? String(S.selectedPR)
 			: null;
-	const j = await postJson(
-		'/api/deploy',
-		pr ? { repo, background: true, pr } : { repo, background: true },
-	);
+	const body = pr ? { repo, background: true, pr } : { repo, background: true };
+	if (opts.envs) body.envs = opts.envs;
+	else if (opts.env) body.env = opts.env;
+	const j = await postJson('/api/deploy', body);
 	if (!j.taskId) throw new Error(j.error || 'deploy did not start');
 	trackBackgroundTask(j.taskId, 'deploy', 'Deploying ' + repo);
 	return j;
@@ -140,13 +140,13 @@ function guarded(label, fn) {
 }
 
 /** Attach a hold-to-deploy gesture to `button` (no-op when deploy is unset). */
-export function attachQuickDeploy(button, repo, { enabled = true } = {}) {
+export function attachQuickDeploy(button, repo, { enabled = true, getEnvs } = {}) {
 	if (!button || !enabled) return () => {};
 	return attachHoldConfirm(button, {
 		idleLabel: 'Deploy now',
 		confirmedLabel: 'Deploying…',
 		describe: `Deploys ${repo} in the background`,
-		onConfirm: guarded('Deploy', () => quickDeploy(repo)),
+		onConfirm: guarded('Deploy', () => quickDeploy(repo, getEnvs ? { envs: getEnvs() } : {})),
 	});
 }
 

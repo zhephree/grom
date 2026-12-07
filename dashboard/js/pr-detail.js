@@ -940,10 +940,21 @@ export async function renderPR() {
 		const _deployWhere = repoState.deployInfo?.host
 			? ` to ${repoState.deployInfo.host}`
 			: '';
+		const _deployEnvNames = Array.isArray(repoState.deployEnvironments) && repoState.deployEnvironments.length
+			? ` (${repoState.deployEnvironments.map((e) => esc(e)).join(', ')})`
+			: '';
+		const _deployEnvRows = Array.isArray(repoState.deployEnvironments) && repoState.deployEnvironments.length
+			? repoState.deployEnvironments.map((e) => {
+				const sha = repoState.deployedShas?.[e];
+				const lr = repoState.lastRun?.byEnv?.[e];
+				const txt = sha ? 'SHA ' + esc(sha) + ' ' + icon('check') : lr?.ok ? 'last run ok' : 'unknown';
+				return `<div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}">${esc(e)} \u00b7 ${txt}</div>`;
+			}).join('')
+			: '';
 		if (!isMerged && !_bugClosed) {
-			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? `Deploy${_deployWhere} and close unlock after merge` : `Deploy${_deployWhere} unlocks after merge`}</div></div></div>`;
+			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? `Deploy${_deployWhere}${_deployEnvNames} and close unlock after merge` : `Deploy${_deployWhere}${_deployEnvNames} unlocks after merge`}</div></div></div>`;
 		} else {
-			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main"><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div><div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
+			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main"><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div>${_deployEnvRows}<div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
 			if (_bugClosed) {
 				h += `<div class="rail-step is-disabled"><div class="field-grid"><span class="step-num step-num--ok" role="img" aria-label="Step 3 of 3: closed">${icon('check')}</span><div class="rail-step-title is-muted">Close bug</div></div><div class="rail-step-main"><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · ${icon('check')} Closed</div><button class="btn merge-btn is-blocked" id="railClose" disabled>${icon('check')} Closed</button></div></div>`;
 			} else {
@@ -2791,7 +2802,7 @@ export function openMergeModal(repo, pr, bugId) {
 		}
 	};
 }
-export function openDeployModal(repo) {
+export function openDeployModal(repo, presetEnvs = null) {
 	ensureFreshView();
 	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
 	const cmd =
@@ -2811,7 +2822,17 @@ export function openDeployModal(repo) {
 		}
 	})();
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
+	const deployEnvs = Array.isArray(rInfo?.deployEnvironments) ? rInfo.deployEnvironments : [];
+	const envChecks = deployEnvs.length
+		? `<div class="repo__section--spaced">${deployEnvs.map((e) => `<label class="modal-check"><input type="checkbox" data-deploy-env="${esc(e)}"${!presetEnvs || presetEnvs.includes(e) ? ' checked' : ''}> ${esc(e)}</label>`).join('')}</div>`
+		: '';
+	const selectedDeployEnvs = () => {
+		const nodes = [...document.querySelectorAll('[data-deploy-env]')];
+		if (!nodes.length) return null;
+		const picked = nodes.filter((n) => n.checked).map((n) => n.getAttribute('data-deploy-env')).filter(Boolean);
+		return picked.length ? picked : [];
+	};
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div>${envChecks}<label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
 	const _modalDeploy = document.getElementById('modal');
 	_modalDeploy.classList.add('is-drawer');
 	_modalDeploy.classList.add('open');
@@ -2862,14 +2883,16 @@ export function openDeployModal(repo) {
 				: null;
 		if (bg0) {
 			try {
+				const bgEnvs = selectedDeployEnvs();
 				const br = await fetch('/api/deploy', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(
-						deployPr
-							? { repo, background: true, pr: deployPr }
-							: { repo, background: true },
-					),
+					body: JSON.stringify({
+						repo,
+						background: true,
+						...(deployPr ? { pr: deployPr } : {}),
+						...(bgEnvs ? { envs: bgEnvs } : {}),
+					}),
 				});
 				const bj = await br.json();
 				if (!br.ok && !bj.background)
@@ -3039,10 +3062,11 @@ export function openDeployModal(repo) {
 			);
 		};
 		try {
+			const streamEnvs = selectedDeployEnvs();
 			const r = await fetch('/api/deploy?stream=1', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ repo }),
+				body: JSON.stringify(streamEnvs ? { repo, envs: streamEnvs } : { repo }),
 			});
 			const ct = r.headers.get('content-type') || '';
 			if (!r.ok && ct.includes('application/json')) {
