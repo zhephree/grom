@@ -73,16 +73,45 @@ describe('matchPrForBranch', () => {
 
   it('listPrsForRepo caches hits and failures in-process', async () => {
     const { listPrsForRepo, clearPrListCache } = await import('../lib/clean.mjs');
-    clearPrListCache();
-    const t0 = Date.now();
-    const first = await listPrsForRepo('zhephree/grom');
-    const firstMs = Date.now() - t0;
-    assert.ok(first.length > 0, 'expected live PRs for zhephree/grom');
-    const t1 = Date.now();
-    const second = await listPrsForRepo('zhephree/grom');
-    assert.deepEqual(second, first);
-    assert.ok(Date.now() - t1 < Math.min(1000, firstMs), 'second call should hit cache');
-    clearPrListCache();
+    // hermetic: stub gh on PATH (CI runners have no gh auth for live calls).
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-fake-gh-'));
+    const outFile = path.join(bin, 'out.json');
+    const callsFile = path.join(bin, 'calls');
+    fs.writeFileSync(outFile, JSON.stringify([{ number: 7, state: 'OPEN', headRefName: 'fix/x' }]));
+    fs.writeFileSync(callsFile, '');
+    fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\necho x >> "$GROM_CLEAN_GH_CALLS"\ncat "$GROM_CLEAN_GH_OUT"\n');
+    fs.chmodSync(path.join(bin, 'gh'), 0o755);
+    const prevPath = process.env.PATH;
+    const prevOut = process.env.GROM_CLEAN_GH_OUT;
+    const prevCalls = process.env.GROM_CLEAN_GH_CALLS;
+    const calls = () => fs.readFileSync(callsFile, 'utf8').split('\n').filter(Boolean).length;
+    process.env.PATH = bin + path.delimiter + prevPath;
+    process.env.GROM_CLEAN_GH_OUT = outFile;
+    process.env.GROM_CLEAN_GH_CALLS = callsFile;
+    try {
+      clearPrListCache();
+      const first = await listPrsForRepo('owner/repo');
+      assert.ok(first.length > 0, 'expected stubbed PRs');
+      assert.equal(calls(), 1);
+      const second = await listPrsForRepo('owner/repo');
+      assert.deepEqual(second, first);
+      assert.equal(calls(), 1, 'second call should hit cache');
+      // failures cache too: point the stub at a missing file so gh exits 1.
+      clearPrListCache();
+      process.env.GROM_CLEAN_GH_OUT = path.join(bin, 'missing.json');
+      assert.deepEqual(await listPrsForRepo('owner/repo'), []);
+      assert.equal(calls(), 2);
+      assert.deepEqual(await listPrsForRepo('owner/repo'), []);
+      assert.equal(calls(), 2, 'failed call should hit failure cache');
+    } finally {
+      process.env.PATH = prevPath;
+      if (prevOut === undefined) delete process.env.GROM_CLEAN_GH_OUT;
+      else process.env.GROM_CLEAN_GH_OUT = prevOut;
+      if (prevCalls === undefined) delete process.env.GROM_CLEAN_GH_CALLS;
+      else process.env.GROM_CLEAN_GH_CALLS = prevCalls;
+      clearPrListCache();
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
   });
 });
 

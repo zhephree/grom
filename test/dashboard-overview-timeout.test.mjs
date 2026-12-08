@@ -20,7 +20,19 @@ describe('dashboard overview fetch timeout', () => {
 	});
 
 	it('a hung overview rejects instead of hanging', async () => {
-		globalThis.fetch = () => new Promise(() => {});
+		// mirror real fetch: reject with AbortError when the signal aborts.
+		// a stub that ignores the signal never settles, so the abort does
+		// nothing and the test hangs until the runner gives up.
+		globalThis.fetch = (_url, { signal } = {}) =>
+			new Promise((_resolve, reject) => {
+				const onAbort = () => {
+					const e = new Error('The operation was aborted.');
+					e.name = 'AbortError';
+					reject(e);
+				};
+				if (signal?.aborted) return onAbort();
+				signal?.addEventListener('abort', onAbort, { once: true });
+			});
 		await assert.rejects(
 			fetchOverview(false, { timeoutMs: 50 }),
 			/timed out/,
