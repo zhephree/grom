@@ -72,7 +72,7 @@ describe('config validation for repo reference keys (grom-54)', () => {
       assert.ok(validateConfig({ scanRoots: [], repos: { 'o/r': { key: bad } } }).length > 0, JSON.stringify(bad));
     }
     // source tags are reserved (G is also 1-char and fails the length rule)
-    for (const tag of ['GH', 'FJ', 'GL', 'SCAN']) {
+    for (const tag of ['GH', 'GR', 'FJ', 'GL', 'SCAN']) {
       const errs = validateConfig({ scanRoots: [], repos: { 'o/r': { key: tag } } });
       assert.ok(errs.length > 0, tag);
       assert.match(errs[0], /collides with a source tag/);

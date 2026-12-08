@@ -37,7 +37,7 @@ The join across sources: any bug source (detail / github / gitlab / forgejo / lo
   - JavaScript, not TypeScript, indefinitely; an eventual build step is acceptable if it earns its keep.
   - Node >= 20, plain ESM today.
 - Open decision: team deployment model (everyone runs grom locally vs. one shared instance). Local/self-hosted is the confirmed default until that's decided.
-- Terminology worth keeping: bug vs. issue, keyed id refs (`MBED-gh-123`), priority P1–P3, scan categories (dead-code, doc-drift, security, a11y, defects), `ship` as the happy path.
+- Terminology worth keeping: bug vs. issue, keyed id refs (`MBED-GH-123`), priority P1–P3, scan categories (dead-code, doc-drift, security, a11y, defects), `ship` as the happy path.
 
 ## Brand Commitments
 

@@ -69,15 +69,17 @@ describe('scm extractBugId parity', () => {
 });
 
 describe('scm keyed-ref linkage (GROM-g-84)', () => {
-  // gap this fills: bodies referencing the canonical KEY-SRC-N form (what
+  // gap this fills: bodies referencing the canonical KEY-TT-N form (what
   // the dashboard shows and agents repeat) linked nothing — extractBugId
   // has no key vocabulary, so merge-time auto-close silently skipped them.
   const cfg = { repos: { 'zhephree/grom': { key: 'GROM' } }, defaults: {} };
-  const keyed = { title: 'fix thing', body: 'Fixes GROM-g-84 (queue pill clip)' };
+  const keyed = { title: 'fix thing', body: 'Fixes GROM-GR-84 (queue pill clip)' };
+  const legacy = { title: 'fix thing', body: 'Fixes GROM-g-84 (queue pill clip)' };
   for (const [name, Ctor] of Object.entries({ github: GithubScm, gitlab: GitlabScm })) {
     it(`${name}: keyed-only body resolves to the bare id`, () => {
       const p = new Ctor({ repo: 'zhephree/grom' });
       assert.equal(p.prLinkedBugId(keyed, { config: cfg, repo: 'zhephree/grom' }), 'grom-84');
+      assert.equal(p.prLinkedBugId(legacy, { config: cfg, repo: 'zhephree/grom' }), 'grom-84');
     });
   }
   it('unknown keys and missing config resolve to null, never throw', () => {

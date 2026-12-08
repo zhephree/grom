@@ -12,22 +12,26 @@ import {
 	holdersOfBugInOverview,
 } from '../lib/repo-keys.mjs';
 
-// grom-54: the issue-id grammar — keyed KEY-SRC-N, qualified owner/repo#id,
+// grom-54: the issue-id grammar — keyed KEY-TT-N, qualified owner/repo#id,
 // legacy bare. Shape, not casing: three tokens = keyed, two tokens with a
-// known source prefix = bare. No GROM-123 sugar form exists; a bare grom-N
-// stays the store id regardless of case.
+// known source prefix = bare. Display refresh grom-81: tags render uppercase
+// (GH/GR/FJ/GL), `g` stays a parsing alias for `GR`. No GROM-123 sugar form
+// exists; a bare grom-N stays the store id regardless of case.
 
 describe('repo-keys grammar (grom-54)', () => {
 	it('parses keyed, qualified, bare, and detail forms', () => {
-		const keyed = parseKeyedId('MBED-gh-123');
+		const keyed = parseKeyedId('MBED-GH-123');
 		assert.equal(keyed.kind, 'keyed');
 		assert.equal(keyed.key, 'MBED');
 		assert.equal(keyed.sourceTag, 'gh');
 		assert.equal(keyed.bareId, 'gh-123');
 
-		// case-insensitive key + tag, g + fj tags map to canonical bare ids
-		assert.equal(parseKeyedId('grom-g-54').key, 'GROM');
-		assert.equal(parseKeyedId('grom-g-54').bareId, 'grom-54');
+		// case-insensitive key + tag, gr + legacy g tags map to canonical bare ids
+		assert.equal(parseKeyedId('grom-gr-81').key, 'GROM');
+		assert.equal(parseKeyedId('grom-gr-81').sourceTag, 'gr');
+		assert.equal(parseKeyedId('grom-gr-81').bareId, 'grom-81');
+		assert.equal(parseKeyedId('GROM-g-81').sourceTag, 'gr');
+		assert.equal(parseKeyedId('GROM-g-81').bareId, 'grom-81');
 		assert.equal(parseKeyedId('MBED-FJ-12').bareId, 'forgejo-12');
 		// scan tails keep their own dashes
 		assert.equal(parseKeyedId('MBED-scan-defects-1a2b').bareId, 'scan-defects-1a2b');
@@ -38,11 +42,11 @@ describe('repo-keys grammar (grom-54)', () => {
 		assert.equal(q.bareId, 'gh-12');
 
 		assert.equal(parseKeyedId('gh-12').kind, 'bare');
-		assert.equal(parseKeyedId('grom-4').sourceTag, 'g');
+		assert.equal(parseKeyedId('grom-4').sourceTag, 'gr');
 		assert.equal(parseKeyedId('forgejo-9').sourceTag, 'fj');
 		assert.equal(parseKeyedId('bug_abc123').kind, 'detail');
 		// raw survives on every parse
-		assert.equal(parseKeyedId('MBED-gh-123').raw, 'MBED-gh-123');
+		assert.equal(parseKeyedId('MBED-GH-123').raw, 'MBED-GH-123');
 	});
 
 	it('rejects the sugar shape and unknown forms', () => {
@@ -50,7 +54,7 @@ describe('repo-keys grammar (grom-54)', () => {
 		// store id, case-insensitively. No third interpretation exists.
 		const s = parseKeyedId('GROM-123');
 		assert.equal(s.kind, 'bare');
-		assert.equal(s.sourceTag, 'g');
+		assert.equal(s.sourceTag, 'gr');
 		assert.equal(parseKeyedId('plain').kind, 'unknown');
 		assert.equal(parseKeyedId('123').kind, 'unknown');
 		assert.equal(parseKeyedId('A-gh-12').kind, 'unknown'); // 1-char key
@@ -58,12 +62,14 @@ describe('repo-keys grammar (grom-54)', () => {
 	});
 
 	it('source tags and bare tag inference', () => {
-		assert.deepEqual(SOURCE_TAGS, ['gh', 'g', 'fj', 'gl', 'scan']);
+		assert.deepEqual(SOURCE_TAGS, ['gh', 'gr', 'fj', 'gl', 'scan']);
 		assert.equal(isSourceTag('GH'), true);
-		assert.equal(isSourceTag('G'), true);
+		assert.equal(isSourceTag('GR'), true);
+		assert.equal(isSourceTag('G'), true); // legacy alias — parses, never generated
 		assert.equal(isSourceTag('GL'), true);
 		assert.equal(isSourceTag('MYAP'), false);
 		assert.equal(bareSourceTag('gh-42'), 'gh');
+		assert.equal(bareSourceTag('grom-42'), 'gr');
 		assert.equal(bareSourceTag('gl-42'), 'gl');
 		assert.equal(bareSourceTag('bug_x'), null);
 	});
@@ -98,13 +104,17 @@ describe('repo-keys derivation + table', () => {
 		// derived key equal to a source tag is dropped (GH reads as a tag)
 		const e = buildKeyTable(['x/gh'], {});
 		assert.equal(e.byRepo.has('x/gh'), false);
+		// GR is reserved the same way (grom display tag)
+		const e2 = buildKeyTable(['x/gr'], {});
+		assert.equal(e2.byRepo.has('x/gr'), false);
 	});
 
 	it('formats canonical refs with and without a key', () => {
 		const t = buildKeyTable(['acme/app'], { repos: { 'acme/app': { key: 'MYAP' } } });
-		assert.equal(formatKeyedId('acme/app', 'gh-12', t), 'MYAP-gh-12');
-		assert.equal(formatKeyedId('acme/app', 'grom-4', t), 'MYAP-g-4');
-		assert.equal(formatKeyedId('acme/app', 'forgejo-9', t), 'MYAP-fj-9');
+		assert.equal(formatKeyedId('acme/app', 'gh-12', t), 'MYAP-GH-12');
+		assert.equal(formatKeyedId('acme/app', 'grom-4', t), 'MYAP-GR-4');
+		assert.equal(formatKeyedId('acme/app', 'forgejo-9', t), 'MYAP-FJ-9');
+		assert.equal(formatKeyedId('acme/app', 'gl-12', t), 'MYAP-GL-12');
 		assert.equal(formatKeyedId('acme/x', 'gh-12', buildKeyTable(['acme/x'], {})), 'acme/x#gh-12');
 		// detail ids are already globally unique — never keyed
 		assert.equal(formatKeyedId('acme/app', 'bug_x', t), 'bug_x');
