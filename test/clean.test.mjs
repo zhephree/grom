@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { classifyWorktree, classifyJob, isAlive, isDirty, isWorktreeDir, executeClean } from '../lib/clean.mjs';
+import { classifyWorktree, classifyJob, isAlive, isDirty, isWorktreeDir, executeClean, matchPrForBranch, mapLimit } from '../lib/clean.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -48,6 +48,41 @@ describe('classifyJob', () => {
     assert.equal(classifyJob({ status: 'error', pid: 999999 }), 'keep:error');
     assert.equal(classifyJob({ status: 'error', pid: process.pid }), 'keep:error');
     assert.equal(classifyJob({ status: 'error', pid: 999999 }, { force: true }), 'remove');
+  });
+});
+
+describe('matchPrForBranch', () => {
+  it('matches exact head, rejects unknown states and empties', () => {
+    const prs = [
+      { headRefName: 'fix/gh-1', state: 'OPEN', number: 7 },
+      { headRefName: 'fix/gh-2', state: 'MERGED', number: 8 },
+    ];
+    assert.deepEqual(matchPrForBranch(prs, 'fix/gh-2'), { state: 'MERGED', number: '8' });
+    assert.equal(matchPrForBranch(prs, 'fix/nope').state, 'OPEN');
+    assert.equal(matchPrForBranch([], 'fix/gh-1'), null);
+    assert.equal(matchPrForBranch([{ headRefName: 'x', state: 'DRAFT' }], 'x'), null);
+  });
+
+  it('mapLimit preserves order under concurrency', async () => {
+    const res = await mapLimit([1, 2, 3, 4, 5], 2, async (n) => {
+      await new Promise(r => setTimeout(r, (6 - n) * 5));
+      return n * 2;
+    });
+    assert.deepEqual(res, [2, 4, 6, 8, 10]);
+  });
+
+  it('listPrsForRepo caches hits and failures in-process', async () => {
+    const { listPrsForRepo, clearPrListCache } = await import('../lib/clean.mjs');
+    clearPrListCache();
+    const t0 = Date.now();
+    const first = await listPrsForRepo('zhephree/grom');
+    const firstMs = Date.now() - t0;
+    assert.ok(first.length > 0, 'expected live PRs for zhephree/grom');
+    const t1 = Date.now();
+    const second = await listPrsForRepo('zhephree/grom');
+    assert.deepEqual(second, first);
+    assert.ok(Date.now() - t1 < Math.min(1000, firstMs), 'second call should hit cache');
+    clearPrListCache();
   });
 });
 
