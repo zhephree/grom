@@ -1,15 +1,35 @@
 // api.js — fetch layer (credentials wrapper, overview + comment fetchers) (GH #115: split from dashboard/index.html).
 import { showAuthBanner } from './auth.js';
 
-export async function fetchOverview(cached = false) {
+export async function fetchOverview(
+	cached = false,
+	{ timeoutMs = 45000 } = {},
+) {
 	const qs = cached ? '?cached=1' : '';
-	const r = await fetch('/api/overview' + qs, { credentials: 'same-origin' });
-	if (r.status === 401) {
-		showAuthBanner(true);
-		throw new Error('unauthorized — enter token');
+	// a hung overview build must fail, not hang forever: without a timeout
+	// a stalled /api/overview leaves load() awaiting forever — no clock
+	// reset, no failure flag, ring stuck full with "auto in 0s". 45s stays
+	// under the 60s auto-refresh interval so polls can't overlap.
+	const ctrl = new AbortController();
+	const t = setTimeout(() => ctrl.abort(), timeoutMs);
+	try {
+		const r = await fetch('/api/overview' + qs, {
+			credentials: 'same-origin',
+			signal: ctrl.signal,
+		});
+		if (r.status === 401) {
+			showAuthBanner(true);
+			throw new Error('unauthorized — enter token');
+		}
+		if (!r.ok) throw new Error('overview failed ' + r.status);
+		return r.json();
+	} catch (e) {
+		if (e && e.name === 'AbortError')
+			throw new Error('overview timed out — retrying');
+		throw e;
+	} finally {
+		clearTimeout(t);
 	}
-	if (!r.ok) throw new Error('overview failed ' + r.status);
-	return r.json();
 }
 export async function fetchPrComments(repo, prNum, { force = false } = {}) {
 	window._prCommentsCache = window._prCommentsCache || {};

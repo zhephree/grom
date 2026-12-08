@@ -131,6 +131,13 @@
 	height: 10px;
 }
 
+/* table row checkbox: square, fixed, never stretches */
+.skel-box--check {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
 .skel-box--repo {
 	width: 72px;
 	flex: none;

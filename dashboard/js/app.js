@@ -30,6 +30,7 @@ import { renderBug } from './bug-detail.js';
 import { renderFile } from './file-view.js';
 import { renderReposList, renderRepo } from './repo-views.js';
 import { renderConfig } from './config.js';
+import { stopCleanupPoll } from './cleanup.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
 import { load } from './overview-store.js';
 import { refreshAutofixRunning } from './autofix.js';
@@ -252,6 +253,11 @@ function renderInner() {
 			clearInterval(window._prsAutofixPoll);
 			window._prsAutofixPoll = null;
 		}
+	}
+	// the cleanup panel owns a 15s poll while visible — drop it as soon as
+	// we render anything else, so it can't outlive the config view
+	if (S.view !== 'config' || S.configSection !== 'cleanup') {
+		stopCleanupPoll();
 	}
 	if (S.view === 'config') {
 		document

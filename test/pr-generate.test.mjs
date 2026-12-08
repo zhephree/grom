@@ -97,10 +97,10 @@ describe('runPrGen orchestration', () => {
     assert.match(deleted, /^ses_[0-9a-f]{24}$/);
   });
 
-  it('skips cleanup for non-opencode agents', async () => {
+  it('skips cleanup for agents without a set-id flag', async () => {
     let deleteCalled = false;
     const res = await runPrGen(
-      { repo: 'o/r', head: 'h', base: 'b', repoPath: '', config: { defaults: { agent: 'claude' }, repos: {} } },
+      { repo: 'o/r', head: 'h', base: 'b', repoPath: '', config: { defaults: { agent: 'aider' }, repos: {} } },
       {
         spawnFn: async () => JSON.stringify({ title: 't', body: '' }),
         deleteSessionFn: async () => { deleteCalled = true; return { ok: true }; },
@@ -109,6 +109,20 @@ describe('runPrGen orchestration', () => {
     );
     assert.equal(res.title, 't');
     assert.equal(deleteCalled, false);
+  });
+
+  it('claude runs get a session id and cleanup', async () => {
+    let deleted = null;
+    const res = await runPrGen(
+      { repo: 'o/r', head: 'h', base: 'b', repoPath: '', config: { defaults: { agent: 'claude' }, repos: {} } },
+      {
+        spawnFn: async () => JSON.stringify({ title: 't', body: '' }),
+        deleteSessionFn: async (id) => { deleted = id; return { ok: true }; },
+        collectFn: async () => ({ log: '', stat: '', diff: '', truncated: false, snippet: '', autoCloses: null, collectMs: 0 }),
+      },
+    );
+    assert.equal(res.title, 't');
+    assert.match(deleted, /^[0-9a-f-]{36}$/);
   });
 
   it('maps spawn timeout code through', async () => {

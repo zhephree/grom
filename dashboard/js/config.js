@@ -29,6 +29,7 @@ import {
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
 import { cfgShellHtml, wireShellLog, stopShellPoll } from './shell-log.js';
+import { cfgCleanupHtml, wireCleanup, stopCleanupPoll } from './cleanup.js';
 import { updateChrome, showToast } from './chrome.js';
 import { load } from './overview-store.js';
 import {
@@ -424,6 +425,8 @@ export function renderConfigRail() {
 		h += `<div class="config-rail-item ${isTasks ? 'active' : ''}" data-config-tasks role="tab" aria-selected="${isTasks}" tabindex="0">Tasks ${badge}</div>`;
 		const isShell = S.configSection === 'shell' && S.view !== 'tasks';
 		h += `<div class="config-rail-item ${isShell ? 'active' : ''}" data-config-shell role="tab" aria-selected="${isShell}" tabindex="0">Shell log</div>`;
+		const isCleanup = S.configSection === 'cleanup' && S.view !== 'tasks';
+		h += `<div class="config-rail-item ${isCleanup ? 'active' : ''}" data-config-cleanup role="tab" aria-selected="${isCleanup}" tabindex="0">Cleanup</div>`;
 	}
 	h += `<div class="config-rail-group">Repos</div>`;
 	const counts = {};
@@ -473,6 +476,7 @@ export function renderConfigRail() {
 	rail.querySelectorAll('[data-config-tasks]').forEach((el) => {
 		const go = () => {
 			stopShellPoll();
+			stopCleanupPoll();
 			S.view = 'tasks';
 			pushUrl();
 			render();
@@ -489,6 +493,22 @@ export function renderConfigRail() {
 		const go = () => {
 			S.view = 'config';
 			S.configSection = 'shell';
+			S.configRepo = null;
+			replaceUrl();
+			renderConfig();
+		};
+		el.addEventListener('click', go);
+		el.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === ' ') {
+				e.preventDefault();
+				go();
+			}
+		});
+	});
+	rail.querySelectorAll('[data-config-cleanup]').forEach((el) => {
+		const go = () => {
+			S.view = 'config';
+			S.configSection = 'cleanup';
 			S.configRepo = null;
 			replaceUrl();
 			renderConfig();
@@ -607,6 +627,7 @@ export function renderConfigSection() {
 		body = cfgNotifyHtml();
 	else if (S.configSection === 'appearance') body = cfgAppearanceHtml();
 	else if (S.configSection === 'shell') body = cfgShellHtml();
+	else if (S.configSection === 'cleanup') body = cfgCleanupHtml();
 	else if (S.configSection === 'repos')
 		body = S.configRepo
 			? cfgRepoDetailHtml(S.configRepo)
@@ -623,12 +644,14 @@ export function renderConfigSection() {
 		errorsHtml +
 		focusHtml +
 		body +
-		(S.configSection === 'shell' ? '' : cfgAdvancedHtml()) +
+		(S.configSection === 'shell' || S.configSection === 'cleanup' ? '' : cfgAdvancedHtml()) +
 		`<div id="config-pane-out"></div>`;
 	updateConfigSaveBar();
 	wireConfigSection();
 	if (S.configSection === 'shell') wireShellLog();
 	else stopShellPoll();
+	if (S.configSection === 'cleanup') wireCleanup();
+	else stopCleanupPoll();
 	annotateFieldKeys();
 	detailsOpen.forEach((wasOpen, id) => {
 		const dt = document.getElementById(id);
@@ -723,7 +746,7 @@ export function cfgDiscoveryHtml() {
 	const queueRepoCount = (S.overview?.repos || []).length;
 	return `<div class="config-section-head"><h2>Discovery</h2><div class="meta config__discovery-output" id="cfg-discovery-output">Scanning ${rootCount} root${rootCount === 1 ? '' : 's'} &rarr; ${repoCount} repo${repoCount === 1 ? '' : 's'} configured &middot; ${queueRepoCount} in queue</div></div><div class="config-card config-card--primary"><h4>Scan roots</h4><div class="meta">one per line · depth 4</div><div class="config__field">${cfgLabel('Folders to scan', 'cfg-scanRoots')}<textarea id="cfg-scanRoots" class="config-input config__textarea--tall" aria-describedby="cfg-roots-note">${esc((S.configData.scanRoots || []).join('\n'))}</textarea><div class="meta config__field-note" id="cfg-roots-note" aria-live="polite"></div></div></div>
   <div class="config-card config__card--spaced"><h4>Hosts</h4><div class="meta">one per line as <span class="mono">host=scm</span> · scm is github, gitlab, bitbucket or forgejo</div><div class="config__field">${cfgLabel('Host overrides', 'cfg-hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input config__textarea--tall" aria-describedby="cfg-hosts-note">${esc(hostsLines)}</textarea><div class="meta config__field-note" id="cfg-hosts-note" aria-live="polite"></div></div></div>
-  <div class="config-card config-card--divided config__card--spaced"><h4>Defaults</h4><div class="meta config__card-sub">New repos inherit these. Merge, unions and sync live under Advanced below.</div><div class="config__grid--2col"><div>${cfgLabel('Bug tracker')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="gitlab" ${dBugs === 'gitlab' ? 'selected' : ''}>gitlab (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('Code host')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="config__grid--2col-spaced"><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" aria-label="Auto-discover repos" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label" aria-live="polite">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('Stop auto-adding after')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><details class="config__advanced"><summary class="filter-label">Advanced defaults — merge, issue unions, sync</summary><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" aria-label="Block merge on changes requested" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">block merge on changes-requested</span></div><div class="config__grid--2col-spaced"><div>${cfgLabel('Auto-merge risk threshold')}<select id="cfg-defaults-autoMergeRisk" class="config-input"><option value="off" ${dAutoMergeRisk === 'off' ? 'selected' : ''}>off</option><option value="low" ${dAutoMergeRisk === 'low' ? 'selected' : ''}>low only</option><option value="medium" ${dAutoMergeRisk === 'medium' ? 'selected' : ''}>low + medium</option><option value="high" ${dAutoMergeRisk === 'high' ? 'selected' : ''}>all risks</option></select></div><div class="meta config__hint">queues auto-merge when risk is at/below threshold (pending → green, bitbucket unsupported)</div></div><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" aria-label="Include SCM issues" ${dIncludeScm ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">include SCM issues</span></div><div class="meta config__hint">opt-in — also pulls orphan github/gitlab/forgejo issues when bugs != scm (mirrors suppressed)</div><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues" aria-label="Include grom issues" ${dIncludeGrom ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">include grom issues</span></div><div class="meta config__hint">on — unions local grom issues into every queue unless primary is grom</div><div class="config__grid--2col-spaced"><div>${cfgLabel('Issue sync mode')}<select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local" ${dSyncMode === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${dSyncMode === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${dSyncMode === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('Team sync repo')}<input id="cfg-defaults-issueSyncRepo" value="${esc(dSyncRepo)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('Sync every (minutes)')}<input id="cfg-defaults-issueSyncInterval" type="number" min="5" value="${esc(String(dSyncInterval))}" class="config-input"></div></div><div class="repo__section--spaced">${cfgLabel('Deploy environments (one per line, blank = single deploy)')}<textarea id="cfg-defaults-environments" class="config-input config__textarea--ignore" placeholder="staging&#10;production">${esc((dflts.environments || []).join('\n'))}</textarea><div class="meta config__field-note">Global env list — repos can override it. Per-env targets live on each repo Deploy tab.</div></div><div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></details></div>
+  <div class="config-card config-card--divided config__card--spaced"><h4>Defaults</h4><div class="meta config__card-sub">New repos inherit these. Merge, unions and sync live under Advanced below.</div><div class="config__grid--2col"><div>${cfgLabel('Bug tracker')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="gitlab" ${dBugs === 'gitlab' ? 'selected' : ''}>gitlab (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('Code host')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="config__grid--2col-spaced"><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" aria-label="Auto-discover repos" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label" aria-live="polite">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('Stop auto-adding after')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><details class="config__advanced"><summary class="filter-label">Advanced defaults — merge, issue unions, sync</summary><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" aria-label="Block merge on changes requested" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">block merge on changes-requested</span></div><div class="config__grid--2col-spaced"><div>${cfgLabel('Auto-merge risk threshold')}<select id="cfg-defaults-autoMergeRisk" class="config-input"><option value="off" ${dAutoMergeRisk === 'off' ? 'selected' : ''}>off</option><option value="low" ${dAutoMergeRisk === 'low' ? 'selected' : ''}>low only</option><option value="medium" ${dAutoMergeRisk === 'medium' ? 'selected' : ''}>low + medium</option><option value="high" ${dAutoMergeRisk === 'high' ? 'selected' : ''}>all risks</option></select></div><div class="meta config__hint">queues auto-merge when risk is at/below threshold (pending → green, bitbucket unsupported)</div></div><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" aria-label="Include SCM issues" ${dIncludeScm ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">include SCM issues</span></div><div class="meta config__hint">opt-in — also pulls orphan github/gitlab/forgejo issues when bugs != scm (mirrors suppressed)</div><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues" aria-label="Include grom issues" ${dIncludeGrom ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">include grom issues</span></div><div class="meta config__hint">on — unions local grom issues into every queue unless primary is grom</div><div class="config__grid--2col-spaced"><div>${cfgLabel('Issue sync mode')}<select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local" ${dSyncMode === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${dSyncMode === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${dSyncMode === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('Team sync repo')}<input id="cfg-defaults-issueSyncRepo" value="${esc(dSyncRepo)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('Sync every (minutes)')}<input id="cfg-defaults-issueSyncInterval" type="number" min="5" value="${esc(String(dSyncInterval))}" class="config-input"></div></div><div class="repo__section--spaced">${cfgLabel('Deploy environments (one per line, blank = single deploy)')}<textarea id="cfg-defaults-environments" class="config-input config__textarea--ignore" placeholder="staging&#10;production">${esc(((d.environments || []).join('\n')))}</textarea><div class="meta config__field-note">Global env list — repos can override it. Per-env targets live on each repo Deploy tab.</div></div><div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></details></div>
   <div class="config-card config__card--spaced${(scan.ignorePatterns || []).length ? '' : ' is-empty'}"><h4>Ignore</h4><div class="config__field">${cfgLabel('Ignore patterns', 'cfg-scan-ignore')}<textarea id="cfg-scan-ignore" class="config-input config__textarea--ignore">${esc((scan.ignorePatterns || []).join('\n'))}</textarea></div></div>`;
 }
 
