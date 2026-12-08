@@ -52,7 +52,7 @@
     "owner/repo": {
       "path": "~/code/repo",
       "key": "MYAP",
-      "_comment_key": "grom-54: reference key for canonical issue ids — MYAP-gh-12. 2-5 uppercase alphanumerics, unique across repos, never a source tag (GH/G/FJ/GL/SCAN). Empty = derived display key from the repo name; collisions drop the key for all holders (owner/repo#id fallback)",
+      "_comment_key": "grom-54: reference key for canonical issue ids — MYAP-GH-12 (display refresh grom-81: tags GH/GR/FJ/GL, all uppercase). 2-5 uppercase alphanumerics, unique across repos, never a source tag (GH/GR/FJ/GL/SCAN). Empty = derived display key from the repo name; collisions drop the key for all holders (owner/repo#id fallback)",
       "bugs": "github",
       "scm": "github",
       "merge": "squash",

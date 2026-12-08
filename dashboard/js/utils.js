@@ -880,10 +880,10 @@ export function ansiToHtml(str) {
 	return result;
 }
 
-// grom-54: canonical issue references (KEY-SRC-N, e.g. GROM-g-54). Client
-// mirror of lib/repo-keys.mjs — the overview carries `key` per repo (built
-// server-side over the full tracked set, collision fallback included), so
-// the dashboard never derives keys itself.
+// grom-54 (display refresh grom-81): canonical issue references (KEY-TT-N,
+// e.g. GROM-GR-81). Client mirror of lib/repo-keys.mjs — the overview carries
+// `key` per repo (built server-side over the full tracked set, collision
+// fallback included), so the dashboard never derives keys itself.
 export function repoKeyOf(repo) {
 	if (!repo || !S.overview?.repos) return null;
 	const r = S.overview.repos.find((x) => x.repo === repo);
@@ -897,10 +897,10 @@ export function keyedBugRef(bugId, repo) {
 	const key = repoKeyOf(repo);
 	if (!key) return null;
 	let tag = null;
-	if (/^gh-/i.test(s)) tag = 'gh';
-	else if (/^gl-/i.test(s)) tag = 'gl';
-	else if (/^forgejo-/i.test(s)) tag = 'fj';
-	else if (/^grom-/i.test(s)) tag = 'g';
+	if (/^gh-/i.test(s)) tag = 'GH';
+	else if (/^gl-/i.test(s)) tag = 'GL';
+	else if (/^forgejo-/i.test(s)) tag = 'FJ';
+	else if (/^grom-/i.test(s)) tag = 'GR';
 	if (!tag) return null;
 	return `${key}-${tag}-${s.slice(s.indexOf('-') + 1)}`;
 }
