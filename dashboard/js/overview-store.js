@@ -587,8 +587,10 @@ export async function load(opts = {}) {
 			if (cached && cached.queue) {
 				S.overview = cached;
 				S.lastGeneratedAt = cached.generatedAt;
-				S.lastRefreshAt = Date.now();
-				S.refreshFailed = false;
+				// start the sweep here, not just on live loads — otherwise
+				// the ring steps on 1s JS ticks until the live fetch lands,
+				// then visibly snaps back to 0 when the sweep finally starts.
+				resetRefreshClock();
 				validateGlobalRepo();
 				// don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
 				if (

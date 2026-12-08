@@ -155,6 +155,16 @@
 .btn--countdown.is-ticking::after {
 	animation: refresh-sweep 60s linear forwards;
 }
+/* fallback smoothing: when the compositor sweep isn't running (failed or
+   stale refresh, or no @property support for the animation), the 1s JS
+   ticks would visibly step — interpolate them instead. registered
+   @property makes the custom property transitionable; without
+   registration this is ignored and ticks step as before. */
+@media (prefers-reduced-motion: no-preference) {
+	.btn--countdown {
+		transition: --refresh-p 1s linear;
+	}
+}
 .btn--countdown::after {
 	content: '';
 	position: absolute;

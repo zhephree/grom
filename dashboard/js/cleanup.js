@@ -1,12 +1,19 @@
 // cleanup.js — Cleanup pane (grom-94): worktrees + agent sessions.
 import { S } from './state.js';
 import { esc } from './utils.js';
+import { attachDragSelect } from './drag-select.js';
 
 let _pollTimer = null;
 let _abort = null;
 let _loading = false;
 const _selectedSessions = new Set();
 const _selectedWorktrees = new Set();
+// drag-select enhancers + anchors (module scope: every settle re-renders
+// and creates a fresh enhancer, same pattern as the queue/PR lists)
+let _wtDrag = null;
+let _sesDrag = null;
+let _wtAnchorKey = null;
+let _sesAnchorKey = null;
 // in-flight bulk op: { cancelled, ctrl, refreshId }. the card's Refresh
 // button doubles as Cancel while set — see armBulk/disarmBulk.
 let _bulk = null;
@@ -17,7 +24,7 @@ const _failures = { worktrees: [], sessions: [] };
 export function cfgCleanupHtml() {
 	return `<div class="config-section-head"><h2>Cleanup</h2><div class="meta config__cleanup-lede">Leftover worktrees and agent sessions. grom auto-cleans after close and autofix — this is the manual override when something sticks around. Same job as <span class="mono">grom clean</span> in the terminal.</div></div>
 <div id="cleanup-toast" class="meta config__cleanup-toast" aria-live="polite"></div>
-<div class="config-card"><div class="repo__section--spaced"><h4>Worktrees</h4><div class="meta config__cleanup-sub">Only checkouts whose PR is merged or closed. Delete all also clears finished job folders. Anything with uncommitted changes is never deletable here.</div></div>
+<div class="config-card"><div class="repo__section--spaced"><h4>Worktrees</h4><div class="meta config__cleanup-sub">Safe when the PR is merged or closed, or the run finished with nothing to promote. Delete all also clears finished job folders. Anything with uncommitted changes is never deletable here.</div></div>
 <div class="repo__section--spaced"><button class="btn btn--slim" id="cleanup-refresh" type="button">Refresh worktrees</button> <button class="btn btn--slim btn--danger-secondary" id="cleanup-worktrees-selected" type="button" disabled>Delete selected</button> <button class="btn btn--slim btn--danger-secondary" id="cleanup-all" type="button">Delete all safe worktrees</button></div>
 <div id="cleanup-worktrees"><div class="meta config__cleanup-loading" role="status">Checking worktrees…</div><div class="config__cleanup-skel"><div class="skel-wrap" aria-hidden="true"><div class="skel-row"><span class="skel-box skel-box--check"></span><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--pill"></span><span class="skel-box skel-box--meta"></span></div><div class="skel-row"><span class="skel-box skel-box--check"></span><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--pill"></span><span class="skel-box skel-box--meta"></span></div><div class="skel-row"><span class="skel-box skel-box--check"></span><span class="skel-box skel-box--title"></span><span class="skel-box skel-box--pill"></span><span class="skel-box skel-box--meta"></span></div></div></div></div><div id="cleanup-worktrees-failures"></div></div>
 <div class="config-card"><div class="repo__section--spaced"><h4>Agent sessions</h4><div class="meta config__cleanup-sub">Chat transcripts grom started, across every agent. Finished runs delete their own — leftovers wait here. Select rows to delete in bulk.</div></div>
@@ -128,6 +135,10 @@ function timeAgo(ts) {
 }
 
 function renderWorktrees(box, worktrees) {
+	if (_wtDrag) {
+		_wtDrag.destroy();
+		_wtDrag = null;
+	}
 	if (!worktrees.length) {
 		box.innerHTML =
 			'<div class="meta">No worktrees found. Autofix and PR checkouts create worktrees here — nothing to clean right now.</div>';
@@ -155,11 +166,43 @@ function renderWorktrees(box, worktrees) {
 				const checked = _selectedWorktrees.has(w.wpath)
 					? 'checked'
 					: '';
-				return `<tr><td class="config__table-cell"><input type="checkbox" data-worktree-check="${esc(w.wpath || '')}" ${checked} ${safe ? '' : 'disabled'} aria-label="Select ${esc(w.wpath || '')}"></td><td class="config__table-cell" data-label="Worktree"><span class="mono config__cleanup-path">${esc(w.wpath || '')}</span></td><td class="config__table-cell" data-label="Status">${worktreeStatus(w)}</td><td class="config__table-cell" data-label="Reason"><span class="config__cleanup-detail">${esc(w.reason || w.decision || '')}</span></td><td class="config__table-cell"><button class="btn btn--slim btn--danger-secondary" type="button" data-cleanup-wpath="${esc(w.wpath || '')}" data-cleanup-bug="${esc(w.bugId || '')}" ${safe ? '' : 'disabled'}>Delete</button></td></tr>`;
+				return `<tr class="config__table-row"><td class="config__table-cell"><label class="bulk-check-hit"><input type="checkbox" data-worktree-check="${esc(w.wpath || '')}" ${checked} ${safe ? '' : 'disabled'} aria-label="Select ${esc(w.wpath || '')}"></label></td><td class="config__table-cell" data-label="Worktree"><span class="mono config__cleanup-path">${esc(w.wpath || '')}</span></td><td class="config__table-cell" data-label="Status">${worktreeStatus(w)}</td><td class="config__table-cell" data-label="Reason"><span class="config__cleanup-detail">${esc(w.reason || w.decision || '')}</span></td><td class="config__table-cell"><button class="btn btn--slim btn--danger-secondary" type="button" data-cleanup-wpath="${esc(w.wpath || '')}" data-cleanup-bug="${esc(w.bugId || '')}" ${safe ? '' : 'disabled'}>Delete</button></td></tr>`;
 			})
 			.join('') +
 		'</tbody></table></div>';
 	updateWorktreesButton();
+	// press-and-drag range selection over the checkbox column (queue/PR
+	// parity) — disabled rows are untouchable: boxOf/cellOf return null
+	// for them so drags can't start there and ranges skip them.
+	_wtDrag = attachDragSelect(box, {
+		rows: () => [...box.querySelectorAll('tbody tr')],
+		boxOf: (row) => {
+			const b = row.querySelector('[data-worktree-check]');
+			return b && !b.disabled ? b : null;
+		},
+		cellOf: (row) => {
+			const b = row.querySelector('[data-worktree-check]');
+			return b && !b.disabled
+				? row.querySelector('.bulk-check-hit')
+				: null;
+		},
+		headerBox: document.getElementById('cleanup-worktrees-toggle'),
+		aboveEl: box.querySelector('thead'),
+		keyOf: (row) =>
+			row.querySelector('[data-worktree-check]')?.dataset.worktreeCheck ||
+			'',
+		getAnchor: () => _wtAnchorKey,
+		setAnchor: (key) => {
+			_wtAnchorKey = key;
+		},
+		onToggle: (key, checked) => {
+			if (checked) _selectedWorktrees.add(key);
+			else _selectedWorktrees.delete(key);
+		},
+		onSettle: updateWorktreesButton,
+		onSync: updateWorktreesButton,
+		noun: 'worktree',
+	});
 }
 
 function updateWorktreesButton() {
@@ -175,6 +218,10 @@ function updateWorktreesButton() {
 }
 
 function renderSessions(box, sessions, notes) {
+	if (_sesDrag) {
+		_sesDrag.destroy();
+		_sesDrag = null;
+	}
 	const noteHtml =
 		notes && notes.length
 			? `<div class="meta config__cleanup-note" role="status">${notes.map((t) => esc(t)).join(' · ')}</div>`
@@ -209,7 +256,7 @@ function renderSessions(box, sessions, notes) {
 			.map((s) => {
 				const k = sessionKey(s);
 				const checked = _selectedSessions.has(k) ? 'checked' : '';
-				return `<tr><td class="config__table-cell"><input type="checkbox" data-session-check="${esc(k)}" ${checked} aria-label="Select ${esc(s.title || s.id)}"></td><td class="config__table-cell" data-label="Agent"><span class="pill pill--muted">${esc(s.agent || '?')}</span></td><td class="config__table-cell" data-label="Title"><span class="config__cleanup-title">${esc(s.title || 'untitled')}</span></td><td class="config__table-cell" data-label="Session"><span class="mono config__cleanup-path">${esc(s.id)}</span></td><td class="config__table-cell" data-label="Updated"><span class="config__cleanup-updated" title="${esc(s.updated ? new Date(Number(s.updated)).toLocaleString() : '')}">${esc(timeAgo(s.updated))}</span></td><td class="config__table-cell"><button class="btn btn--slim btn--danger-secondary" type="button" data-cleanup-session="${esc(k)}" aria-label="Delete ${esc(s.title || s.id)}">Delete</button></td></tr>`;
+				return `<tr class="config__table-row"><td class="config__table-cell"><label class="bulk-check-hit"><input type="checkbox" data-session-check="${esc(k)}" ${checked} aria-label="Select ${esc(s.title || s.id)}"></label></td><td class="config__table-cell" data-label="Agent"><span class="pill pill--muted">${esc(s.agent || '?')}</span></td><td class="config__table-cell" data-label="Title"><span class="config__cleanup-title">${esc(s.title || 'untitled')}</span></td><td class="config__table-cell" data-label="Session"><span class="mono config__cleanup-path">${esc(s.id)}</span></td><td class="config__table-cell" data-label="Updated"><span class="config__cleanup-updated" title="${esc(s.updated ? new Date(Number(s.updated)).toLocaleString() : '')}">${esc(timeAgo(s.updated))}</span></td><td class="config__table-cell"><button class="btn btn--slim btn--danger-secondary" type="button" data-cleanup-session="${esc(k)}" aria-label="Delete ${esc(s.title || s.id)}">Delete</button></td></tr>`;
 			})
 			.join('') +
 		'</tbody></table></div>' +
@@ -218,6 +265,33 @@ function renderSessions(box, sessions, notes) {
 			: '');
 	updateSelectedButton();
 	updateSessionsCount();
+	_sesDrag = attachDragSelect(box, {
+		rows: () => [...box.querySelectorAll('tbody tr')],
+		boxOf: (row) => row.querySelector('[data-session-check]'),
+		cellOf: (row) => row.querySelector('.bulk-check-hit'),
+		headerBox: document.getElementById('cleanup-sessions-toggle'),
+		aboveEl: box.querySelector('thead'),
+		keyOf: (row) =>
+			row.querySelector('[data-session-check]')?.dataset.sessionCheck ||
+			'',
+		getAnchor: () => _sesAnchorKey,
+		setAnchor: (key) => {
+			_sesAnchorKey = key;
+		},
+		onToggle: (key, checked) => {
+			if (checked) _selectedSessions.add(key);
+			else _selectedSessions.delete(key);
+		},
+		onSettle: () => {
+			updateSelectedButton();
+			updateSessionsCount();
+		},
+		onSync: () => {
+			updateSelectedButton();
+			updateSessionsCount();
+		},
+		noun: 'session',
+	});
 }
 
 function updateSelectedButton() {
@@ -844,7 +918,7 @@ export function wireCleanup() {
 				const j = await r.json();
 				toast(
 					j.removed
-						? 'Worktree removed'
+						? `Worktree removed${j.reason ? ` — ${j.reason}` : ''}`
 						: `Kept: ${j.reason || j.error || 'unknown'}`,
 				);
 			} catch (err) {
@@ -996,6 +1070,15 @@ export function stopCleanupPoll() {
 			_abort.abort();
 		} catch {}
 		_abort = null;
+	}
+	// drop drag-select bindings too (they own window/document listeners)
+	if (_wtDrag) {
+		_wtDrag.destroy();
+		_wtDrag = null;
+	}
+	if (_sesDrag) {
+		_sesDrag.destroy();
+		_sesDrag = null;
 	}
 	// invalidate any in-flight refresh so a late response can't repaint
 	// after navigation; the owner finally-block skips its _loading reset.

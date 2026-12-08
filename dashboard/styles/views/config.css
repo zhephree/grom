@@ -2154,6 +2154,57 @@ tr[data-scan-cat-row].is-off {
 .config__cleanup-skel .skel-row {
 	padding: 9px 12px;
 }
+/* drag-select runs (queue/PR parity): tint plus rounded run ends on the
+   cleanup tables. these tables carry no separators or stripes, so the run
+   is tint plus corner rounding only — no card surgery needed. separate +
+   zero spacing renders identically to the collapsed model here because
+   cells draw no interior borders; it only unlocks td radius. */
+.ds-host .config__table {
+	border-collapse: separate;
+	border-spacing: 0;
+}
+.ds-host .config__table-row.is-selected > td {
+	background: var(--blue-50);
+}
+:root[data-theme='dark'] .ds-host .config__table-row.is-selected > td {
+	background: var(--selected-dark-background);
+}
+.ds-host tbody tr[data-select-edge~='top'] > :first-child {
+	border-top-left-radius: var(--radius-control);
+}
+.ds-host tbody tr[data-select-edge~='top'] > :last-child {
+	border-top-right-radius: var(--radius-control);
+}
+.ds-host tbody tr[data-select-edge~='bottom'] > :first-child {
+	border-bottom-left-radius: var(--radius-control);
+}
+.ds-host tbody tr[data-select-edge~='bottom'] > :last-child {
+	border-bottom-right-radius: var(--radius-control);
+}
+/* the thead above the list rounds its bottom edge to meet a run that
+   touches the top row */
+.ds-host thead[data-adjacent~='above'] > tr > :first-child {
+	border-bottom-left-radius: var(--radius-control);
+}
+.ds-host thead[data-adjacent~='above'] > tr > :last-child {
+	border-bottom-right-radius: var(--radius-control);
+}
+@media (prefers-reduced-motion: no-preference) {
+	:where(.ds-host) .config__table-row {
+		transition: border-radius 150ms cubic-bezier(0.23, 1, 0.32, 1);
+	}
+}
+/* 44px hit, native visual: label padding adds 12px each side, negative
+   margin pulls layout back so rows stay dense (queue parity) */
+.config__table-row .bulk-check-hit {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 12px;
+	margin: -12px;
+	flex-shrink: 0;
+	cursor: pointer;
+}
 /* error blocks carry their own retry (same pattern as shell-log) — the
    button wraps below the message on narrow cards instead of clipping */
 .config__load-error--with-retry {
