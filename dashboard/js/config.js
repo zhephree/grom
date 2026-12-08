@@ -403,18 +403,18 @@ export async function renderConfig() {
 export function renderConfigRail() {
 	const rail = document.getElementById('configRail');
 	if (!rail || !S.configData) return;
-	const railItem = (id, label) =>
-		`<div class="config-rail-item ${S.configSection === id && !S.configRepo ? 'active' : ''}" data-config-section="${id}" role="tab" aria-selected="${S.configSection === id && !S.configRepo}" tabindex="0">${label}</div>`;
+	const railItem = (id, name, label) =>
+		`<div class="config-rail-item ${S.configSection === id && !S.configRepo ? 'active' : ''}" data-config-section="${id}" role="tab" aria-selected="${S.configSection === id && !S.configRepo}" tabindex="0">${icon(name, { size: 16 })}${label}</div>`;
 	let h = `<div class="config-rail-group">Source</div>`;
-	h += railItem('discovery', 'Discovery');
+	h += railItem('discovery', 'compass', 'Discovery');
 	h += `<div class="config-rail-group">Intelligence</div>`;
-	h += railItem('automation', 'Automation');
-	h += railItem('scanning', 'Scanning');
+	h += railItem('automation', 'bolt', 'Automation');
+	h += railItem('scanning', 'scan', 'Scanning');
 	h += `<div class="config-rail-group">Platform</div>`;
-	h += railItem('notifications', 'Notifications');
-	h += railItem('network', 'Network');
+	h += railItem('notifications', 'bell', 'Notifications');
+	h += railItem('network', 'globe', 'Network');
 	h += `<div class="config-rail-group">Display</div>`;
-	h += railItem('appearance', 'Appearance');
+	h += railItem('appearance', 'moon', 'Appearance');
 	h += `<div class="config-rail-group">System</div>`;
 	{
 		const activeTasks = (S.tasksCache || []).filter(
@@ -422,11 +422,11 @@ export function renderConfigRail() {
 		).length;
 		const badge = `<span class="rail-count${activeTasks ? '' : ' is-dim'}">${activeTasks}</span>`;
 		const isTasks = S.view === 'tasks';
-		h += `<div class="config-rail-item ${isTasks ? 'active' : ''}" data-config-tasks role="tab" aria-selected="${isTasks}" tabindex="0">Tasks ${badge}</div>`;
+		h += `<div class="config-rail-item ${isTasks ? 'active' : ''}" data-config-tasks role="tab" aria-selected="${isTasks}" tabindex="0">${icon('stack', { size: 16 })}Tasks ${badge}</div>`;
 		const isShell = S.configSection === 'shell' && S.view !== 'tasks';
-		h += `<div class="config-rail-item ${isShell ? 'active' : ''}" data-config-shell role="tab" aria-selected="${isShell}" tabindex="0">Shell log</div>`;
+		h += `<div class="config-rail-item ${isShell ? 'active' : ''}" data-config-shell role="tab" aria-selected="${isShell}" tabindex="0">${icon('terminal', { size: 16 })}Shell log</div>`;
 		const isCleanup = S.configSection === 'cleanup' && S.view !== 'tasks';
-		h += `<div class="config-rail-item ${isCleanup ? 'active' : ''}" data-config-cleanup role="tab" aria-selected="${isCleanup}" tabindex="0">Cleanup</div>`;
+		h += `<div class="config-rail-item ${isCleanup ? 'active' : ''}" data-config-cleanup role="tab" aria-selected="${isCleanup}" tabindex="0">${icon('trash', { size: 16 })}Cleanup</div>`;
 	}
 	h += `<div class="config-rail-group">Repos</div>`;
 	const counts = {};
@@ -448,16 +448,16 @@ export function renderConfigRail() {
 		.slice(0, 5);
 	for (const repo of top) {
 		const active = S.configSection === 'repos' && S.configRepo === repo;
-		h += `<div class="config-rail-item ${active ? 'active' : ''}" data-config-section="repos" data-config-repo="${esc(repo)}" role="tab" aria-selected="${active}" tabindex="0" title="${esc(repo)}"><span class="config__repo-name config__repo-name--ellipsis">${esc(repo)}</span></div>`;
+		h += `<div class="config-rail-item ${active ? 'active' : ''}" data-config-section="repos" data-config-repo="${esc(repo)}" role="tab" aria-selected="${active}" tabindex="0" title="${esc(repo)}">${icon('folder', { size: 16 })}<span class="config__repo-name config__repo-name--ellipsis">${esc(repo)}</span></div>`;
 	}
 	const total = S.overview
 		? S.overview.repos.length
 		: Object.keys(S.configData.repos || {}).length;
 	const listActive = S.configSection === 'repos' && !S.configRepo;
 	if (total > 5)
-		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">More… →</div>`;
+		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">${icon('folder', { size: 16 })}More… →</div>`;
 	else
-		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">All repos →</div>`;
+		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">${icon('folder', { size: 16 })}All repos →</div>`;
 	rail.innerHTML = h;
 	rail.querySelectorAll('[data-config-section]').forEach((el) => {
 		const go = () =>

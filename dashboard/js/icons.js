@@ -112,6 +112,56 @@ export const ICON_SET = {
 		inner: '<path d="m6 4 4 4-4 4"/>',
 		strokeWidth: 1.8,
 	},
+	// compass (config rail: Discovery — finding local checkouts)
+	compass: {
+		inner: '<circle cx="8" cy="8" r="6"/><path d="M11 5 8.8 8.8 5 11 7.2 7.2z"/>',
+		strokeWidth: 1.6,
+	},
+	// bolt (config rail: Automation — agents, models, autofix)
+	bolt: {
+		inner: '<path d="M10 2 4 9h3.5L6 14l6-7H8.5z"/>',
+		strokeWidth: 1.6,
+	},
+	// scan (config rail: Scanning — viewfinder corners + finding dot)
+	scan: {
+		inner: '<path d="M2.5 6V4.5a2 2 0 0 1 2-2H6M10 2.5h1.5a2 2 0 0 1 2 2V6M13.5 10v1.5a2 2 0 0 1-2 2H10M6 13.5H4.5a2 2 0 0 1-2-2V10"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/>',
+		strokeWidth: 1.6,
+	},
+	// bell (config rail: Notifications)
+	bell: {
+		inner: '<path d="M8 2a4.5 4.5 0 0 1 4.5 4.5c0 2.4.7 3.1 1.2 3.5H2.3c.5-.4 1.2-1.1 1.2-3.5A4.5 4.5 0 0 1 8 2z"/><circle cx="8" cy="12.2" r="1" fill="currentColor" stroke="none"/>',
+		strokeWidth: 1.6,
+	},
+	// globe (config rail: Network — serve host/port)
+	globe: {
+		inner: '<circle cx="8" cy="8" r="6"/><path d="M8 2c1.7 0 3 2.7 3 6s-1.3 6-3 6-3-2.7-3-6 1.3-6 3-6z"/><path d="M2 8h12"/>',
+		strokeWidth: 1.6,
+	},
+	// moon (config rail: Appearance — theme)
+	moon: {
+		inner: '<path d="M13.2 10A5.8 5.8 0 0 1 6 2.8a5.8 5.8 0 1 0 7.2 7.2z"/>',
+		strokeWidth: 1.6,
+	},
+	// stack (config rail: Tasks — job queue layers)
+	stack: {
+		inner: '<path d="M8 2.5 13.8 5.2 8 7.9 2.2 5.2z"/><path d="M2.5 9.5 8 12.5l5.5-3"/>',
+		strokeWidth: 1.6,
+	},
+	// terminal (config rail: Shell log)
+	terminal: {
+		inner: '<rect x="3" y="4" width="10" height="8" rx="1.5"/><path d="M5.5 6.8 7.3 8.6l-1.8 1.8M9 10.4h2"/>',
+		strokeWidth: 1.6,
+	},
+	// trash (config rail: Cleanup)
+	trash: {
+		inner: '<path d="M2.5 4.5h11M6.5 4.5v-1a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1"/><path d="M4 4.5h8l-.6 7.2a1.6 1.6 0 0 1-1.6 1.5H6.2a1.6 1.6 0 0 1-1.6-1.5z"/>',
+		strokeWidth: 1.6,
+	},
+	// folder (config rail: Repos)
+	folder: {
+		inner: '<path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h2.8L8.3 5.5H12A1.5 1.5 0 0 1 13.5 7v4.5a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z"/>',
+		strokeWidth: 1.6,
+	},
 };
 
 const DEFAULT_VIEWBOX = '0 0 16 16';

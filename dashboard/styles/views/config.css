@@ -42,6 +42,9 @@
 .config-rail-item:hover {
 	background: var(--surface-raised-background);
 }
+.config-rail-item .icon {
+	flex: none;
+}
 .config-rail-item.active {
 	background: var(--black);
 	color: var(--white);
