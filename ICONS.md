@@ -3,8 +3,9 @@
 ## Origin
 
 Classic outline set, measured from the project's own `dashboard/js/icons.js`
-(19 icons) plus 4 inline SVGs in `dashboard/index.html`. No icon library is
-used anywhere. Weight and corners follow the UI: 13px semibold button labels
+(32 icons: the original 19 plus `clock`, `half`, and the 10-icon config-rail
+pass in grom-95) plus 4 inline SVGs in `dashboard/index.html`. No icon library
+is used anywhere. Weight and corners follow the UI: 13px semibold button labels
 want ~1.6-unit lines; pill-radius controls want fully round caps/joins. The
 refresh button previously used a `↻` text glyph; it now uses the set's
 `refresh` entry. The gear was the only 24-grid outlier and was rebuilt on the
@@ -91,8 +92,21 @@ relatively heavier as size drops, which is intended.
 - Native-select chevrons are hardcoded data-URI SVGs in `layout.css`
   (12-grid, fixed gray + white dark variant). Left alone: form-control
   affordance with explicit theming, not part of the icon language.
+- Config rail (grom-95) drew 10 fresh icons instead of reusing `search` /
+  `clock` / `half` / `sparkles`: those already mean palette, merging-wait,
+  draft, and Generate — one icon with two meanings reads as a bug. Rail set:
+  `compass` Discovery, `bolt` Automation, `scan` Scanning, `bell`
+  Notifications, `globe` Network, `moon` Appearance, `stack` Tasks,
+  `terminal` Shell log, `trash` Cleanup, `folder` Repos. Rail icons render at
+  16px beside 13px semibold labels; `.config-rail-item` already had an 8px
+  gap waiting for them, plus `flex:none` so long repo names ellipsis instead
+  of squeezing the icon. Departures: `bolt` is only ~8 units wide (bolts are
+  narrow; its 12-unit height fills the live area instead); `moon` and
+  `folder` are single-element; `bell` clapper sits 1.2 units under the body
+  so the pixels don't bridge at 16px.
 
 ## Neighbors
 
 Render newcomers beside: `check` + `clock` (stroke reference at both
-weights), and `refresh` + `search` for anything joining the topbar.
+weights), and `refresh` + `search` for anything joining the topbar. Rail
+newcomers render beside `check` + `search` at 16px on light and `--dark`.
