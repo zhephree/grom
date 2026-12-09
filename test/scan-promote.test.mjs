@@ -122,6 +122,21 @@ describe('buildPromoteBody', () => {
     assert.match(body, /No source snippet available/);
     assert.match(body, /scan:security/);
   });
+
+  it('explains a11y impact + fix even without explicit hints', () => {
+    const body = buildPromoteBody({
+      category: 'a11y',
+      file: 'p.html',
+      line: 3,
+      summary: 'Heading level jumps from h2 to h4 in p.html',
+      evidence: 'p.html:3 h2 → h4 skip',
+      confidence: 'low',
+      severity: 'low',
+    });
+    assert.match(body, /Why this matters/);
+    assert.match(body, /Screen reader/);
+    assert.match(body, /do not skip levels/);
+  });
 });
 
 describe('queue mapping for staged findings', () => {
