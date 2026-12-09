@@ -1109,6 +1109,7 @@ function fillReposListForm(frag) {
 	} else if (!filtered.length) {
 		rows = `<div class="config__repos-no-match">No repos match “${esc(S.configReposSearch)}”.</div>`;
 	} else {
+		rows = `<div class="config__table-wrap"><table class="config__table config__repos-table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Repo</th><th class="config__table-head" scope="col">Path</th><th class="config__table-head" scope="col">Deploy</th><th class="config__table-head" scope="col">Enabled</th><th class="config__table-head" scope="col"><span class="meta">Open</span></th></tr></thead><tbody>`;
 		for (const repo of filtered) {
 			const v = (S.configData.repos || {})[repo] || {};
 			const enabled = v.enabled !== false;
@@ -1117,8 +1118,9 @@ function fillReposListForm(frag) {
 				v.deploy && v.deploy.type && v.deploy.type !== 'none'
 					? `<span class="pr__pill--success">deploy</span>`
 					: `<span class="config__pill--muted">no deploy</span>`;
-			rows += `<div class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><span class="mono config__repo-name">${esc(repo)}</span><span class="mono config__repo-path">${esc(v.path || '')}</span>${dep}<label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label><span class="pr__chevron">›</span></div>`;
+			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span></td><td class="config__table-cell" data-label="Path"><span class="mono config__repo-path">${esc(v.path || '')}</span></td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
 		}
+		rows += '</tbody></table></div>';
 	}
 	frag.querySelector('[data-bind="rows"]').replaceChildren(
 		fragFromHtml(rows),

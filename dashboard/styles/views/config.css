@@ -174,23 +174,18 @@ input.config-input {
 	padding-bottom: var(--space-sm);
 	border-bottom: var(--config-card-header-rule);
 }
+/* repos list rows live in the shared config__table now (aligned columns
+   on desktop, stacked label cards on phones) — this keeps the row
+   affordances: pointer, hover, and the global-focus marker. tr + collapsed
+   borders won't paint a row border, so the marker rides an inset shadow. */
 .config-repo-row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: var(--config-repo-row-padding);
-	border-bottom: 1px solid var(--border-default);
 	cursor: pointer;
-	background: var(--list-background);
 }
-.config-repo-row:last-child {
-	border-bottom: none;
-}
-.config-repo-row:hover {
+.config-repo-row:hover > td {
 	background: var(--surface-hover-background);
 }
-.config-repo-row.focused {
-	border-left: 3px solid var(--black);
+.config-repo-row.focused > td {
+	box-shadow: inset 3px 0 0 var(--black);
 	background: var(--surface-muted-background);
 }
 .config-global-save {
