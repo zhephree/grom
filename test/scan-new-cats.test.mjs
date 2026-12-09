@@ -46,13 +46,15 @@ describe('security detector', () => {
 });
 
 describe('a11y detector', () => {
-	it('flags img without alt', async () => {
+	it('flags img without alt with why + fix guidance', async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-a11y-'));
 		try {
 			fs.writeFileSync(path.join(dir, 'p.html'), '<img src="x.png">');
 			const res = await findA11yCandidates(dir, []);
 			assert.ok(res.length >= 1);
 			assert.equal(res[0].severity, 'medium');
+			assert.ok(res[0].why && res[0].why.includes('Screen reader'), 'a11y finding must explain user impact');
+			assert.ok(res[0].fixHint && res[0].fixHint.includes('alt='), 'a11y finding must suggest a fix');
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
