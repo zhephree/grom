@@ -2196,6 +2196,11 @@ tr[data-scan-cat-row].is-off {
 	:where(.ds-host) .config__table-row {
 		transition: border-radius 150ms cubic-bezier(0.23, 1, 0.32, 1);
 	}
+	/* GROM-98: same freshness flash as the queue/pr rows when the poll
+	   patches a row in place instead of re-rendering the table. */
+	.config__table-row.is-fresh {
+		animation: row-fresh 1.4s ease-out;
+	}
 }
 /* 44px hit, native visual: label padding adds 12px each side, negative
    margin pulls layout back so rows stay dense (queue parity) */

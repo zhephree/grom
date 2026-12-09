@@ -263,6 +263,14 @@
 	flex-direction: column;
 }
 
+/* GROM-98: same freshness flash as the queue/pr/cleanup rows when the
+   tasks poll patches a row in place instead of re-rendering the view. */
+@media (prefers-reduced-motion: no-preference) {
+	.task-list .task-bar__row.is-fresh {
+		animation: row-fresh 1.4s ease-out;
+	}
+}
+
 /* Phase 2 — task subjects wrap instead of clipping on narrow screens. */
 @media (max-width: 640px) {
 	.task-bar {

@@ -1,6 +1,6 @@
 // cleanup.js — Cleanup pane (grom-94): worktrees + agent sessions.
 import { S } from './state.js';
-import { esc } from './utils.js';
+import { esc, flashFresh } from './utils.js';
 import { attachDragSelect } from './drag-select.js';
 
 let _pollTimer = null;
@@ -80,14 +80,18 @@ function confirmCleanup({ title, body, confirmLabel }) {
 	});
 }
 
-async function fetchClean() {
+async function fetchClean(live) {
 	if (_abort) {
 		try {
 			_abort.abort();
 		} catch {}
 	}
 	_abort = new AbortController();
-	const r = await fetch('/api/clean', { signal: _abort.signal });
+	// GROM-98: manual refreshes bypass the server plan cache (?live=1);
+	// the 15s poll rides the cache so it never triggers a 25s recompute.
+	const r = await fetch('/api/clean' + (live ? '?live=1' : ''), {
+		signal: _abort.signal,
+	});
 	if (!r.ok) throw new Error(`clean plan failed (HTTP ${r.status})`);
 	return r.json();
 }
@@ -283,6 +287,187 @@ function renderSessions(box, sessions, notes) {
 	});
 }
 
+// focus on a dead (disabled) control must not freeze the panel — the
+// just-clicked Delete stays focused while disabled, and skipping on it
+// would mean the list never updates after a delete. enabled controls
+// still skip the tick (same as the queue patch guard).
+function boxHasLiveFocus(box) {
+	try {
+		const ae = document.activeElement;
+		return (
+			!!ae &&
+			box.contains(ae) &&
+			!(ae instanceof HTMLElement && ae.disabled)
+		);
+	} catch {
+		return false;
+	}
+}
+
+// GROM-98: patch cleanup rows in place on auto-refresh (queue parity with
+// patchQueueRows). Contract per table: 'patched' when the screen fully
+// matches live data, 'full' on any membership/order/structure change (the
+// caller falls back to the full render), 'skip' when patching now would
+// be wrong (modal open, focus inside) — the tick is dropped, the next
+// one retries. Never touches user checkbox state, except unchecking a
+// worktree the plan just marked unselectable (same prune the full
+// render does).
+function patchWorktrees(box, worktrees) {
+	try {
+		const tbody = box.querySelector('tbody');
+		if (!tbody) return 'full';
+		if (document.getElementById('modal')?.classList.contains('open'))
+			return 'skip';
+		if (boxHasLiveFocus(box)) return 'skip';
+		const rows = [...tbody.querySelectorAll('tr')];
+		if (rows.length !== worktrees.length) return 'full';
+		for (let i = 0; i < rows.length; i++) {
+			const key =
+				rows[i]
+					.querySelector('[data-worktree-check]')
+					?.getAttribute('data-worktree-check') ?? '';
+			if (key !== (worktrees[i].wpath || '')) return 'full';
+		}
+		const live = new Set(
+			worktrees
+				.filter((w) => w.decision === 'remove')
+				.map((w) => w.wpath),
+		);
+		for (const k of [..._selectedWorktrees]) {
+			if (!live.has(k)) _selectedWorktrees.delete(k);
+		}
+		for (let i = 0; i < rows.length; i++) {
+			const w = worktrees[i];
+			const row = rows[i];
+			if (!row.cells || row.cells.length < 5) return 'full';
+			const safe = w.decision === 'remove';
+			let changed = false;
+			const check = row.querySelector('[data-worktree-check]');
+			if (!check) return 'full';
+			if (check.disabled === safe) {
+				check.disabled = !safe;
+				if (!safe) {
+					if (check.checked) check.checked = false;
+					_selectedWorktrees.delete(w.wpath);
+				}
+				changed = true;
+			}
+			const wantStatus = worktreeStatus(w);
+			if (row.cells[2].innerHTML !== wantStatus) {
+				row.cells[2].innerHTML = wantStatus;
+				changed = true;
+			}
+			const wantReason = `<span class="config__cleanup-detail">${esc(w.reason || w.decision || '')}</span>`;
+			if (row.cells[3].innerHTML !== wantReason) {
+				row.cells[3].innerHTML = wantReason;
+				changed = true;
+			}
+			const btn = row.querySelector('[data-cleanup-wpath]');
+			if (!btn) return 'full';
+			if (btn.disabled === safe) {
+				btn.disabled = !safe;
+				changed = true;
+			}
+			const wantBug = w.bugId || '';
+			if ((btn.getAttribute('data-cleanup-bug') ?? '') !== wantBug) {
+				btn.setAttribute('data-cleanup-bug', wantBug);
+				changed = true;
+			}
+			if (changed) flashFresh(row);
+		}
+		const removable = worktrees.filter((w) => w.decision === 'remove');
+		const toggle = document.getElementById('cleanup-worktrees-toggle');
+		if (toggle)
+			toggle.checked =
+				removable.length > 0 &&
+				removable.every((w) => _selectedWorktrees.has(w.wpath));
+		updateWorktreesButton();
+		return 'patched';
+	} catch {
+		return 'full';
+	}
+}
+
+function patchSessions(box, sessions, notes) {
+	try {
+		const tbody = box.querySelector('tbody');
+		if (!tbody) return 'full';
+		if (document.getElementById('modal')?.classList.contains('open'))
+			return 'skip';
+		if (boxHasLiveFocus(box)) return 'skip';
+		const shown = sessions.slice(0, 100);
+		const rows = [...tbody.querySelectorAll('tr')];
+		if (rows.length !== shown.length) return 'full';
+		for (let i = 0; i < rows.length; i++) {
+			const key =
+				rows[i]
+					.querySelector('[data-session-check]')
+					?.getAttribute('data-session-check') ?? '';
+			if (key !== sessionKey(shown[i])) return 'full';
+		}
+		const wantNote =
+			notes && notes.length ? notes.map((t) => esc(t)).join(' · ') : '';
+		const noteEl = box.querySelector(
+			':scope > .config__cleanup-note[role="status"]',
+		);
+		if (wantNote) {
+			if (!noteEl || noteEl.innerHTML !== wantNote) return 'full';
+		} else if (noteEl) {
+			return 'full';
+		}
+		const total = sessions.length;
+		const wantOverflow =
+			total > shown.length
+				? `Showing ${shown.length} of ${total}, grouped by agent — delete in batches to clear the rest.`
+				: '';
+		const overflowEl = box.querySelector(
+			':scope > .config__cleanup-note:not([role])',
+		);
+		if (wantOverflow) {
+			if (!overflowEl || overflowEl.textContent !== wantOverflow)
+				return 'full';
+		} else if (overflowEl) {
+			return 'full';
+		}
+		for (let i = 0; i < rows.length; i++) {
+			const s = shown[i];
+			const row = rows[i];
+			if (!row.cells || row.cells.length < 6) return 'full';
+			let changed = false;
+			const wantAgent = `<span class="pill pill--muted">${esc(s.agent || '?')}</span>`;
+			if (row.cells[1].innerHTML !== wantAgent) {
+				row.cells[1].innerHTML = wantAgent;
+				changed = true;
+			}
+			const wantTitle = `<span class="config__cleanup-title">${esc(s.title || 'untitled')}</span>`;
+			if (row.cells[2].innerHTML !== wantTitle) {
+				row.cells[2].innerHTML = wantTitle;
+				changed = true;
+			}
+			// updated-ago ticks on its own — keep it truthful but silent,
+			// or every row would glow once a minute (queue never flashes age).
+			const upd = row.cells[4].querySelector('.config__cleanup-updated');
+			if (upd) {
+				const wantAgo = timeAgo(s.updated);
+				const wantTitleAttr = s.updated
+					? new Date(Number(s.updated)).toLocaleString()
+					: '';
+				try {
+					if (upd.textContent !== wantAgo) upd.textContent = wantAgo;
+					if (upd.getAttribute('title') !== wantTitleAttr)
+						upd.setAttribute('title', wantTitleAttr);
+				} catch {}
+			}
+			if (changed) flashFresh(row);
+		}
+		updateSelectedButton();
+		updateSessionsCount();
+		return 'patched';
+	} catch {
+		return 'full';
+	}
+}
+
 function updateSelectedButton() {
 	const btn = document.getElementById('cleanup-sessions-selected');
 	if (!btn) return;
@@ -423,9 +608,12 @@ export async function refreshCleanup(force) {
 	const focus = captureRowFocus();
 	try {
 		try {
-			const j = await fetchClean();
+			const j = await fetchClean(force);
 			if (my !== _gen) return;
-			if (wtBox) renderWorktrees(wtBox, j.worktrees || []);
+			// GROM-98: patch rows in place when the membership matches
+			// (queue parity) — full render only when rows come or go.
+			if (wtBox && patchWorktrees(wtBox, j.worktrees || []) === 'full')
+				renderWorktrees(wtBox, j.worktrees || []);
 		} catch (e) {
 			if (my !== _gen) return;
 			if (wtBox && e && e.name !== 'AbortError')
@@ -437,7 +625,8 @@ export async function refreshCleanup(force) {
 			const j = await r.json();
 			if (my !== _gen) return;
 			const sessions = (j.sessions || []).filter((s) => s.grom);
-			if (sesBox) renderSessions(sesBox, sessions, j.notes);
+			if (sesBox && patchSessions(sesBox, sessions, j.notes) === 'full')
+				renderSessions(sesBox, sessions, j.notes);
 		} catch (e) {
 			if (my !== _gen) return;
 			if (sesBox && e && e.name !== 'AbortError')

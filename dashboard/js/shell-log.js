@@ -6,6 +6,7 @@ import { icon } from './icons.js';
 let _pollTimer = null;
 let _debounceTimer = null;
 let _prevTopKey = null;
+let _prevSig = null;
 let _abort = null;
 let _paused = false;
 
@@ -224,15 +225,51 @@ export async function refreshShellLog() {
 			return;
 		}
 		const newTopKey = entries[0] ? topKey(entries[0]) : null;
-		const isNewTop = newTopKey && _prevTopKey && newTopKey !== _prevTopKey;
-		_prevTopKey = newTopKey;
-		box.innerHTML = entries
-			.slice(0, 500)
-			.map((e, i) => rowHtml(e, isNewTop && i === 0))
-			.join('');
-		// preserve scroll if same filter set didn't change top
-		if (!isNewTop && prevScroll) box.scrollTop = prevScroll;
-		if (focusKey) {
+		// GROM-98: sprinkle, don't repaint. Same filters + same list → leave
+		// the DOM (and any text selection) alone. Same filters + fresh
+		// entries → prepend them and hold the reading position. Anything
+		// structural (filter change, first paint, error/empty box, tail
+		// prune) → full rebuild.
+		const sig = JSON.stringify([failedOnly, q, repo, cmd]);
+		const sliced = entries.slice(0, 500);
+		const hasRows = !!box.querySelector(':scope > .shell-row');
+		let rebuilt = false;
+		if (sig !== _prevSig || !_prevTopKey || !hasRows) {
+			_prevSig = sig;
+			_prevTopKey = newTopKey;
+			box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
+			rebuilt = true;
+		} else if (newTopKey !== _prevTopKey) {
+			const idx = sliced.findIndex((e) => topKey(e) === _prevTopKey);
+			if (idx < 0) {
+				_prevTopKey = newTopKey;
+				box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
+				rebuilt = true;
+			} else {
+				const fresh = sliced.slice(0, idx);
+				_prevTopKey = newTopKey;
+				if (fresh.length) {
+					const oldHeight = box.scrollHeight;
+					box.insertAdjacentHTML(
+						'afterbegin',
+						fresh.map((e, i) => rowHtml(e, i === 0)).join(''),
+					);
+					while (box.children.length > 500)
+						box.lastElementChild?.remove();
+					if (prevScroll > 0) {
+						try {
+							box.scrollTop =
+								prevScroll + (box.scrollHeight - oldHeight);
+						} catch {}
+					}
+				}
+			}
+		} else if (sliced.length !== box.children.length) {
+			_prevTopKey = newTopKey;
+			box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
+			rebuilt = true;
+		}
+		if (rebuilt && focusKey) {
 			try {
 				let target = null;
 				if (focusKey.type === 'copy') {
