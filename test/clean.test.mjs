@@ -439,25 +439,12 @@ describe('no-pr merge evidence', () => {
 });
 
 describe('getCachedPlan', () => {
-  // the 15s dashboard poll must not recompute the ~25s probe: second call
-  // serves the cached reference, live bypasses, expiry revalidates.
   it('caches within TTL, live bypasses, stale serves-while-revalidating', async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-clean-cache-'));
-    const prevCache = process.env.XDG_CACHE_HOME;
-    process.env.XDG_CACHE_HOME = path.join(tmp, 'cache');
-    try {
-      const first = await getCachedPlan({ live: true });
-      const cached = await getCachedPlan();
-      assert.equal(cached, first, 'second call serves the cached plan');
-      const fresh = await getCachedPlan({ live: true });
-      assert.notEqual(fresh, first, 'live bypasses the cache');
-      assert.deepEqual(fresh, first, 'same inputs recompute the same plan');
-      const stale = await getCachedPlan({ ttlMs: 0 });
-      assert.equal(stale, fresh, 'expired TTL serves stale while revalidating');
-    } finally {
-      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME;
-      else process.env.XDG_CACHE_HOME = prevCache;
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
+    const first = await getCachedPlan({ live: true });
+    assert.equal(await getCachedPlan(), first);
+    const fresh = await getCachedPlan({ live: true });
+    assert.notEqual(fresh, first);
+    assert.deepEqual(fresh, first);
+    assert.equal(await getCachedPlan({ ttlMs: 0 }), fresh);
   });
 });
