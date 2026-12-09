@@ -355,6 +355,51 @@ describe('server static routes', () => {
     assert.ok(!js.includes('cfgNotifyHtml'), 'old notify string builder is gone');
   });
 
+  it('serves config automation template as html', async () => {
+    const v = await get('/views/config/automation.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-automation"'), 'automation template present');
+    for (const id of ['cfg-agent-preset', 'cfg-agent-command', 'cfg-scan-preset', 'cfg-tpl-pr', 'cfg-scan-verifierBatch']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!/<option[^>]*selected/.test(html), 'no preselected options — JS sets them');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: automation values fill via .value — never interpolated.
+  it('config automation binds values via DOM, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/config.js'), 'utf8');
+    assert.ok(js.includes("q('#cfg-agent-command').value"), 'agent command assigned as value');
+    assert.ok(!js.includes('cfgAutomationHtml'), 'old automation string builder is gone');
+  });
+
+  it('serves config scanning template as html', async () => {
+    const v = await get('/views/config/scanning.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-scanning"'), 'scanning template present');
+    for (const id of ['cfg-scan-enabled', 'cfg-scan-interval', 'cfg-scan-maxPRsPerDay', 'cfg-scan-summary']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(html.includes('data-bind="catRows"') && html.includes('data-bind="advRows"'), 'category table slots present');
+    assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  it('serves config scanning template as html', async () => {
+    const v = await get('/views/config/scanning.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-scanning"'), 'scanning template present');
+    for (const id of ['cfg-scan-enabled', 'cfg-scan-interval', 'cfg-scan-maxPRsPerDay', 'cfg-scan-summary']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(html.includes('data-bind="catRows"') && html.includes('data-bind="advRows"'), 'category table slots present');
+    assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
   it('serves config appearance template as html', async () => {
     const v = await get('/views/config/appearance.html');
     assert.equal(v.status, 200);

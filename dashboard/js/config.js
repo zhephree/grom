@@ -806,6 +806,317 @@ function fillNotifyForm(frag) {
 		: notifyType;
 }
 
+function fillAutomationForm(frag) {
+	const q = (sel) => frag.querySelector(sel);
+	const presets = S.agentPresetsCache.presets || {};
+	const dflts = S.configData.defaults || {};
+	const rawAgent = dflts.agent;
+	const curAgent =
+		typeof rawAgent === 'string'
+			? presets[rawAgent]
+				? {
+						command: presets[rawAgent].command,
+						args: [...presets[rawAgent].args],
+						cwd: presets[rawAgent].cwd || '',
+					}
+				: { command: rawAgent, args: ['{prompt}'], cwd: '{worktree}' }
+			: {
+					command: (rawAgent && rawAgent.command) || 'opencode',
+					args:
+						rawAgent && Array.isArray(rawAgent.args)
+							? rawAgent.args
+							: null,
+					cwd:
+						rawAgent && typeof rawAgent.cwd === 'string'
+							? rawAgent.cwd
+							: null,
+				};
+	const matchKey =
+		Object.entries(presets).find(
+			([k, pr]) =>
+				pr.command === curAgent.command &&
+				(!curAgent.args ||
+					JSON.stringify(pr.args) ===
+						JSON.stringify(curAgent.args)) &&
+				(curAgent.cwd == null ||
+					(pr.cwd || '') === (curAgent.cwd || '')),
+		)?.[0] || 'custom';
+	q('#cfg-agent-preset').innerHTML =
+		Object.entries(presets)
+			.map(
+				([k, pr]) =>
+					`<option value="${esc(k)}" ${matchKey === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
+			)
+			.join('') +
+		`<option value="custom" ${matchKey === 'custom' ? 'selected' : ''}>custom…</option>`;
+	q('#cfg-agent-command').value = curAgent.command;
+	q('#cfg-agent-args').value = (curAgent.args || ['{prompt}']).join('\n');
+	q('#cfg-agent-cwd').value = curAgent.cwd || '';
+	q('[data-bind="agentPh"]').replaceChildren(
+		fragFromHtml(
+			(S.agentPresetsCache.placeholders || [])
+				.map(
+					(v) =>
+						`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc((S.agentPresetsCache.help || {})[v] || '')}</span>`,
+				)
+				.join(''),
+		),
+	);
+	const scan = S.configData.scan || {
+		agent: 'opencode',
+		model: null,
+		verifierModel: null,
+		verifierBatch: true,
+		verifierEndpoint: null,
+		verifierApiKeyEnv: null,
+	};
+	const scanAgentRaw = scan.agent || 'opencode';
+	const scanAgentStr =
+		typeof scanAgentRaw === 'string'
+			? scanAgentRaw
+			: scanAgentRaw.command || 'opencode';
+	const isScanPreset = !!presets[scanAgentStr];
+	q('#cfg-scan-preset').innerHTML =
+		Object.entries(presets)
+			.map(
+				([k, pr]) =>
+					`<option value="${esc(k)}" ${scanAgentStr === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
+			)
+			.join('') +
+		`<option value="custom" ${!isScanPreset ? 'selected' : ''}>custom…</option>`;
+	q('#cfg-scan-command').value =
+		typeof scanAgentRaw === 'string'
+			? presets[scanAgentRaw]?.command || scanAgentRaw
+			: scanAgentRaw.command || 'opencode';
+	q('#cfg-scan-args').value =
+		typeof scanAgentRaw === 'string'
+			? (presets[scanAgentRaw]?.args || ['{prompt}']).join('\n')
+			: Array.isArray(scanAgentRaw.args)
+				? scanAgentRaw.args.join('\n')
+				: '{prompt}';
+	const scanHelp =
+		S.agentPresetsCache.scanHelp || S.agentPresetsCache.help || {};
+	q('[data-bind="scanPh"]').replaceChildren(
+		fragFromHtml(
+			(S.agentPresetsCache.placeholders || [])
+				.map(
+					(v) =>
+						`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc(scanHelp[v] || '')}</span>`,
+				)
+				.join(''),
+		),
+	);
+	q('#cfg-defaults-autofixModel').value = dflts.autofixModel || '';
+	q('#cfg-defaults-autofixTimeout').value = dflts.autofixTimeout || '15m';
+	q('#cfg-defaults-prGenerateModel').value = dflts.prGenerateModel || '';
+	q('#cfg-defaults-issueGenerateModel').value =
+		dflts.issueGenerateModel || '';
+	q('#cfg-scan-model').value = scan.model || '';
+	q('#cfg-scan-verifierModel').value = scan.verifierModel || '';
+	q('#cfg-scan-verifierBatch').value =
+		scan.verifierBatch !== false ? 'true' : 'false';
+	q('#cfg-scan-verifierEndpoint').value = scan.verifierEndpoint || '';
+	q('#cfg-scan-verifierApiKeyEnv').value = scan.verifierApiKeyEnv || '';
+	const at = ['agents', 'templates', 'scan'].includes(S.automationTab)
+		? S.automationTab
+		: 'agents';
+	frag.querySelectorAll('[data-automation-tab]').forEach((t) => {
+		const isActive = t.dataset.automationTab === at;
+		t.classList.toggle('active', isActive);
+		t.setAttribute('aria-selected', String(isActive));
+	});
+	frag.querySelectorAll('[data-automation-tabpane]').forEach((p) => {
+		p.classList.toggle('is-hidden', p.dataset.automationTabpane !== at);
+	});
+}
+
+async function buildAutomationNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/automation')) {
+		try {
+			await ensureView('config/automation');
+		} catch (e) {
+			try {
+				console.warn('[config] automation view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Automation view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load automation view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgAutomationRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgAutomationRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-automation');
+	fillAutomationForm(frag);
+	return frag;
+}
+
+function buildScanCategoryRows(scan) {
+	const cats = scan.categories || {};
+	const CAT_DEFAULTS = Object.fromEntries(
+		SCAN_CATEGORIES.map((c) => [c.key, { ...c.defaults }]),
+	);
+	function catRow(k, meta) {
+		const d = CAT_DEFAULTS[k] || {
+			enabled: false,
+			schedule: 'off',
+			action: 'issue',
+		};
+		const v = cats[k] || d;
+		const sched = v.schedule || d.schedule || 'off';
+		const action = v.action || d.action;
+		const minConf = v.minConfidence || d.minConfidence || 'medium';
+		const minSev = v.minSeverity || d.minSeverity || '';
+		const minSevOpts = [
+			['', 'keep all'],
+			...SEVERITY_LEVELS.map((s) => [s, s]),
+		]
+			.map(
+				([val, text]) =>
+					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
+			)
+			.join('');
+		const isOff = sched === 'off';
+		const isBilled = k === 'defects';
+		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
+	}
+	const catRows = SCAN_CATEGORIES.map((c) =>
+		catRow(c.key, { label: c.label, desc: c.desc }),
+	).join('');
+	const extraCats = Object.keys(cats)
+		.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
+		.map((k) => {
+			const v = cats[k];
+			const action = v.action || 'issue';
+			const xsched = v.schedule || 'off';
+			const xoff = xsched === 'off';
+			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>high</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" class="config-input config__table-select"><option value="">keep all</option></select></td></tr>`;
+		})
+		.join('');
+	return catRows + extraCats;
+}
+
+function buildScanAdvRows(scan) {
+	const cats = scan.categories || {};
+	const CAT_DEFAULTS = Object.fromEntries(
+		SCAN_CATEGORIES.map((c) => [c.key, { ...c.defaults }]),
+	);
+	function advRow(k, labelHtml) {
+		const v = cats[k] || {};
+		const minConf =
+			v.minConfidence || CAT_DEFAULTS[k]?.minConfidence || 'medium';
+		const minSev = v.minSeverity || '';
+		const minSevOpts = [
+			['', 'keep all'],
+			...SEVERITY_LEVELS.map((s) => [s, s]),
+		]
+			.map(
+				([val, text]) =>
+					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
+			)
+			.join('');
+		const vModel = v.verifierModel || '';
+		const vBatch = v.verifierBatch !== false;
+		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell" data-label="Verifier model"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" aria-label="${esc(k)} verifier model" class="config-input config__table-input"></td><td class="config__table-cell" data-label="Batch"><select data-scan-cat-vbatch="${esc(k)}" aria-label="${esc(k)} verifier batching" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
+	}
+	return [
+		...SCAN_CATEGORIES.map((c) => [
+			c.key,
+			`<span class="config__category-title">${esc(c.label)}</span><div class="meta config__category-desc">${esc(c.desc)}</div>`,
+		]),
+		...Object.keys(cats)
+			.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
+			.map((k) => [
+				k,
+				`<span class="mono config__table-key">${esc(k)}</span>`,
+			]),
+	]
+		.map(([k, label]) => advRow(k, label))
+		.join('');
+}
+
+function fillScanningForm(frag) {
+	const scan = S.configData.scan || {
+		enabled: false,
+		agent: 'opencode',
+		model: null,
+		maxFindingsPerScan: 5,
+		limits: { maxPRsPerDay: 3, maxPRsPerTick: 2 },
+		daemon: { intervalMinutes: 60, chunkSize: 50 },
+		ignorePatterns: [],
+		categories: {},
+	};
+	const q = (sel) => frag.querySelector(sel);
+	q('#cfg-scan-enabled').checked = !!scan.enabled;
+	q('[data-bind="scanEnabledLabel"]').textContent = scan.enabled
+		? 'Enabled'
+		: 'Disabled';
+	q('#cfg-scan-keepPromoted').checked = !!scan.keepPromoted;
+	q('#cfg-scan-interval').value = String(scan.daemon?.intervalMinutes || 60);
+	q('#cfg-scan-chunk').value = String(scan.daemon?.chunkSize || 50);
+	q('#cfg-scan-max').value = String(scan.maxFindingsPerScan || 5);
+	const limits = scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 };
+	q('#cfg-scan-maxPRsPerDay').value = String(limits.maxPRsPerDay || 3);
+	q('#cfg-scan-maxPRsPerTick').value = String(limits.maxPRsPerTick || 2);
+	q('[data-bind="catRows"]').replaceChildren(
+		fragFromHtml(buildScanCategoryRows(scan)),
+	);
+	q('[data-bind="advRows"]').replaceChildren(
+		fragFromHtml(buildScanAdvRows(scan)),
+	);
+}
+
+async function buildScanningNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/scanning')) {
+		try {
+			await ensureView('config/scanning');
+		} catch (e) {
+			try {
+				console.warn('[config] scanning view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Scanning view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load scanning view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgScanningRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgScanningRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-scanning');
+	fillScanningForm(frag);
+	return frag;
+}
+
 async function buildNotifyNode(pane, section) {
 	const myData = S.configData;
 	if (!isViewReady('config/notify')) {
@@ -1005,9 +1316,8 @@ export async function renderConfigSection() {
 		S.configSection === 'appearance' ||
 		S.configSection === 'notifications' ||
 		S.configSection === 'notify' ||
-		!['automation', 'scanning', 'shell', 'cleanup', 'repos'].includes(
-			S.configSection,
-		)
+		S.configSection === 'scanning' ||
+		!['automation', 'shell', 'cleanup', 'repos'].includes(S.configSection)
 	) {
 		// unknown sections fall back to discovery, same as before
 		bodyNode =
@@ -1018,11 +1328,14 @@ export async function renderConfigSection() {
 					: S.configSection === 'notifications' ||
 						  S.configSection === 'notify'
 						? await buildNotifyNode(pane, S.configSection)
-						: await buildDiscoveryNode(pane, S.configSection);
+						: S.configSection === 'scanning'
+							? await buildScanningNode(pane, S.configSection)
+							: await buildDiscoveryNode(pane, S.configSection);
 		if (!bodyNode) return;
-	} else if (S.configSection === 'automation') body = cfgAutomationHtml();
-	else if (S.configSection === 'scanning') body = cfgScanningHtml();
-	else if (S.configSection === 'shell') body = cfgShellHtml();
+	} else if (S.configSection === 'automation') {
+		bodyNode = await buildAutomationNode(pane, S.configSection);
+		if (!bodyNode) return;
+	} else if (S.configSection === 'shell') body = cfgShellHtml();
 	else if (S.configSection === 'cleanup') body = cfgCleanupHtml();
 	else if (S.configSection === 'repos')
 		body = S.configRepo
@@ -1133,207 +1446,6 @@ export async function renderConfigSection() {
 		}
 	}
 	if (window.scrollY !== prevY) window.scrollTo(0, prevY);
-}
-
-export function cfgAutomationHtml() {
-	const presets = S.agentPresetsCache.presets || {};
-	const dflts = S.configData.defaults || {};
-	const rawAgent = dflts.agent;
-	const curAgent =
-		typeof rawAgent === 'string'
-			? presets[rawAgent]
-				? {
-						command: presets[rawAgent].command,
-						args: [...presets[rawAgent].args],
-						cwd: presets[rawAgent].cwd || '',
-					}
-				: { command: rawAgent, args: ['{prompt}'], cwd: '{worktree}' }
-			: {
-					command: (rawAgent && rawAgent.command) || 'opencode',
-					args:
-						rawAgent && Array.isArray(rawAgent.args)
-							? rawAgent.args
-							: null,
-					cwd:
-						rawAgent && typeof rawAgent.cwd === 'string'
-							? rawAgent.cwd
-							: null,
-				};
-	const matchKey =
-		Object.entries(presets).find(
-			([k, pr]) =>
-				pr.command === curAgent.command &&
-				(!curAgent.args ||
-					JSON.stringify(pr.args) ===
-						JSON.stringify(curAgent.args)) &&
-				(curAgent.cwd == null ||
-					(pr.cwd || '') === (curAgent.cwd || '')),
-		)?.[0] || 'custom';
-	const agentOpts =
-		Object.entries(presets)
-			.map(
-				([k, pr]) =>
-					`<option value="${esc(k)}" ${matchKey === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
-			)
-			.join('') +
-		`<option value="custom" ${matchKey === 'custom' ? 'selected' : ''}>custom…</option>`;
-	const scan = S.configData.scan || {
-		agent: 'opencode',
-		model: null,
-		verifierModel: null,
-		verifierBatch: true,
-		verifierEndpoint: null,
-		verifierApiKeyEnv: null,
-	};
-	const scanAgentRaw = scan.agent || 'opencode';
-	const scanAgentStr =
-		typeof scanAgentRaw === 'string'
-			? scanAgentRaw
-			: scanAgentRaw.command || 'opencode';
-	const isScanPreset = !!presets[scanAgentStr];
-	const scanPresetOpts =
-		Object.entries(presets)
-			.map(
-				([k, pr]) =>
-					`<option value="${esc(k)}" ${scanAgentStr === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
-			)
-			.join('') +
-		`<option value="custom" ${!isScanPreset ? 'selected' : ''}>custom…</option>`;
-	const scanAgentCmd =
-		typeof scanAgentRaw === 'string'
-			? presets[scanAgentRaw]?.command || scanAgentRaw
-			: scanAgentRaw.command || 'opencode';
-	const scanAgentArgs =
-		typeof scanAgentRaw === 'string'
-			? (presets[scanAgentRaw]?.args || ['{prompt}']).join('\n')
-			: Array.isArray(scanAgentRaw.args)
-				? scanAgentRaw.args.join('\n')
-				: '{prompt}';
-	const ph = (S.agentPresetsCache.placeholders || [])
-		.map(
-			(v) =>
-				`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc((S.agentPresetsCache.help || {})[v] || '')}</span>`,
-		)
-		.join('');
-	const scanHelp =
-		S.agentPresetsCache.scanHelp || S.agentPresetsCache.help || {};
-	const scanPh = (S.agentPresetsCache.placeholders || [])
-		.map(
-			(v) =>
-				`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc(scanHelp[v] || '')}</span>`,
-		)
-		.join('');
-	const dAutofixModel = dflts.autofixModel || '';
-	const dPrGenerateModel = dflts.prGenerateModel || '';
-	const dIssueGenerateModel = dflts.issueGenerateModel || '';
-	const dAutofixTimeout = dflts.autofixTimeout || '15m';
-	const at = ['agents', 'templates', 'scan'].includes(S.automationTab)
-		? S.automationTab
-		: 'agents';
-	const autoTab = (k, label) =>
-		`<div class="config-tab${at === k ? ' active' : ''}" data-automation-tab="${k}" role="tab" aria-selected="${at === k}" tabindex="0">${label}</div>`;
-	return `<div class="config-section-head"><h2>◈ Automation</h2></div>
-  <div class="config-tabs" role="tablist" aria-label="Automation">${autoTab('agents', 'Agents')}${autoTab('templates', 'Templates')}${autoTab('scan', 'Scan &amp; verify')}</div><div data-automation-tabpane="agents"${at === 'agents' ? '' : ' class="is-hidden"'}><div class="config__automation-stack"><div class="config-card config-card--divided"><h4>Autofix agent</h4><div class="meta config__card-sub">What runs when you press Autofix.</div><div>${cfgLabel('Agent preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('Agent command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="repo__section--spaced">${cfgLabel('Arguments (one per line)')}<textarea id="cfg-agent-args" class="config-input config__textarea--args">${esc((curAgent.args || ['{prompt}']).join('\n'))}</textarea></div><div class="repo__section--spaced">${cfgLabel('Working directory (blank = inherit)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd || '')}" placeholder="{worktree}" class="config-input"></div><div class="mono config__code-note">Placeholders:<br>${ph}</div><div class="config__effective"><span class="config__effective-label">Will run</span><span class="mono config__effective-cmd" id="cfg-agent-effective"></span><button class="btn btn--slim" id="cfg-agent-copy">Copy</button></div><div class="config__grid--2col"><div>${cfgLabel('Autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('Autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div><div class="config__grid--2col"><div>${cfgLabel('PR text model (blank = autofix)')}<input id="cfg-defaults-prGenerateModel" value="${esc(dPrGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div><div>${cfgLabel('Issue text model (blank = autofix)')}<input id="cfg-defaults-issueGenerateModel" value="${esc(dIssueGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div></div></div><div class="config-card config-card--compact"><h4>Agent skill</h4><div class="meta">One-time setup for your autofix agent.</div><div class="config-card__footer"><span class="meta" id="cfg-skill-note" aria-live="polite"></span><button class="btn primary btn--slim" id="cfg-skill-install">Install skill</button></div></div></div></div>
-  <div data-automation-tabpane="templates"${at === 'templates' ? '' : ' class="is-hidden"'}><div class="config__automation-stack"><div class="config-card config-card--divided"><h4>Generation templates</h4><div>${cfgLabel('pr template')}<textarea id="cfg-tpl-pr" rows="8" class="config-input" placeholder="Leave blank for default — Summary / Changes / Testing"></textarea><div class="markdown config__tpl-preview" id="cfg-tpl-pr-preview" aria-label="PR template preview" aria-live="polite"></div></div><div>${cfgLabel('issue template')}<textarea id="cfg-tpl-issues" rows="8" class="config-input" placeholder="Leave blank — Description / Expected / Repro"></textarea><div class="markdown config__tpl-preview" id="cfg-tpl-issues-preview" aria-label="Issue template preview" aria-live="polite"></div></div><div class="meta config__code-note">Available context — already sent to the model, so templates only shape the body:<br><span class="config__placeholder-item"><span class="pr__strong">PR template</span> repo, head → base, last 5 commits, stat, diff (first 2000 chars), repo conventions (AGENTS.md), auto-closes footer</span><span class="config__placeholder-item"><span class="pr__strong">Issue template</span> repo, title, repo conventions (AGENTS.md)</span></div><div><button class="btn primary btn--slim" id="cfg-tpl-save">Save templates</button> <span class="meta" id="cfg-tpl-note" aria-live="polite"></span></div></div></div></div>
-  <div data-automation-tabpane="scan"${at === 'scan' ? '' : ' class="is-hidden"'}><div class="config__automation-grid"><div class="config-card config-card--divided"><h4>Scan agent</h4><div class="meta config__card-sub">What runs on each scheduled scan.</div><div>${cfgLabel('Agent preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('Agent command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div><div class="repo__section--spaced">${cfgLabel('Arguments (one per line)')}<textarea id="cfg-scan-args" class="config-input config__textarea--short">${esc(scanAgentArgs)}</textarea></div><div class="mono config__code-note">Placeholders:<br>${scanPh}</div><div class="config__effective"><span class="config__effective-label">Will run</span><span class="mono config__effective-cmd" id="cfg-scan-effective"></span><button class="btn btn--slim" id="cfg-scan-copy">Copy</button></div><div class="repo__section--spaced">${cfgLabel('Scan model (dashed = agent default)')}<input id="cfg-scan-model" value="${esc(scan.model || '')}" placeholder="agent default" class="config-input input--inherit"></div></div>
-  <div class="config-card config-card--divided"><h4>Verifier</h4><div class="config__grid--2col"><div>${cfgLabel('Verifier model (blank = off)')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel || '')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('Batch size')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch !== false ? 'selected' : ''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch === false ? 'selected' : ''}>per-candidate</option></select></div></div><div class="config__grid--2col"><div>${cfgLabel('Gateway endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint || '')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('Gateway key (env name, blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv || '')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta config__field-note" id="cfg-verifier-hint">Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div></div></div>
-`;
-}
-
-export function cfgScanningHtml() {
-	const scan = S.configData.scan || {
-		enabled: false,
-		agent: 'opencode',
-		model: null,
-		maxFindingsPerScan: 5,
-		limits: { maxPRsPerDay: 3, maxPRsPerTick: 2 },
-		daemon: { intervalMinutes: 60, chunkSize: 50 },
-		ignorePatterns: [],
-		categories: {},
-	};
-	const limits = scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 };
-	const cats = scan.categories || {};
-	const CAT_DEFAULTS = Object.fromEntries(
-		SCAN_CATEGORIES.map((c) => [c.key, { ...c.defaults }]),
-	);
-	function catRow(k, meta) {
-		const d = CAT_DEFAULTS[k] || {
-			enabled: false,
-			schedule: 'off',
-			action: 'issue',
-		};
-		const v = cats[k] || d;
-		const sched = v.schedule || d.schedule || 'off';
-		const action = v.action || d.action;
-		const minConf = v.minConfidence || d.minConfidence || 'medium';
-		const minSev = v.minSeverity || d.minSeverity || '';
-		const minSevOpts = [
-			['', 'keep all'],
-			...SEVERITY_LEVELS.map((s) => [s, s]),
-		]
-			.map(
-				([val, text]) =>
-					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
-			)
-			.join('');
-		const isOff = sched === 'off';
-		const isBilled = k === 'defects';
-		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
-	}
-	const catRows = SCAN_CATEGORIES.map((c) =>
-		catRow(c.key, { label: c.label, desc: c.desc }),
-	).join('');
-	const extraCats = Object.keys(cats)
-		.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
-		.map((k) => {
-			const v = cats[k];
-			const action = v.action || 'issue';
-			const xsched = v.schedule || 'off';
-			const xoff = xsched === 'off';
-			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>high</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" class="config-input config__table-select"><option value="">keep all</option></select></td></tr>`;
-		})
-		.join('');
-	function advRow(k, labelHtml) {
-		const v = cats[k] || {};
-		const minConf =
-			v.minConfidence || CAT_DEFAULTS[k]?.minConfidence || 'medium';
-		const minSev = v.minSeverity || '';
-		const minSevOpts = [
-			['', 'keep all'],
-			...SEVERITY_LEVELS.map((s) => [s, s]),
-		]
-			.map(
-				([val, text]) =>
-					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
-			)
-			.join('');
-		const vModel = v.verifierModel || '';
-		const vBatch = v.verifierBatch !== false;
-		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell" data-label="Verifier model"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" aria-label="${esc(k)} verifier model" class="config-input config__table-input"></td><td class="config__table-cell" data-label="Batch"><select data-scan-cat-vbatch="${esc(k)}" aria-label="${esc(k)} verifier batching" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
-	}
-	const advRows = [
-		...SCAN_CATEGORIES.map((c) => [
-			c.key,
-			`<span class="config__category-title">${esc(c.label)}</span><div class="meta config__category-desc">${esc(c.desc)}</div>`,
-		]),
-		...Object.keys(cats)
-			.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
-			.map((k) => [
-				k,
-				`<span class="mono config__table-key">${esc(k)}</span>`,
-			]),
-	]
-		.map(([k, label]) => advRow(k, label))
-		.join('');
-	return `
-  <div class="config-section-head"><h2>Scanning</h2><label class="switch"><input type="checkbox" id="cfg-scan-enabled" aria-label="Enable scan" ${scan.enabled ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">${scan.enabled ? 'Enabled' : 'Disabled'}</span></div><div class="meta config__discovery-output" id="cfg-scan-summary" aria-live="polite"></div>
-  <div class="config-card config-card--divided config__card--spaced"><div class="meta config__card-desc">Progressive, chunked scan staged locally — promote to GitHub/Forgejo, autofix, or dismiss. Daemon runs inside <span class="mono">serve</span> (30s check, respects interval).</div>
-    <div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-scan-keepPromoted" aria-label="Keep promoted findings in queue" ${scan.keepPromoted ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">Keep promoted in queue</span><span class="meta config__toggle-note">Detail repos keep GitHub promotions visible until closed/merged</span></div>
-    <div class="config-cols-3"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes || 60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize || 50))}" class="config-input"></div><div>${cfgLabel('max per tick')}<input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan || 5))}" class="config-input"></div></div>
-    <div class="config__section--spaced"><h4 class="config__table-title">Categories</h4><div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Category</th><th class="config__table-head" scope="col">Schedule</th><th class="config__table-head" scope="col">Action</th><th class="config__table-head" scope="col" title="Verifier certainty cutoff — findings below this never stage">Min conf</th><th class="config__table-head" scope="col" title="Drops findings below this severity — dead-code rarely emits severity, so keep all is normal there">Min sev</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table></div><div class="meta config__table-note">Changed files = push/PR diff · Nightly sweep = chunked full scan. Min conf is the verifier certainty cutoff; min sev drops weak findings — dead-code rarely emits severity, so keep all is normal there. Opening PRs directly spends review attention — staging to inbox is the safe default.</div></div>
-  </div>
-  <details class="config-card config__card--spaced" id="cfg-scan-advanced"><summary>Advanced — limits & per-category overrides</summary><div class="config__grid--2col-spaced"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay || 3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick || 2))}" class="config-input"></div></div><div class="meta config__field-note">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
-  <div class="config__section--spaced"><div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Category</th><th class="config__table-head" scope="col">Verifier model</th><th class="config__table-head" scope="col">Batch</th></tr></thead><tbody>${advRows}</tbody></table></div><div class="meta config__table-note">Min confidence gates staging. Min sev drops findings below the severity floor (none = keep all).</div></div></details>`;
 }
 
 export function getNotifyFormValues() {

@@ -27,6 +27,8 @@ const VIEW_PARTS = {
 	'config/network': { view: 'config-network', partials: [] },
 	'config/appearance': { view: 'config-appearance', partials: [] },
 	'config/notify': { view: 'config-notify', partials: [] },
+	'config/automation': { view: 'config-automation', partials: [] },
+	'config/scanning': { view: 'config-scanning', partials: [] },
 	repos: { view: 'repos-view', partials: [] },
 	repo: { view: 'repo-view', partials: [] },
 	'shared/bug-row': { view: 'bug-row', partials: [] },
