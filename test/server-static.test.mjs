@@ -360,6 +360,21 @@ describe('server static routes', () => {
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
   });
 
+  it('serves config repo-detail template as html', async () => {
+    const v = await get('/views/config/repo-detail.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-repo-detail"'), 'repo-detail template present');
+    for (const slot of ['repoName', 'repoWrap', 'saveBtn', 'autoModel', 'autoTimeout', 'autoMeta', 'scanMeta', 'ignoreNote', 'repoCatRows']) {
+      assert.ok(html.includes(`data-bind="${slot}"`), `${slot} slot present`);
+    }
+    for (const id of ['cfg-back-repos', 'cfg-deployenv-name', 'cfg-deployenv-rename']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('selected'), 'no preselected options — JS sets them');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
   // XSS: notify type fills via .value — never interpolated.
   it('config notify binds values via DOM, not innerHTML', () => {
     const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/config.js'), 'utf8');
