@@ -1,6 +1,7 @@
 // config.js — config views (rail, sections, save) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
 import { esc, mdToHtml, normalizeMergeConfigClient } from './utils.js';
+import { highlightCodeBlocks } from './highlight.js';
 import { icon } from './icons.js';
 import {
 	THEME_KEY,
@@ -2684,9 +2685,15 @@ export function wireConfigSection() {
 	const tplIssues = document.getElementById('cfg-tpl-issues');
 	const renderTplPreview = () => {
 		const prPrev = document.getElementById('cfg-tpl-pr-preview');
-		if (prPrev && tplPr) prPrev.innerHTML = mdToHtml(tplPr.value);
+		if (prPrev && tplPr) {
+			prPrev.innerHTML = mdToHtml(tplPr.value);
+			highlightCodeBlocks(prPrev);
+		}
 		const isPrev = document.getElementById('cfg-tpl-issues-preview');
-		if (isPrev && tplIssues) isPrev.innerHTML = mdToHtml(tplIssues.value);
+		if (isPrev && tplIssues) {
+			isPrev.innerHTML = mdToHtml(tplIssues.value);
+			highlightCodeBlocks(isPrev);
+		}
 	};
 	if (tplPr || tplIssues) {
 		(async () => {
