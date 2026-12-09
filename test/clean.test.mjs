@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { classifyWorktree, classifyJob, isAlive, isDirty, isWorktreeDir, executeClean, matchPrForBranch, mapLimit, isBranchMerged, localDefaultBranch, currentBranch, collectWorktreePlan, removeSingleWorktree, getWorktreeParent } from '../lib/clean.mjs';
+import { classifyWorktree, classifyJob, isAlive, isDirty, isWorktreeDir, executeClean, matchPrForBranch, mapLimit, isBranchMerged, localDefaultBranch, currentBranch, collectWorktreePlan, removeSingleWorktree, getWorktreeParent, getCachedPlan } from '../lib/clean.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -435,5 +435,16 @@ describe('no-pr merge evidence', () => {
     const ship = await g('branch', '--list', 'feature-ship');
     assert.ok(ship.stdout.trim() === '', 'deleteBranch:true removes the branch without merge proof');
     fs.rmSync(tmp, { recursive: true, force: true });
+  });
+});
+
+describe('getCachedPlan', () => {
+  it('caches within TTL, live bypasses, stale serves-while-revalidating', async () => {
+    const first = await getCachedPlan({ live: true });
+    assert.equal(await getCachedPlan(), first);
+    const fresh = await getCachedPlan({ live: true });
+    assert.notEqual(fresh, first);
+    assert.deepEqual(fresh, first);
+    assert.equal(await getCachedPlan({ ttlMs: 0 }), fresh);
   });
 });

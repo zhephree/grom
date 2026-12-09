@@ -1,6 +1,6 @@
 // tasks.js — background task queue (bar, /tasks view, kill/log/prune) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { ansiToHtml, esc } from './utils.js';
+import { ansiToHtml, esc, flashFresh } from './utils.js';
 import { showToast, updateChrome } from './chrome.js';
 import { render } from './app.js';
 import { pushUrl } from './router.js';
@@ -315,7 +315,10 @@ export async function refreshTasks() {
 		S.tasksCache = server;
 		syncAutofixFromTasks();
 		renderTaskBar();
-		if (S.view === 'tasks') renderTasksView();
+		// GROM-98: patch rows + flash on the 5s tick — full render only
+		// when rows come, go, or reorder, so the view holds still.
+		if (S.view === 'tasks' && patchTasksView() === 'full')
+			renderTasksView();
 	} catch {}
 }
 export function taskRowHtml(t) {
@@ -496,6 +499,31 @@ export function clearTaskBarExit() {
 // one in-flight config fetch shared by overlapping polls/renders.
 let _tasksCfgFetch = null;
 
+// shared by the full render and the in-place patch (GROM-98) — one
+// filter definition, or the two drift apart and the patch bails forever.
+function visibleTasks() {
+	const active = S.tasksCache.filter(isTaskActive);
+	const done = S.tasksCache.filter((t) => !isTaskActive(t));
+	const failed = S.tasksCache.filter((t) => t.status === 'failed').length;
+	const f = S.tasksFilter || { q: '', status: 'all', type: 'all' };
+	const q = (f.q || '').toLowerCase();
+	const filtered = [...active, ...done].filter((t) => {
+		if (q) {
+			const hay =
+				`${t.type || ''} ${taskSubject(t)} ${taskTypeLabel(t)} ${t.status || ''}`.toLowerCase();
+			if (!hay.includes(q)) return false;
+		}
+		if (f.status !== 'all') {
+			if (f.status === 'running' && !isTaskActive(t)) return false;
+			if (f.status === 'failed' && t.status !== 'failed') return false;
+			if (f.status === 'done' && t.status !== 'done') return false;
+		}
+		if (f.type !== 'all' && t.type !== f.type) return false;
+		return true;
+	});
+	return { active, done, failed, filtered };
+}
+
 export async function renderTasksView() {
 	// Tasks lives in the config rail now — same left nav as every System
 	// section, navigated via rail/topbar instead of a ← Queue button.
@@ -528,28 +556,10 @@ export async function renderTasksView() {
 	// the rail marks Discovery active on section alone — claim a tasks
 	// section while here so only the Tasks item highlights.
 	S.configSection = 'tasks';
-	const active = S.tasksCache.filter(isTaskActive);
-	const done = S.tasksCache.filter((t) => !isTaskActive(t));
-	const failed = S.tasksCache.filter((t) => t.status === 'failed').length;
+	const { active, done, failed, filtered } = visibleTasks();
 	const allTypes = [
 		...new Set(S.tasksCache.map((t) => t.type).filter(Boolean)),
 	].sort();
-	const f = S.tasksFilter || { q: '', status: 'all', type: 'all' };
-	const q = (f.q || '').toLowerCase();
-	let filtered = [...active, ...done].filter((t) => {
-		if (q) {
-			const hay =
-				`${t.type || ''} ${taskSubject(t)} ${taskTypeLabel(t)} ${t.status || ''}`.toLowerCase();
-			if (!hay.includes(q)) return false;
-		}
-		if (f.status !== 'all') {
-			if (f.status === 'running' && !isTaskActive(t)) return false;
-			if (f.status === 'failed' && t.status !== 'failed') return false;
-			if (f.status === 'done' && t.status !== 'done') return false;
-		}
-		if (f.type !== 'all' && t.type !== f.type) return false;
-		return true;
-	});
 	if (!isViewReady('tasks')) {
 		try {
 			await ensureView('tasks');
@@ -633,6 +643,63 @@ export async function renderTasksView() {
 	}
 	$app.replaceChildren(viewFrag);
 	renderConfigRail();
+}
+
+// GROM-98: patch the tasks view in place on the 5s poll (cleanup/queue
+// parity). 'patched' when the screen matches, 'full' on membership/order
+// change or prerender state, 'skip' while the user is interacting — the
+// tick is dropped, the next one retries. Row HTML compares whole since
+// task rows carry no user-owned state (kill runs through the delegated
+// data-task handler, so repaint can't strand a half-click).
+export function patchTasksView() {
+	try {
+		if (!S.tasksCache) return 'full';
+		if (document.getElementById('modal')?.classList.contains('open'))
+			return 'skip';
+		const rowsSlot = $app.querySelector('[data-bind="rows"]');
+		if (!rowsSlot) return 'full';
+		if (rowsSlot.contains(document.activeElement)) return 'skip';
+		const search = document.getElementById('tasksSearch');
+		if (search?.contains(document.activeElement)) return 'skip';
+		const { active, done, failed, filtered } = visibleTasks();
+		const wantCounts = `${active.length} running${failed ? ` · <span style="color:var(--red-600)">${failed} failed</span>` : ''} · ${done.length} done`;
+		const counts = $app.querySelector('[data-bind="counts"]');
+		if (counts && counts.innerHTML !== wantCounts)
+			counts.innerHTML = wantCounts;
+		const numRunning = $app.querySelector('[data-bind="numRunning"]');
+		if (numRunning && numRunning.textContent !== String(active.length))
+			numRunning.textContent = String(active.length);
+		const numFailed = $app.querySelector('[data-bind="numFailed"]');
+		if (numFailed && numFailed.textContent !== String(failed))
+			numFailed.textContent = String(failed);
+		const numDone = $app.querySelector('[data-bind="numDone"]');
+		if (numDone && numDone.textContent !== String(done.length))
+			numDone.textContent = String(done.length);
+		const rows = [...rowsSlot.querySelectorAll('[data-task-row]')];
+		if (rows.length !== filtered.length) return 'full';
+		for (let i = 0; i < rows.length; i++) {
+			if (rows[i].getAttribute('data-task-row') !== filtered[i].id)
+				return 'full';
+		}
+		for (let i = 0; i < rows.length; i++) {
+			const want = taskRowHtml(filtered[i]);
+			if (rows[i].outerHTML !== want) {
+				const frag = fragFromHtml(want);
+				const el = frag.firstElementChild;
+				rows[i].replaceWith(frag);
+				if (el) flashFresh(el);
+			}
+		}
+		const badge = document.querySelector('[data-config-tasks] .rail-count');
+		if (badge) {
+			if (badge.textContent !== String(active.length))
+				badge.textContent = String(active.length);
+			badge.classList.toggle('is-dim', active.length === 0);
+		}
+		return 'patched';
+	} catch {
+		return 'full';
+	}
 }
 // failure toast with both doors attached: the poll/pr-rail toasts know the
 // bug id but a bare sentence leaves the user holding it. Open bug lands on
