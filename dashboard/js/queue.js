@@ -773,6 +773,9 @@ export function bugBulkBarHtml() {
 	).length;
 	const allFilteredSelected =
 		all.length > 0 && all.every((b) => S.bulkSelectedBugs.has(b.id));
+	// bulk accept rides the same staged definition as the row action —
+	// the button shows whenever the selection holds staged findings.
+	const stagedSelected = bulkSelectedBugs().filter(isStagedScan);
 	let h =
 		'<div class="bulk-bar bulk-bar--queue' +
 		(selectedCount ? ' is-active' : '') +
@@ -784,12 +787,40 @@ export function bugBulkBarHtml() {
 	h += '<div class="bulk-actions">';
 	h += `<span class="bulk-count">${selectedCount} selected</span>`;
 	h += '<button class="btn btn--bulk-clear" id="bugBulkClear">Clear</button>';
+	if (stagedSelected.length)
+		h += `<button class="btn primary" id="bugBulkAccept" title="Accept files the staged findings as tracker issues (skips the rest)">Accept ${stagedSelected.length} staged</button>`;
 	h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
 	h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
 	h += '</div>';
 	h += '</div>';
 	h += '</div>';
 	return h;
+}
+
+// staged scan findings anywhere in the bulk selection (filtered or not —
+// same merge as openBulkBugModal, so filter-then-select still counts).
+export function bulkSelectedBugs() {
+	if (!S.overview) return [];
+	const all = S.overview.queue || [];
+	const filtered = getFilteredQueue().filter((b) =>
+		S.bulkSelectedBugs.has(b.id),
+	);
+	for (const k of S.bulkSelectedBugs) {
+		if (!filtered.some((b) => b.id === k)) {
+			const found = all.find((b) => b.id === k);
+			if (found) filtered.push(found);
+		}
+	}
+	return filtered;
+}
+
+export function isStagedScan(b) {
+	if (!b) return false;
+	const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
+	return (
+		isScan &&
+		(b.status === 'staged' || b.raw?.status === 'staged' || !b.status)
+	);
 }
 
 export function bindBugBulkBar() {
@@ -819,6 +850,58 @@ export function bindBugBulkBar() {
 	document
 		.getElementById('bugBulkReopen')
 		?.addEventListener('click', () => openBulkBugModal('reopen'));
+	document
+		.getElementById('bugBulkAccept')
+		?.addEventListener('click', async (e) => {
+			const btn = e.currentTarget;
+			const staged = bulkSelectedBugs().filter(isStagedScan);
+			if (!staged.length || btn.disabled) return;
+			const skipped = S.bulkSelectedBugs.size - staged.length;
+			for (const b of staged) S.acceptRunning.add(b.id);
+			btn.disabled = true;
+			btn.setAttribute('aria-busy', 'true');
+			btn.classList.add('is-busy');
+			let done = 0;
+			let failed = 0;
+			let lastErr = '';
+			try {
+				for (const b of staged) {
+					btn.replaceChildren(
+						fragFromHtml(
+							'<span class="spinner spinner--sm"></span>',
+						),
+					);
+					btn.append(`Accepting ${done + 1}/${staged.length}…`);
+					try {
+						const r = await fetch('/api/scan/promote', {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							body: JSON.stringify({
+								repo: b.repo,
+								findingId: b.id,
+							}),
+						});
+						const j = await r.json();
+						if (!r.ok) throw new Error(j.error || 'failed');
+						done++;
+					} catch (err) {
+						failed++;
+						lastErr = err.message;
+					} finally {
+						S.acceptRunning.delete(b.id);
+					}
+				}
+				showToast(
+					failed === 0
+						? `Accepted ${done} staged finding${done === 1 ? '' : 's'}${skipped ? ` (skipped ${skipped} non-staged)` : ''}`
+						: `Accepted ${done}, ${failed} failed${lastErr ? `: ${lastErr}` : ''}${skipped ? ` (${skipped} non-staged skipped)` : ''}`,
+				);
+				await load();
+				render();
+			} finally {
+				for (const b of staged) S.acceptRunning.delete(b.id);
+			}
+		});
 }
 
 export function openBulkBugModal(action) {
@@ -1267,9 +1350,7 @@ export function renderQueue() {
 		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
 		const isPromoted =
 			isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
-		const isStaged =
-			isScan &&
-			(b.status === 'staged' || b.raw?.status === 'staged' || !b.status);
+		const isStaged = isStagedScan(b);
 		if (isScan && !hasPR) {
 			if (isPromoted) {
 				const url = b.raw?.promotedUrl || '';
