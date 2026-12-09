@@ -29,6 +29,8 @@ const VIEW_PARTS = {
 	'config/notify': { view: 'config-notify', partials: [] },
 	'config/automation': { view: 'config-automation', partials: [] },
 	'config/scanning': { view: 'config-scanning', partials: [] },
+	'config/cleanup': { view: 'config-cleanup', partials: [] },
+	'config/shell': { view: 'config-shell', partials: [] },
 	'config/repos-list': { view: 'config-repos-list', partials: [] },
 	'config/repo-detail': { view: 'config-repo-detail', partials: [] },
 	repos: { view: 'repos-view', partials: [] },
@@ -93,17 +95,4 @@ export function fragFromHtml(html) {
 	const t = document.createElement('template');
 	t.innerHTML = String(html || '');
 	return t.content;
-}
-
-// Shorthand for the common case: text slots via textContent.
-export function fillText(root, bindings) {
-	for (const [sel, val] of Object.entries(bindings)) {
-		const el = root.querySelector(sel);
-		if (!el) continue;
-		if (val == null || val === '') {
-			el.remove();
-			continue;
-		}
-		el.textContent = String(val);
-	}
 }

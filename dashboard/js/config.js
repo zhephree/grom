@@ -28,8 +28,8 @@ import {
 } from './sound.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
-import { cfgShellHtml, wireShellLog, stopShellPoll } from './shell-log.js';
-import { cfgCleanupHtml, wireCleanup, stopCleanupPoll } from './cleanup.js';
+import { wireShellLog, stopShellPoll } from './shell-log.js';
+import { wireCleanup, stopCleanupPoll } from './cleanup.js';
 import { updateChrome, showToast } from './chrome.js';
 import { load } from './overview-store.js';
 import {
@@ -1481,6 +1481,46 @@ async function buildRepoDetailNode(pane, section, repo) {
 	return frag;
 }
 
+async function buildShellNode(pane, section) {
+	if (!isViewReady('config/shell')) {
+		try {
+			await ensureView('config/shell');
+		} catch (e) {
+			try {
+				console.warn('[config] shell view load failed', e);
+			} catch {}
+			if (S.configSection !== section || !pane.isConnected) return null;
+			pane.innerHTML = `<div class="config__load-error">Failed to load shell view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgShellRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgShellRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (S.configSection !== section || !pane.isConnected) return null;
+	}
+	return clone('config-shell');
+}
+
+async function buildCleanupNode(pane, section) {
+	if (!isViewReady('config/cleanup')) {
+		try {
+			await ensureView('config/cleanup');
+		} catch (e) {
+			try {
+				console.warn('[config] cleanup view load failed', e);
+			} catch {}
+			if (S.configSection !== section || !pane.isConnected) return null;
+			pane.innerHTML = `<div class="config__load-error">Failed to load cleanup view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgCleanupRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgCleanupRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (S.configSection !== section || !pane.isConnected) return null;
+	}
+	return clone('config-cleanup');
+}
+
 async function buildNotifyNode(pane, section) {
 	const myData = S.configData;
 	if (!isViewReady('config/notify')) {
@@ -1681,7 +1721,9 @@ export async function renderConfigSection() {
 		S.configSection === 'notifications' ||
 		S.configSection === 'notify' ||
 		S.configSection === 'scanning' ||
-		!['automation', 'shell', 'cleanup', 'repos'].includes(S.configSection)
+		S.configSection === 'shell' ||
+		S.configSection === 'cleanup' ||
+		!['automation', 'repos'].includes(S.configSection)
 	) {
 		// unknown sections fall back to discovery, same as before
 		bodyNode =
@@ -1694,14 +1736,22 @@ export async function renderConfigSection() {
 						? await buildNotifyNode(pane, S.configSection)
 						: S.configSection === 'scanning'
 							? await buildScanningNode(pane, S.configSection)
-							: await buildDiscoveryNode(pane, S.configSection);
+							: S.configSection === 'shell'
+								? await buildShellNode(pane, S.configSection)
+								: S.configSection === 'cleanup'
+									? await buildCleanupNode(
+											pane,
+											S.configSection,
+										)
+									: await buildDiscoveryNode(
+											pane,
+											S.configSection,
+										);
 		if (!bodyNode) return;
 	} else if (S.configSection === 'automation') {
 		bodyNode = await buildAutomationNode(pane, S.configSection);
 		if (!bodyNode) return;
-	} else if (S.configSection === 'shell') body = cfgShellHtml();
-	else if (S.configSection === 'cleanup') body = cfgCleanupHtml();
-	else if (S.configSection === 'repos') {
+	} else if (S.configSection === 'repos') {
 		if (S.configRepo) {
 			bodyNode = await buildRepoDetailNode(
 				pane,

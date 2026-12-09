@@ -348,6 +348,29 @@ describe('server static routes', () => {
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
   });
 
+  it('serves config shell template as html', async () => {
+    const v = await get('/views/config/shell.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-shell"'), 'shell template present');
+    for (const id of ['shell-repo', 'shell-cmd', 'shell-q', 'shell-rows', 'shell-refresh', 'shell-count']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(html.includes('role="list"'), 'rows region keeps its list role');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  it('serves config cleanup template as html', async () => {
+    const v = await get('/views/config/cleanup.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-cleanup"'), 'cleanup template present');
+    for (const id of ['cleanup-refresh', 'cleanup-worktrees', 'cleanup-sessions-refresh', 'cleanup-sessions', 'cleanup-all']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
   it('serves config repos-list template as html', async () => {
     const v = await get('/views/config/repos-list.html');
     assert.equal(v.status, 200);
