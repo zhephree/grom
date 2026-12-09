@@ -947,10 +947,10 @@ export async function renderBug() {
 		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : 'title="Close this bug (shortcut: c)"'}>Close</button><button class="btn btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="Close options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu"><button role="menuitem" data-state="resolved">${icon('check')} Resolved — fixed</button><button role="menuitem" data-state="dismissed">${icon('circle-x')} Dismissed — won't fix</button></div></div>`;
 	const _scanCta = _isAutofixing
 		? isScanBug
-			? `<button class="btn is-off" id="scanPromoteBtn" aria-label="Promote to issue" disabled>Promote<span class="btn-long"> to issue</span></button>`
+			? `<button class="btn is-off" id="scanPromoteBtn" aria-label="Accept finding" disabled>Accept<span class="btn-long"> finding</span></button>`
 			: ''
 		: isScanBug
-			? `<button class="btn" id="scanPromoteBtn" aria-label="Promote to issue">Promote<span class="btn-long"> to issue</span></button>`
+			? `<button class="btn" id="scanPromoteBtn" aria-label="Accept finding">Accept<span class="btn-long"> finding</span></button>`
 			: '';
 	const _gromRaw = bug.raw || {};
 	const _gromPromoted = _gromRaw.promotedTo || bug.promotedTo;
@@ -960,8 +960,8 @@ export async function renderBug() {
 		!_isGromToolbar || _gromPromoted
 			? ''
 			: _isAutofixing
-				? `<button role="menuitem" id="gromPromoteBtn" disabled>Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`
-				: `<button role="menuitem" id="gromPromoteBtn">Promote to issue</button><span class="meta" id="gromPromoteOut"></span>`;
+				? `<button role="menuitem" id="gromPromoteBtn" disabled>File to tracker</button><span class="meta" id="gromPromoteOut"></span>`
+				: `<button role="menuitem" id="gromPromoteBtn">File to tracker</button><span class="meta" id="gromPromoteOut"></span>`;
 	const _gromEditHtml = !_isGromToolbar
 		? ''
 		: _isAutofixing
@@ -1001,6 +1001,10 @@ export async function renderBug() {
 		isScanDetail && bug.raw?.skippedDueToManualPR
 			? `<div class="bug-detail__staged-banner"><span class="bug-detail__staged-label">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span class="bug-detail__mono-muted">${esc(bug.raw.file || bug.filePath || '')}</span><button class="btn primary bug-detail__staged-force" id="forcePrBtn">Force PR</button></div>`
 			: '';
+	const triageHtml =
+		isScanDetail && (bug.why || bug.fixHint || bug.testHint)
+			? `<div class="bug-detail__triage"><span class="filter-label">Triage</span>${bug.why ? `<div class="bug-detail__triage-row"><span class="bug-detail__triage-label">Why this matters</span><span class="bug-detail__triage-text">${esc(bug.why)}</span></div>` : ''}${bug.fixHint ? `<div class="bug-detail__triage-row"><span class="bug-detail__triage-label">Suggested fix</span><span class="bug-detail__triage-text">${esc(bug.fixHint)}</span></div>` : ''}${bug.testHint ? `<div class="bug-detail__triage-row"><span class="bug-detail__triage-label">Verify</span><span class="bug-detail__triage-text">${esc(bug.testHint)}</span></div>` : ''}</div>`
+			: '';
 	const raw = _gromRaw;
 	const prompt = raw.prompt || bug.prompt;
 	const ctxb = raw.contextBundle || bug.contextBundle;
@@ -1018,7 +1022,7 @@ export async function renderBug() {
 		gromHtml += `<div class="grom-card"><div class="grom-card__head"><span class="filter-label">Context bundle</span><span class="meta">${esc(String(files.length))} files</span></div><div class="grom-card__body mono">${files.map((f) => esc(String(f))).join('<br>') || esc(String(ctxb).slice(0, 500))}</div></div>`;
 	}
 	if (isGrom && promoted) {
-		gromHtml += `<div class="grom-card is-promoted"><div class="grom-card__head"><span class="filter-label">Promoted</span><a href="${esc(promoted.url || '#')}" target="_blank">${esc(promoted.id || '')} ${icon('external', { size: 12 })}</a></div></div>`;
+		gromHtml += `<div class="grom-card is-promoted"><div class="grom-card__head"><span class="filter-label">Filed</span><a href="${esc(promoted.url || '#')}" target="_blank">${esc(promoted.id || '')} ${icon('external', { size: 12 })}</a></div></div>`;
 	}
 	const attachments = raw.attachments || bug.attachments || [];
 	const attachmentsHtml = attachments.length
@@ -1066,6 +1070,7 @@ export async function renderBug() {
 	for (const [slot, html] of [
 		['[data-bind="evidence"]', evidenceHtml],
 		['[data-bind="skipped"]', skippedHtml],
+		['[data-bind="triage"]', triageHtml],
 		['[data-bind="gromStack"]', gromBeforeTimeline],
 	]) {
 		const el = viewFrag.querySelector(slot);
@@ -1251,7 +1256,7 @@ export async function renderBug() {
 		.getElementById('scanPromoteBtn')
 		?.addEventListener('click', async () => {
 			const btn = document.getElementById('scanPromoteBtn');
-			btn.textContent = 'Promoting…';
+			btn.textContent = 'Accepting…';
 			btn.disabled = true;
 			try {
 				const r = await fetch('/api/scan/promote', {
@@ -1261,12 +1266,19 @@ export async function renderBug() {
 				});
 				const j = await r.json();
 				if (!r.ok) throw new Error(j.error || 'failed');
-				showToast('Promoted → ' + (j.url || 'issue'));
+				showToast('Accepted → ' + (j.id || j.url || 'issue'));
 				await load();
+				if (j.id) {
+					S.selectedBugId = j.id;
+					S.view = 'bug';
+					pushUrl();
+					render();
+					return;
+				}
 				renderBug();
 			} catch (e) {
-				showToast('Promote failed: ' + e.message);
-				btn.textContent = 'Retry promote';
+				showToast('Accept failed: ' + e.message);
+				btn.textContent = 'Retry accept';
 				btn.disabled = false;
 			}
 		});
@@ -1275,25 +1287,25 @@ export async function renderBug() {
 		?.addEventListener('click', async () => {
 			const btn = document.getElementById('gromPromoteBtn');
 			const out = document.getElementById('gromPromoteOut');
-			btn.textContent = 'Promoting…';
+			btn.textContent = 'Filing…';
 			btn.disabled = true;
 			try {
 				const { promoteIssue } = await import('./api.js');
 				const j = await promoteIssue(bug.id, bug.repo || repoName, {});
-				showToast(`Promoted → ${j.promoted?.id || 'tracker'} ✓`);
+				showToast(`Filed → ${j.promoted?.id || 'tracker'} ✓`);
 				await load();
 				renderBug();
 			} catch (e) {
 				if (e.code === 'ALREADY_PROMOTED' && e.existing) {
 					if (out)
-						out.textContent = `Already promoted — View ${e.existing.id}`;
-					showToast(`Already promoted — ${e.existing.id}`, 3000);
-					btn.textContent = 'Promote to issue';
+						out.textContent = `Already filed — View ${e.existing.id}`;
+					showToast(`Already filed — ${e.existing.id}`, 3000);
+					btn.textContent = 'File to tracker';
 					btn.disabled = false;
 					return;
 				}
-				if (out) out.textContent = `Promote failed: ${e.message}`;
-				btn.textContent = 'Promote to issue';
+				if (out) out.textContent = `File failed: ${e.message}`;
+				btn.textContent = 'File to tracker';
 				btn.disabled = false;
 			}
 		});

@@ -146,6 +146,25 @@ describe('queue mapping for staged findings', () => {
     assert.equal(mapScanFindingToBug({ id: 's2', category: 'security', summary: 'x', evidence: 'e', severity: 'high' }).priority, 'P1');
     assert.equal(mapScanFindingToBug({ id: 's3', category: 'security', summary: 'x', evidence: 'e' }).isSecurityVulnerability, true);
   });
+
+  it('drops accepted rows whose filed issue is queued, keeps the rest', async () => {
+    const { dropAcceptedScanDupes } = await import('../lib/overview.mjs');
+    const queued = [{ id: 'gh-423', repo: 'o/r' }];
+    const staged = [
+      { id: 'scan-a11y-1', repo: 'o/r', status: 'promoted', promotedIssueId: 'gh-423' },
+      { id: 'scan-a11y-2', repo: 'o/r', status: 'promoted', promotedIssueId: 'gh-999' },
+      { id: 'scan-a11y-3', repo: 'o/r', status: 'staged' },
+    ];
+    assert.deepEqual(dropAcceptedScanDupes(queued, staged).map(f => f.id), ['scan-a11y-2', 'scan-a11y-3']);
+  });
+
+  it('resolves triage hints for old a11y findings missing stored guidance', async () => {
+    const { mapScanFindingToBug } = await import('../lib/overview.mjs');
+    const b = mapScanFindingToBug({ id: 's9', repo: 'o/r', category: 'a11y', summary: 'Heading level jumps from h2 to h4 in p.html', evidence: 'e', status: 'staged' });
+    assert.match(b.why, /Screen reader/);
+    assert.match(b.fixHint, /do not skip levels/);
+    assert.ok(!('why' in mapScanFindingToBug({ id: 's8', repo: 'o/r', category: 'security', summary: 'x', evidence: 'e' })));
+  });
 });
 
 describe('promote to the local grom store', () => {

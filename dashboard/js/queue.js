@@ -1279,13 +1279,13 @@ export function renderQueue() {
 					a.className = 'btn btn--promoted';
 					a.href = url;
 					a.target = '_blank';
-					a.textContent = `Promoted → #${num} `;
+					a.textContent = `Accepted → #${num} `;
 					a.appendChild(fragFromHtml(icon('external', { size: 12 })));
 					rowActionEl.appendChild(a);
 				} else {
 					const s = document.createElement('span');
 					s.className = 'mini-pill mini-pill--done';
-					s.textContent = 'Promoted';
+					s.textContent = 'Accepted';
 					rowActionEl.appendChild(s);
 				}
 				const d = document.createElement('button');
@@ -1299,9 +1299,9 @@ export function renderQueue() {
 				p.className = 'btn btn--promote';
 				p.dataset.scanPromote = b.id;
 				p.dataset.scanRepo = b.repo;
-				p.title = 'Promote files this as a tracker issue';
-				p.setAttribute('aria-label', 'Promote as tracker issue');
-				p.textContent = 'Promote';
+				p.title = 'Accept files this as a tracker issue';
+				p.setAttribute('aria-label', 'Accept as tracker issue');
+				p.textContent = 'Accept';
 				rowActionEl.appendChild(p);
 				const d = document.createElement('button');
 				d.className = 'btn btn--mini';
@@ -1782,7 +1782,7 @@ export function bindQueueEvents() {
 			e.stopPropagation();
 			const id = el.dataset.scanPromote,
 				repo = el.dataset.scanRepo;
-			el.textContent = 'Promoting…';
+			el.textContent = 'Accepting…';
 			el.disabled = true;
 			try {
 				const r = await fetch('/api/scan/promote', {
@@ -1792,12 +1792,12 @@ export function bindQueueEvents() {
 				});
 				const j = await r.json();
 				if (!r.ok) throw new Error(j.error || 'failed');
-				showToast('Promoted ' + id + ' → ' + (j.url || 'issue'));
+				showToast('Accepted ' + id + ' → ' + (j.url || 'issue'));
 				await load();
 				render();
 			} catch (err) {
-				showToast('Promote failed: ' + err.message);
-				el.textContent = 'Retry promote';
+				showToast('Accept failed: ' + err.message);
+				el.textContent = 'Retry accept';
 				el.disabled = false;
 			}
 		}),

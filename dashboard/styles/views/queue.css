@@ -206,7 +206,7 @@
 	color: var(--text-secondary);
 }
 .row-action {
-	/* three-button scan rows (Promote + Dismiss + Open/View log) need ~224px
+	/* three-button scan rows (Accept + Dismiss + Open/View log) need ~224px
 	   on one line — narrower clips into the age column. */
 	width: 232px;
 	display: flex;

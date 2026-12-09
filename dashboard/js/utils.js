@@ -90,7 +90,7 @@ const STATUS_LABEL = {
 // through with their own pill instead of mislabeling them Open.
 const SCAN_STATUS_LABEL = {
 	staged: 'Staged',
-	promoted: 'Promoted',
+	promoted: 'Accepted',
 	'pr-open': 'PR open',
 };
 // scan findings never reach the shared workflow, so their pills carry

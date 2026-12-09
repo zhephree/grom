@@ -216,7 +216,7 @@ const ROW_VELOCITY = 0.5;
 // new row washes need no twin rules. Buttons reuse the row's own open
 // action (proxy click, zero new nav code) and the hold-to-confirm quick
 // actions (same gestures as the rails). Scan rows expose Open only —
-// their Promote/Dismiss buttons are already thumb-sized inline.
+// their Accept/Dismiss buttons are already thumb-sized inline.
 let openRow = null; // {row, panel, key}
 let swallowRowClick = null; // {key, until}
 
@@ -306,7 +306,7 @@ function buildRowPanel(row) {
 	return { slide, panel };
 }
 function wireRowHold(row, panel, isPR, isScan, isRepo) {
-	// scan rows keep their inline trio (Promote/Dismiss/Open) — the moved
+	// scan rows keep their inline trio (Accept/Dismiss/Open) — the moved
 	// slot already covers them, no hold action applies. repo list rows are
 	// the same: Open/Focus (+ the enable toggle) ride the underlay, nothing
 	// to hold-confirm.
