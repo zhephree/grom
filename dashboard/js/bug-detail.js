@@ -51,6 +51,7 @@ import { trackBackgroundTask, refreshTasks } from './tasks.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { highlightCodeBlocks } from './highlight.js';
 
 function loadComboHist(key) {
 	try {
@@ -1147,6 +1148,11 @@ export async function renderBug() {
 		afBar.querySelector('[data-bind="worktreeHint"]').textContent =
 			`…/${repoName.split('/')[1] || repoName}/${bug.id.slice(0, 8)}`;
 	}
+	// GROM-107: highlight fenced code blocks in the description, grom
+	// cards, and comments. Runs on the frag BEFORE mount: replaceChildren
+	// empties the frag, so collecting after would find nothing. The async
+	// continuation mutates the same nodes once mounted; never blocks render.
+	highlightCodeBlocks(viewFrag);
 	$app.replaceChildren(viewFrag);
 	try {
 		const ms = performance.now() - t0;

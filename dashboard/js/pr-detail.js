@@ -85,6 +85,7 @@ import {
 	attachQuickCloseBug,
 } from './quick-actions.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { highlightCodeBlocks } from './highlight.js';
 
 // GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
 // drift from what renderPR arms — a missing key keeps a stale closure ticking
@@ -1075,6 +1076,9 @@ export async function renderPR() {
 		viewFrag
 			.querySelector('[data-bind="rail"]')
 			.replaceChildren(fragFromHtml(h));
+		// GROM-107: highlight fenced code blocks in the body and comments
+		// (same frag-mount pattern as the bug detail).
+		highlightCodeBlocks(viewFrag);
 		$app.replaceChildren(viewFrag);
 		try {
 			const ms = performance.now() - t0;
