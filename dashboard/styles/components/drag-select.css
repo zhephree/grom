@@ -93,31 +93,40 @@
 	border-top-color: transparent;
 }
 
-/* breathing room without layout shift: the outer edges of a run trade 4px
-   of padding for 4px of margin, so the row's box and its content stay
+/* breathing room without layout shift: the run's outer edges trade 4px of
+   padding for 4px of margin, so the row's box and its content stay
    pixel-identical while a card-colored gap opens against the neighbor.
+   The margin sits on the row but the padding half lives on > .row-slide —
+   row padding moved there for the swipe underlay, and the row itself is
+   padding: 0, so compensating on the row would add instead of trade.
    Single-sided only: adjacent vertical margins collapse to the max, not
    the sum, so a split 2+2 would gap just 2px while still costing the
    padding. data-gap is set in sync(); list edges stay flush. */
 .ds-host .bug-row[data-gap~='top'],
 .ds-host .pr-row[data-gap~='top'] {
 	margin-top: 4px;
+}
+.ds-host .bug-row[data-gap~='top'] > .row-slide,
+.ds-host .pr-row[data-gap~='top'] > .row-slide {
 	padding-top: 10px;
 }
 
 .ds-host .bug-row[data-gap~='bottom'],
 .ds-host .pr-row[data-gap~='bottom'] {
 	margin-bottom: 4px;
+}
+.ds-host .bug-row[data-gap~='bottom'] > .row-slide,
+.ds-host .pr-row[data-gap~='bottom'] > .row-slide {
 	padding-bottom: 10px;
 }
 
 @media (max-width: 640px) {
-	.ds-host .bug-row[data-gap~='top'],
-	.ds-host .pr-row[data-gap~='top'] {
+	.ds-host .bug-row[data-gap~='top'] > .row-slide,
+	.ds-host .pr-row[data-gap~='top'] > .row-slide {
 		padding-top: 8px;
 	}
-	.ds-host .bug-row[data-gap~='bottom'],
-	.ds-host .pr-row[data-gap~='bottom'] {
+	.ds-host .bug-row[data-gap~='bottom'] > .row-slide,
+	.ds-host .pr-row[data-gap~='bottom'] > .row-slide {
 		padding-bottom: 8px;
 	}
 }
