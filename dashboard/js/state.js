@@ -38,6 +38,10 @@ export const S = {
 	refreshFailed: false,
 	_staleBehind: false,
 	autofixRunning: new Set(),
+	// scan accept (promote) requests in flight — render-time busy state,
+	// same pattern as autofixRunning: paint on the node alone is wiped by
+	// any background re-render mid-flight, the set survives it.
+	acceptRunning: new Set(),
 	_autofixPrevRunning: new Set(),
 	// set on the first completed reconcile (either poll door): before that
 	// the running set is empty-but-unknown, after that empty means idle

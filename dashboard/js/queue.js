@@ -1301,7 +1301,19 @@ export function renderQueue() {
 				p.dataset.scanRepo = b.repo;
 				p.title = 'Accept files this as a tracker issue';
 				p.setAttribute('aria-label', 'Accept as tracker issue');
-				p.textContent = 'Accept';
+				if (S.acceptRunning.has(b.id)) {
+					p.disabled = true;
+					p.setAttribute('aria-busy', 'true');
+					p.classList.add('is-busy');
+					p.appendChild(
+						fragFromHtml(
+							'<span class="spinner spinner--sm"></span>',
+						),
+					);
+					p.append('Accepting…');
+				} else {
+					p.textContent = 'Accept';
+				}
 				rowActionEl.appendChild(p);
 				const d = document.createElement('button');
 				d.className = 'btn btn--mini';
@@ -1782,8 +1794,15 @@ export function bindQueueEvents() {
 			e.stopPropagation();
 			const id = el.dataset.scanPromote,
 				repo = el.dataset.scanRepo;
-			el.textContent = 'Accepting…';
+			if (S.acceptRunning.has(id)) return;
+			S.acceptRunning.add(id);
 			el.disabled = true;
+			el.setAttribute('aria-busy', 'true');
+			el.classList.add('is-busy');
+			el.replaceChildren(
+				fragFromHtml('<span class="spinner spinner--sm"></span>'),
+			);
+			el.append('Accepting…');
 			try {
 				const r = await fetch('/api/scan/promote', {
 					method: 'POST',
@@ -1792,13 +1811,21 @@ export function bindQueueEvents() {
 				});
 				const j = await r.json();
 				if (!r.ok) throw new Error(j.error || 'failed');
+				S.acceptRunning.delete(id);
 				showToast('Accepted ' + id + ' → ' + (j.url || 'issue'));
 				await load();
 				render();
 			} catch (err) {
+				S.acceptRunning.delete(id);
 				showToast('Accept failed: ' + err.message);
-				el.textContent = 'Retry accept';
-				el.disabled = false;
+				if (el.isConnected) {
+					el.removeAttribute('aria-busy');
+					el.classList.remove('is-busy');
+					el.textContent = 'Retry accept';
+					el.disabled = false;
+				} else {
+					render();
+				}
 			}
 		}),
 	);

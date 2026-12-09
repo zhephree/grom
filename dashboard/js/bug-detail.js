@@ -950,7 +950,9 @@ export async function renderBug() {
 			? `<button class="btn is-off" id="scanPromoteBtn" aria-label="Accept finding" disabled>Accept<span class="btn-long"> finding</span></button>`
 			: ''
 		: isScanBug
-			? `<button class="btn" id="scanPromoteBtn" aria-label="Accept finding">Accept<span class="btn-long"> finding</span></button>`
+			? S.acceptRunning.has(bug.id)
+				? `<button class="btn is-busy" id="scanPromoteBtn" aria-label="Accept finding" aria-busy="true" disabled title="Accept is running"><span class="spinner"></span> Accepting…</button>`
+				: `<button class="btn" id="scanPromoteBtn" aria-label="Accept finding">Accept<span class="btn-long"> finding</span></button>`
 			: '';
 	const _gromRaw = bug.raw || {};
 	const _gromPromoted = _gromRaw.promotedTo || bug.promotedTo;
@@ -1256,8 +1258,13 @@ export async function renderBug() {
 		.getElementById('scanPromoteBtn')
 		?.addEventListener('click', async () => {
 			const btn = document.getElementById('scanPromoteBtn');
-			btn.textContent = 'Accepting…';
+			if (S.acceptRunning.has(bug.id)) return;
+			S.acceptRunning.add(bug.id);
 			btn.disabled = true;
+			btn.setAttribute('aria-busy', 'true');
+			btn.classList.add('is-busy');
+			btn.replaceChildren(fragFromHtml('<span class="spinner"></span>'));
+			btn.append('Accepting…');
 			try {
 				const r = await fetch('/api/scan/promote', {
 					method: 'POST',
@@ -1266,6 +1273,7 @@ export async function renderBug() {
 				});
 				const j = await r.json();
 				if (!r.ok) throw new Error(j.error || 'failed');
+				S.acceptRunning.delete(bug.id);
 				showToast('Accepted → ' + (j.id || j.url || 'issue'));
 				await load();
 				if (j.id) {
@@ -1277,9 +1285,16 @@ export async function renderBug() {
 				}
 				renderBug();
 			} catch (e) {
+				S.acceptRunning.delete(bug.id);
 				showToast('Accept failed: ' + e.message);
-				btn.textContent = 'Retry accept';
-				btn.disabled = false;
+				if (btn.isConnected) {
+					btn.removeAttribute('aria-busy');
+					btn.classList.remove('is-busy');
+					btn.textContent = 'Retry accept';
+					btn.disabled = false;
+				} else {
+					renderBug();
+				}
 			}
 		});
 	document
