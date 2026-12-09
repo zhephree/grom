@@ -83,7 +83,17 @@ describe('dashboard scan table overflow (grom-72)', () => {
 			/\.config__table-wrap \{\s*overflow-x: auto;/.test(configCss),
 			'tables scroll instead of clipping',
 		);
-		const wraps = (JS.match(/config__table-wrap/g) || []).length;
+		// markup lives in JS strings and view templates (GROM-GR-68) —
+		// count both so migrating a table never reads as unwrapping it
+		const viewsDir = path.join(__dirname, '..', 'dashboard/views');
+		const viewHtml = fs
+			.readdirSync(viewsDir, { recursive: true })
+			.filter((f) => f.endsWith('.html'))
+			.map((f) => fs.readFileSync(path.join(viewsDir, f), 'utf8'))
+			.join('\n');
+		const wraps =
+			(JS.match(/config__table-wrap/g) || []).length +
+			(viewHtml.match(/config__table-wrap/g) || []).length;
 		// 3 opening divs
 		assert.ok(wraps >= 3, `expected 3 wrapped tables, found ${wraps}`);
 	});

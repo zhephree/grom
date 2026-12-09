@@ -41,6 +41,8 @@ import {
 	detachIssueAutocomplete,
 } from './issue-autocomplete.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
+import { skeletonFor } from './skeleton.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 // one enhancer per rendered queue list; destroyed at the top of renderQueue()
 let queueDrag = null;
@@ -1134,7 +1136,9 @@ export function patchQueueRows() {
 		for (let i = 0; i < q.length; i++) {
 			const b = q[i];
 			const row = rows[i];
-			const cell = row.querySelector('.row-status');
+			const cell =
+				row.querySelector('[data-bind="status"]') ||
+				row.querySelector('.row-status');
 			if (!cell) return false;
 			if (cell.contains(document.activeElement)) return false;
 			let changed = false;
@@ -1222,6 +1226,33 @@ export function renderQueue() {
 		if (filterPanel) $app.before(filterPanel);
 		return;
 	}
+	// GROM-GR-68 pilot: rows stamp views/shared/bug-row.html, the shell
+	// stamps views/queue.html. Text slots use textContent (no esc needed);
+	// html islands (list head, bulk bar, chips, status, labels) stay as
+	// already-escaped fragments via fragFromHtml.
+	const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+	if (!isViewReady('queue')) {
+		$app.innerHTML = skeletonFor('queue');
+		if (filterPanel) $app.before(filterPanel);
+		ensureView('queue')
+			.then(() => {
+				if (S.view === 'queue') {
+					render();
+					updateChrome();
+				}
+			})
+			.catch((e) => {
+				try {
+					console.warn('[queue] view load failed', e);
+				} catch {}
+				const why = esc(e?.message || 'unknown error');
+				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load queue view (${why}) — <button class="btn" id="queueViewRetry">Retry</button></div></div>`;
+				document
+					.getElementById('queueViewRetry')
+					?.addEventListener('click', () => render());
+			});
+		return;
+	}
 	// index PRs by bugId for quick lookup
 	const prByBug = new Map();
 	for (const r of S.overview.repos)
@@ -1231,59 +1262,184 @@ export function renderQueue() {
 					pr,
 					repo: r.repo,
 				});
-	let html = '';
+	const buildRowActions = (rowActionEl, b, hit, hasPR, scanSlot) => {
+		const isAutofix = S.autofixRunning.has(b.id);
+		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
+		const isPromoted =
+			isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
+		const isStaged =
+			isScan &&
+			(b.status === 'staged' || b.raw?.status === 'staged' || !b.status);
+		if (isScan && !hasPR) {
+			if (isPromoted) {
+				const url = b.raw?.promotedUrl || '';
+				const num = url ? String(url).split('/').pop() : '';
+				if (url) {
+					const a = document.createElement('a');
+					a.className = 'btn btn--promoted';
+					a.href = url;
+					a.target = '_blank';
+					a.textContent = `Promoted → #${num} `;
+					a.appendChild(fragFromHtml(icon('external', { size: 12 })));
+					rowActionEl.appendChild(a);
+				} else {
+					const s = document.createElement('span');
+					s.className = 'mini-pill mini-pill--done';
+					s.textContent = 'Promoted';
+					rowActionEl.appendChild(s);
+				}
+				const d = document.createElement('button');
+				d.className = 'btn btn--mini';
+				d.dataset.scanDismiss = b.id;
+				d.dataset.scanRepo = b.repo;
+				d.textContent = 'Dismiss';
+				rowActionEl.appendChild(d);
+			} else if (isStaged) {
+				const p = document.createElement('button');
+				p.className = 'btn btn--promote';
+				p.dataset.scanPromote = b.id;
+				p.dataset.scanRepo = b.repo;
+				p.title = 'Promote files this as a tracker issue';
+				p.setAttribute('aria-label', 'Promote as tracker issue');
+				p.textContent = 'Promote';
+				rowActionEl.appendChild(p);
+				const d = document.createElement('button');
+				d.className = 'btn btn--mini';
+				d.dataset.scanDismiss = b.id;
+				d.dataset.scanRepo = b.repo;
+				d.textContent = 'Dismiss';
+				rowActionEl.appendChild(d);
+			}
+		}
+		if (isAutofix) {
+			const v = document.createElement('button');
+			v.className = 'btn-review is-busy';
+			v.dataset.task = 'log';
+			v.dataset.id = b.id;
+			v.title =
+				'Autofix running — view the task log' +
+				(!hasPR && scanSlot
+					? ' · click the row title to open the bug'
+					: '');
+			v.textContent = 'View log →';
+			rowActionEl.appendChild(v);
+			if (hasPR || !scanSlot) {
+				const o = document.createElement('button');
+				o.className = 'btn btn--mini';
+				o.dataset.bugOpen = b.id;
+				o.title = 'Open the bug';
+				o.textContent = 'Open';
+				rowActionEl.appendChild(o);
+			}
+		} else {
+			const o = document.createElement('button');
+			o.className = 'btn-review';
+			o.dataset.bugOpen = b.id;
+			o.textContent = 'Open →';
+			rowActionEl.appendChild(o);
+		}
+	};
+	const viewFrag = clone('queue-view');
+	const listEl = viewFrag.querySelector('[data-list="bugs"]');
 	for (const b of q) {
 		const repoShort = b.repo.split('/')[1];
 		const hit = prByBug.get(b.id);
 		const isAutofix = S.autofixRunning.has(b.id);
-		const autofixHtml = isAutofix
-			? `<div class="autofix-mini"><span class="spinner spinner--sm"></span><span class="autofix-mini-label">Autofix</span></div>`
-			: '';
 		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
 		const bugId = normBugId(b.id);
 		// grom-54: canonical keyed reference when the repo has a key
 		const keyRef = keyedBugRef(b.id, b.repo) || bugId;
 		const scanMeta = isScan ? `: Scan ${b.category || 'finding'}` : '';
 		const hasPR = !!hit;
-		const isPromoted =
-			isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
-		const isStaged =
-			isScan &&
-			(b.status === 'staged' || b.raw?.status === 'staged' || !b.status);
 		const isSel = S.bulkSelectedBugs.has(b.id);
 		const prio = b.priority || 'none';
-		const prioCls =
-			prio === 'P1'
-				? ' is-p1'
-				: prio === 'P2'
-					? ' is-p2'
-					: prio === 'P3'
-						? ' is-p3'
-						: ' is-none';
 		const labelPills = labelsHtml(b.labels, 3);
-		let scanActions = '';
-		if (isScan && !hasPR) {
-			if (isPromoted) {
-				const url = b.raw?.promotedUrl || '';
-				const num = url ? url.split('/').pop() : '';
-				scanActions = url
-					? `<a class="btn btn--promoted" href="${esc(url)}" target="_blank">Promoted → #${esc(num)} ${icon('external', { size: 12 })}</a><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`
-					: `<span class="mini-pill mini-pill--done">Promoted</span><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
-			} else if (isStaged) {
-				scanActions = `<button class="btn btn--promote" data-scan-promote="${esc(b.id)}" data-scan-repo="${esc(b.repo)}" title="Promote files this as a tracker issue" aria-label="Promote as tracker issue">Promote</button><button class="btn btn--mini" data-scan-dismiss="${esc(b.id)}" data-scan-repo="${esc(b.repo)}">Dismiss</button>`;
-			}
+		const rowFrag = clone('bug-row');
+		const row = rowFrag.querySelector('[data-bug-row]');
+		row.dataset.bugRow = b.id;
+		row.setAttribute(
+			'aria-label',
+			`${prio} ${keyRef}: ${b.title} — activate to open`,
+		);
+		row.setAttribute('title', `${prio} · ${keyRef} · ${b.title}`);
+		if (b.isSecurityVulnerability) row.classList.add('sec');
+		if (isAutofix) row.classList.add('is-autofix');
+		if (isScan) row.classList.add('is-scan');
+		row.classList.add(
+			prio === 'P1'
+				? 'is-p1'
+				: prio === 'P2'
+					? 'is-p2'
+					: prio === 'P3'
+						? 'is-p3'
+						: 'is-none',
+		);
+		if (isSel) row.classList.add('is-selected');
+		const check = row.querySelector('[data-bug-bulk]');
+		check.dataset.bugBulk = b.id;
+		if (isSel) check.checked = true;
+		check.setAttribute('aria-label', `Select ${prio} ${bugId}`);
+		row.querySelector('[data-bind="repoShort"]').textContent = repoShort;
+		const repoMeta = row.querySelector('[data-bind="repoMeta"]');
+		if (b.isSecurityVulnerability) {
+			const sec = document.createElement('span');
+			sec.className = 'badge sec';
+			sec.textContent = 'SEC';
+			repoMeta.appendChild(sec);
 		}
-		html += `<div class="bug-row${b.isSecurityVulnerability ? ' sec' : ''}${isAutofix ? ' is-autofix' : ''}${isScan ? ' is-scan' : ''}${prioCls}${isSel ? ' is-selected' : ''}" data-bug-row="${esc(b.id)}" tabindex="0" role="group" aria-label="${esc(`${prio} ${keyRef}: ${b.title} — activate to open`)}" title="${esc(prio)} · ${esc(keyRef)} · ${esc(b.title)}">
-      <div class="row-slide">
-      <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="${esc(b.id)}" ${isSel ? 'checked' : ''} aria-label="Select ${esc(prio)} ${esc(bugId)}"></label>
-      <div class="row-repo"><div class="r1">${esc(repoShort)}</div><div class="r2">${b.isSecurityVulnerability ? '<span class="badge sec">SEC</span>' : ''}${autofixHtml}</div></div>
-      <div class="row-id" title="${esc(b.id)}"><span class="row-id-text">${esc(keyRef)}</span>${hasPR ? `<button type="button" class="row-pr-link" data-pr="${hit.pr.number}" data-repo="${esc(hit.repo)}" title="Open PR #${hit.pr.number} in ${esc(hit.repo)}">PR #${hit.pr.number}</button>` : ''}</div>
-      <div class="row-bug"><div class="t">${esc(b.title)}</div>${b.filePath || scanMeta ? `<div class="m">${esc((b.filePath || '') + scanMeta)}</div>` : ''}${labelPills ? `<div class="row-labels">${labelPills}</div>` : ''}</div>
-      <div class="row-status">${statusBadge(b.status || b.state || 'open', b)}</div>
-      <div class="row-age"><div class="d">${fmtAge(b.createdAt)}</div><div class="d2">${fmtDate(b.createdAt)}</div></div>
-      <div class="row-action row-action--queue">${hasPR ? '' : scanActions}${isAutofix ? `<button class="btn-review is-busy" data-task="log" data-id="${esc(b.id)}" title="Autofix running — view the task log${!hasPR && scanActions ? ' · click the row title to open the bug' : ''}">View log →</button>${!hasPR && scanActions ? '' : `<button class="btn btn--mini" data-bug-open="${esc(b.id)}" title="Open the bug">Open</button>`}` : `<button class="btn-review" data-bug-open="${esc(b.id)}">Open →</button>`}</div>
-      </div>
-    </div>`;
+		if (isAutofix) {
+			const mini = document.createElement('div');
+			mini.className = 'autofix-mini';
+			mini.appendChild(
+				fragFromHtml('<span class="spinner spinner--sm"></span>'),
+			);
+			const lbl = document.createElement('span');
+			lbl.className = 'autofix-mini-label';
+			lbl.textContent = 'Autofix';
+			mini.appendChild(lbl);
+			repoMeta.appendChild(mini);
+		}
+		row.querySelector('.row-id').setAttribute('title', b.id);
+		row.querySelector('[data-bind="keyRef"]').textContent = keyRef;
+		const prSlot = row.querySelector('[data-bind="prLink"]');
+		if (hasPR) {
+			const link = document.createElement('button');
+			link.type = 'button';
+			link.className = 'row-pr-link';
+			link.dataset.pr = String(hit.pr.number);
+			link.dataset.repo = hit.repo;
+			link.title = `Open PR #${hit.pr.number} in ${hit.repo}`;
+			link.textContent = `PR #${hit.pr.number}`;
+			prSlot.replaceChildren(link);
+		} else prSlot.remove();
+		row.querySelector('[data-bind="title"]').textContent = b.title;
+		const fileMeta = row.querySelector('[data-bind="fileMeta"]');
+		if (b.filePath || scanMeta)
+			fileMeta.textContent = (b.filePath || '') + scanMeta;
+		else fileMeta.remove();
+		const labelsSlot = row.querySelector('[data-bind="labels"]');
+		if (labelPills) labelsSlot.replaceChildren(fragFromHtml(labelPills));
+		else labelsSlot.remove();
+		row.querySelector('[data-bind="status"]').replaceChildren(
+			fragFromHtml(statusBadge(b.status || b.state || 'open', b)),
+		);
+		row.querySelector('[data-bind="age"]').textContent = fmtAge(
+			b.createdAt,
+		);
+		row.querySelector('[data-bind="date"]').textContent = fmtDate(
+			b.createdAt,
+		);
+		const actionEl = row.querySelector('[data-bind="actions"]');
+		const hasScanSlot =
+			isScan &&
+			!hasPR &&
+			(b.status === 'promoted' ||
+				b.raw?.status === 'promoted' ||
+				b.status === 'staged' ||
+				b.raw?.status === 'staged' ||
+				!b.status);
+		buildRowActions(actionEl, b, hit, hasPR, hasScanSlot);
+		listEl.appendChild(rowFrag);
 	}
 	filterPanel?.remove();
 	const activeChips = activeQueueFilters();
@@ -1304,27 +1460,41 @@ export function renderQueue() {
 		activeChips.length > 8
 			? `<button type="button" class="filter-chip filter-chip--more" id="chipsExpand" aria-expanded="${showAllChips}">${showAllChips ? 'Show less' : `+${activeChips.length - 8} more`}</button>`
 			: '';
-	$app.innerHTML =
-		'<div class="list-wrap queue-wrap"><div class="list-card">' +
-		listHeadHtml({
-			title: 'Queue',
-			sortLabel: 'Sort:',
-			sortControl,
-			filterId: 'filterBtn',
-			filterLabel: 'Filter',
-			filterActive: activeChips.length,
-			actions: kbdBtn,
-		}) +
-		(activeChips.length
-			? '<div class="active-filters" id="activeFilters" role="group" aria-label="Active filters">' +
-				shownChips.map(filterChipHtml).join('') +
-				chipsToggle +
-				'</div>'
-			: '') +
-		bulkBarHtml +
-		'<div class="table-head" id="tableHead" role="row"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" aria-label="Sort by priority" title="Sort by priority">Priority<span class="sort-arrow"> ▲</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug · file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>' +
-		html +
-		'</div></div>';
+	viewFrag.querySelector('[data-bind="listHead"]').replaceChildren(
+		fragFromHtml(
+			listHeadHtml({
+				title: 'Queue',
+				sortLabel: 'Sort:',
+				sortControl,
+				filterId: 'filterBtn',
+				filterLabel: 'Filter',
+				filterActive: activeChips.length,
+				actions: kbdBtn,
+			}),
+		),
+	);
+	const filtersSlot = viewFrag.querySelector('[data-bind="activeFilters"]');
+	if (activeChips.length)
+		filtersSlot.replaceChildren(
+			fragFromHtml(
+				'<div class="active-filters" id="activeFilters" role="group" aria-label="Active filters">' +
+					shownChips.map(filterChipHtml).join('') +
+					chipsToggle +
+					'</div>',
+			),
+		);
+	else filtersSlot.remove();
+	viewFrag
+		.querySelector('[data-bind="bulkBar"]')
+		.replaceChildren(fragFromHtml(bulkBarHtml));
+	$app.replaceChildren(viewFrag);
+	try {
+		const ms = performance.now() - t0;
+		if (ms > 30)
+			console.warn(
+				`[queue] slow render ${Math.round(ms)}ms for ${q.length} rows`,
+			);
+	} catch {}
 	const headEl = document.getElementById('tableHead');
 	const bulkEl = $app.querySelector('.list-card > .bulk-bar--queue');
 	if (filterPanel) (bulkEl ?? headEl ?? $app).before(filterPanel);

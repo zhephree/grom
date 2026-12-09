@@ -50,6 +50,7 @@ import {
 import { trackBackgroundTask, refreshTasks } from './tasks.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 function loadComboHist(key) {
 	try {
@@ -863,8 +864,65 @@ export async function renderBug() {
 	const introducedHtml = bug.introducedIn
 		? `<span class="mono">${esc(bug.introducedIn.sha || '').slice(0, 7)}</span> by ${esc(bug.introducedIn.author || '')}`
 		: '';
-	let h = '';
-	h += `<div class="bug-detail__header"><div class="bug-detail__header-main"><div class="bug-detail__header-meta">${badgeHtml}${statusBadge(bug.status || bug.state || 'open', bug)}<button type="button" class="bug-detail__repo-pill" id="bugRepoBtn" aria-label="Open repo ${esc(repoName)}"><span class="bug-detail__repo-dot" aria-hidden="true"></span><span class="bug-detail__repo-name">${esc(repoName)}</span></button><span class="bug-detail__file-meta">${esc(bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file')} · ${esc(age)} · ${esc(fmtAge(bug.createdAt))}</span></div><div class="bug-detail__title">${esc(bug.title || 'Bug')}</div><div class="bug-detail__header-meta"><span class="bug-detail__id" title="${esc(bug.id)}">${esc(canonicalBugRef(bug.id, repoName))}</span>${introducedHtml ? `<span class="bug-detail__id-sep">·</span><span class="bug-detail__introduced">introduced ${introducedHtml}</span>` : ''}</div></div></div>`;
+	// GROM-GR-68 slice 3: the shell stamps views/bug-detail.html. Plain-text
+	// fields use textContent (no esc needed); conditional cards and markdown
+	// stay as already-escaped string islands via fragFromHtml.
+	const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+	if (!isViewReady('bug-detail')) {
+		ensureView('bug-detail')
+			.then(() => {
+				if (
+					S.view === 'bug' &&
+					S.selectedBugId === bugId &&
+					myGen === S.bugPollGen
+				) {
+					renderBug();
+					updateChrome();
+				}
+			})
+			.catch((e) => {
+				try {
+					console.warn('[bug-detail] view load failed', e);
+				} catch {}
+				if (S.view === 'bug' && S.selectedBugId === bugId)
+					showToast(
+						`Bug view failed to load (${e?.message || 'unknown error'})`,
+						3500,
+					);
+			});
+		return;
+	}
+	const viewFrag = clone('bug-detail-view');
+	viewFrag
+		.querySelector('[data-bind="badge"]')
+		.replaceChildren(fragFromHtml(badgeHtml));
+	viewFrag
+		.querySelector('[data-bind="status"]')
+		.replaceChildren(
+			fragFromHtml(statusBadge(bug.status || bug.state || 'open', bug)),
+		);
+	viewFrag
+		.querySelector('#bugRepoBtn')
+		.setAttribute('aria-label', `Open repo ${repoName}`);
+	viewFrag.querySelector('[data-bind="repoName"]').textContent = repoName;
+	viewFrag.querySelector('[data-bind="fileMeta"]').textContent =
+		`${bug.filePath && bug.filePath !== 'no file' ? bug.filePath : 'no file'} · ${age} · ${fmtAge(bug.createdAt)}`;
+	viewFrag.querySelector('[data-bind="title"]').textContent =
+		bug.title || 'Bug';
+	const hdrCanon = canonicalBugRef(bug.id, repoName);
+	const hdrCanonEl = viewFrag.querySelector('[data-bind="canonRef"]');
+	hdrCanonEl.textContent = hdrCanon;
+	hdrCanonEl.setAttribute('title', bug.id);
+	{
+		const introSlot = viewFrag.querySelector('[data-bind="introduced"]');
+		if (introducedHtml)
+			introSlot.replaceChildren(
+				fragFromHtml(
+					`<span class="bug-detail__id-sep">·</span><span class="bug-detail__introduced">introduced ${introducedHtml}</span>`,
+				),
+			);
+		else introSlot.remove();
+	}
 	const isScanBug =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
 	const _isAutofixing = S.autofixRunning.has(bug.id);
@@ -913,7 +971,23 @@ export async function renderBug() {
 	const _moreHtml = _moreItems
 		? `<div class="more-wrap" id="bugMoreGroup"><button class="btn btn--caret" id="bugMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More actions">More</button><div class="dropdown is-hidden" id="bugMoreMenu" role="menu">${_moreItems}</div></div>`
 		: '';
-	h += `<div class="bug-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button>${linkedShown[0]?.url ? `<a class="btn bug-detail__toolbar-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ${icon('external', { size: 12 })}</a>` : ''}</div><div class="toolbar-actions">${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}</div></div>`;
+	{
+		const issueSlot = viewFrag.querySelector('[data-bind="viewIssue"]');
+		if (linkedShown[0]?.url)
+			issueSlot.replaceChildren(
+				fragFromHtml(
+					`<a class="btn bug-detail__toolbar-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${esc(linkedShown[0].issueId || '')} ${icon('external', { size: 12 })}</a>`,
+				),
+			);
+		else issueSlot.remove();
+	}
+	viewFrag
+		.querySelector('[data-bind="toolbarActions"]')
+		.replaceChildren(
+			fragFromHtml(
+				`${_scanCta}${_moreHtml}${_splitHtml}${_autoFixBtnHtml}`,
+			),
+		);
 	const renderedMd = linkifyFileRefs(mdToHtml(bug.summary || ''), repoName);
 	const isScanDetail =
 		bug.source === 'scan' || String(bug.id).startsWith('scan-');
@@ -927,7 +1001,6 @@ export async function renderBug() {
 		isScanDetail && bug.raw?.skippedDueToManualPR
 			? `<div class="bug-detail__staged-banner"><span class="bug-detail__staged-label">Staged (skipped — #${esc(String(bug.raw.skippedDueToManualPR))} touches same file)</span><span class="bug-detail__mono-muted">${esc(bug.raw.file || bug.filePath || '')}</span><button class="btn primary bug-detail__staged-force" id="forcePrBtn">Force PR</button></div>`
 			: '';
-	const timelineHtml = `<details class="bug-timeline" id="bugTimeline"><summary class="bug-timeline-head"><span class="filter-label">Conversation</span><span class="meta" id="bugTimelineCount">loading…</span><span class="meta">read-only</span></summary><div class="bug-timeline-body" id="bugTimelineBody"><span class="spinner"></span> Loading conversation…</div></details>`;
 	const raw = _gromRaw;
 	const prompt = raw.prompt || bug.prompt;
 	const ctxb = raw.contextBundle || bug.contextBundle;
@@ -966,27 +1039,113 @@ export async function renderBug() {
 		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
 		: '';
 	const labelsHtmlOut = labelsHtml(bug.labels);
-	const labelsRowHtml = labelsHtmlOut ? `<div class="bug-detail__property"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>` : '';
+	const labelsRowHtml = labelsHtmlOut
+		? `<div class="bug-detail__property"><span class="filter-label">Labels</span><span class="prop-labels">${labelsHtmlOut}</span></div>`
+		: '';
 	// grom-54: canonical reference (KEY-SRC-N or owner/repo#id) — what the
 	// copy button writes, so pasted refs are unambiguous
 	const canonRef = canonicalBugRef(bug.id, repoName);
-	h += `<div class="bug-detail-layout bug-detail__layout"><div class="bug-detail__main"><div class="bug-detail__card"><div class="bug-detail__card-head"><span class="bug-detail__card-title">Description</span>${linkedShown[0]?.url ? `<a class="bug-detail__card-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${icon('external', { size: 12 })}</a>` : ''}</div><div class="markdown bug-detail__description">${renderedMd || '<span class="bug-detail__empty-description">No description yet</span>'}</div>${evidenceHtml}${skippedHtml}</div>${gromBeforeTimeline}${timelineHtml}<div id="wt-out" class="stream bug-detail__worktree-out"></div></div><div class="bug-detail-rail bug-detail__rail"><div class="bug-detail__properties"><span class="bug-detail__section-label">Properties</span><div class="bug-detail__property"><span class="filter-label">ID</span><div class="bug-detail__id-row"><span class="pr__mono-text bug-id-trunc" title="${esc(canonRef)}">${esc(canonRef.length > 28 ? '…' + canonRef.slice(-27) : canonRef)}</span><button type="button" class="bug-detail__copy-btn" id="bugCopyBtn" aria-label="Copy bug reference">${icon('copy')} Copy</button></div></div><div class="bug-detail__property"><span class="filter-label">Status</span><span class="prop-labels">${statusBadge(bug.status || bug.state || 'open', bug)}</span></div>${
-		isScanBug || _isClosedBug
-			? ''
-			: `<div class="bug-detail__property"><span class="filter-label">Workflow</span><div class="seg-control" role="group" aria-label="Workflow status">${[
-					['in_progress', 'In Progress'],
-					['blocked', 'Blocked'],
-					['in_review', 'In Review'],
-					['open', 'Open'],
-				]
-					.map(
-						([v, label]) =>
-							`<button type="button" class="btn btn--mini" data-rail-status="${v}" aria-pressed="${_bugStatus === v}">${label}</button>`,
-					)
-					.join('')}</div></div>`
-	}<div class="bug-detail__property"><span class="filter-label">Provenance</span><div class="bug-detail__prov">${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__prov-row">${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__prov-row"><span class="bug-detail__mono-muted">introduced ${introducedHtml}</span></div>` : ''}<div class="bug-detail__prov-row">${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ${icon('external', { size: 12 })}</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div></div></div><div class="bug-detail__property"><span class="filter-label">Repo</span><a class="pr__link" href="${esc(scmRepoUrl(repoName, _bugScm, _bugHost))}" target="_blank">${esc(repoName)} ${icon('external', { size: 12 })}</a></div>${labelsRowHtml}</div><div class="bug-detail__next-steps" id="nextStepsCard"><span class="bug-detail__section-label">Next steps</span>${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : _isClosedBug ? '' : `<div class="bug-detail__no-pr-note" title="Autofix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Autofix will open one.</div>`}${lifecycleHtml}</div></div></div>`;
-	h += `<div class="bug-detail__autofix-bar${_isClosedBug ? ' is-terminal' : ''}"><div class="bug-detail__autofix-head" id="autoFix-header"><span class="bug-detail__section-label">Autofix</span><span class="bug-detail__autofix-status" id="autoFix-status">idle</span><span class="bug-detail__autofix-spinner" id="autoFix-spinner"><span class="spinner pr__spinner--sm"></span></span><span class="bug-detail__autofix-step" id="autoFix-step"></span><span class="bug-detail__toolbar-meta" title="Worktree ${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id)} — created on demand">agent: <span data-agent-cmd>opencode</span> · …/${esc(repoName.split('/')[1] || repoName)}/${esc(bug.id.slice(0, 8))}</span><button class="bug-detail__autofix-kill" id="autoFixKill" title="Stop autofix" aria-label="Stop autofix">${icon('stop')} Stop</button><button type="button" class="bug-detail__autofix-toggle" id="autoFix-toggle" aria-label="Collapse Autofix log">${icon('chevron-up')}</button></div><div id="autoFix-body"><div id="autoFix-out" class="stream bug-detail__autofix-log"></div><div class="bug-detail__autofix-idle" id="autoFix-idle">No run yet — press Autofix above to start.</div></div></div>`;
-	$app.innerHTML = h;
+	{
+		const cardLink = viewFrag.querySelector('[data-bind="cardLink"]');
+		if (linkedShown[0]?.url)
+			cardLink.replaceChildren(
+				fragFromHtml(
+					`<a class="bug-detail__card-link" href="${esc(linkedShown[0].url)}" target="_blank">View issue ${icon('external', { size: 12 })}</a>`,
+				),
+			);
+		else cardLink.remove();
+	}
+	viewFrag
+		.querySelector('[data-bind="description"]')
+		.replaceChildren(
+			fragFromHtml(
+				renderedMd ||
+					'<span class="bug-detail__empty-description">No description yet</span>',
+			),
+		);
+	for (const [slot, html] of [
+		['[data-bind="evidence"]', evidenceHtml],
+		['[data-bind="skipped"]', skippedHtml],
+		['[data-bind="gromStack"]', gromBeforeTimeline],
+	]) {
+		const el = viewFrag.querySelector(slot);
+		if (html) el.replaceChildren(fragFromHtml(html));
+		else el.remove();
+	}
+	viewFrag.querySelector('[data-bind="canonRefShort"]').textContent =
+		canonRef.length > 28 ? '…' + canonRef.slice(-27) : canonRef;
+	viewFrag
+		.querySelector('[data-bind="canonRefShort"]')
+		.setAttribute('title', canonRef);
+	viewFrag
+		.querySelector('[data-bind="propStatus"]')
+		.replaceChildren(
+			fragFromHtml(statusBadge(bug.status || bug.state || 'open', bug)),
+		);
+	{
+		const wf = viewFrag.querySelector('[data-bind="propWorkflow"]');
+		if (isScanBug || _isClosedBug) wf.remove();
+		else
+			wf.replaceChildren(
+				fragFromHtml(
+					`<div class="bug-detail__property"><span class="filter-label">Workflow</span><div class="seg-control" role="group" aria-label="Workflow status">${[
+						['in_progress', 'In Progress'],
+						['blocked', 'Blocked'],
+						['in_review', 'In Review'],
+						['open', 'Open'],
+					]
+						.map(
+							([v, label]) =>
+								`<button type="button" class="btn btn--mini" data-rail-status="${v}" aria-pressed="${_bugStatus === v}">${label}</button>`,
+						)
+						.join('')}</div></div>`,
+				),
+			);
+	}
+	viewFrag
+		.querySelector('[data-bind="propProv"]')
+		.replaceChildren(
+			fragFromHtml(
+				`${bug.filePath && bug.filePath !== 'no file' ? `<div class="bug-detail__prov-row">${String(repoName).includes('/') ? `<a class="pr__mono-text" href="/repos/${String(repoName).split('/').map(encodeURIComponent).join('/')}/file?path=${encodeURIComponent(bug.filePath)}" data-nav-file data-repo="${esc(repoName)}" data-path="${esc(bug.filePath)}">${esc(bug.filePath)}</a>` : `<span class="pr__mono-text">${esc(bug.filePath)}</span>`}</div>` : ''}${introducedHtml ? `<div class="bug-detail__prov-row"><span class="bug-detail__mono-muted">introduced ${introducedHtml}</span></div>` : ''}<div class="bug-detail__prov-row">${linkedShown.length ? linkedShown.map((li) => `<a class="pr__link" href="${esc(li.url || '#')}" target="_blank">${esc(li.issueId || li.url)} ${icon('external', { size: 12 })}</a>`).join('') : '<span class="bug-detail__empty-value">No linked issue</span>'}</div>`,
+			),
+		);
+	viewFrag
+		.querySelector('[data-bind="propRepo"]')
+		.replaceChildren(
+			fragFromHtml(
+				`<a class="pr__link" href="${esc(scmRepoUrl(repoName, _bugScm, _bugHost))}" target="_blank">${esc(repoName)} ${icon('external', { size: 12 })}</a>`,
+			),
+		);
+	{
+		const lb = viewFrag.querySelector('[data-bind="propLabels"]');
+		if (labelsRowHtml) lb.replaceChildren(fragFromHtml(labelsRowHtml));
+		else lb.remove();
+	}
+	viewFrag
+		.querySelector('[data-bind="nextSteps"]')
+		.replaceChildren(
+			fragFromHtml(
+				`${linkedPR ? `<div class="repo__status-row"><span class="bug-detail__pr-open-pill">PR #${linkedPR.number} opened</span><button class="btn bug-detail__pr-view-btn" data-next-pr="${linkedPR.number}" data-next-repo="${esc(linkedPR.repo)}">View PR →</button></div><div class="bug-detail__mono-muted">${esc(linkedPR.repo)}#${linkedPR.number} · ${esc(linkedPR.title || '').slice(0, 48)}</div>` : _isClosedBug ? '' : `<div class="bug-detail__no-pr-note" title="Autofix will create fix/${esc(bug.id.slice(0, 8))} and open a PR">No PR yet — Autofix will open one.</div>`}${lifecycleHtml}`,
+			),
+		);
+	{
+		const afBar = viewFrag.querySelector('[data-bind="autofixBar"]');
+		if (_isClosedBug) afBar.classList.add('is-terminal');
+		const afMeta = afBar.querySelector('.bug-detail__toolbar-meta');
+		if (afMeta)
+			afMeta.setAttribute(
+				'title',
+				`Worktree ${repoName.split('/')[1] || repoName}/${bug.id} — created on demand`,
+			);
+		afBar.querySelector('[data-bind="worktreeHint"]').textContent =
+			`…/${repoName.split('/')[1] || repoName}/${bug.id.slice(0, 8)}`;
+	}
+	$app.replaceChildren(viewFrag);
+	try {
+		const ms = performance.now() - t0;
+		if (ms > 30)
+			console.warn(`[bug-detail] slow render ${Math.round(ms)}ms`);
+	} catch {}
 	scheduleDockUpdate();
 	document
 		.getElementById('bugCopyBtn')
@@ -1606,7 +1765,10 @@ export async function renderBug() {
 			const r = await fetch(`/api/autofix/${encodeURIComponent(bug.id)}`);
 			if (!r.ok) {
 				// grace period: job file may not be visible for a few seconds after POST, don't flicker to idle
-				const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
+				const startedAt =
+					window._autoFixStartedBugId === expectedBugId
+						? window._autoFixStartedAt || 0
+						: 0;
 				if (startedAt && Date.now() - startedAt < 30000) {
 					// keep showing warming up / running, retry shortly
 					setAutoFixRunning(true);
@@ -1766,7 +1928,10 @@ export async function renderBug() {
 				if (isStaleBug()) return;
 				const hasJob = j.pid || (j.log && j.log.length);
 				if (!hasJob) {
-					const startedAt = window._autoFixStartedBugId === expectedBugId ? window._autoFixStartedAt || 0 : 0;
+					const startedAt =
+						window._autoFixStartedBugId === expectedBugId
+							? window._autoFixStartedAt || 0
+							: 0;
 					if (startedAt && Date.now() - startedAt < 30000) {
 						setBugActionButtons('running');
 						if (!isStaleBug()) {

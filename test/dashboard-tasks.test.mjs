@@ -48,7 +48,14 @@ describe('dashboard task queue surface', () => {
 
 	it('/tasks view is routed with 5s poll and kill/log/prune', () => {
 		assert.match(JS, /function renderTasksView\(\)/);
-		assert.match(JS, /data-task="prune"/);
+		const tasksHtml = fs.readFileSync(
+			path.join(__dirname, '..', 'dashboard/views/tasks.html'),
+			'utf8',
+		);
+		assert.ok(
+			tasksHtml.includes('data-task="prune"'),
+			'prune button lives in the tasks template',
+		);
 		assert.match(JS, /setInterval\(\(\) => \{\s*refreshAutofixRunning\(\);\s*refreshTasks\(\);\s*\}, 5000\);/);
 		assert.match(JS, /_optimisticTasks/);
 		assert.match(JS, /function taskKill\(id\)/);

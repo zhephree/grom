@@ -1,0 +1,9 @@
+<template id="tasks-view">
+  <div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane">
+    <div class="config-section-head"><h2>Tasks</h2><div class="meta" data-bind="counts"></div></div>
+    <div class="tasks-stats"><div class="tasks-stat"><span class="tasks-stat__num" data-bind="numRunning"></span><span class="tasks-stat__label">Running</span></div><div class="tasks-stat is-failed"><span class="tasks-stat__num" data-bind="numFailed"></span><span class="tasks-stat__label">Failed</span></div><div class="tasks-stat is-muted"><span class="tasks-stat__num" data-bind="numDone"></span><span class="tasks-stat__label">Done</span></div></div>
+    <div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear finished</button></div></div>
+    <div class="tasks-filters"><div class="tasks-filter-row"><input id="tasksSearch" class="filter-input tasks-filter__search" placeholder="Search tasks, repos, PRs" value="" aria-label="Search tasks"><div class="tasks-filter__pills" role="group" aria-label="Filter by status" data-bind="statusPills"></div><div class="tasks-filter__pills" role="group" aria-label="Filter by type" data-bind="typePills"></div></div></div>
+    <div class="task-list" data-bind="rows"></div></div>
+  </div></div>
+</template>

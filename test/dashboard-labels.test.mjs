@@ -96,7 +96,14 @@ describe('GROM-5 surfaces labels in both views', () => {
 	it('queue rows render labels with a wrapping container', () => {
 		assert.match(QUEUE_JS, /import \{[^}]*labelsHtml[^}]*\} from '\.\/utils\.js'/);
 		assert.match(QUEUE_JS, /labelsHtml\(b\.labels,\s*3\)/);
-		assert.match(QUEUE_JS, /class="row-labels"/);
+		// GROM-GR-68 pilot: row structure lives in views/shared/bug-row.html
+		// (stamped via clone), not in a queue.js string.
+		const ROW_HTML = fs.readFileSync(
+			path.join(ROOT, 'dashboard/views/shared/bug-row.html'),
+			'utf8',
+		);
+		assert.match(ROW_HTML, /class="row-labels"/);
+		assert.match(ROW_HTML, /data-bind="labels"/);
 		assert.match(QUEUE_CSS, /\.row-labels\s*\{[^}]*flex-wrap:\s*wrap/);
 	});
 
@@ -105,7 +112,7 @@ describe('GROM-5 surfaces labels in both views', () => {
 		assert.match(BUG_JS, /filter-label">Labels</);
 		assert.match(BUG_JS, /labelsHtml\(bug\.labels\)/);
 		assert.match(BUG_JS, /const labelsHtmlOut = labelsHtml\(bug\.labels\)/);
-		assert.match(BUG_JS, /labelsHtmlOut \? `[^`]*prop-labels[^`]*` : ''/);
+		assert.match(BUG_JS, /labelsHtmlOut\s*\?\s*`[^`]*prop-labels[^`]*`\s*:\s*''/);
 		assert.match(BUG_CSS, /\.prop-labels\s*\{[^}]*flex-wrap:\s*wrap/);
 	});
 

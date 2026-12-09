@@ -28,8 +28,8 @@ import {
 } from './sound.js';
 import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
-import { cfgShellHtml, wireShellLog, stopShellPoll } from './shell-log.js';
-import { cfgCleanupHtml, wireCleanup, stopCleanupPoll } from './cleanup.js';
+import { wireShellLog, stopShellPoll } from './shell-log.js';
+import { wireCleanup, stopCleanupPoll } from './cleanup.js';
 import { updateChrome, showToast } from './chrome.js';
 import { load } from './overview-store.js';
 import {
@@ -40,6 +40,7 @@ import {
 import { checkAuth } from './auth.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 import { skeletonFor } from './skeleton.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 export function cfgLabel(t, forId) {
 	return `<label class="config-label"${forId ? ` for="${forId}"` : ''}>${t}</label>`;
@@ -54,24 +55,71 @@ let _deployEnvUi = null;
 const DEPLOY_ENV_RE = /^[A-Za-z0-9][A-Za-z0-9-_]{0,31}$/;
 
 function deployEnvUiFor(repo, v, dflts) {
-	if (_deployEnvUi && _deployEnvUi.repo === repo && _deployEnvUi.data === S.configData) return _deployEnvUi;
-	const globalDeploy = dflts.deploy && typeof dflts.deploy === 'object' ? dflts.deploy : {};
-	const defVals = { type: 'none', host: '', dir: '', post: '', cmd: '', statusProbe: '', ...globalDeploy, ...(v.deploy || {}) };
+	if (
+		_deployEnvUi &&
+		_deployEnvUi.repo === repo &&
+		_deployEnvUi.data === S.configData
+	)
+		return _deployEnvUi;
+	const globalDeploy =
+		dflts.deploy && typeof dflts.deploy === 'object' ? dflts.deploy : {};
+	const defVals = {
+		type: 'none',
+		host: '',
+		dir: '',
+		post: '',
+		cmd: '',
+		statusProbe: '',
+		...globalDeploy,
+		...(v.deploy || {}),
+	};
 	if (!defVals.type) defVals.type = 'none';
 	const ownEnvs = Array.isArray(v.environments) ? [...v.environments] : null;
-	const globalEnvs = Array.isArray(dflts.environments) ? [...dflts.environments] : [];
-	const globalByEnv = dflts.deployByEnv && typeof dflts.deployByEnv === 'object' ? dflts.deployByEnv : {};
-	const repoByEnv = v.deployByEnv && typeof v.deployByEnv === 'object' ? v.deployByEnv : {};
+	const globalEnvs = Array.isArray(dflts.environments)
+		? [...dflts.environments]
+		: [];
+	const globalByEnv =
+		dflts.deployByEnv && typeof dflts.deployByEnv === 'object'
+			? dflts.deployByEnv
+			: {};
+	const repoByEnv =
+		v.deployByEnv && typeof v.deployByEnv === 'object' ? v.deployByEnv : {};
 	const envs = ownEnvs ?? globalEnvs;
 	const vals = { default: { ...defVals } };
-	for (const e of envs) vals[e] = { ...defVals, ...(globalByEnv[e] || {}), ...(repoByEnv[e] || {}) };
-	_deployEnvUi = { repo, data: S.configData, sel: 'default', envs, inherited: ownEnvs == null && globalEnvs.length > 0, vals, dirty: new Set(), touched: false, origByEnv: { ...repoByEnv }, deleted: new Set(), showAdd: false, showRename: false, error: '' };
+	for (const e of envs)
+		vals[e] = {
+			...defVals,
+			...(globalByEnv[e] || {}),
+			...(repoByEnv[e] || {}),
+		};
+	_deployEnvUi = {
+		repo,
+		data: S.configData,
+		sel: 'default',
+		envs,
+		inherited: ownEnvs == null && globalEnvs.length > 0,
+		vals,
+		dirty: new Set(),
+		touched: false,
+		origByEnv: { ...repoByEnv },
+		deleted: new Set(),
+		showAdd: false,
+		showRename: false,
+		error: '',
+	};
 	return _deployEnvUi;
 }
 
 function deployEnvReadFields(pane) {
 	const g = (f) => pane.querySelector(`[data-f="${f}"]`)?.value ?? '';
-	return { type: g('deploy.type') || 'none', host: g('deploy.host').trim(), dir: g('deploy.dir').trim(), post: g('deploy.post').trim(), cmd: g('deploy.cmd').trim(), statusProbe: g('deploy.statusProbe').trim() };
+	return {
+		type: g('deploy.type') || 'none',
+		host: g('deploy.host').trim(),
+		dir: g('deploy.dir').trim(),
+		post: g('deploy.post').trim(),
+		cmd: g('deploy.cmd').trim(),
+		statusProbe: g('deploy.statusProbe').trim(),
+	};
 }
 
 function deployEnvWriteFields(pane, vals) {
@@ -85,13 +133,22 @@ function deployEnvWriteFields(pane, vals) {
 	set('deploy.post', vals.post || '');
 	set('deploy.cmd', vals.cmd || '');
 	set('deploy.statusProbe', vals.statusProbe || '');
-	pane.querySelector('[data-f="deploy.type"]')?.dispatchEvent(new Event('change'));
+	pane.querySelector('[data-f="deploy.type"]')?.dispatchEvent(
+		new Event('change'),
+	);
 }
 
 function deployEnvRefresh(pane, ui) {
 	const pick = pane.querySelector('[data-f="deployEnvPick"]');
 	if (pick) {
-		pick.innerHTML = `<option value="default">Default target</option>` + ui.envs.map((e) => `<option value="${esc(e)}"${ui.sel === e ? ' selected' : ''}>${esc(e)}</option>`).join('');
+		pick.innerHTML =
+			`<option value="default">Default target</option>` +
+			ui.envs
+				.map(
+					(e) =>
+						`<option value="${esc(e)}"${ui.sel === e ? ' selected' : ''}>${esc(e)}</option>`,
+				)
+				.join('');
 		pick.value = ui.sel;
 	}
 	const del = pane.querySelector('[data-deployenv-delete]');
@@ -99,12 +156,28 @@ function deployEnvRefresh(pane, ui) {
 		del.disabled = ui.sel === 'default';
 		del.textContent = ui.sel === 'default' ? 'Delete' : `Delete ${ui.sel}`;
 	}
-	pane.querySelector('[data-deployenv-addrow]')?.classList.toggle('is-hidden', !ui.showAdd);
-	pane.querySelector('[data-deployenv-renamerow]')?.classList.toggle('is-hidden', !ui.showRename);
+	pane.querySelector('[data-deployenv-addrow]')?.classList.toggle(
+		'is-hidden',
+		!ui.showAdd,
+	);
+	pane.querySelector('[data-deployenv-renamerow]')?.classList.toggle(
+		'is-hidden',
+		!ui.showRename,
+	);
 	const rn = pane.querySelector('[data-deployenv-renamenote]');
-	if (rn) rn.textContent = ui.sel === 'default' ? 'Turns the fallback into a named environment — the fallback itself is cleared.' : `Moves ${ui.sel}'s target to the new name.`;
-	pane.querySelector('[data-deployenv-emptyhint]')?.classList.toggle('is-hidden', ui.envs.length > 0);
-	pane.querySelector('[data-deployenv-inherited]')?.classList.toggle('is-hidden', !ui.inherited || ui.touched);
+	if (rn)
+		rn.textContent =
+			ui.sel === 'default'
+				? 'Turns the fallback into a named environment — the fallback itself is cleared.'
+				: `Moves ${ui.sel}'s target to the new name.`;
+	pane.querySelector('[data-deployenv-emptyhint]')?.classList.toggle(
+		'is-hidden',
+		ui.envs.length > 0,
+	);
+	pane.querySelector('[data-deployenv-inherited]')?.classList.toggle(
+		'is-hidden',
+		!ui.inherited || ui.touched,
+	);
 	const err = pane.querySelector('[data-deployenv-error]');
 	if (err) {
 		err.textContent = ui.error || '';
@@ -568,7 +641,1031 @@ export function markConfigDirty() {
 	updateConfigSaveBar();
 }
 
-export function renderConfigSection() {
+// GROM-GR-68 slice 6: discovery fills views/config/discovery.html via DOM
+// instead of string concat. Ids and data-f attributes are unchanged, so dirty
+// tracking, field keys, validation, and save all work untouched.
+function fillDiscoveryForm(frag) {
+	const d = S.configData.defaults || {};
+	const q = (sel) => frag.querySelector(sel);
+	const rootCount = (S.configData.scanRoots || []).length;
+	const repoCount = Object.keys(S.configData.repos || {}).length;
+	const queueRepoCount = (S.overview?.repos || []).length;
+	q('#cfg-discovery-output').textContent =
+		`Scanning ${rootCount} root${rootCount === 1 ? '' : 's'} → ${repoCount} repo${repoCount === 1 ? '' : 's'} configured · ${queueRepoCount} in queue`;
+	q('#cfg-scanRoots').value = (S.configData.scanRoots || []).join('\n');
+	q('#cfg-hosts').value = Object.entries(S.configData.hosts || {})
+		.map(([h, scm]) => `${h}=${scm}`)
+		.join('\n');
+	q('#cfg-defaults-bugs').value = d.bugs || 'github';
+	q('#cfg-defaults-scm').value = d.scm || 'github';
+	const dAuto = d.autoDiscover !== false;
+	q('#cfg-defaults-autoDiscover').checked = dAuto;
+	q('[data-bind="autoDiscoverLabel"]').textContent = dAuto
+		? 'autoDiscover on'
+		: 'autoDiscover off';
+	q('#cfg-defaults-max').value = String(d.maxAutoDiscovered ?? 50);
+	q('#cfg-defaults-mergeBlock').checked = normalizeMergeConfigClient(
+		d.merge,
+	).blockOnChangesRequested;
+	q('#cfg-defaults-autoMergeRisk').value =
+		normalizeMergeConfigClient(d.merge).autoMergeRisk || 'off';
+	q('#cfg-defaults-includeScmIssues').checked = d.includeScmIssues === true;
+	q('#cfg-defaults-includeGromIssues').checked =
+		d.includeGromIssues !== false;
+	const dSync = d.issueSync || {};
+	q('#cfg-defaults-issueSyncMode').value = dSync.mode || 'local';
+	q('#cfg-defaults-issueSyncRepo').value = dSync.repo || '';
+	q('#cfg-defaults-issueSyncInterval').value = String(
+		dSync.intervalMinutes ?? 15,
+	);
+	q('#cfg-defaults-environments').value = (d.environments || []).join('\n');
+	q('#cfg-scan-ignore').value = (
+		S.configData.scan?.ignorePatterns || []
+	).join('\n');
+	q('[data-bind="ignoreCard"]').classList.toggle(
+		'is-empty',
+		!(S.configData.scan?.ignorePatterns || []).length,
+	);
+}
+
+function fillNetworkForm(frag) {
+	const serve = S.configData.serve || { host: '127.0.0.1', port: 4747 };
+	const tokenHasValue = !!serve.token;
+	const mcp = S.configData.mcp || { enabled: false };
+	const mcpOn = mcp.enabled === true;
+	const effHost = serve.host || '127.0.0.1';
+	const effPort = serve.port || 4747;
+	const isLan = effHost === '0.0.0.0';
+	const q = (sel) => frag.querySelector(sel);
+	q('[data-bind="netEffective"]').replaceChildren(
+		fragFromHtml(
+			`Effective: <span class="mono">http://${esc(effHost)}:${esc(String(effPort))}</span> · auth: ${tokenHasValue ? 'token in file' : 'off in file'} · flags or env override at runtime`,
+		),
+	);
+	q('#cfg-serve-host').value = serve.host || '127.0.0.1';
+	q('#cfg-serve-port').value = String(serve.port || 4747);
+	q('[data-bind="tokenPill"]').replaceChildren(
+		fragFromHtml(
+			tokenHasValue
+				? '<span class="pill pill--ok">Saved in file</span>'
+				: '<span class="pill pill--muted">Not set</span>',
+		),
+	);
+	q('#cfg-serve-token').placeholder = tokenHasValue
+		? 'Saved — enter a new token to replace'
+		: 'Empty = no auth — prefer GROM_TOKEN env';
+	{
+		const clearSlot = q('[data-bind="tokenClear"]');
+		if (tokenHasValue)
+			clearSlot.replaceChildren(
+				fragFromHtml(
+					`<label class="config__token-clear"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>`,
+				),
+			);
+		else clearSlot.remove();
+	}
+	q('[data-bind="lanWarn"]').replaceChildren(
+		fragFromHtml(
+			isLan && !tokenHasValue
+				? '<div class="meta config__field-note is-error" id="cfg-lan-warn">Listening on all interfaces with no file token — set a token or GROM_TOKEN, or switch back to 127.0.0.1.</div>'
+				: '<div class="meta config__field-note is-hidden" id="cfg-lan-warn" aria-live="polite"></div>',
+		),
+	);
+	q('#cfg-mcp-enabled').checked = mcpOn;
+	q('[data-bind="mcpLabel"]').textContent = mcpOn ? 'Enabled' : 'Disabled';
+}
+
+function fillAppearanceForm(frag) {
+	const q = (sel) => frag.querySelector(sel);
+	const resolved = effTheme();
+	q('[data-bind="themeOpts"]').replaceChildren(
+		...['light', 'system', 'dark'].map((v) => {
+			const active =
+				resolved === v ||
+				(v === 'system' &&
+					(S.themeTrial === 'system' ||
+						(S.themeTrial === undefined && !getStoredTheme())));
+			const b = document.createElement('button');
+			b.className = 'theme-opt' + (active ? ' active' : '');
+			b.dataset.themeOpt = v;
+			b.setAttribute('role', 'radio');
+			b.setAttribute('aria-checked', String(active));
+			b.textContent =
+				v === 'light' ? 'Light' : v === 'system' ? 'System' : 'Dark';
+			return b;
+		}),
+	);
+	q('[data-bind="themeCaption"]').textContent = themeCaption();
+	const palette = effPalette();
+	q('[data-bind="paletteOpts"]').replaceChildren(
+		...['classic', 'violet', 'ocean', 'ember'].map((v) => {
+			const b = document.createElement('button');
+			b.className = 'theme-opt' + (palette === v ? ' active' : '');
+			b.dataset.paletteOpt = v;
+			b.setAttribute('role', 'radio');
+			b.setAttribute('aria-checked', String(palette === v));
+			b.textContent = paletteLabel(v);
+			return b;
+		}),
+	);
+	q('[data-bind="paletteCaption"]').textContent = paletteCaption();
+	frag.querySelectorAll('.palette-preview').forEach((el) =>
+		el.setAttribute('data-preview-palette', palette),
+	);
+	{
+		const follow = q('[data-bind="paletteFollow"]');
+		const paletteSource =
+			S.paletteTrial !== undefined ? 'trial' : resolvePaletteSource();
+		if (paletteSource === 'local')
+			follow.replaceChildren(
+				fragFromHtml(
+					'<div><button class="btn" id="palette-follow">Follow config</button></div>',
+				),
+			);
+		else follow.remove();
+	}
+	q('[data-bind="soundsCard"]').replaceChildren(
+		fragFromHtml(cfgSoundsHtml()),
+	);
+	q('#cfg-show-navstats').checked = S.configData?.ui?.showNavStats !== false;
+}
+
+function fillNotifyForm(frag) {
+	const n = S.configData.notify;
+	let notifyType = 'auto';
+	if (n == null) notifyType = 'off';
+	else if (typeof n === 'string') notifyType = n;
+	else if (typeof n === 'object' && n.type) notifyType = n.type;
+	const isObj = typeof n === 'object' && n !== null;
+	const showRaw = !!(
+		(isObj && !['command', 'exec', 'webhook', 'script'].includes(n.type)) ||
+		(typeof n === 'string' && !['auto', 'off'].includes(n))
+	);
+	frag.querySelector('#cfg-notify-type').value = showRaw
+		? 'custom'
+		: notifyType;
+}
+
+function fillAutomationForm(frag) {
+	const q = (sel) => frag.querySelector(sel);
+	const presets = S.agentPresetsCache.presets || {};
+	const dflts = S.configData.defaults || {};
+	const rawAgent = dflts.agent;
+	const curAgent =
+		typeof rawAgent === 'string'
+			? presets[rawAgent]
+				? {
+						command: presets[rawAgent].command,
+						args: [...presets[rawAgent].args],
+						cwd: presets[rawAgent].cwd || '',
+					}
+				: { command: rawAgent, args: ['{prompt}'], cwd: '{worktree}' }
+			: {
+					command: (rawAgent && rawAgent.command) || 'opencode',
+					args:
+						rawAgent && Array.isArray(rawAgent.args)
+							? rawAgent.args
+							: null,
+					cwd:
+						rawAgent && typeof rawAgent.cwd === 'string'
+							? rawAgent.cwd
+							: null,
+				};
+	const matchKey =
+		Object.entries(presets).find(
+			([k, pr]) =>
+				pr.command === curAgent.command &&
+				(!curAgent.args ||
+					JSON.stringify(pr.args) ===
+						JSON.stringify(curAgent.args)) &&
+				(curAgent.cwd == null ||
+					(pr.cwd || '') === (curAgent.cwd || '')),
+		)?.[0] || 'custom';
+	q('#cfg-agent-preset').innerHTML =
+		Object.entries(presets)
+			.map(
+				([k, pr]) =>
+					`<option value="${esc(k)}" ${matchKey === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
+			)
+			.join('') +
+		`<option value="custom" ${matchKey === 'custom' ? 'selected' : ''}>custom…</option>`;
+	q('#cfg-agent-command').value = curAgent.command;
+	q('#cfg-agent-args').value = (curAgent.args || ['{prompt}']).join('\n');
+	q('#cfg-agent-cwd').value = curAgent.cwd || '';
+	q('[data-bind="agentPh"]').replaceChildren(
+		fragFromHtml(
+			(S.agentPresetsCache.placeholders || [])
+				.map(
+					(v) =>
+						`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc((S.agentPresetsCache.help || {})[v] || '')}</span>`,
+				)
+				.join(''),
+		),
+	);
+	const scan = S.configData.scan || {
+		agent: 'opencode',
+		model: null,
+		verifierModel: null,
+		verifierBatch: true,
+		verifierEndpoint: null,
+		verifierApiKeyEnv: null,
+	};
+	const scanAgentRaw = scan.agent || 'opencode';
+	const scanAgentStr =
+		typeof scanAgentRaw === 'string'
+			? scanAgentRaw
+			: scanAgentRaw.command || 'opencode';
+	const isScanPreset = !!presets[scanAgentStr];
+	q('#cfg-scan-preset').innerHTML =
+		Object.entries(presets)
+			.map(
+				([k, pr]) =>
+					`<option value="${esc(k)}" ${scanAgentStr === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
+			)
+			.join('') +
+		`<option value="custom" ${!isScanPreset ? 'selected' : ''}>custom…</option>`;
+	q('#cfg-scan-command').value =
+		typeof scanAgentRaw === 'string'
+			? presets[scanAgentRaw]?.command || scanAgentRaw
+			: scanAgentRaw.command || 'opencode';
+	q('#cfg-scan-args').value =
+		typeof scanAgentRaw === 'string'
+			? (presets[scanAgentRaw]?.args || ['{prompt}']).join('\n')
+			: Array.isArray(scanAgentRaw.args)
+				? scanAgentRaw.args.join('\n')
+				: '{prompt}';
+	const scanHelp =
+		S.agentPresetsCache.scanHelp || S.agentPresetsCache.help || {};
+	q('[data-bind="scanPh"]').replaceChildren(
+		fragFromHtml(
+			(S.agentPresetsCache.placeholders || [])
+				.map(
+					(v) =>
+						`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc(scanHelp[v] || '')}</span>`,
+				)
+				.join(''),
+		),
+	);
+	q('#cfg-defaults-autofixModel').value = dflts.autofixModel || '';
+	q('#cfg-defaults-autofixTimeout').value = dflts.autofixTimeout || '15m';
+	q('#cfg-defaults-prGenerateModel').value = dflts.prGenerateModel || '';
+	q('#cfg-defaults-issueGenerateModel').value =
+		dflts.issueGenerateModel || '';
+	q('#cfg-scan-model').value = scan.model || '';
+	q('#cfg-scan-verifierModel').value = scan.verifierModel || '';
+	q('#cfg-scan-verifierBatch').value =
+		scan.verifierBatch !== false ? 'true' : 'false';
+	q('#cfg-scan-verifierEndpoint').value = scan.verifierEndpoint || '';
+	q('#cfg-scan-verifierApiKeyEnv').value = scan.verifierApiKeyEnv || '';
+	const at = ['agents', 'templates', 'scan'].includes(S.automationTab)
+		? S.automationTab
+		: 'agents';
+	frag.querySelectorAll('[data-automation-tab]').forEach((t) => {
+		const isActive = t.dataset.automationTab === at;
+		t.classList.toggle('active', isActive);
+		t.setAttribute('aria-selected', String(isActive));
+	});
+	frag.querySelectorAll('[data-automation-tabpane]').forEach((p) => {
+		p.classList.toggle('is-hidden', p.dataset.automationTabpane !== at);
+	});
+}
+
+async function buildAutomationNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/automation')) {
+		try {
+			await ensureView('config/automation');
+		} catch (e) {
+			try {
+				console.warn('[config] automation view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Automation view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load automation view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgAutomationRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgAutomationRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-automation');
+	fillAutomationForm(frag);
+	return frag;
+}
+
+function buildScanCategoryRows(scan) {
+	const cats = scan.categories || {};
+	const CAT_DEFAULTS = Object.fromEntries(
+		SCAN_CATEGORIES.map((c) => [c.key, { ...c.defaults }]),
+	);
+	function catRow(k, meta) {
+		const d = CAT_DEFAULTS[k] || {
+			enabled: false,
+			schedule: 'off',
+			action: 'issue',
+		};
+		const v = cats[k] || d;
+		const sched = v.schedule || d.schedule || 'off';
+		const action = v.action || d.action;
+		const minConf = v.minConfidence || d.minConfidence || 'medium';
+		const minSev = v.minSeverity || d.minSeverity || '';
+		const minSevOpts = [
+			['', 'keep all'],
+			...SEVERITY_LEVELS.map((s) => [s, s]),
+		]
+			.map(
+				([val, text]) =>
+					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
+			)
+			.join('');
+		const isOff = sched === 'off';
+		const isBilled = k === 'defects';
+		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
+	}
+	const catRows = SCAN_CATEGORIES.map((c) =>
+		catRow(c.key, { label: c.label, desc: c.desc }),
+	).join('');
+	const extraCats = Object.keys(cats)
+		.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
+		.map((k) => {
+			const v = cats[k];
+			const action = v.action || 'issue';
+			const xsched = v.schedule || 'off';
+			const xoff = xsched === 'off';
+			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>high</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" class="config-input config__table-select"><option value="">keep all</option></select></td></tr>`;
+		})
+		.join('');
+	return catRows + extraCats;
+}
+
+function buildScanAdvRows(scan) {
+	const cats = scan.categories || {};
+	const CAT_DEFAULTS = Object.fromEntries(
+		SCAN_CATEGORIES.map((c) => [c.key, { ...c.defaults }]),
+	);
+	function advRow(k, labelHtml) {
+		const v = cats[k] || {};
+		const minConf =
+			v.minConfidence || CAT_DEFAULTS[k]?.minConfidence || 'medium';
+		const minSev = v.minSeverity || '';
+		const minSevOpts = [
+			['', 'keep all'],
+			...SEVERITY_LEVELS.map((s) => [s, s]),
+		]
+			.map(
+				([val, text]) =>
+					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
+			)
+			.join('');
+		const vModel = v.verifierModel || '';
+		const vBatch = v.verifierBatch !== false;
+		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell" data-label="Verifier model"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" aria-label="${esc(k)} verifier model" class="config-input config__table-input"></td><td class="config__table-cell" data-label="Batch"><select data-scan-cat-vbatch="${esc(k)}" aria-label="${esc(k)} verifier batching" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
+	}
+	return [
+		...SCAN_CATEGORIES.map((c) => [
+			c.key,
+			`<span class="config__category-title">${esc(c.label)}</span><div class="meta config__category-desc">${esc(c.desc)}</div>`,
+		]),
+		...Object.keys(cats)
+			.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
+			.map((k) => [
+				k,
+				`<span class="mono config__table-key">${esc(k)}</span>`,
+			]),
+	]
+		.map(([k, label]) => advRow(k, label))
+		.join('');
+}
+
+function fillScanningForm(frag) {
+	const scan = S.configData.scan || {
+		enabled: false,
+		agent: 'opencode',
+		model: null,
+		maxFindingsPerScan: 5,
+		limits: { maxPRsPerDay: 3, maxPRsPerTick: 2 },
+		daemon: { intervalMinutes: 60, chunkSize: 50 },
+		ignorePatterns: [],
+		categories: {},
+	};
+	const q = (sel) => frag.querySelector(sel);
+	q('#cfg-scan-enabled').checked = !!scan.enabled;
+	q('[data-bind="scanEnabledLabel"]').textContent = scan.enabled
+		? 'Enabled'
+		: 'Disabled';
+	q('#cfg-scan-keepPromoted').checked = !!scan.keepPromoted;
+	q('#cfg-scan-interval').value = String(scan.daemon?.intervalMinutes || 60);
+	q('#cfg-scan-chunk').value = String(scan.daemon?.chunkSize || 50);
+	q('#cfg-scan-max').value = String(scan.maxFindingsPerScan || 5);
+	const limits = scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 };
+	q('#cfg-scan-maxPRsPerDay').value = String(limits.maxPRsPerDay || 3);
+	q('#cfg-scan-maxPRsPerTick').value = String(limits.maxPRsPerTick || 2);
+	q('[data-bind="catRows"]').replaceChildren(
+		fragFromHtml(buildScanCategoryRows(scan)),
+	);
+	q('[data-bind="advRows"]').replaceChildren(
+		fragFromHtml(buildScanAdvRows(scan)),
+	);
+}
+
+function fillReposListForm(frag) {
+	const allRepos = S.overview
+		? S.overview.repos.map((r) => r.repo).sort()
+		: Object.keys(S.configData.repos || {}).sort();
+	const q = S.configReposSearch.toLowerCase();
+	const filtered = allRepos.filter((r) => r.toLowerCase().includes(q));
+	frag.querySelector('[data-bind="count"]').textContent =
+		`${filtered.length}${filtered.length !== allRepos.length ? ' / ' + allRepos.length : ''} repos`;
+	frag.querySelector('#config-repos-search').value = S.configReposSearch;
+	const hint = frag.querySelector('[data-bind="hint"]');
+	if (S.globalRepo != null)
+		hint.replaceChildren(
+			fragFromHtml(
+				`<div class="mono config__focus-hint">Focused on ${esc(S.globalRepo)} — clear the header selector to multi-search.</div>`,
+			),
+		);
+	else hint.remove();
+	let rows = '';
+	if (!allRepos.length) {
+		rows = `<div class="config__repos-empty">No repos yet — add scanRoots or create one below.<div class="config__section--spaced"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input config__repo-input"><button class="btn config__repo-add-btn" id="cfg-add-repo-btn">Add repo</button></div></div>`;
+	} else if (!filtered.length) {
+		rows = `<div class="config__repos-no-match">No repos match “${esc(S.configReposSearch)}”.</div>`;
+	} else {
+		for (const repo of filtered) {
+			const v = (S.configData.repos || {})[repo] || {};
+			const enabled = v.enabled !== false;
+			const isFocus = S.globalRepo != null && repo === S.globalRepo;
+			const dep =
+				v.deploy && v.deploy.type && v.deploy.type !== 'none'
+					? `<span class="pr__pill--success">deploy</span>`
+					: `<span class="config__pill--muted">no deploy</span>`;
+			rows += `<div class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><span class="mono config__repo-name">${esc(repo)}</span><span class="mono config__repo-path">${esc(v.path || '')}</span>${dep}<label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label><span class="pr__chevron">›</span></div>`;
+		}
+	}
+	frag.querySelector('[data-bind="rows"]').replaceChildren(
+		fragFromHtml(rows),
+	);
+	return frag;
+}
+
+async function buildReposListNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/repos-list')) {
+		try {
+			await ensureView('config/repos-list');
+		} catch (e) {
+			try {
+				console.warn('[config] repos view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Repos view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load repos view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgReposRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgReposRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	return fillReposListForm(clone('config-repos-list'));
+}
+
+async function buildScanningNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/scanning')) {
+		try {
+			await ensureView('config/scanning');
+		} catch (e) {
+			try {
+				console.warn('[config] scanning view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Scanning view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load scanning view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgScanningRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgScanningRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-scanning');
+	fillScanningForm(frag);
+	return frag;
+}
+
+function buildRepoScanCatRows(repo) {
+	const scanV = S.configData.repos?.[repo]?.scan || null;
+	const globalCats = S.configData.scan?.categories || {};
+	const perRepoCats = scanV?.categories || {};
+	const allKeys = [
+		...new Set([
+			...SCAN_CATEGORY_KEYS,
+			...Object.keys(globalCats),
+			...Object.keys(perRepoCats),
+		]),
+	];
+	return allKeys
+		.map((k) => {
+			const gv = globalCats[k] || {
+				enabled: true,
+				schedule: 'off',
+				action: 'issue',
+				minConfidence: 'medium',
+				verifierModel: null,
+				verifierBatch: true,
+			};
+			const pv = perRepoCats[k] || {};
+			const enabledVal = pv.enabled == null ? '' : String(pv.enabled);
+			const schedVal = pv.schedule ?? '';
+			const actionVal = pv.action ?? '';
+			const minConfVal = pv.minConfidence ?? '';
+			const minSevSet = Object.prototype.hasOwnProperty.call(
+				pv,
+				'minSeverity',
+			);
+			const minSevVal = minSevSet ? (pv.minSeverity ?? 'none') : '';
+			const minSevOpts = [
+				`<option value="" ${minSevVal === '' ? 'selected' : ''}>inherit (global ${esc(gv.minSeverity || 'none')})</option>`,
+				`<option value="none" ${minSevVal === 'none' ? 'selected' : ''}>keep all</option>`,
+				...SEVERITY_LEVELS.map(
+					(s) =>
+						`<option value="${s}" ${minSevVal === s ? 'selected' : ''}>${s}</option>`,
+				),
+			].join('');
+			const meta = SCAN_CATEGORIES.find((c) => c.key === k) || {};
+			const effSched = schedVal || gv.schedule || 'off';
+			const effOn =
+				enabledVal === ''
+					? effSched !== 'off' && gv.enabled !== false
+					: enabledVal === 'true';
+			const rowOff = !effOn || effSched === 'off';
+			return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__per-repo-cell--center" data-label="Enabled"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (global ${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell" data-label="Schedule"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option></select></td><td class="config__per-repo-cell" data-label="Action"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select${(actionVal || gv.action) === 'pr' ? ' is-caution' : ''}"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__per-repo-cell" data-label="Min conf"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__per-repo-cell" data-label="Min sev"><select data-f="scan.categories.${esc(k)}.minSeverity" class="config-input config__per-repo-select">${minSevOpts}</select></td></tr><tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${esc(k)}</summary><div class="config__per-repo-more-body"><div><label class="config-label">Verifier model</label><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" aria-label="${esc(k)} verifier model override" class="config-input config__per-repo-select"></div><div><label class="config-label">Batching</label><select data-f="scan.categories.${esc(k)}.verifierBatch" aria-label="${esc(k)} verifier batching override" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></div></div></details></td></tr>`;
+		})
+		.join('');
+}
+
+function setSelectText(sel, value, inheritLabel) {
+	if (!sel) return;
+	const first = sel.querySelector('option[value=""]');
+	if (first && inheritLabel != null) first.textContent = inheritLabel;
+	sel.value = value;
+}
+
+function fillRepoDetailForm(frag, repo) {
+	const q = (s) => frag.querySelector(s);
+	const v = (S.configData.repos || {})[repo] || {};
+	const dflts = S.configData.defaults || {};
+	q('[data-bind="repoName"]').textContent = repo;
+	q('[data-bind="repoWrap"]').dataset.repo = repo;
+	q('[data-bind="saveBtn"]').dataset.saveRepo = repo;
+	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
+		? S.configTab
+		: 'overview';
+	frag.querySelectorAll('[data-config-tab]').forEach((el) => {
+		const isActive = el.dataset.configTab === t;
+		el.classList.toggle('active', isActive);
+		el.setAttribute('aria-selected', String(isActive));
+	});
+	frag.querySelectorAll('[data-config-tabpane]').forEach((el) => {
+		el.classList.toggle('is-hidden', el.dataset.configTabpane !== t);
+	});
+	q('[data-f="path"]').value = v.path || '';
+	q('[data-f="key"]').value = v.key || '';
+	const _mCfg = normalizeMergeConfigClient(v.merge);
+	const _mStrat =
+		typeof v.merge === 'string' && v.merge !== ''
+			? v.merge
+			: _mCfg.strategy === 'squash' && !v.merge
+				? ''
+				: _mCfg.strategy;
+	q('[data-f="merge"]').value = _mStrat;
+	q('[data-f="mergeBlock"]').checked = _mCfg.blockOnChangesRequested;
+	q('[data-f="mergeRisk"]').value = _mCfg.autoMergeRisk || 'off';
+	const dBugs = dflts.bugs || 'github';
+	const dScm = dflts.scm || 'github';
+	const bugsVal = v.bugs || '';
+	const scmVal = v.scm || '';
+	setSelectText(q('[data-f="bugs"]'), bugsVal, `default (${dBugs})`);
+	q('[data-f="bugs"]').classList.toggle('input--inherit', !bugsVal);
+	setSelectText(q('[data-f="scm"]'), scmVal, `default (${dScm})`);
+	q('[data-f="scm"]').classList.toggle('input--inherit', !scmVal);
+	const scmIssuesVal =
+		v.includeScmIssues == null ? '' : String(v.includeScmIssues);
+	setSelectText(
+		q('[data-f="includeScmIssues"]'),
+		scmIssuesVal,
+		`inherit (global ${dflts.includeScmIssues === true ? 'on' : 'off'})`,
+	);
+	const gromIssuesVal =
+		v.includeGromIssues == null ? '' : String(v.includeGromIssues);
+	setSelectText(
+		q('[data-f="includeGromIssues"]'),
+		gromIssuesVal,
+		`inherit (global ${dflts.includeGromIssues !== false ? 'on' : 'off'})`,
+	);
+	const syncV = v.issueSync || {};
+	const syncModeVal = syncV.mode || '';
+	const dSyncMode = (dflts.issueSync || {}).mode || 'local';
+	setSelectText(
+		q('[data-f="issueSyncMode"]'),
+		syncModeVal,
+		`inherit (global ${dSyncMode})`,
+	);
+	q('[data-f="issueSyncRepo"]').value = syncV.repo || '';
+	q('[data-f="issueSyncInterval"]').value = String(
+		syncV.intervalMinutes ?? '',
+	);
+	q('[data-f="priorityLabels"]').value = v.priorityLabels
+		? JSON.stringify(v.priorityLabels)
+		: '';
+	q('[data-f="notify"]').value = v.notify
+		? typeof v.notify === 'string'
+			? v.notify
+			: JSON.stringify(v.notify, null, 2)
+		: '';
+	const autoN =
+		(v.autofixModel ? 1 : 0) +
+		(v.autofixTimeout ? 1 : 0) +
+		(v.prGenerateModel ? 1 : 0) +
+		(v.issueGenerateModel ? 1 : 0);
+	const autoModel = q('[data-bind="autoModel"]');
+	autoModel.textContent = v.autofixModel
+		? v.autofixModel
+		: 'inherit (global ' + (dflts.autofixModel || 'agent default') + ')';
+	autoModel.classList.toggle('input--inherit', !v.autofixModel);
+	const autoTimeout = q('[data-bind="autoTimeout"]');
+	autoTimeout.textContent = v.autofixTimeout
+		? v.autofixTimeout
+		: 'inherit (global ' + (dflts.autofixTimeout || '15m') + ')';
+	autoTimeout.classList.toggle('input--inherit', !v.autofixTimeout);
+	q('[data-bind="autoMeta"]').textContent =
+		autoN === 1 && v.autofixModel
+			? 'only this field is overridden'
+			: autoN
+				? 'overridden fields show values — rest inherits the hub'
+				: 'inherits Automation hub';
+	const scanV = v.scan || null;
+	const scanN = scanV
+		? (scanV.enabled != null ? 1 : 0) +
+			(scanV.keepPromoted != null ? 1 : 0) +
+			(scanV.verifierModel ? 1 : 0) +
+			(scanV.verifierBatch != null ? 1 : 0) +
+			(scanV.limits && Object.keys(scanV.limits).length ? 1 : 0) +
+			(scanV.ignorePatterns && scanV.ignorePatterns.length ? 1 : 0) +
+			Object.keys(scanV.categories || {}).length
+		: 0;
+	q('[data-bind="scanMeta"]').textContent = scanN
+		? scanN + ' override' + (scanN === 1 ? '' : 's') + ' — see Scan tab'
+		: 'inherit';
+	q('[data-f="sounds.enabled"]').value =
+		v.sounds?.enabled == null ? '' : String(v.sounds.enabled);
+	q('[data-f="sounds.pack"]').value = v.sounds?.pack || '';
+	q('[data-f="autofixModel"]').value = v.autofixModel || '';
+	q('[data-f="autofixModel"]').placeholder =
+		'inherit (global ' + (dflts.autofixModel || 'agent default') + ')';
+	q('[data-f="autofixTimeout"]').value = v.autofixTimeout || '';
+	q('[data-f="autofixTimeout"]').placeholder =
+		'inherit (global ' + (dflts.autofixTimeout || '15m') + ')';
+	const scanEnabledSel =
+		scanV == null || scanV.enabled == null ? '' : String(scanV.enabled);
+	const globalScanEnabled = S.configData.scan?.enabled
+		? 'enabled'
+		: 'disabled';
+	setSelectText(
+		q('[data-f="scan.enabled"]'),
+		scanEnabledSel,
+		`inherit (global ${globalScanEnabled})`,
+	);
+	const scanKeepSel =
+		scanV == null || scanV.keepPromoted == null
+			? ''
+			: String(scanV.keepPromoted);
+	const globalKeep = S.configData.scan?.keepPromoted ? 'on' : 'off';
+	setSelectText(
+		q('[data-f="scan.keepPromoted"]'),
+		scanKeepSel,
+		`inherit (global ${globalKeep})`,
+	);
+	q('[data-f="scan.verifierModel"]').value = scanV?.verifierModel || '';
+	q('[data-f="scan.verifierModel"]').placeholder =
+		'inherit (global ' + (S.configData.scan?.verifierModel || 'off') + ')';
+	q('[data-f="scan.verifierBatch"]').value =
+		scanV?.verifierBatch == null ? '' : String(scanV.verifierBatch);
+	q('[data-f="scan.limits.maxPRsPerDay"]').value =
+		scanV?.limits?.maxPRsPerDay != null
+			? String(scanV.limits.maxPRsPerDay)
+			: '';
+	q('[data-f="scan.limits.maxPRsPerDay"]').placeholder =
+		'inherit (global ' +
+		String(S.configData.scan?.limits?.maxPRsPerDay || 3) +
+		')';
+	q('[data-f="scan.limits.maxPRsPerTick"]').value =
+		scanV?.limits?.maxPRsPerTick != null
+			? String(scanV.limits.maxPRsPerTick)
+			: '';
+	q('[data-f="scan.limits.maxPRsPerTick"]').placeholder =
+		'inherit (global ' +
+		String(S.configData.scan?.limits?.maxPRsPerTick || 2) +
+		')';
+	q('[data-f="scan.ignorePatterns"]').value = (
+		scanV?.ignorePatterns || []
+	).join('\n');
+	q('[data-f="scan.ignorePatterns"]').placeholder = (
+		S.configData.scan?.ignorePatterns || []
+	).length
+		? 'global: ' + (S.configData.scan.ignorePatterns || []).join(', ')
+		: 'no global patterns — e.g. vendor/**';
+	const globalIgnore = S.configData.scan?.ignorePatterns || [];
+	const effectiveIgnore = [
+		...globalIgnore,
+		...(scanV?.ignorePatterns || []),
+	].filter((x, i, a) => a.indexOf(x) === i);
+	q('[data-bind="ignoreNote"]').textContent =
+		`Added to global ignorePatterns (${globalIgnore.length} patterns). Empty = no extra. Effective: ${effectiveIgnore.join(', ') || 'none'}`;
+	q('[data-bind="repoCatRows"]').replaceChildren(
+		fragFromHtml(buildRepoScanCatRows(repo)),
+	);
+	const _deUi = deployEnvUiFor(repo, v, S.configData.defaults || {});
+	deployEnvWriteFields(frag, _deUi.vals[_deUi.sel] || { type: 'none' });
+	deployEnvRefresh(frag, _deUi);
+}
+
+async function buildRepoDetailNode(pane, section, repo) {
+	const myData = S.configData;
+	const allRepos = S.overview
+		? S.overview.repos.map((r) => r.repo).sort()
+		: Object.keys(S.configData.repos || {}).sort();
+	if (!allRepos.includes(repo) && !(S.configData.repos || {})[repo]) {
+		const frag = document.createDocumentFragment();
+		frag.appendChild(
+			fragFromHtml(
+				`<div class="config-card"><h4>Repo not found</h4><div class="meta config__repo-missing">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div><label class="config-label">Local path</label><input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div class="config__section--spaced"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`,
+			),
+		);
+		return frag;
+	}
+	if (!isViewReady('config/repo-detail')) {
+		try {
+			await ensureView('config/repo-detail');
+		} catch (e) {
+			try {
+				console.warn('[config] repo detail view load failed', e);
+			} catch {}
+			if (
+				S.configSection !== section ||
+				S.configData !== myData ||
+				S.configRepo !== repo
+			)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Repo view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load repo view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgRepoRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgRepoRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			S.configRepo !== repo ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-repo-detail');
+	fillRepoDetailForm(frag, repo);
+	return frag;
+}
+
+async function buildShellNode(pane, section) {
+	if (!isViewReady('config/shell')) {
+		try {
+			await ensureView('config/shell');
+		} catch (e) {
+			try {
+				console.warn('[config] shell view load failed', e);
+			} catch {}
+			if (S.configSection !== section || !pane.isConnected) return null;
+			pane.innerHTML = `<div class="config__load-error">Failed to load shell view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgShellRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgShellRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (S.configSection !== section || !pane.isConnected) return null;
+	}
+	return clone('config-shell');
+}
+
+async function buildCleanupNode(pane, section) {
+	if (!isViewReady('config/cleanup')) {
+		try {
+			await ensureView('config/cleanup');
+		} catch (e) {
+			try {
+				console.warn('[config] cleanup view load failed', e);
+			} catch {}
+			if (S.configSection !== section || !pane.isConnected) return null;
+			pane.innerHTML = `<div class="config__load-error">Failed to load cleanup view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgCleanupRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgCleanupRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (S.configSection !== section || !pane.isConnected) return null;
+	}
+	return clone('config-cleanup');
+}
+
+async function buildNotifyNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/notify')) {
+		try {
+			await ensureView('config/notify');
+		} catch (e) {
+			try {
+				console.warn('[config] notify view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Notifications view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load notifications view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgNotifyRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgNotifyRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-notify');
+	fillNotifyForm(frag);
+	return frag;
+}
+
+async function buildAppearanceNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/appearance')) {
+		try {
+			await ensureView('config/appearance');
+		} catch (e) {
+			try {
+				console.warn('[config] appearance view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Appearance view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load appearance view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgAppearanceRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgAppearanceRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-appearance');
+	fillAppearanceForm(frag);
+	return frag;
+}
+
+async function buildNetworkNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/network')) {
+		try {
+			await ensureView('config/network');
+		} catch (e) {
+			try {
+				console.warn('[config] network view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Network view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load network view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgNetworkRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgNetworkRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-network');
+	fillNetworkForm(frag);
+	return frag;
+}
+
+async function buildDiscoveryNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config-discovery')) {
+		try {
+			await ensureView('config/discovery');
+		} catch (e) {
+			try {
+				console.warn('[config] discovery view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Discovery view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load discovery view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgDiscoveryRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgDiscoveryRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	const frag = clone('config-discovery');
+	fillDiscoveryForm(frag);
+	return frag;
+}
+
+export async function renderConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane || !S.configData) return;
 	const prevY = window.scrollY;
@@ -616,23 +1713,58 @@ export function renderConfigSection() {
 		});
 	}
 	let body = '';
-	if (S.configSection === 'discovery') body = cfgDiscoveryHtml();
-	else if (S.configSection === 'automation') body = cfgAutomationHtml();
-	else if (S.configSection === 'scanning') body = cfgScanningHtml();
-	else if (S.configSection === 'network') body = cfgNetworkHtml();
-	else if (
+	let bodyNode = null;
+	if (
+		S.configSection === 'discovery' ||
+		S.configSection === 'network' ||
+		S.configSection === 'appearance' ||
 		S.configSection === 'notifications' ||
-		S.configSection === 'notify'
-	)
-		body = cfgNotifyHtml();
-	else if (S.configSection === 'appearance') body = cfgAppearanceHtml();
-	else if (S.configSection === 'shell') body = cfgShellHtml();
-	else if (S.configSection === 'cleanup') body = cfgCleanupHtml();
-	else if (S.configSection === 'repos')
-		body = S.configRepo
-			? cfgRepoDetailHtml(S.configRepo)
-			: cfgReposListHtml();
-	else body = cfgDiscoveryHtml();
+		S.configSection === 'notify' ||
+		S.configSection === 'scanning' ||
+		S.configSection === 'shell' ||
+		S.configSection === 'cleanup' ||
+		!['automation', 'repos'].includes(S.configSection)
+	) {
+		// unknown sections fall back to discovery, same as before
+		bodyNode =
+			S.configSection === 'network'
+				? await buildNetworkNode(pane, S.configSection)
+				: S.configSection === 'appearance'
+					? await buildAppearanceNode(pane, S.configSection)
+					: S.configSection === 'notifications' ||
+						  S.configSection === 'notify'
+						? await buildNotifyNode(pane, S.configSection)
+						: S.configSection === 'scanning'
+							? await buildScanningNode(pane, S.configSection)
+							: S.configSection === 'shell'
+								? await buildShellNode(pane, S.configSection)
+								: S.configSection === 'cleanup'
+									? await buildCleanupNode(
+											pane,
+											S.configSection,
+										)
+									: await buildDiscoveryNode(
+											pane,
+											S.configSection,
+										);
+		if (!bodyNode) return;
+	} else if (S.configSection === 'automation') {
+		bodyNode = await buildAutomationNode(pane, S.configSection);
+		if (!bodyNode) return;
+	} else if (S.configSection === 'repos') {
+		if (S.configRepo) {
+			bodyNode = await buildRepoDetailNode(
+				pane,
+				S.configSection,
+				S.configRepo,
+			);
+			if (!bodyNode) return;
+		} else {
+			bodyNode = await buildReposListNode(pane, S.configSection);
+			if (!bodyNode) return;
+		}
+	}
+	// (no final else — unknown sections take the discovery template path above)
 	const errorsHtml = S.configErrors.length
 		? `<div class="config__validation-errors"><b>Validation:</b><br>${S.configErrors.map(esc).join('<br>')}</div>`
 		: '';
@@ -640,12 +1772,32 @@ export function renderConfigSection() {
 		S.globalRepo != null
 			? `<div class="config__focus-banner">Focused on <span class="mono config__focus-repo">${esc(S.globalRepo)}</span>. Clear the header selector to edit everything.</div>`
 			: '';
-	pane.innerHTML =
-		errorsHtml +
-		focusHtml +
-		body +
-		(S.configSection === 'shell' || S.configSection === 'cleanup' ? '' : cfgAdvancedHtml()) +
-		`<div id="config-pane-out"></div>`;
+	if (bodyNode) {
+		pane.replaceChildren();
+		const addIsland = (html) => {
+			if (html) pane.appendChild(fragFromHtml(html));
+		};
+		addIsland(errorsHtml);
+		addIsland(focusHtml);
+		pane.appendChild(bodyNode);
+		addIsland(
+			S.configSection === 'shell' || S.configSection === 'cleanup'
+				? ''
+				: cfgAdvancedHtml(),
+		);
+		const out = document.createElement('div');
+		out.id = 'config-pane-out';
+		pane.appendChild(out);
+	} else {
+		pane.innerHTML =
+			errorsHtml +
+			focusHtml +
+			body +
+			(S.configSection === 'shell' || S.configSection === 'cleanup'
+				? ''
+				: cfgAdvancedHtml()) +
+			`<div id="config-pane-out"></div>`;
+	}
 	updateConfigSaveBar();
 	wireConfigSection();
 	if (S.configSection === 'shell') wireShellLog();
@@ -719,299 +1871,6 @@ export function renderConfigSection() {
 	if (window.scrollY !== prevY) window.scrollTo(0, prevY);
 }
 
-export function cfgDiscoveryHtml() {
-	const d = S.configData.defaults || {};
-	const dBugs = d.bugs || 'github';
-	const dScm = d.scm || 'github';
-	const dAuto = d.autoDiscover !== false;
-	const dMax = d.maxAutoDiscovered ?? 50;
-	const dMergeBlock = normalizeMergeConfigClient(
-		d.merge,
-	).blockOnChangesRequested;
-	const dAutoMergeRisk =
-		normalizeMergeConfigClient(d.merge).autoMergeRisk || 'off';
-	const dIncludeScm = d.includeScmIssues === true;
-	const dIncludeGrom = d.includeGromIssues !== false;
-	const dSync = d.issueSync || {};
-	const dSyncMode = dSync.mode || 'local';
-	const dSyncRepo = dSync.repo || '';
-	const dSyncInterval = dSync.intervalMinutes ?? 15;
-	const hosts = S.configData.hosts || {};
-	const hostsLines = Object.entries(hosts)
-		.map(([h, scm]) => `${h}=${scm}`)
-		.join('\n');
-	const scan = S.configData.scan || {};
-	const rootCount = (S.configData.scanRoots || []).length;
-	const repoCount = Object.keys(S.configData.repos || {}).length;
-	const queueRepoCount = (S.overview?.repos || []).length;
-	return `<div class="config-section-head"><h2>Discovery</h2><div class="meta config__discovery-output" id="cfg-discovery-output">Scanning ${rootCount} root${rootCount === 1 ? '' : 's'} &rarr; ${repoCount} repo${repoCount === 1 ? '' : 's'} configured &middot; ${queueRepoCount} in queue</div></div><div class="config-card config-card--primary"><h4>Scan roots</h4><div class="meta">one per line · depth 4</div><div class="config__field">${cfgLabel('Folders to scan', 'cfg-scanRoots')}<textarea id="cfg-scanRoots" class="config-input config__textarea--tall" aria-describedby="cfg-roots-note">${esc((S.configData.scanRoots || []).join('\n'))}</textarea><div class="meta config__field-note" id="cfg-roots-note" aria-live="polite"></div></div></div>
-  <div class="config-card config__card--spaced"><h4>Hosts</h4><div class="meta">one per line as <span class="mono">host=scm</span> · scm is github, gitlab, bitbucket or forgejo</div><div class="config__field">${cfgLabel('Host overrides', 'cfg-hosts')}<textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input config__textarea--tall" aria-describedby="cfg-hosts-note">${esc(hostsLines)}</textarea><div class="meta config__field-note" id="cfg-hosts-note" aria-live="polite"></div></div></div>
-  <div class="config-card config-card--divided config__card--spaced"><h4>Defaults</h4><div class="meta config__card-sub">New repos inherit these. Merge, unions and sync live under Advanced below.</div><div class="config__grid--2col"><div>${cfgLabel('Bug tracker')}<select id="cfg-defaults-bugs" class="config-input"><option value="github" ${dBugs === 'github' ? 'selected' : ''}>github (issues)</option><option value="gitlab" ${dBugs === 'gitlab' ? 'selected' : ''}>gitlab (issues)</option><option value="detail" ${dBugs === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${dBugs === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('Code host')}<select id="cfg-defaults-scm" class="config-input"><option value="github" ${dScm === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${dScm === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${dScm === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${dScm === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div class="config__grid--2col-spaced"><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" aria-label="Auto-discover repos" ${dAuto ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label" aria-live="polite">${dAuto ? 'autoDiscover on' : 'autoDiscover off'}</span></div><div>${cfgLabel('Stop auto-adding after')}<input id="cfg-defaults-max" type="number" min="0" value="${esc(String(dMax))}" class="config-input"></div></div><details class="config__advanced"><summary class="filter-label">Advanced defaults — merge, issue unions, sync</summary><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" aria-label="Block merge on changes requested" ${dMergeBlock ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">block merge on changes-requested</span></div><div class="config__grid--2col-spaced"><div>${cfgLabel('Auto-merge risk threshold')}<select id="cfg-defaults-autoMergeRisk" class="config-input"><option value="off" ${dAutoMergeRisk === 'off' ? 'selected' : ''}>off</option><option value="low" ${dAutoMergeRisk === 'low' ? 'selected' : ''}>low only</option><option value="medium" ${dAutoMergeRisk === 'medium' ? 'selected' : ''}>low + medium</option><option value="high" ${dAutoMergeRisk === 'high' ? 'selected' : ''}>all risks</option></select></div><div class="meta config__hint">queues auto-merge when risk is at/below threshold (pending → green, bitbucket unsupported)</div></div><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" aria-label="Include SCM issues" ${dIncludeScm ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">include SCM issues</span></div><div class="meta config__hint">opt-in — also pulls orphan github/gitlab/forgejo issues when bugs != scm (mirrors suppressed)</div><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues" aria-label="Include grom issues" ${dIncludeGrom ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">include grom issues</span></div><div class="meta config__hint">on — unions local grom issues into every queue unless primary is grom</div><div class="config__grid--2col-spaced"><div>${cfgLabel('Issue sync mode')}<select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local" ${dSyncMode === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${dSyncMode === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${dSyncMode === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('Team sync repo')}<input id="cfg-defaults-issueSyncRepo" value="${esc(dSyncRepo)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('Sync every (minutes)')}<input id="cfg-defaults-issueSyncInterval" type="number" min="5" value="${esc(String(dSyncInterval))}" class="config-input"></div></div><div class="repo__section--spaced">${cfgLabel('Deploy environments (one per line, blank = single deploy)')}<textarea id="cfg-defaults-environments" class="config-input config__textarea--ignore" placeholder="staging&#10;production">${esc(((d.environments || []).join('\n')))}</textarea><div class="meta config__field-note">Global env list — repos can override it. Per-env targets live on each repo Deploy tab.</div></div><div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div></details></div>
-  <div class="config-card config__card--spaced${(scan.ignorePatterns || []).length ? '' : ' is-empty'}"><h4>Ignore</h4><div class="config__field">${cfgLabel('Ignore patterns', 'cfg-scan-ignore')}<textarea id="cfg-scan-ignore" class="config-input config__textarea--ignore">${esc((scan.ignorePatterns || []).join('\n'))}</textarea></div></div>`;
-}
-
-export function cfgAutomationHtml() {
-	const presets = S.agentPresetsCache.presets || {};
-	const dflts = S.configData.defaults || {};
-	const rawAgent = dflts.agent;
-	const curAgent =
-		typeof rawAgent === 'string'
-			? presets[rawAgent]
-				? {
-						command: presets[rawAgent].command,
-						args: [...presets[rawAgent].args],
-						cwd: presets[rawAgent].cwd || '',
-					}
-				: { command: rawAgent, args: ['{prompt}'], cwd: '{worktree}' }
-			: {
-					command: (rawAgent && rawAgent.command) || 'opencode',
-					args:
-						rawAgent && Array.isArray(rawAgent.args)
-							? rawAgent.args
-							: null,
-					cwd:
-						rawAgent && typeof rawAgent.cwd === 'string'
-							? rawAgent.cwd
-							: null,
-				};
-	const matchKey =
-		Object.entries(presets).find(
-			([k, pr]) =>
-				pr.command === curAgent.command &&
-				(!curAgent.args ||
-					JSON.stringify(pr.args) ===
-						JSON.stringify(curAgent.args)) &&
-				(curAgent.cwd == null ||
-					(pr.cwd || '') === (curAgent.cwd || '')),
-		)?.[0] || 'custom';
-	const agentOpts =
-		Object.entries(presets)
-			.map(
-				([k, pr]) =>
-					`<option value="${esc(k)}" ${matchKey === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
-			)
-			.join('') +
-		`<option value="custom" ${matchKey === 'custom' ? 'selected' : ''}>custom…</option>`;
-	const scan = S.configData.scan || {
-		agent: 'opencode',
-		model: null,
-		verifierModel: null,
-		verifierBatch: true,
-		verifierEndpoint: null,
-		verifierApiKeyEnv: null,
-	};
-	const scanAgentRaw = scan.agent || 'opencode';
-	const scanAgentStr =
-		typeof scanAgentRaw === 'string'
-			? scanAgentRaw
-			: scanAgentRaw.command || 'opencode';
-	const isScanPreset = !!presets[scanAgentStr];
-	const scanPresetOpts =
-		Object.entries(presets)
-			.map(
-				([k, pr]) =>
-					`<option value="${esc(k)}" ${scanAgentStr === k ? 'selected' : ''}>${esc(pr.label || k)}</option>`,
-			)
-			.join('') +
-		`<option value="custom" ${!isScanPreset ? 'selected' : ''}>custom…</option>`;
-	const scanAgentCmd =
-		typeof scanAgentRaw === 'string'
-			? presets[scanAgentRaw]?.command || scanAgentRaw
-			: scanAgentRaw.command || 'opencode';
-	const scanAgentArgs =
-		typeof scanAgentRaw === 'string'
-			? (presets[scanAgentRaw]?.args || ['{prompt}']).join('\n')
-			: Array.isArray(scanAgentRaw.args)
-				? scanAgentRaw.args.join('\n')
-				: '{prompt}';
-	const ph = (S.agentPresetsCache.placeholders || [])
-		.map(
-			(v) =>
-				`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc((S.agentPresetsCache.help || {})[v] || '')}</span>`,
-		)
-		.join('');
-	const scanHelp =
-		S.agentPresetsCache.scanHelp || S.agentPresetsCache.help || {};
-	const scanPh = (S.agentPresetsCache.placeholders || [])
-		.map(
-			(v) =>
-				`<span class="config__placeholder-item"><span class="pr__strong">${esc(v)}</span> ${esc(scanHelp[v] || '')}</span>`,
-		)
-		.join('');
-	const dAutofixModel = dflts.autofixModel || '';
-	const dPrGenerateModel = dflts.prGenerateModel || '';
-	const dIssueGenerateModel = dflts.issueGenerateModel || '';
-	const dAutofixTimeout = dflts.autofixTimeout || '15m';
-	const at = ['agents', 'templates', 'scan'].includes(S.automationTab)
-		? S.automationTab
-		: 'agents';
-	const autoTab = (k, label) =>
-		`<div class="config-tab${at === k ? ' active' : ''}" data-automation-tab="${k}" role="tab" aria-selected="${at === k}" tabindex="0">${label}</div>`;
-	return `<div class="config-section-head"><h2>◈ Automation</h2></div>
-  <div class="config-tabs" role="tablist" aria-label="Automation">${autoTab('agents', 'Agents')}${autoTab('templates', 'Templates')}${autoTab('scan', 'Scan &amp; verify')}</div><div data-automation-tabpane="agents"${at === 'agents' ? '' : ' class="is-hidden"'}><div class="config__automation-stack"><div class="config-card config-card--divided"><h4>Autofix agent</h4><div class="meta config__card-sub">What runs when you press Autofix.</div><div>${cfgLabel('Agent preset')}<select id="cfg-agent-preset" class="config-input">${agentOpts}</select></div><div>${cfgLabel('Agent command')}<input id="cfg-agent-command" value="${esc(curAgent.command)}" class="config-input"></div><div class="repo__section--spaced">${cfgLabel('Arguments (one per line)')}<textarea id="cfg-agent-args" class="config-input config__textarea--args">${esc((curAgent.args || ['{prompt}']).join('\n'))}</textarea></div><div class="repo__section--spaced">${cfgLabel('Working directory (blank = inherit)')}<input id="cfg-agent-cwd" value="${esc(curAgent.cwd || '')}" placeholder="{worktree}" class="config-input"></div><div class="mono config__code-note">Placeholders:<br>${ph}</div><div class="config__effective"><span class="config__effective-label">Will run</span><span class="mono config__effective-cmd" id="cfg-agent-effective"></span><button class="btn btn--slim" id="cfg-agent-copy">Copy</button></div><div class="config__grid--2col"><div>${cfgLabel('Autofix model (blank = agent default)')}<input id="cfg-defaults-autofixModel" value="${esc(dAutofixModel)}" placeholder="anthropic/claude-haiku-4.5 or leave blank" class="config-input"></div><div>${cfgLabel('Autofix timeout')}<input id="cfg-defaults-autofixTimeout" value="${esc(dAutofixTimeout)}" placeholder="15m" class="config-input"></div></div><div class="config__grid--2col"><div>${cfgLabel('PR text model (blank = autofix)')}<input id="cfg-defaults-prGenerateModel" value="${esc(dPrGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div><div>${cfgLabel('Issue text model (blank = autofix)')}<input id="cfg-defaults-issueGenerateModel" value="${esc(dIssueGenerateModel)}" placeholder="inherit autofix model" class="config-input input--inherit"></div></div></div><div class="config-card config-card--compact"><h4>Agent skill</h4><div class="meta">One-time setup for your autofix agent.</div><div class="config-card__footer"><span class="meta" id="cfg-skill-note" aria-live="polite"></span><button class="btn primary btn--slim" id="cfg-skill-install">Install skill</button></div></div></div></div>
-  <div data-automation-tabpane="templates"${at === 'templates' ? '' : ' class="is-hidden"'}><div class="config__automation-stack"><div class="config-card config-card--divided"><h4>Generation templates</h4><div>${cfgLabel('pr template')}<textarea id="cfg-tpl-pr" rows="8" class="config-input" placeholder="Leave blank for default — Summary / Changes / Testing"></textarea><div class="markdown config__tpl-preview" id="cfg-tpl-pr-preview" aria-label="PR template preview" aria-live="polite"></div></div><div>${cfgLabel('issue template')}<textarea id="cfg-tpl-issues" rows="8" class="config-input" placeholder="Leave blank — Description / Expected / Repro"></textarea><div class="markdown config__tpl-preview" id="cfg-tpl-issues-preview" aria-label="Issue template preview" aria-live="polite"></div></div><div class="meta config__code-note">Available context — already sent to the model, so templates only shape the body:<br><span class="config__placeholder-item"><span class="pr__strong">PR template</span> repo, head → base, last 5 commits, stat, diff (first 2000 chars), repo conventions (AGENTS.md), auto-closes footer</span><span class="config__placeholder-item"><span class="pr__strong">Issue template</span> repo, title, repo conventions (AGENTS.md)</span></div><div><button class="btn primary btn--slim" id="cfg-tpl-save">Save templates</button> <span class="meta" id="cfg-tpl-note" aria-live="polite"></span></div></div></div></div>
-  <div data-automation-tabpane="scan"${at === 'scan' ? '' : ' class="is-hidden"'}><div class="config__automation-grid"><div class="config-card config-card--divided"><h4>Scan agent</h4><div class="meta config__card-sub">What runs on each scheduled scan.</div><div>${cfgLabel('Agent preset')}<select id="cfg-scan-preset" class="config-input">${scanPresetOpts}</select></div><div>${cfgLabel('Agent command')}<input id="cfg-scan-command" value="${esc(scanAgentCmd)}" class="config-input"></div><div class="repo__section--spaced">${cfgLabel('Arguments (one per line)')}<textarea id="cfg-scan-args" class="config-input config__textarea--short">${esc(scanAgentArgs)}</textarea></div><div class="mono config__code-note">Placeholders:<br>${scanPh}</div><div class="config__effective"><span class="config__effective-label">Will run</span><span class="mono config__effective-cmd" id="cfg-scan-effective"></span><button class="btn btn--slim" id="cfg-scan-copy">Copy</button></div><div class="repo__section--spaced">${cfgLabel('Scan model (dashed = agent default)')}<input id="cfg-scan-model" value="${esc(scan.model || '')}" placeholder="agent default" class="config-input input--inherit"></div></div>
-  <div class="config-card config-card--divided"><h4>Verifier</h4><div class="config__grid--2col"><div>${cfgLabel('Verifier model (blank = off)')}<input id="cfg-scan-verifierModel" value="${esc(scan.verifierModel || '')}" placeholder="leave blank to disable" class="config-input"></div><div>${cfgLabel('Batch size')}<select id="cfg-scan-verifierBatch" class="config-input"><option value="true" ${scan.verifierBatch !== false ? 'selected' : ''}>batch 5 (default)</option><option value="false" ${scan.verifierBatch === false ? 'selected' : ''}>per-candidate</option></select></div></div><div class="config__grid--2col"><div>${cfgLabel('Gateway endpoint (blank = auto)')}<input id="cfg-scan-verifierEndpoint" value="${esc(scan.verifierEndpoint || '')}" placeholder="auto — e.g. https://openrouter.ai/api/alpha/decisions" class="config-input input--inherit"></div><div>${cfgLabel('Gateway key (env name, blank = auto)')}<input id="cfg-scan-verifierApiKeyEnv" value="${esc(scan.verifierApiKeyEnv || '')}" placeholder="auto — e.g. OPENROUTER_API_KEY" class="config-input input--inherit"></div></div><div class="meta config__field-note" id="cfg-verifier-hint">Any gateway: set endpoint + key env + model. Leave blank for auto (<span class="mono">TYPESAFE_API_KEY</span> → <span class="mono">api.typesafe.ai</span>, else <span class="mono">OPENCODE_API_KEY</span> → <span class="mono">opencode.ai/inference/systemone</span>).</div></div></div></div>
-`;
-}
-
-export function cfgScanningHtml() {
-	const scan = S.configData.scan || {
-		enabled: false,
-		agent: 'opencode',
-		model: null,
-		maxFindingsPerScan: 5,
-		limits: { maxPRsPerDay: 3, maxPRsPerTick: 2 },
-		daemon: { intervalMinutes: 60, chunkSize: 50 },
-		ignorePatterns: [],
-		categories: {},
-	};
-	const limits = scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 };
-	const cats = scan.categories || {};
-	const CAT_DEFAULTS = Object.fromEntries(
-		SCAN_CATEGORIES.map((c) => [c.key, { ...c.defaults }]),
-	);
-	function catRow(k, meta) {
-		const d = CAT_DEFAULTS[k] || {
-			enabled: false,
-			schedule: 'off',
-			action: 'issue',
-		};
-		const v = cats[k] || d;
-		const sched = v.schedule || d.schedule || 'off';
-		const action = v.action || d.action;
-		const minConf = v.minConfidence || d.minConfidence || 'medium';
-		const minSev = v.minSeverity || d.minSeverity || '';
-		const minSevOpts = [
-			['', 'keep all'],
-			...SEVERITY_LEVELS.map((s) => [s, s]),
-		]
-			.map(
-				([val, text]) =>
-					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
-			)
-			.join('');
-		const isOff = sched === 'off';
-		const isBilled = k === 'defects';
-		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
-	}
-	const catRows = SCAN_CATEGORIES.map((c) =>
-		catRow(c.key, { label: c.label, desc: c.desc }),
-	).join('');
-	const extraCats = Object.keys(cats)
-		.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
-		.map((k) => {
-			const v = cats[k];
-			const action = v.action || 'issue';
-			const xsched = v.schedule || 'off';
-			const xoff = xsched === 'off';
-			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>high</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" class="config-input config__table-select"><option value="">keep all</option></select></td></tr>`;
-		})
-		.join('');
-	function advRow(k, labelHtml) {
-		const v = cats[k] || {};
-		const minConf =
-			v.minConfidence || CAT_DEFAULTS[k]?.minConfidence || 'medium';
-		const minSev = v.minSeverity || '';
-		const minSevOpts = [
-			['', 'keep all'],
-			...SEVERITY_LEVELS.map((s) => [s, s]),
-		]
-			.map(
-				([val, text]) =>
-					`<option value="${val}" ${minSev === val ? 'selected' : ''}>${text}</option>`,
-			)
-			.join('');
-		const vModel = v.verifierModel || '';
-		const vBatch = v.verifierBatch !== false;
-		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell" data-label="Verifier model"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" aria-label="${esc(k)} verifier model" class="config-input config__table-input"></td><td class="config__table-cell" data-label="Batch"><select data-scan-cat-vbatch="${esc(k)}" aria-label="${esc(k)} verifier batching" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
-	}
-	const advRows = [
-		...SCAN_CATEGORIES.map((c) => [
-			c.key,
-			`<span class="config__category-title">${esc(c.label)}</span><div class="meta config__category-desc">${esc(c.desc)}</div>`,
-		]),
-		...Object.keys(cats)
-			.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
-			.map((k) => [
-				k,
-				`<span class="mono config__table-key">${esc(k)}</span>`,
-			]),
-	]
-		.map(([k, label]) => advRow(k, label))
-		.join('');
-	return `
-  <div class="config-section-head"><h2>Scanning</h2><label class="switch"><input type="checkbox" id="cfg-scan-enabled" aria-label="Enable scan" ${scan.enabled ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">${scan.enabled ? 'Enabled' : 'Disabled'}</span></div><div class="meta config__discovery-output" id="cfg-scan-summary" aria-live="polite"></div>
-  <div class="config-card config-card--divided config__card--spaced"><div class="meta config__card-desc">Progressive, chunked scan staged locally — promote to GitHub/Forgejo, autofix, or dismiss. Daemon runs inside <span class="mono">serve</span> (30s check, respects interval).</div>
-    <div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-scan-keepPromoted" aria-label="Keep promoted findings in queue" ${scan.keepPromoted ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">Keep promoted in queue</span><span class="meta config__toggle-note">Detail repos keep GitHub promotions visible until closed/merged</span></div>
-    <div class="config-cols-3"><div>${cfgLabel('daemon interval (min)')}<input id="cfg-scan-interval" type="number" min="5" value="${esc(String(scan.daemon?.intervalMinutes || 60))}" class="config-input"></div><div>${cfgLabel('chunk size (files)')}<input id="cfg-scan-chunk" type="number" min="1" value="${esc(String(scan.daemon?.chunkSize || 50))}" class="config-input"></div><div>${cfgLabel('max per tick')}<input id="cfg-scan-max" type="number" min="1" value="${esc(String(scan.maxFindingsPerScan || 5))}" class="config-input"></div></div>
-    <div class="config__section--spaced"><h4 class="config__table-title">Categories</h4><div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Category</th><th class="config__table-head" scope="col">Schedule</th><th class="config__table-head" scope="col">Action</th><th class="config__table-head" scope="col" title="Verifier certainty cutoff — findings below this never stage">Min conf</th><th class="config__table-head" scope="col" title="Drops findings below this severity — dead-code rarely emits severity, so keep all is normal there">Min sev</th></tr></thead><tbody>${catRows}${extraCats}</tbody></table></div><div class="meta config__table-note">Changed files = push/PR diff · Nightly sweep = chunked full scan. Min conf is the verifier certainty cutoff; min sev drops weak findings — dead-code rarely emits severity, so keep all is normal there. Opening PRs directly spends review attention — staging to inbox is the safe default.</div></div>
-  </div>
-  <details class="config-card config__card--spaced" id="cfg-scan-advanced"><summary>Advanced — limits & per-category overrides</summary><div class="config__grid--2col-spaced"><div>${cfgLabel('max PRs/day')}<input id="cfg-scan-maxPRsPerDay" type="number" min="1" value="${esc(String(limits.maxPRsPerDay || 3))}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input id="cfg-scan-maxPRsPerTick" type="number" min="1" value="${esc(String(limits.maxPRsPerTick || 2))}" class="config-input"></div></div><div class="meta config__field-note">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
-  <div class="config__section--spaced"><div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Category</th><th class="config__table-head" scope="col">Verifier model</th><th class="config__table-head" scope="col">Batch</th></tr></thead><tbody>${advRows}</tbody></table></div><div class="meta config__table-note">Min confidence gates staging. Min sev drops findings below the severity floor (none = keep all).</div></div></details>`;
-}
-
-export function cfgNetworkHtml() {
-	const serve = S.configData.serve || { host: '127.0.0.1', port: 4747 };
-	const hosts = S.configData.hosts || {};
-	const hostsLines = Object.entries(hosts)
-		.map(([h, s]) => `${h}=${s}`)
-		.join('\n');
-	const tokenHasValue = !!serve.token;
-	const mcp = S.configData.mcp || { enabled: false };
-	const mcpOn = mcp.enabled === true;
-	const effHost = serve.host || '127.0.0.1';
-	const effPort = serve.port || 4747;
-	const isLan = effHost === '0.0.0.0';
-	return `<div class="config-section-head"><h2>Network</h2><div class="meta config__discovery-output" id="cfg-net-effective">Effective: <span class="mono">http://${esc(effHost)}:${esc(String(effPort))}</span> · auth: ${tokenHasValue ? 'token in file' : 'off in file'} · flags or env override at runtime</div></div><div class="config-card config-card--divided"><div class="config__grid--2col"><div>${cfgLabel('Host', 'cfg-serve-host')}<input id="cfg-serve-host" value="${esc(serve.host || '127.0.0.1')}" placeholder="127.0.0.1" class="config-input" aria-describedby="cfg-serve-host-hint"><div class="meta config__hint" id="cfg-serve-host-hint"><span class="mono">127.0.0.1</span> loopback for local use, <span class="mono">0.0.0.0</span> only behind a proxy. <span class="mono">--host</span> / <span class="mono">GROM_HOST</span> override the file.</div></div><div>${cfgLabel('Port', 'cfg-serve-port')}<input id="cfg-serve-port" type="number" min="1" max="65535" value="${esc(String(serve.port || 4747))}" class="config-input" aria-describedby="cfg-serve-port-hint"><div class="meta config__hint" id="cfg-serve-port-hint"><span class="mono">GROM_PORT</span> / <span class="mono">--port</span> override the file.</div><div class="meta config__field-note is-hidden" id="cfg-serve-port-err" aria-live="polite"></div></div></div><div class="config__card--spaced">${cfgLabel('API token', 'cfg-serve-token')}<div class="config__token-status" id="cfg-token-status" role="status">${tokenHasValue ? '<span class="pill pill--ok">Saved in file</span>' : '<span class="pill pill--muted">Not set</span>'}<span class="meta">env <span class="mono">GROM_TOKEN</span> wins when set — then this input is ignored</span></div><div class="repo__status-row"><input id="cfg-serve-token" type="password" value="" placeholder="${tokenHasValue ? 'Saved — enter a new token to replace' : 'Empty = no auth — prefer GROM_TOKEN env'}" class="config-input config__token-input" autocomplete="new-password"><button class="btn btn--slim" id="cfg-serve-token-show" type="button" aria-label="Show token">Show</button><button class="btn config__token-generate" id="cfg-serve-token-generate" type="button">Generate</button><button class="btn btn--slim is-hidden" id="cfg-serve-token-copy" type="button">Copy</button><button class="btn btn--slim is-hidden" id="cfg-serve-token-revert" type="button">Revert</button>${tokenHasValue ? `<label class="config__token-clear"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>` : ''}<button class="btn primary btn--slim" id="cfg-serve-token-save" type="button">Save token</button></div><div class="meta config__field-note is-hidden" id="cfg-serve-token-err" aria-live="polite"></div><div class="meta config__hint">Opt-in auth for shared use: everything under <span class="mono">/api/*</span> plus the dashboard needs a bearer token or cookie, except <span class="mono">/api/health</span>. <span class="mono">Generate</span> creates a 64-hex secret (same as <span class="mono">openssl rand -hex 32</span>) — saving below activates it. Loopback clients without proxy headers bypass auth even when a token is set.</div>${isLan && !tokenHasValue ? '<div class="meta config__field-note is-error" id="cfg-lan-warn">Listening on all interfaces with no file token — set a token or GROM_TOKEN, or switch back to 127.0.0.1.</div>' : '<div class="meta config__field-note is-hidden" id="cfg-lan-warn" aria-live="polite"></div>'}</div></div></div><div class="config-card config__card--spaced"><h4>MCP server</h4><div class="meta config__card-hint">Disabled by default (opt-in). When on, agents talk to grom at <span class="mono">POST /api/mcp</span> on the host above instead of shelling out to the CLI.</div><div class="config__toggle-row"><label class="switch"><input type="checkbox" id="cfg-mcp-enabled" aria-label="Enable MCP server" ${mcpOn ? 'checked' : ''}><span class="switch-slider"></span></label><span class="config__toggle-label">${mcpOn ? 'Enabled' : 'Disabled'}</span><span class="meta">(default off)</span></div><div class="meta config__field-note is-hidden" id="cfg-mcp-warn" aria-live="polite"></div><div class="meta config__hint">Same bearer auth as the API token above — <button class="btn btn--slim" id="cfg-mcp-goto-host" type="button">see Host</button> Saving requires a serve restart. When off, agents use the CLI instead.</div><div class="config__notify-test"><button class="btn btn--slim" id="cfg-mcp-test" type="button">Test MCP</button><span class="meta" id="cfg-mcp-test-note" aria-live="polite"></span></div></div>`;
-}
-
-export function cfgNotifyHtml() {
-	const n = S.configData.notify;
-	let notifyStr = '';
-	let notifyType = 'auto';
-	if (n == null) notifyType = 'off';
-	else if (typeof n === 'string') notifyType = n;
-	else if (typeof n === 'object' && n.type) notifyType = n.type;
-	// prepare fields per type
-	const isObj = typeof n === 'object' && n !== null;
-	const cmd = isObj && n.type === 'command' ? n.cmd || '' : '';
-	const execCmd = isObj && n.type === 'exec' ? n.command || '' : '';
-	const execArgs =
-		isObj && n.type === 'exec' && Array.isArray(n.args)
-			? n.args.join('\n')
-			: '';
-	const webhookUrl = isObj && n.type === 'webhook' ? n.url || '' : '';
-	const webhookMethod =
-		isObj && n.type === 'webhook' ? n.method || 'POST' : 'POST';
-	const webhookBody = isObj && n.type === 'webhook' ? n.body || '' : '';
-	const webhookHeaders =
-		isObj && n.type === 'webhook' && n.headers
-			? JSON.stringify(n.headers, null, 2)
-			: '';
-	const scriptPath = isObj && n.type === 'script' ? n.path || '' : '';
-	const rawJson =
-		(isObj && !['command', 'exec', 'webhook', 'script'].includes(n.type)) ||
-		(typeof n === 'string' && !['auto', 'off'].includes(n))
-			? JSON.stringify(n, null, 2)
-			: '';
-	const showRaw = !!rawJson;
-	const notifyPlaceholders = [
-		['{title}', 'title'],
-		['{message}', 'message'],
-		['{subtitle}', 'subtitle'],
-		['{repo}', 'owner/repo'],
-		['{pr}', 'PR number'],
-		['{bugId}', 'bug id'],
-		['{ci}', 'CI status'],
-	]
-		.map(
-			([k, v]) =>
-				`<span class="config__placeholder-item"><span class="pr__strong">${esc(k)}</span> ${esc(v)}</span>`,
-		)
-		.join('');
-	return `<div class="config-section-head"><h2>Notifications</h2></div><div class="config-card config-card--divided"><div class="meta config__notify-desc">Global <span class="mono">notify</span>. Per-repo <span class="mono">repos[repo].notify</span> overrides. Precedence <span class="mono">repos[repo].notify ?? config.notify ?? "auto"</span>. Failures → <span class="mono">~/.cache/grom/notify.log</span>.</div><div class="mono config__code-note">Placeholders:<br>${notifyPlaceholders}</div><div class="meta config__card-hint">Just notify me → auto · Run a program → run · POST somewhere → webhook · A file → script.</div>${cfgLabel('type', 'cfg-notify-type')}<select id="cfg-notify-type" class="config-input"><option value="auto" ${notifyType === 'auto' ? 'selected' : ''}>auto — osascript → notify-send → noop</option><option value="off" ${notifyType === 'off' ? 'selected' : ''}>off — disabled</option><option value="exec" ${notifyType === 'exec' ? 'selected' : ''}>run — direct binary (safest)</option><option value="command" ${notifyType === 'command' ? 'selected' : ''}>shell — bash -c (pipes, globs)</option><option value="webhook" ${notifyType === 'webhook' ? 'selected' : ''}>webhook — HTTP POST</option><option value="script" ${notifyType === 'script' ? 'selected' : ''}>script — file</option><option value="custom" ${showRaw ? 'selected' : ''}>custom — raw JSON (advanced)</option></select><div id="cfg-notify-hints" class="meta pr__spaced-block" aria-live="polite"></div><div id="cfg-notify-fields"></div><div class="meta config__field-note is-hidden" id="cfg-notify-error" aria-live="polite"></div><div class="config__notify-test"><button class="btn btn--slim" id="cfg-notify-test">Send test</button><span class="meta" id="cfg-notify-test-note" aria-live="polite"></span></div></div><div class="config-card config__card--spaced"><h4>Per-repo notify</h4><div class="meta config__card-hint">Pick a repo to preview or override its channel — blank inherits the global above.</div><div class="config__grid--2col"><div>${cfgLabel('Repo', 'cfg-notify-repo-pick')}<select id="cfg-notify-repo-pick" class="config-input"></select></div><div>${cfgLabel('Override', 'cfg-notify-repo-mode')}<select id="cfg-notify-repo-mode" class="config-input"><option value="inherit">inherit global</option><option value="off">off for this repo</option><option value="mirror">mirror global type</option></select></div></div><div class="mono config__notify-current" id="cfg-notify-repo-preview" aria-live="polite"></div><div class="config-card__footer"><span class="meta">Writes repos[repo].notify on save.</span><button class="btn btn--slim" id="cfg-notify-repo-apply">Apply to repo</button></div></div>`;
-}
 export function getNotifyFormValues() {
 	const t = document.getElementById('cfg-notify-type')?.value || 'auto';
 	if (t === 'auto') return 'auto';
@@ -1269,222 +2128,6 @@ export function cfgSoundsHtml() {
 		`<div class="meta" id="sounds-note" aria-live="polite">Silent when the tab is hidden. With reduced motion on, sounds stay off until you turn the master switch on.</div>` +
 		`<div class="sounds-divider" role="separator"></div><h4 class="config__table-title">Sound events</h4><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div>`
 	);
-}
-
-export function cfgAppearanceHtml() {
-	const resolved = effTheme();
-	const opts = ['light', 'system', 'dark']
-		.map((v) => {
-			const active =
-				resolved === v ||
-				(v === 'system' &&
-					(S.themeTrial === 'system' ||
-						(S.themeTrial === undefined && !getStoredTheme())));
-			const label =
-				v === 'light' ? 'Light' : v === 'system' ? 'System' : 'Dark';
-			return `<button class="theme-opt${active ? ' active' : ''}" data-theme-opt="${v}" role="radio" aria-checked="${active}">${label}</button>`;
-		})
-		.join('');
-	const palette = effPalette();
-	const paletteSource =
-		S.paletteTrial !== undefined ? 'trial' : resolvePaletteSource();
-	const paletteOpts = ['classic', 'violet', 'ocean', 'ember']
-		.map((v) => {
-			const active = palette === v;
-			const label = paletteLabel(v);
-			return `<button class="theme-opt${active ? ' active' : ''}" data-palette-opt="${v}" role="radio" aria-checked="${active}">${esc(label)}</button>`;
-		})
-		.join('');
-	const paletteFollow = paletteSource === 'local';
-	const showNavStats = S.configData?.ui?.showNavStats !== false;
-	return (
-		`<div class="config-section-head"><h2>Appearance</h2><span class="meta" id="cfg-appearance-dirty" aria-live="polite"></span></div>` +
-		`<div class="config-card theme-card"><h4>Theme</h4><div class="theme-seg" role="radiogroup" aria-label="Theme">${opts}</div>` +
-		`<div class="meta theme-caption" id="theme-caption">${esc(themeCaption())}</div>` +
-		`<div class="meta">Trying a theme applies it everywhere right now — saving below shares it as the default.</div>` +
-		`</div>` +
-		`<div class="config-card theme-card"><h4>Priority palette</h4><div class="theme-seg" role="radiogroup" aria-label="Priority palette">${paletteOpts}</div>` +
-		`<div class="meta theme-caption" id="palette-caption">${esc(paletteCaption())}</div>` +
-		`<div class="palette-preview palette-preview--light" data-preview-palette="${esc(palette)}" aria-label="Palette preview, light surface"><span class="mono config__preview-label">Light</span><span class="badge p1">P1</span><span class="badge p2">P2</span><span class="badge p3">P3</span><span class="badge none">none</span><span class="badge sec">SEC</span></div>` +
-		`<div class="palette-preview palette-preview--dark" data-preview-palette="${esc(palette)}" aria-label="Palette preview, dark surface"><span class="mono config__preview-label">Dark</span><span class="badge p1">P1</span><span class="badge p2">P2</span><span class="badge p3">P3</span><span class="badge none">none</span><span class="badge sec">SEC</span></div>` +
-		`<div class="meta">SEC marks security findings — every badge pairs color with text, never color alone. Flip Theme to Dark above to verify dark truth live.</div>` +
-		(paletteFollow
-			? `<div><button class="btn" id="palette-follow">Follow config</button></div>`
-			: '') +
-		`</div>` +
-		cfgSoundsHtml() +
-		`<div class="config-card theme-card"><div class="sounds-head"><h4>Queue stats</h4><label class="switch"><input type="checkbox" id="cfg-show-navstats" ${showNavStats ? 'checked' : ''} aria-label="Show queue stats on every page"><span class="switch-slider"></span></label></div><div class="meta theme-caption">Show the queue summary strip on every page (desktop). Off keeps it on Queue only.</div>` +
-		`</div>`
-	);
-}
-
-export function cfgReposListHtml() {
-	const allRepos = S.overview
-		? S.overview.repos.map((r) => r.repo).sort()
-		: Object.keys(S.configData.repos || {}).sort();
-	const q = S.configReposSearch.toLowerCase();
-	const filtered = allRepos.filter((r) => r.toLowerCase().includes(q));
-	let rows = '';
-	if (!allRepos.length) {
-		rows = `<div class="config__repos-empty">No repos yet — add scanRoots or create one below.<div class="config__section--spaced"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input config__repo-input"><button class="btn config__repo-add-btn" id="cfg-add-repo-btn">Add repo</button></div></div>`;
-	} else if (!filtered.length) {
-		rows = `<div class="config__repos-no-match">No repos match “${esc(S.configReposSearch)}”.</div>`;
-	} else {
-		for (const repo of filtered) {
-			const v = (S.configData.repos || {})[repo] || {};
-			const enabled = v.enabled !== false;
-			const isFocus = S.globalRepo != null && repo === S.globalRepo;
-			const dep =
-				v.deploy && v.deploy.type && v.deploy.type !== 'none'
-					? `<span class="pr__pill--success">deploy</span>`
-					: `<span class="config__pill--muted">no deploy</span>`;
-			rows += `<div class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><span class="mono config__repo-name">${esc(repo)}</span><span class="mono config__repo-path">${esc(v.path || '')}</span>${dep}<label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label><span class="pr__chevron">›</span></div>`;
-		}
-	}
-	const hint =
-		S.globalRepo != null
-			? `<div class="mono config__focus-hint">Focused on ${esc(S.globalRepo)} — clear the header selector to multi-search.</div>`
-			: '';
-	return `<div class="config-card config__repos-card"><div class="config__repos-head"><span class="mono config__repos-count">${filtered.length}${filtered.length !== allRepos.length ? ' / ' + allRepos.length : ''} repos</span><input id="config-repos-search" placeholder="Filter repos…" value="${esc(S.configReposSearch)}" class="config-input config__repos-search">${hint}</div>${rows}</div>`;
-}
-
-export function cfgRepoDetailHtml(repo) {
-	const allRepos = S.overview
-		? S.overview.repos.map((r) => r.repo).sort()
-		: Object.keys(S.configData.repos || {}).sort();
-	if (!allRepos.includes(repo) && !(S.configData.repos || {})[repo]) {
-		return `<div class="config-card"><h4>Repo not found</h4><div class="meta config__repo-missing">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div>${cfgLabel('Local path')}<input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div class="config__section--spaced"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`;
-	}
-	const v = (S.configData.repos || {})[repo] || {};
-	const _deUi = deployEnvUiFor(repo, v, S.configData.defaults || {});
-	const _deOpts = `<option value="default">Default target</option>` + _deUi.envs.map((e) => `<option value="${esc(e)}"${_deUi.sel === e ? ' selected' : ''}>${esc(e)}</option>`).join('');
-	const dep = _deUi.vals[_deUi.sel] || { type: 'none' };
-	const type = dep.type || 'none';
-	const dflts = S.configData.defaults || {};
-	const dBugs = dflts.bugs || 'github';
-	const dScm = dflts.scm || 'github';
-	const bugsVal = v.bugs || '';
-	const scmVal = v.scm || '';
-	const scmIssuesVal =
-		v.includeScmIssues == null ? '' : String(v.includeScmIssues);
-	const dIncludeScmRepo = dflts.includeScmIssues === true;
-	const gromIssuesVal =
-		v.includeGromIssues == null ? '' : String(v.includeGromIssues);
-	const dIncludeGromRepo = dflts.includeGromIssues !== false;
-	const syncV = v.issueSync || {};
-	const syncModeVal = syncV.mode || '';
-	const syncRepoVal = syncV.repo || '';
-	const syncIntVal = syncV.intervalMinutes ?? '';
-	const dSyncMode = (dflts.issueSync || {}).mode || 'local';
-	const prioStr = v.priorityLabels ? JSON.stringify(v.priorityLabels) : '';
-	const enabled = v.enabled !== false;
-	const scanV = v.scan || null;
-	const scanEnabledSel =
-		scanV == null || scanV.enabled == null ? '' : String(scanV.enabled);
-	const scanKeepSel =
-		scanV == null || scanV.keepPromoted == null
-			? ''
-			: String(scanV.keepPromoted);
-	const globalScanEnabled = S.configData.scan?.enabled
-		? 'enabled'
-		: 'disabled';
-	const globalKeep = S.configData.scan?.keepPromoted ? 'on' : 'off';
-	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
-		? S.configTab
-		: 'overview';
-	const autoN =
-		(v.autofixModel ? 1 : 0) +
-		(v.autofixTimeout ? 1 : 0) +
-		(v.prGenerateModel ? 1 : 0) +
-		(v.issueGenerateModel ? 1 : 0);
-	const scanN = scanV
-		? (scanV.enabled != null ? 1 : 0) +
-			(scanV.keepPromoted != null ? 1 : 0) +
-			(scanV.verifierModel ? 1 : 0) +
-			(scanV.verifierBatch != null ? 1 : 0) +
-			(scanV.limits && Object.keys(scanV.limits).length ? 1 : 0) +
-			(scanV.ignorePatterns && scanV.ignorePatterns.length ? 1 : 0) +
-			Object.keys(scanV.categories || {}).length
-		: 0;
-	const _mCfg = normalizeMergeConfigClient(v.merge);
-	const _mStrat =
-		typeof v.merge === 'string' && v.merge !== ''
-			? v.merge
-			: _mCfg.strategy === 'squash' && !v.merge
-				? ''
-				: _mCfg.strategy;
-	const _mBlock = _mCfg.blockOnChangesRequested;
-	const _mRisk = _mCfg.autoMergeRisk || 'off';
-	const sndV = v.sounds || {};
-	const sndEnabledSel = sndV.enabled == null ? '' : String(sndV.enabled);
-	const sndPackSel = sndV.pack || '';
-	return `<div class="config__repo-detail-head"><button class="btn config__repo-nav-btn" id="cfg-back-repos">← Repos</button><span class="mono config__repo-detail-name">${esc(repo)}</span><button class="btn btn--review config__repo-nav-btn" data-save-repo="${esc(repo)}">Save</button></div><div class="config-tabs" role="tablist"><div class="config-tab${t === 'overview' ? ' active' : ''}" data-config-tab="overview" role="tab" aria-selected="${t === 'overview'}" tabindex="0">Overview</div><div class="config-tab${t === 'deploy' ? ' active' : ''}" data-config-tab="deploy" role="tab" aria-selected="${t === 'deploy'}" tabindex="0">Deploy</div><div class="config-tab${t === 'automation' ? ' active' : ''}" data-config-tab="automation" role="tab" aria-selected="${t === 'automation'}" tabindex="0">Automation</div><div class="config-tab${t === 'scan' ? ' active' : ''}" data-config-tab="scan" role="tab" aria-selected="${t === 'scan'}" tabindex="0">Scan</div></div><div data-repo="${esc(repo)}"><div data-config-tabpane="overview"${t === 'overview' ? '' : ' class="is-hidden"'}><div class="config-overview"><div class="config-overview-col"><div class="config-card">${cfgLabel('Local path override')}<input data-f="path" value="${esc(v.path || '')}" class="config-input">${cfgLabel('reference key')}<input data-f="key" value="${esc(v.key || '')}" placeholder="derived from repo name" class="config-input"><div class="meta config__field-note">Canonical issue refs — GROM-GR-12 style (grom-54, display refresh grom-81). Empty = derived display key; repos without one fall back to owner/repo#id. 2-5 chars, uppercase, unique.</div><div class="config__grid--2col-spaced"><div>${cfgLabel('merge strategy')}<select data-f="merge" class="config-input"><option value="" ${!_mStrat ? 'selected' : ''}>squash (default)</option><option value="squash" ${_mStrat === 'squash' ? 'selected' : ''}>squash</option><option value="merge" ${_mStrat === 'merge' ? 'selected' : ''}>merge</option><option value="rebase" ${_mStrat === 'rebase' ? 'selected' : ''}>rebase</option></select></div><div>${cfgLabel('merge gate')}<label class="modal-check"><input type="checkbox" data-f="mergeBlock" ${_mBlock ? 'checked' : ''}> block on changes-requested</label></div><div>${cfgLabel('Auto-merge risk threshold')}<select data-f="mergeRisk" class="config-input"><option value="" ${!_mRisk || _mRisk === 'off' ? 'selected' : ''}>off (default)</option><option value="low" ${_mRisk === 'low' ? 'selected' : ''}>low only</option><option value="medium" ${_mRisk === 'medium' ? 'selected' : ''}>low + medium</option><option value="high" ${_mRisk === 'high' ? 'selected' : ''}>all risks</option></select></div></div></div><div class="config-card"><div class="config__repo-select-grid"><div>${cfgLabel('Bug tracker')}<select data-f="bugs" class="config-input${bugsVal ? '' : ' input--inherit'}"><option value="" ${!bugsVal ? 'selected' : ''}>default (${esc(dBugs)})</option><option value="github" ${bugsVal === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${bugsVal === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="detail" ${bugsVal === 'detail' ? 'selected' : ''}>detail</option><option value="forgejo" ${bugsVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div><div>${cfgLabel('Code host')}<select data-f="scm" class="config-input${scmVal ? '' : ' input--inherit'}"><option value="" ${!scmVal ? 'selected' : ''}>default (${esc(dScm)})</option><option value="github" ${scmVal === 'github' ? 'selected' : ''}>github</option><option value="gitlab" ${scmVal === 'gitlab' ? 'selected' : ''}>gitlab</option><option value="bitbucket" ${scmVal === 'bitbucket' ? 'selected' : ''}>bitbucket</option><option value="forgejo" ${scmVal === 'forgejo' ? 'selected' : ''}>forgejo</option></select></div></div><div>${cfgLabel('include SCM issues')}<select data-f="includeScmIssues" class="config-input"><option value="" ${scmIssuesVal === '' ? 'selected' : ''}>inherit (global ${dIncludeScmRepo ? 'on' : 'off'})</option><option value="true" ${scmIssuesVal === 'true' ? 'selected' : ''}>on — pulls orphan github/gitlab/forgejo issues</option><option value="false" ${scmIssuesVal === 'false' ? 'selected' : ''}>off</option></select></div><div>${cfgLabel('include grom issues')}<select data-f="includeGromIssues" class="config-input"><option value="" ${gromIssuesVal === '' ? 'selected' : ''}>inherit (global ${dIncludeGromRepo ? 'on' : 'off'})</option><option value="true" ${gromIssuesVal === 'true' ? 'selected' : ''}>on — unions local grom issues</option><option value="false" ${gromIssuesVal === 'false' ? 'selected' : ''}>off</option></select></div><div class="config__grid--2col-spaced"><div>${cfgLabel('Issue sync mode')}<select data-f="issueSyncMode" class="config-input"><option value="" ${!syncModeVal ? 'selected' : ''}>inherit (global ${esc(dSyncMode)})</option><option value="local" ${syncModeVal === 'local' ? 'selected' : ''}>local</option><option value="sidecar" ${syncModeVal === 'sidecar' ? 'selected' : ''}>sidecar</option><option value="in-repo" ${syncModeVal === 'in-repo' ? 'selected' : ''}>in-repo</option></select></div><div>${cfgLabel('Team sync repo')}<input data-f="issueSyncRepo" value="${esc(syncRepoVal)}" placeholder="acme/grom-issues" class="config-input"></div><div>${cfgLabel('Sync every (minutes)')}<input data-f="issueSyncInterval" value="${esc(String(syncIntVal))}" type="number" min="5" class="config-input"></div></div></div><div class="config-card"><div class="repo__section--spaced">${cfgLabel('priorityLabels (json, e.g. {"p0":"P1"})')}<input data-f="priorityLabels" value="${esc(prioStr)}" placeholder='{"p0":"P1"}' class="config-input"><div data-prio-error class="mono field-err is-hidden"></div></div><div class="repo__section--spaced">${cfgLabel('notify override (blank = use global)')}<textarea data-f="notify" placeholder='auto or {"type":"webhook","url":"https://..."}' class="config-input config__textarea--short">${esc(v.notify ? (typeof v.notify === 'string' ? v.notify : JSON.stringify(v.notify, null, 2)) : '')}</textarea><div class="meta config__field-note">Leave blank to use global. Examples: <span class="mono">auto</span>, <span class="mono">off</span>, <span class="mono">{"type":"command","cmd":"notify-send '{title}'"}</span>, <span class="mono">{"type":"webhook","url":"https://"}</span></div></div>
-</div></div><div class="config-overview-col"><div class="config-card config-card--link" data-goto-tab="automation" role="link" tabindex="0"><h4>Automation</h4>${cfgLabel('autofix model')}<div class="config-input${v.autofixModel ? '' : ' input--inherit'}">${v.autofixModel ? esc(v.autofixModel) : 'inherit (global ' + esc(dflts.autofixModel || 'agent default') + ')'}</div>${cfgLabel('autofix timeout')}<div class="config-input${v.autofixTimeout ? '' : ' input--inherit'}">${v.autofixTimeout ? esc(v.autofixTimeout) : 'inherit (global ' + esc(dflts.autofixTimeout || '15m') + ')'}</div><div class="meta">${autoN === 1 && v.autofixModel ? 'only this field is overridden' : autoN ? 'overridden fields show values — rest inherits the hub' : 'inherits Automation hub'}</div></div><div class="config-card config-card--link input--inherit" data-goto-tab="scan" role="link" tabindex="0"><h4>Scan</h4><div class="meta">${scanN ? scanN + ' override' + (scanN === 1 ? '' : 's') + ' — see Scan tab' : 'inherit'}</div></div><div class="config-card"><h4>Sounds</h4><div class="config__grid--2col-spaced"><div>${cfgLabel('repo sounds')}<select data-f="sounds.enabled" class="config-input"><option value="" ${sndEnabledSel === '' ? 'selected' : ''}>inherit</option><option value="true" ${sndEnabledSel === 'true' ? 'selected' : ''}>on for this repo</option><option value="false" ${sndEnabledSel === 'false' ? 'selected' : ''}>muted for this repo</option></select></div><div>${cfgLabel('pack')}<select data-f="sounds.pack" class="config-input"><option value="" ${!sndPackSel ? 'selected' : ''}>inherit</option><option value="subtle" ${sndPackSel === 'subtle' ? 'selected' : ''}>subtle</option><option value="playful" ${sndPackSel === 'playful' ? 'selected' : ''}>playful</option></select></div></div><div class="meta">Per-repo override — empty inherits the shared Sounds default.</div></div></div></div></div><div data-config-tabpane="deploy"${t === 'deploy' ? '' : ' class="is-hidden"'}><div class="config-card config-card--divided"><div>${cfgLabel('Environment')}<select data-f="deployEnvPick" class="config-input">${_deOpts}</select><div class="meta config__field-note">Default is the fallback every environment inherits. Pick one to review or edit its target.</div><div class="meta config__field-note${_deUi.inherited ? '' : ' is-hidden'}" data-deployenv-inherited>List inherited from global defaults — adding or removing an environment makes it this repo's own.</div><div class="meta config__field-note${_deUi.envs.length ? ' is-hidden' : ''}" data-deployenv-emptyhint>Single target for now — add a staging or production environment to deploy this repo twice.</div></div><div class="repo__section--spaced"><button class="btn btn--slim" data-deployenv-add>+ Add environment</button> <button class="btn btn--slim" data-deployenv-rename>Rename</button> <button class="btn btn--slim btn--danger-secondary" data-deployenv-delete${_deUi.sel === 'default' ? ' disabled' : ''}>Delete</button></div><div class="is-hidden" data-deployenv-addrow><div class="repo__section--spaced">${cfgLabel('Environment name')}<input id="cfg-deployenv-name" class="config-input" placeholder="staging" maxlength="32" autocomplete="off"><div class="meta config__field-note">Letters, numbers, - and _ only, up to 32 chars. Starts as a copy of the target above.</div></div><div class="repo__section--spaced"><button class="btn btn--slim primary" data-deployenv-create>Create environment</button> <button class="btn btn--slim" data-deployenv-cancel>Cancel</button></div></div><div class="is-hidden" data-deployenv-renamerow><div class="repo__section--spaced">${cfgLabel('New name')}<input id="cfg-deployenv-rename" class="config-input" placeholder="dev" maxlength="32" autocomplete="off"><div class="meta config__field-note" data-deployenv-renamenote>${_deUi.sel === 'default' ? 'Turns the fallback into a named environment — the fallback itself is cleared.' : `Moves ${esc(_deUi.sel)}'s target to the new name.`}</div></div><div class="repo__section--spaced"><button class="btn btn--slim primary" data-deployenv-renameapply>Rename environment</button> <button class="btn btn--slim" data-deployenv-renamecancel>Cancel</button></div></div><div data-deployenv-error class="mono field-err is-hidden"></div><div class="config__grid--2col-spaced"><div>${cfgLabel('deploy type')}<select data-f="deploy.type" class="config-input"><option value="none" ${type === 'none' ? 'selected' : ''}>none</option><option value="ssh-pull" ${type === 'ssh-pull' ? 'selected' : ''}>ssh-pull</option><option value="docker" ${type === 'docker' ? 'selected' : ''}>docker</option><option value="script" ${type === 'script' ? 'selected' : ''}>script</option></select></div></div><div class="config__deploy-fields" data-deploy-fields><div class="config__grid--2col"><div>${cfgLabel('host')}<input data-f="deploy.host" value="${esc(dep.host || '')}" class="config-input"></div><div>${cfgLabel('dir')}<input data-f="deploy.dir" value="${esc(dep.dir || '')}" class="config-input"></div></div><div>${cfgLabel('post command')}<input data-f="deploy.post" value="${esc(dep.post || '')}" class="config-input"></div><div>${cfgLabel('cmd (script)')}<input data-f="deploy.cmd" value="${esc(dep.cmd || '')}" class="config-input"></div><div>${cfgLabel('status probe (live check)')}<input data-f="deploy.statusProbe" value="${esc(dep.statusProbe || '')}" class="config-input" placeholder="git rev-parse --short HEAD"><div class="config__deploy-hint">Shell command that prints deployed SHA — for script deploys, leave empty to use lastRun for live count (ssh deploys use git rev-parse automatically)</div></div></div></div></div><div data-config-tabpane="automation"${t === 'automation' ? '' : ' class="is-hidden"'}><div class="config-card"><div class="repo__section--spaced">${cfgLabel('autofix model (fast — blank = use default)')}<input data-f="autofixModel" value="${esc(v.autofixModel || '')}" placeholder="inherit (global ${esc(dflts.autofixModel || 'agent default')})" class="config-input input--inherit"><div class="meta config__field-note">Overrides defaults.autofixModel — use haiku/mini for speed. Wired via withScanModel.</div></div><div class="repo__section--spaced">${cfgLabel('autofix timeout (e.g. 15m, 0 to disable — blank = use default)')}<input data-f="autofixTimeout" value="${esc(v.autofixTimeout || '')}" placeholder="inherit (global ${esc(dflts.autofixTimeout || '15m')})" class="config-input input--inherit"><div class="meta config__field-note">Overrides defaults.autofixTimeout — max run time before auto-kill. Use 0 to disable.</div></div></div></div><div data-config-tabpane="scan"${t === 'scan' ? '' : ' class="is-hidden"'}><div class="config__scan-override"><h4 class="config__scan-override-title">Scan override for this repo</h4>
-<div class="config__grid--2col"><div>${cfgLabel('scan enabled')}<select data-f="scan.enabled" class="config-input"><option value="" ${scanEnabledSel == '' ? 'selected' : ''}>inherit (global ${globalScanEnabled})</option><option value="true" ${scanEnabledSel === 'true' ? 'selected' : ''}>enabled</option><option value="false" ${scanEnabledSel === 'false' ? 'selected' : ''}>disabled</option></select></div><div>${cfgLabel('keep promoted')}<select data-f="scan.keepPromoted" class="config-input"><option value="" ${scanKeepSel == '' ? 'selected' : ''}>inherit (global ${globalKeep})</option><option value="true" ${scanKeepSel === 'true' ? 'selected' : ''}>keep in queue</option><option value="false" ${scanKeepSel === 'false' ? 'selected' : ''}>hide after promote</option></select></div></div>
-<div class="config__grid--2col-spaced"><div>${cfgLabel('verifier model')}<input data-f="scan.verifierModel" placeholder="inherit (global ${esc(S.configData.scan?.verifierModel || 'off')})" value="${esc(scanV?.verifierModel || '')}" class="config-input"></div><div>${cfgLabel('verifier batch')}<select data-f="scan.verifierBatch" class="config-input"><option value="" ${scanV?.verifierBatch == null ? 'selected' : ''}>inherit (global ${S.configData.scan?.verifierBatch !== false ? 'batch 5' : 'per-candidate'})</option><option value="true" ${String(scanV?.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(scanV?.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></div></div>
-<div class="config__grid--2col-spaced"><div>${cfgLabel('limits: max PRs/day')}<input data-f="scan.limits.maxPRsPerDay" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerDay || 3))})" value="${esc(scanV?.limits?.maxPRsPerDay != null ? String(scanV.limits.maxPRsPerDay) : '')}" class="config-input"></div><div>${cfgLabel('max PRs/tick')}<input data-f="scan.limits.maxPRsPerTick" type="number" min="1" placeholder="inherit (global ${esc(String(S.configData.scan?.limits?.maxPRsPerTick || 2))})" value="${esc(scanV?.limits?.maxPRsPerTick != null ? String(scanV.limits.maxPRsPerTick) : '')}" class="config-input"></div></div>
-<div class="repo__section--spaced">${cfgLabel('additional ignore patterns (union with global, one per line)')}<textarea data-f="scan.ignorePatterns" class="config-input config__textarea--ignore" placeholder="${esc((S.configData.scan?.ignorePatterns || []).length ? 'global: ' + (S.configData.scan.ignorePatterns || []).join(', ') : 'no global patterns — e.g. vendor/**')}">${esc((scanV?.ignorePatterns || []).join('\n'))}</textarea><div class="meta config__field-note">Added to global ignorePatterns (${(S.configData.scan?.ignorePatterns || []).length} patterns). Empty = no extra. Effective: ${esc([...(S.configData.scan?.ignorePatterns || []), ...(scanV?.ignorePatterns || [])].filter((v, i, a) => a.indexOf(v) === i).join(', ') || 'none')}</div></div>
-<div class="repo__section--spaced"><h4 class="config__table-title">Categories (per-repo override)</h4><div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__per-repo-head">Category</th><th class="config__per-repo-head--center">Enabled</th><th class="config__per-repo-head">Schedule</th><th class="config__per-repo-head">Action</th><th class="config__per-repo-head">Min conf</th><th class="config__per-repo-head">Min sev</th></tr></thead><tbody>${(() => {
-		const globalCats = S.configData.scan?.categories || {};
-		// known categories + any global/per-repo custom keys — no exclusion list,
-		// a new backend category must show up here without a second code change
-		const perRepoCats = scanV?.categories || {};
-		const allKeys = [
-			...new Set([
-				...SCAN_CATEGORY_KEYS,
-				...Object.keys(globalCats),
-				...Object.keys(perRepoCats),
-			]),
-		];
-		return allKeys
-			.map((k) => {
-				const gv = globalCats[k] || {
-					enabled: true,
-					schedule: 'off',
-					action: 'issue',
-					minConfidence: 'medium',
-					verifierModel: null,
-					verifierBatch: true,
-				};
-				const pv = perRepoCats[k] || {};
-				const enabledVal = pv.enabled == null ? '' : String(pv.enabled);
-				const enabledSel =
-					enabledVal === ''
-						? `inherit (global ${gv.enabled ? 'on' : 'off'})`
-						: enabledVal === 'true'
-							? 'on'
-							: 'off';
-				const schedVal = pv.schedule ?? '';
-				const actionVal = pv.action ?? '';
-				const minConfVal = pv.minConfidence ?? '';
-				const minSevSet = Object.prototype.hasOwnProperty.call(
-					pv,
-					'minSeverity',
-				);
-				const minSevVal = minSevSet ? (pv.minSeverity ?? 'none') : '';
-				const minSevOpts = [
-					`<option value="" ${minSevVal === '' ? 'selected' : ''}>inherit (global ${esc(gv.minSeverity || 'none')})</option>`,
-					`<option value="none" ${minSevVal === 'none' ? 'selected' : ''}>keep all</option>`,
-					...SEVERITY_LEVELS.map(
-						(s) =>
-							`<option value="${s}" ${minSevVal === s ? 'selected' : ''}>${s}</option>`,
-					),
-				].join('');
-				const meta = SCAN_CATEGORIES.find((c) => c.key === k) || {};
-				const effSched = schedVal || gv.schedule || 'off';
-				const effOn =
-					enabledVal === ''
-						? effSched !== 'off' && gv.enabled !== false
-						: enabledVal === 'true';
-				const rowOff = !effOn || effSched === 'off';
-				return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__per-repo-cell--center" data-label="Enabled"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (global ${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell" data-label="Schedule"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option></select></td><td class="config__per-repo-cell" data-label="Action"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select${(actionVal || gv.action) === 'pr' ? ' is-caution' : ''}"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__per-repo-cell" data-label="Min conf"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__per-repo-cell" data-label="Min sev"><select data-f="scan.categories.${esc(k)}.minSeverity" class="config-input config__per-repo-select">${minSevOpts}</select></td></tr><tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${esc(k)}</summary><div class="config__per-repo-more-body"><div>${cfgLabel('Verifier model')}<input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" aria-label="${esc(k)} verifier model override" class="config-input config__per-repo-select"></div><div>${cfgLabel('Batching')}<select data-f="scan.categories.${esc(k)}.verifierBatch" aria-label="${esc(k)} verifier batching override" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></div></div></details></td></tr>`;
-			})
-			.join('');
-	})()}</tbody></table></div></div></div>
-<div class="meta config__table-note">Blank = inherit the global row above. Explicit Off silences a category for this repo only. Opening PRs directly spends review attention — staging to inbox is the safe default.</div>
-</div>
-</div>
-<div class="meta config__save-out" data-save-out></div></div>`;
 }
 
 export function cfgAdvancedHtml() {
@@ -2479,7 +3122,12 @@ export function wireConfigSection() {
 	// deploy environment picker (grom-85): one field set, many targets
 	const envPick = pane.querySelector('[data-f="deployEnvPick"]');
 	if (envPick && S.configRepo) {
-		const uiFor = () => deployEnvUiFor(S.configRepo, (S.configData.repos || {})[S.configRepo] || {}, S.configData.defaults || {});
+		const uiFor = () =>
+			deployEnvUiFor(
+				S.configRepo,
+				(S.configData.repos || {})[S.configRepo] || {},
+				S.configData.defaults || {},
+			);
 		envPick.addEventListener('change', () => {
 			const ui = uiFor();
 			ui.vals[ui.sel] = deployEnvReadFields(pane);
@@ -2488,25 +3136,34 @@ export function wireConfigSection() {
 			deployEnvWriteFields(pane, ui.vals[ui.sel] || { type: 'none' });
 			deployEnvRefresh(pane, ui);
 		});
-		pane.querySelector('[data-deploy-fields]')?.addEventListener('input', () => {
-			uiFor().dirty.add(uiFor().sel);
-			markConfigDirty();
-		});
-		pane.querySelector('[data-deployenv-add]')?.addEventListener('click', () => {
-			const ui = uiFor();
-			ui.showAdd = true;
-			ui.showRename = false;
-			ui.error = '';
-			deployEnvRefresh(pane, ui);
-			pane.querySelector('#cfg-deployenv-name')?.focus();
-		});
-		pane.querySelector('[data-deployenv-cancel]')?.addEventListener('click', () => {
-			const ui = uiFor();
-			ui.showAdd = false;
-			ui.error = '';
-			deployEnvRefresh(pane, ui);
-			envPick.focus();
-		});
+		pane.querySelector('[data-deploy-fields]')?.addEventListener(
+			'input',
+			() => {
+				uiFor().dirty.add(uiFor().sel);
+				markConfigDirty();
+			},
+		);
+		pane.querySelector('[data-deployenv-add]')?.addEventListener(
+			'click',
+			() => {
+				const ui = uiFor();
+				ui.showAdd = true;
+				ui.showRename = false;
+				ui.error = '';
+				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-name')?.focus();
+			},
+		);
+		pane.querySelector('[data-deployenv-cancel]')?.addEventListener(
+			'click',
+			() => {
+				const ui = uiFor();
+				ui.showAdd = false;
+				ui.error = '';
+				deployEnvRefresh(pane, ui);
+				envPick.focus();
+			},
+		);
 		const createEnv = () => {
 			const ui = uiFor();
 			const input = pane.querySelector('#cfg-deployenv-name');
@@ -2541,37 +3198,52 @@ export function wireConfigSection() {
 			envPick.focus();
 			showToast(`Added ${name} — save to apply`);
 		};
-		pane.querySelector('[data-deployenv-create]')?.addEventListener('click', createEnv);
-		pane.querySelector('#cfg-deployenv-name')?.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				createEnv();
-			}
-		});
-		pane.querySelector('[data-deployenv-rename]')?.addEventListener('click', () => {
-			const ui = uiFor();
-			ui.showRename = true;
-			ui.showAdd = false;
-			ui.error = '';
-			deployEnvRefresh(pane, ui);
-			const input = pane.querySelector('#cfg-deployenv-rename');
-			if (input) {
-				input.value = ui.sel === 'default' ? '' : ui.sel;
-				input.placeholder = ui.sel === 'default' ? 'production' : ui.sel;
-				input.focus();
-				input.select();
-			}
-		});
-		pane.querySelector('[data-deployenv-renamecancel]')?.addEventListener('click', () => {
-			const ui = uiFor();
-			ui.showRename = false;
-			ui.error = '';
-			deployEnvRefresh(pane, ui);
-			envPick.focus();
-		});
+		pane.querySelector('[data-deployenv-create]')?.addEventListener(
+			'click',
+			createEnv,
+		);
+		pane.querySelector('#cfg-deployenv-name')?.addEventListener(
+			'keydown',
+			(e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					createEnv();
+				}
+			},
+		);
+		pane.querySelector('[data-deployenv-rename]')?.addEventListener(
+			'click',
+			() => {
+				const ui = uiFor();
+				ui.showRename = true;
+				ui.showAdd = false;
+				ui.error = '';
+				deployEnvRefresh(pane, ui);
+				const input = pane.querySelector('#cfg-deployenv-rename');
+				if (input) {
+					input.value = ui.sel === 'default' ? '' : ui.sel;
+					input.placeholder =
+						ui.sel === 'default' ? 'production' : ui.sel;
+					input.focus();
+					input.select();
+				}
+			},
+		);
+		pane.querySelector('[data-deployenv-renamecancel]')?.addEventListener(
+			'click',
+			() => {
+				const ui = uiFor();
+				ui.showRename = false;
+				ui.error = '';
+				deployEnvRefresh(pane, ui);
+				envPick.focus();
+			},
+		);
 		const renameEnv = () => {
 			const ui = uiFor();
-			const name = (pane.querySelector('#cfg-deployenv-rename')?.value || '').trim();
+			const name = (
+				pane.querySelector('#cfg-deployenv-rename')?.value || ''
+			).trim();
 			if (name === ui.sel) {
 				ui.showRename = false;
 				ui.error = '';
@@ -2583,7 +3255,11 @@ export function wireConfigSection() {
 				deployEnvRefresh(pane, ui);
 				return;
 			}
-			if (name === 'default' || ui.envs.includes(name) || (ui.origByEnv[name] && !ui.deleted.has(name))) {
+			if (
+				name === 'default' ||
+				ui.envs.includes(name) ||
+				(ui.origByEnv[name] && !ui.deleted.has(name))
+			) {
 				ui.error = `"${name}" already exists — pick another name.`;
 				deployEnvRefresh(pane, ui);
 				return;
@@ -2593,7 +3269,14 @@ export function wireConfigSection() {
 				ui.envs.push(name);
 				ui.vals[name] = { ...ui.vals.default };
 				ui.dirty.add(name);
-				ui.vals.default = { type: 'none', host: '', dir: '', post: '', cmd: '', statusProbe: '' };
+				ui.vals.default = {
+					type: 'none',
+					host: '',
+					dir: '',
+					post: '',
+					cmd: '',
+					statusProbe: '',
+				};
 			} else {
 				const old = ui.sel;
 				ui.vals[old] = deployEnvReadFields(pane);
@@ -2619,29 +3302,38 @@ export function wireConfigSection() {
 			envPick.focus();
 			showToast(`Renamed to ${name} — save to apply`);
 		};
-		pane.querySelector('[data-deployenv-renameapply]')?.addEventListener('click', renameEnv);
-		pane.querySelector('#cfg-deployenv-rename')?.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter') {
-				e.preventDefault();
-				renameEnv();
-			}
-		});
-		pane.querySelector('[data-deployenv-delete]')?.addEventListener('click', () => {
-			const ui = uiFor();
-			if (ui.sel === 'default') return;
-			const gone = ui.sel;
-			ui.envs = ui.envs.filter((e) => e !== gone);
-			ui.deleted.add(gone);
-			delete ui.vals[gone];
-			ui.dirty.delete(gone);
-			ui.touched = true;
-			ui.sel = 'default';
-			ui.error = '';
-			markConfigDirty();
-			deployEnvWriteFields(pane, ui.vals.default);
-			deployEnvRefresh(pane, ui);
-			showToast(`Removed ${gone} — save to apply`);
-		});
+		pane.querySelector('[data-deployenv-renameapply]')?.addEventListener(
+			'click',
+			renameEnv,
+		);
+		pane.querySelector('#cfg-deployenv-rename')?.addEventListener(
+			'keydown',
+			(e) => {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					renameEnv();
+				}
+			},
+		);
+		pane.querySelector('[data-deployenv-delete]')?.addEventListener(
+			'click',
+			() => {
+				const ui = uiFor();
+				if (ui.sel === 'default') return;
+				const gone = ui.sel;
+				ui.envs = ui.envs.filter((e) => e !== gone);
+				ui.deleted.add(gone);
+				delete ui.vals[gone];
+				ui.dirty.delete(gone);
+				ui.touched = true;
+				ui.sel = 'default';
+				ui.error = '';
+				markConfigDirty();
+				deployEnvWriteFields(pane, ui.vals.default);
+				deployEnvRefresh(pane, ui);
+				showToast(`Removed ${gone} — save to apply`);
+			},
+		);
 	}
 	const bugsSel = pane.querySelector('[data-f="bugs"]');
 	const scmSel = pane.querySelector('[data-f="scm"]');
@@ -3120,7 +3812,10 @@ export async function saveConfigGlobal(opts = {}) {
 		}
 		const dEnvsEl = document.getElementById('cfg-defaults-environments');
 		if (dEnvsEl) {
-			const list = dEnvsEl.value.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+			const list = dEnvsEl.value
+				.split(/\n+/)
+				.map((x) => x.trim())
+				.filter(Boolean);
 			if (list.length) defaults.environments = [...new Set(list)];
 			else delete defaults.environments;
 		}
@@ -3257,16 +3952,22 @@ export async function saveConfigGlobal(opts = {}) {
 				}
 			}
 			// grom-85: one field set edits the picked env target — stash it, then compose deploy/deployByEnv/environments
-			const dui = deployEnvUiFor(repo, (S.configData.repos || {})[repo] || {}, S.configData.defaults || {});
+			const dui = deployEnvUiFor(
+				repo,
+				(S.configData.repos || {})[repo] || {},
+				S.configData.defaults || {},
+			);
 			dui.vals[dui.sel] = deployEnvReadFields(card);
 			const pruneDeploy = (o) => {
 				const p = {};
 				if (o.type) p.type = o.type;
-				for (const k of ['host', 'dir', 'post', 'cmd', 'statusProbe']) if (o[k]) p[k] = o[k];
+				for (const k of ['host', 'dir', 'post', 'cmd', 'statusProbe'])
+					if (o[k]) p[k] = o[k];
 				return p;
 			};
 			const defPruned = pruneDeploy(dui.vals.default || {});
-			if (defPruned.type && defPruned.type !== 'none') e.deploy = defPruned;
+			if (defPruned.type && defPruned.type !== 'none')
+				e.deploy = defPruned;
 			if (dui.touched && dui.envs.length) e.environments = [...dui.envs];
 			const _byEnv = {};
 			for (const env of dui.envs) {
@@ -3275,7 +3976,9 @@ export async function saveConfigGlobal(opts = {}) {
 					if (p.type && p.type !== 'none') _byEnv[env] = p;
 				} else if (dui.origByEnv[env]) _byEnv[env] = dui.origByEnv[env];
 			}
-			for (const [env, val] of Object.entries(dui.origByEnv)) if (!(env in _byEnv) && !dui.deleted.has(env)) _byEnv[env] = val;
+			for (const [env, val] of Object.entries(dui.origByEnv))
+				if (!(env in _byEnv) && !dui.deleted.has(env))
+					_byEnv[env] = val;
 			if (Object.keys(_byEnv).length) e.deployByEnv = _byEnv;
 			// per-repo scan override (including limits + per-category with inherit)
 			const scanEnabledVal = card.querySelector(

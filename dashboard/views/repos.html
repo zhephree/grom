@@ -1,0 +1,8 @@
+<template id="repos-view">
+  <div class="page-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button></div>
+  <div class="page-stack"><div class="list-card">
+    <div class="list-head repo-list-head"><span class="filter-label" data-bind="count"></span><div class="list-head-right"><label class="list-sort-label" for="repoSort">Sort</label><select id="repoSort" class="sort-select"><option value="attention">Needs attention</option><option value="bugs">Most bugs</option><option value="alpha">A–Z</option></select><input type="search" id="repoFilter" class="filter-input" placeholder="Filter name or path…" aria-label="Filter repos by name or path" value=""><span data-bind="clearBtn"></span><button class="btn primary btn--add" id="addRepoBtn">+ Add repo</button></div></div>
+    <div data-bind="rows"></div>
+    <div data-bind="diags"></div>
+  </div></div>
+</template>

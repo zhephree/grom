@@ -8,6 +8,7 @@ import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 let fileGen = 0;
 let fileTargetLine = null;
@@ -226,11 +227,62 @@ export async function renderFile() {
 	try {
 		wrapNowrap = localStorage.getItem(WRAP_KEY) === 'nowrap';
 	} catch {}
-	$app.innerHTML =
-		`<div class="file-view__topbar"><button class="btn" id="backBtn">${fileBackLabel()}</button><button class="btn" id="fileRepoBtn"><span class="bug-detail__repo-dot"></span><span class="bug-detail__repo-name">${esc(repo)}</span></button></div>` +
-		`<div class="file-view__card"><div class="file-view__card-head"><div class="file-view__title"><span class="mono file-view__path">${esc(file)}</span>${line ? `<button type="button" class="file-view__line-chip" id="fileLineChip" title="Scroll to line ${line}" aria-label="Go to line ${line}">L${line}</button>` : ''}</div>` +
-		`<div class="file-view__actions"><div class="btn-group btn-group--split" id="editorGroup"><button class="btn primary" id="editorPrimary" title="Open this file at line ${line || 1} in your editor">Open in ${esc(editorLabel)}</button><button class="btn primary btn--split-arrow" id="editorArrow" aria-haspopup="menu" aria-expanded="false" aria-label="Choose editor"></button><div class="dropdown is-hidden" id="editorMenu" role="menu">${EDITORS.map((e) => `<button role="menuitem" data-editor="${e.id}">${esc(e.label)} — ${esc(e.hint || e.cli)}</button>`).join('')}</div></div><div class="more-wrap" id="fileMoreGroup"><button class="btn btn--caret" id="fileMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More file actions">More</button><div class="dropdown is-hidden" id="fileMoreMenu" role="menu"><label class="menu-check"><input type="checkbox" id="fileWrapToggle" aria-label="Wrap long lines"${wrapNowrap ? '' : ' checked'}> Wrap long lines</label><button role="menuitem" id="fileCopyPath">Copy path</button><button role="menuitem" id="fileCopyCmd" title="Copy editor CLI command">Copy cmd</button><span id="fileGithubWrap"></span></div></div></div></div>` +
-		`<div class="file-view__content${wrapNowrap ? ' is-nowrap' : ''}" id="fileContent"><div class="file-view__loading" role="status" aria-label="Loading ${esc(file)}"><div class="file-skel" aria-hidden="true"><span class="file-skel__line"></span><span class="file-skel__line"></span><span class="file-skel__line"></span><span class="file-skel__line"></span></div><div class="file-view__loading-label mono">${esc(file)}</div></div></div></div>`;
+	if (!isViewReady('file')) {
+		try {
+			await ensureView('file');
+		} catch (e) {
+			try {
+				console.warn('[file] view load failed', e);
+			} catch {}
+			if (myGen !== fileGen || S.view !== 'file') return;
+			showToast(
+				`File view failed to load (${e?.message || 'unknown error'})`,
+				3500,
+			);
+			return;
+		}
+		if (myGen !== fileGen || S.view !== 'file') return;
+	}
+	const viewFrag = clone('file-view');
+	viewFrag
+		.querySelector('#backBtn')
+		.replaceChildren(fragFromHtml(fileBackLabel()));
+	viewFrag.querySelector('[data-bind="repoName"]').textContent = repo;
+	viewFrag.querySelector('[data-bind="filePath"]').textContent = file;
+	{
+		const chip = viewFrag.querySelector('[data-bind="lineChip"]');
+		if (line)
+			chip.replaceChildren(
+				fragFromHtml(
+					`<button type="button" class="file-view__line-chip" id="fileLineChip" title="Scroll to line ${line}" aria-label="Go to line ${line}">L${line}</button>`,
+				),
+			);
+		else chip.remove();
+	}
+	{
+		const primary = viewFrag.querySelector('[data-bind="editorPrimary"]');
+		primary.textContent = `Open in ${editorLabel}`;
+		primary.title = `Open this file at line ${line || 1} in your editor`;
+	}
+	viewFrag
+		.querySelector('[data-bind="editorMenu"]')
+		.replaceChildren(
+			fragFromHtml(
+				EDITORS.map(
+					(e) =>
+						`<button role="menuitem" data-editor="${e.id}">${esc(e.label)} — ${esc(e.hint || e.cli)}</button>`,
+				).join(''),
+			),
+		);
+	viewFrag.querySelector('#fileWrapToggle').checked = !wrapNowrap;
+	viewFrag
+		.querySelector('[data-bind="content"]')
+		.classList.toggle('is-nowrap', wrapNowrap);
+	viewFrag
+		.querySelector('[data-bind="loadingWrap"]')
+		.setAttribute('aria-label', `Loading ${file}`);
+	viewFrag.querySelector('[data-bind="loadingFile"]').textContent = file;
+	$app.replaceChildren(viewFrag);
 	scheduleDockUpdate();
 	// fetched payload lands here; static copy buttons read it through a
 	// load guard instead of binding after the fetch (no dead clicks).
