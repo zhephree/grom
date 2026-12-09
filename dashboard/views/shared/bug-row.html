@@ -1,0 +1,13 @@
+<template id="bug-row">
+  <div class="bug-row" data-bug-row="" tabindex="0" role="group" aria-label="" title="">
+    <div class="row-slide">
+      <label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--plain" data-bug-bulk="" aria-label=""></label>
+      <div class="row-repo"><div class="r1" data-bind="repoShort"></div><div class="r2" data-bind="repoMeta"></div></div>
+      <div class="row-id"><span class="row-id-text" data-bind="keyRef"></span><span data-bind="prLink"></span></div>
+      <div class="row-bug"><div class="t" data-bind="title"></div><div class="m" data-bind="fileMeta"></div><div class="row-labels" data-bind="labels"></div></div>
+      <div class="row-status" data-bind="status"></div>
+      <div class="row-age"><div class="d" data-bind="age"></div><div class="d2" data-bind="date"></div></div>
+      <div class="row-action row-action--queue" data-bind="actions"></div>
+    </div>
+  </div>
+</template>

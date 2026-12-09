@@ -92,7 +92,7 @@ describe('dashboard autofix grace is per-bug', () => {
 
   it('both grace branches require the started bug to match', () => {
     const gates = JS.match(
-      /window\._autoFixStartedBugId === expectedBugId \? window\._autoFixStartedAt \|\| 0 : 0;/g,
+      /window\._autoFixStartedBugId === expectedBugId\s*\?\s*window\._autoFixStartedAt \|\| 0\s*:\s*0;/g,
     ) || [];
     assert.equal(gates.length, 2);
   });

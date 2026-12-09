@@ -40,6 +40,7 @@ import { mountCreatePrSlot } from './branches.js';
 import { attachDragSelect } from './drag-select.js';
 import { trackRowPress, isRowOpenClick, openShortcutOverlay } from './queue.js';
 import { skeletonFor } from './skeleton.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 // one enhancer per rendered PR list; destroyed at the top of renderPRsList()
 let prDrag = null;
@@ -871,7 +872,9 @@ export function patchPrRows() {
 			const pr = all[i];
 			const row = rows[i];
 			const f = prRowFlags(pr);
-			const cell = row.querySelector('.pr-status');
+			const cell =
+				row.querySelector('[data-bind="status"]') ||
+				row.querySelector('.pr-status');
 			if (!cell) return false;
 			if (cell.contains(document.activeElement)) return false;
 			const det = prStatusDetail(pr, f);
@@ -979,11 +982,42 @@ export function renderPRsList() {
 	const allFilteredKeys = all.map((pr) => bulkKey(pr));
 	const allFilteredSelected =
 		all.length > 0 && all.every((pr) => S.bulkSelected.has(bulkKey(pr)));
-	let h =
-		'<div class="list-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span></div></div>';
-	h += '<div class="list-wrap">';
-	if (S.globalRepo != null) h += `<div id="createPrSlot"></div>`;
-	h += '<div class="list-card">';
+	// GROM-GR-68 slice 2: the shell stamps views/pr-list.html, rows stamp
+	// views/shared/pr-row.html. Text slots use textContent (no esc needed);
+	// list head, bulk bar, filter panel and status pills stay as
+	// already-escaped string islands, sliced into slots at the end.
+	const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+	if (!isViewReady('pr-list')) {
+		$app.innerHTML = skeletonFor('prs');
+		ensureView('pr-list')
+			.then(() => {
+				if (S.view === 'prs') {
+					render();
+					updateChrome();
+				}
+			})
+			.catch((e) => {
+				try {
+					console.warn('[pr-list] view load failed', e);
+				} catch {}
+				const why = esc(e?.message || 'unknown error');
+				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load PR list view (${why}) — <button class="btn" id="prListViewRetry">Retry</button></div></div>`;
+				document
+					.getElementById('prListViewRetry')
+					?.addEventListener('click', () => render());
+			});
+		return;
+	}
+	const viewFrag = clone('pr-list-view');
+	{
+		const slot = viewFrag.querySelector('[data-bind="createSlot"]');
+		if (S.globalRepo != null) {
+			const d = document.createElement('div');
+			d.id = 'createPrSlot';
+			slot.replaceChildren(d);
+		} else slot.remove();
+	}
+	let h = '';
 	const prSortItems = PR_SORT_GROUPS.map(
 		(g) =>
 			`<div class="sort-group" role="group" aria-label="Sort by ${esc(g.label.toLowerCase())}"><div class="sort-group-label" aria-hidden="true">${esc(g.label)}</div>` +
@@ -1016,12 +1050,14 @@ export function renderPRsList() {
 		filterActive: activePrChips.length,
 		actions: prKbdBtn,
 	});
+	const chipsStart = h.length;
 	if (activePrChips.length)
 		h +=
 			'<div class="active-filters" id="activePrFilters" role="group" aria-label="Active filters">' +
 			shownPrChips.map(filterChipHtml).join('') +
 			prChipsToggle +
 			'</div>';
+	const bulkStart = h.length;
 	// bulk action bar
 	h += '<div class="bulk-bar' + (selectedCount ? ' is-active' : '') + '">';
 	h +=
@@ -1119,6 +1155,7 @@ export function renderPRsList() {
 	}
 	h += '</div>';
 	h += '</div>';
+	const panelStart = h.length;
 	h +=
 		'<div id="prFilterPanel" class="filter-panel filter-panel--inner' +
 		(S.prFilterPanelOpen ? ' is-visible' : '') +
@@ -1166,6 +1203,8 @@ export function renderPRsList() {
 		esc(S.prFilterState.search) +
 		'"><button class="btn btn--clear btn--clear-mt" id="prFilterClear">Clear filters</button></div>';
 	h += '</div>';
+	const tableStart = h.length;
+	const rowsFrag = document.createDocumentFragment();
 	if (!allRaw.length) {
 		h += '<div class="empty-note">No open PRs</div>';
 	} else if (!all.length) {
@@ -1178,42 +1217,111 @@ export function renderPRsList() {
 		for (const pr of all) {
 			const sel = S.bulkSelected.has(bulkKey(pr));
 			const f = prRowFlags(pr);
-			const rowCls =
-				'pr-row' +
-				(prWashClass(f) ? ` ${prWashClass(f)}` : '') +
-				(sel ? ' is-selected' : '');
+			const wash = prWashClass(f);
+			const tone = prToneClass(f);
 			const headName = pr.headRefName || pr.branch || '';
 			const statusPill = prStatusPill(pr, f);
 			const det = prStatusDetail(pr, f);
-			const tone = prToneClass(f);
+			const rowFrag = clone('pr-row');
+			const row = rowFrag.querySelector('[data-pr-row]');
+			row.dataset.prRow = `${pr.repo}:${pr.number}`;
+			row.setAttribute(
+				'aria-label',
+				`PR #${pr.number} in ${pr.repo}: ${pr.title} — activate to open`,
+			);
+			if (wash) row.classList.add(wash);
+			if (sel) row.classList.add('is-selected');
+			const box = row.querySelector('[data-bulk]');
+			box.classList.add(`bulk-check--${tone}`);
+			box.dataset.bulk = `${pr.repo}:${pr.number}`;
+			if (sel) box.checked = true;
+			box.setAttribute('aria-label', `Select PR #${pr.number}`);
+			row.querySelector('[data-bind="num"]').textContent =
+				`#${pr.number}`;
+			const repoEl = row.querySelector('[data-bind="repo"]');
+			repoEl.textContent = pr.repo.split('/')[1] || pr.repo;
+			repoEl.setAttribute('title', pr.repo);
+			row.querySelector('[data-bind="title"]').textContent = pr.title;
+			const linkedId = pr.linkedBugId || pr.detailBugId;
+			row.querySelector('[data-bind="sub"]').textContent =
+				headName + (linkedId ? ` · ${linkedId.slice(0, 8)}` : '');
+			const statusEl = row.querySelector('[data-bind="status"]');
 			let statusDi = -1;
 			if (det.html && (det.count > 1 || det.rich)) {
 				statusDi = window._prStatusDetails.length;
 				window._prStatusDetails.push(det.html);
 			}
-			const ageRel = pr.updatedAt ? fmtAge(pr.updatedAt) : '—';
-			const ageDate = pr.updatedAt ? fmtDate(pr.updatedAt) : '';
-			const bugFrag =
-				pr.linkedBugId || pr.detailBugId
-					? ' · ' +
-						esc((pr.linkedBugId || pr.detailBugId).slice(0, 8))
-					: '';
-
-			h +=
-				`<div class="${rowCls}" data-pr-row="${pr.repo}:${pr.number}" tabindex="0" role="group" aria-label="PR #${pr.number} in ${esc(pr.repo)}: ${esc(pr.title)} — activate to open">` +
-				`<div class="row-slide">` +
-				`<label class="bulk-check-hit"><input type="checkbox" class="bulk-check bulk-check--${tone}" data-bulk="${esc(pr.repo)}:${pr.number}" ${sel ? 'checked' : ''} aria-label="Select PR #${pr.number}"></label>` +
-				`<span class="mono pr-num">#${pr.number}</span>` +
-				`<span class="mono pr-repo" title="${esc(pr.repo)}">${esc(pr.repo.split('/')[1] || pr.repo)}</span>` +
-				`<div class="pr-main"><div class="pr-title pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(headName)}${bugFrag}</div></div>` +
-				`<div class="pr-status"${statusDi >= 0 ? ` tabindex="0" role="button" aria-expanded="false" aria-label="Status details for PR #${pr.number}" title="Show status details" data-di="${statusDi}" data-pr-label="${esc(pr.repo)}#${pr.number}"` : ''}>${statusPill}${statusDi >= 0 ? '<span class="status-caret" aria-hidden="true"></span>' : ''}</div>` +
-				`<div class="pr-age"><div class="d">${esc(ageRel)}</div>${ageDate ? `<div class="d2">${esc(ageDate)}</div>` : ''}</div>` +
-				`<div class="pr-action-slot"><button class="btn btn--review-pr${tone === 'warn' ? ' is-warn' : tone === 'err' ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(pr.repo)}">Review →</button></div>` +
-				`</div></div>`;
+			if (statusDi >= 0) {
+				statusEl.tabIndex = 0;
+				statusEl.setAttribute('role', 'button');
+				statusEl.setAttribute('aria-expanded', 'false');
+				statusEl.setAttribute(
+					'aria-label',
+					`Status details for PR #${pr.number}`,
+				);
+				statusEl.setAttribute('title', 'Show status details');
+				statusEl.dataset.di = String(statusDi);
+				statusEl.dataset.prLabel = `${pr.repo}#${pr.number}`;
+				statusEl.replaceChildren(
+					fragFromHtml(
+						statusPill +
+							'<span class="status-caret" aria-hidden="true"></span>',
+					),
+				);
+			} else {
+				statusEl.replaceChildren(fragFromHtml(statusPill));
+			}
+			row.querySelector('[data-bind="age"]').textContent = pr.updatedAt
+				? fmtAge(pr.updatedAt)
+				: '—';
+			const dateEl = row.querySelector('[data-bind="date"]');
+			if (pr.updatedAt) dateEl.textContent = fmtDate(pr.updatedAt);
+			else dateEl.remove();
+			const actionEl = row.querySelector('[data-bind="action"]');
+			const reviewBtn = document.createElement('button');
+			reviewBtn.className =
+				'btn btn--review-pr' +
+				(tone === 'warn'
+					? ' is-warn'
+					: tone === 'err'
+						? ' is-conflict'
+						: '');
+			reviewBtn.dataset.pr = String(pr.number);
+			reviewBtn.dataset.repo = pr.repo;
+			reviewBtn.textContent = 'Review →';
+			actionEl.appendChild(reviewBtn);
+			rowsFrag.appendChild(rowFrag);
 		}
 	}
-	h += '</div></div>';
-	$app.innerHTML = h;
+	// Islands (list head, chips, bulk bar, filter panel, table head or
+	// empty note) were built as strings above — slice them into the view
+	// shell's slots, rows stamped from the shared partial alongside.
+	viewFrag
+		.querySelector('[data-bind="listHead"]')
+		.replaceChildren(fragFromHtml(h.slice(0, chipsStart)));
+	const prFiltersSlot = viewFrag.querySelector('[data-bind="activeFilters"]');
+	if (activePrChips.length)
+		prFiltersSlot.replaceChildren(
+			fragFromHtml(h.slice(chipsStart, bulkStart)),
+		);
+	else prFiltersSlot.remove();
+	viewFrag
+		.querySelector('[data-bind="bulkBar"]')
+		.replaceChildren(fragFromHtml(h.slice(bulkStart, panelStart)));
+	viewFrag
+		.querySelector('[data-bind="filterPanel"]')
+		.replaceChildren(fragFromHtml(h.slice(panelStart, tableStart)));
+	viewFrag
+		.querySelector('[data-bind="table"]')
+		.replaceChildren(fragFromHtml(h.slice(tableStart)), rowsFrag);
+	$app.replaceChildren(viewFrag);
+	try {
+		const ms = performance.now() - t0;
+		if (ms > 30)
+			console.warn(
+				`[pr-list] slow render ${Math.round(ms)}ms for ${all.length} rows`,
+			);
+	} catch {}
 	// filter panel sits between title header and bulk bar, next to its button
 	const prPanel = document.getElementById('prFilterPanel');
 	const prBulk = $app.querySelector('.list-card > .bulk-bar');

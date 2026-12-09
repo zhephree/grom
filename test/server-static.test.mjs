@@ -123,4 +123,247 @@ describe('server static routes', () => {
     assert.ok(html.includes('"@twinkleplop/javascript"'), 'importmap should pin the highlighter');
     assert.ok(!html.includes('const $app'), 'old inline state should not remain');
   });
+
+  it('serves queue view + shared bug-row templates as html', async () => {
+    const q = await get('/views/queue.html');
+    assert.equal(q.status, 200);
+    assert.match(q.headers['content-type'], /text\/html/);
+    const qHtml = q.body.toString('utf8');
+    assert.ok(qHtml.includes('<template id="queue-view"'), 'queue shell template');
+    assert.ok(qHtml.includes('data-list="bugs"'), 'queue rows slot');
+    assert.ok(qHtml.includes('id="tableHead"'), 'table head keeps its id for drag-select');
+    const row = await get('/views/shared/bug-row.html');
+    assert.equal(row.status, 200);
+    const rowHtml = row.body.toString('utf8');
+    assert.ok(rowHtml.includes('<template id="bug-row"'), 'bug row template');
+    assert.ok(rowHtml.includes('data-bind="title"'), 'title binds via textContent');
+    assert.ok(rowHtml.includes('data-bind="status"'), 'status slot for in-place patch');
+    assert.ok(!rowHtml.includes('style="'), 'no inline styles in templates');
+  });
+
+  it('blocks traversal and non-html under /views/', async () => {
+    assert.equal((await get('/views/..%2f..%2fpackage.json')).status, 404);
+    assert.equal((await get('/views/queue.js')).status, 404);
+    assert.equal((await get('/views/nope.html')).status, 404);
+  });
+
+  // XSS: row text slots fill via textContent — a <script> title must stay
+  // inert. queue.js never interpolates the title into innerHTML.
+  it('queue rows bind title via textContent, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/queue.js'), 'utf8');
+    assert.ok(js.includes('[data-bind="title"]'), 'title slot lookup');
+    assert.ok(js.includes('.textContent = b.title'), 'title assigned as text');
+    assert.ok(!js.includes('<div class="t">${esc(b.title)}'), 'old string-concat row is gone');
+  });
+
+  it('serves pr-list view + shared pr-row templates as html', async () => {
+    const v = await get('/views/pr-list.html');
+    assert.equal(v.status, 200);
+    assert.match(v.headers['content-type'], /text\/html/);
+    const vHtml = v.body.toString('utf8');
+    assert.ok(vHtml.includes('<template id="pr-list-view"'), 'pr-list shell template');
+    assert.ok(vHtml.includes('id="backBtn"'), 'toolbar keeps its back button');
+    assert.ok(vHtml.includes('id="prFilterCount"'), 'toolbar keeps its count');
+    assert.ok(vHtml.includes('data-bind="table"'), 'table slot');
+    const row = await get('/views/shared/pr-row.html');
+    assert.equal(row.status, 200);
+    const rowHtml = row.body.toString('utf8');
+    assert.ok(rowHtml.includes('<template id="pr-row"'), 'pr row template');
+    assert.ok(rowHtml.includes('data-bind="title"'), 'title binds via textContent');
+    assert.ok(rowHtml.includes('data-bind="status"'), 'status slot for in-place patch');
+    assert.ok(rowHtml.includes('class="pr-status"'), 'status keeps its class for the patch + popover');
+    assert.ok(!rowHtml.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: row text slots fill via textContent — a <script> title must stay
+  // inert. pr-list.js never interpolates the title into innerHTML.
+  it('pr rows bind title via textContent, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/pr-list.js'), 'utf8');
+    assert.ok(js.includes('[data-bind="title"]'), 'title slot lookup');
+    assert.ok(js.includes('.textContent = pr.title'), 'title assigned as text');
+    assert.ok(!js.includes('pr-title">${esc(pr.title)}'), 'old string-concat row is gone');
+  });
+
+  it('serves bug-detail view as html', async () => {
+    const v = await get('/views/bug-detail.html');
+    assert.equal(v.status, 200);
+    assert.match(v.headers['content-type'], /text\/html/);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="bug-detail-view"'), 'bug-detail shell template');
+    for (const slot of ['title', 'toolbarActions', 'description', 'propStatus', 'nextSteps', 'autofixBar']) {
+      assert.ok(html.includes(`data-bind="${slot}"`), `${slot} slot present`);
+    }
+    for (const id of ['bugTimeline', 'bugTimelineBody', 'nextStepsCard', 'autoFix-out', 'bugCopyBtn', 'wt-out', 'autoFix-toggle']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: detail title fills via textContent — a <script> title must stay inert.
+  it('bug detail binds title via textContent, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/bug-detail.js'), 'utf8');
+    assert.ok(js.includes('[data-bind="title"]'), 'title slot lookup');
+    assert.ok(js.includes('.textContent ='), 'title assigned as text');
+    assert.ok(!js.includes('<div class="bug-detail__title">${esc(bug.title'), 'old string-concat title is gone');
+  });
+
+  it('serves pr-detail view as html', async () => {
+    const v = await get('/views/pr-detail.html');
+    assert.equal(v.status, 200);
+    assert.match(v.headers['content-type'], /text\/html/);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="pr-detail-view"'), 'pr-detail shell template');
+    for (const slot of ['title', 'toolbarActions', 'diffPane', 'desc', 'diffBody', 'rail']) {
+      assert.ok(html.includes(`data-bind="${slot}"`), `${slot} slot present`);
+    }
+    // rail steps stay JS islands (provider-gated variants) — only the rail
+    // shell is template; the diff chrome is all template-owned
+    for (const id of ['diffWrap', 'diffFileCount', 'diffWrapToggle', 'prTimeline', 'prTimelineBody']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: detail title fills via textContent — a <script> title must stay inert.
+  it('pr detail binds title via textContent, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/pr-detail.js'), 'utf8');
+    assert.ok(js.includes('[data-bind="title"]'), 'title slot lookup');
+    assert.ok(js.includes("pr.title || ''"), 'title assigned as text');
+    assert.ok(!js.includes('<div class="pr-detail__title">${esc(pr.title)}'), 'old string-concat title is gone');
+  });
+
+  it('serves repos + repo views as html', async () => {
+    const v = await get('/views/repos.html');
+    assert.equal(v.status, 200);
+    assert.match(v.headers['content-type'], /text\/html/);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="repos-view"'), 'repos shell template');
+    assert.ok(html.includes('id="repoSort"'), 'sort select keeps its id');
+    assert.ok(html.includes('id="repoFilter"'), 'filter input keeps its id');
+    assert.ok(html.includes('id="addRepoBtn"'), 'add button keeps its id');
+    assert.ok(html.includes('data-bind="rows"'), 'rows slot present');
+    assert.ok(html.includes('data-bind="diags"'), 'diagnostics slot present');
+    const r = await get('/views/repo.html');
+    assert.equal(r.status, 200);
+    const rHtml = r.body.toString('utf8');
+    assert.ok(rHtml.includes('<template id="repo-view"'), 'repo shell template');
+    for (const slot of ['title', 'sub', 'bugs', 'prs', 'repoTitle', 'deployLive', 'envRows']) {
+      assert.ok(rHtml.includes(`data-bind="${slot}"`), `${slot} slot present`);
+    }
+    // #createPrSlot is mounted by JS into [data-bind="createSlot"] — the
+    // template only owns the slot.
+    assert.ok(rHtml.includes('id="copyPathChip"'), 'copy chip keeps its id');
+    assert.ok(rHtml.includes('id="deployBtn"'), 'deploy button keeps its id');
+    assert.ok(rHtml.includes('id="autoFixRepoBtn"'), 'next-bug button keeps its id');
+    assert.ok(!html.includes('style="') && !rHtml.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: repo titles fill via textContent — a <script> repo name must stay inert.
+  it('repo detail binds title via textContent, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/repo-views.js'), 'utf8');
+    assert.ok(js.includes('[data-bind="title"]'), 'title slot lookup');
+    assert.ok(js.includes('.textContent = r.repo'), 'repo title assigned as text');
+    assert.ok(!js.includes('<span class="detail-title">${esc(r.repo)}'), 'old string-concat title is gone');
+  });
+
+  it('serves file + tasks views as html', async () => {    const v = await get('/views/file.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="file-view"'), 'file shell template');
+    for (const slot of ['backBtn', 'repoName', 'filePath', 'editorMenu', 'content']) {
+      assert.ok(html.includes(`data-bind="${slot}"`), `${slot} slot present`);
+    }
+    for (const id of ['backBtn', 'fileRepoBtn', 'editorPrimary', 'editorMenu', 'fileWrapToggle', 'fileContent']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    const t = await get('/views/tasks.html');
+    assert.equal(t.status, 200);
+    const tHtml = t.body.toString('utf8');
+    assert.ok(tHtml.includes('<template id="tasks-view"'), 'tasks shell template');
+    assert.ok(tHtml.includes('data-task="prune"'), 'prune button lives in the template');
+    assert.ok(tHtml.includes('id="tasksSearch"'), 'search keeps its id');
+    assert.ok(!html.includes('style="') && !tHtml.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: file paths + task counts fill via textContent.
+  it('file and tasks views bind text via textContent, not innerHTML', () => {
+    const fileJs = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/file-view.js'), 'utf8');
+    assert.ok(fileJs.includes('.textContent = file'), 'file path assigned as text');
+    assert.ok(!fileJs.includes('<span class="mono file-view__path">${esc(file)}'), 'old string-concat path is gone');
+    const tasksJs = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/tasks.js'), 'utf8');
+    assert.ok(tasksJs.includes('[data-bind="numRunning"]'), 'counts slot lookup');
+  });
+
+  it('serves config discovery template as html', async () => {
+    const v = await get('/views/config/discovery.html');
+    assert.equal(v.status, 200);
+    assert.match(v.headers['content-type'], /text\/html/);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-discovery"'), 'discovery template present');
+    for (const id of ['cfg-scanRoots', 'cfg-hosts', 'cfg-defaults-bugs', 'cfg-defaults-scm', 'cfg-defaults-autoDiscover', 'cfg-defaults-max', 'cfg-defaults-mergeBlock', 'cfg-defaults-autoMergeRisk', 'cfg-defaults-includeScmIssues', 'cfg-defaults-includeGromIssues', 'cfg-defaults-issueSyncMode', 'cfg-defaults-issueSyncRepo', 'cfg-defaults-issueSyncInterval', 'cfg-defaults-environments', 'cfg-scan-ignore', 'cfg-discovery-output', 'cfg-apply-all']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('selected'), 'no preselected options — JS sets values');
+    assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: config values fill via .value/.checked — never interpolated.
+  it('config discovery binds values via DOM, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/config.js'), 'utf8');
+    assert.ok(js.includes("q('#cfg-scanRoots').value"), 'scan roots assigned as value');
+    assert.ok(js.includes("q('#cfg-defaults-autoDiscover').checked"), 'toggle assigned as checked');
+    assert.ok(!js.includes('cfgDiscoveryHtml'), 'old string builder is gone');
+  });
+
+  it('serves config network template as html', async () => {
+    const v = await get('/views/config/network.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-network"'), 'network template present');
+    for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token', 'cfg-mcp-enabled', 'cfg-net-effective', 'cfg-token-status', 'cfg-mcp-test', 'cfg-serve-token-save']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: network values fill via .value/.checked — never interpolated.
+  it('config network binds values via DOM, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/config.js'), 'utf8');
+    assert.ok(js.includes("q('#cfg-serve-host').value"), 'host assigned as value');
+    assert.ok(js.includes("q('#cfg-mcp-enabled').checked"), 'mcp toggle assigned as checked');
+    assert.ok(!js.includes('cfgNetworkHtml'), 'old network string builder is gone');
+  });
+
+  it('serves config notify template as html', async () => {
+    const v = await get('/views/config/notify.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-notify"'), 'notify template present');
+    for (const id of ['cfg-notify-type', 'cfg-notify-fields', 'cfg-notify-hints', 'cfg-notify-repo-pick', 'cfg-notify-test']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('selected'), 'no preselected type — JS sets it');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
+  // XSS: notify type fills via .value — never interpolated.
+  it('config notify binds values via DOM, not innerHTML', () => {
+    const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/config.js'), 'utf8');
+    assert.ok(js.includes("querySelector('#cfg-notify-type').value"), 'notify type assigned as value');
+    assert.ok(!js.includes('cfgNotifyHtml'), 'old notify string builder is gone');
+  });
+
+  it('serves config appearance template as html', async () => {
+    const v = await get('/views/config/appearance.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-appearance"'), 'appearance template present');
+    for (const id of ['theme-caption', 'palette-caption', 'cfg-show-navstats', 'cfg-appearance-dirty']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(!html.includes('data-theme-opt'), 'theme options are built by JS (trial-aware active state), not baked in');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
 });

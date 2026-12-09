@@ -84,6 +84,7 @@ import {
 	attachQuickClosePr,
 	attachQuickCloseBug,
 } from './quick-actions.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 // GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
 // drift from what renderPR arms — a missing key keeps a stale closure ticking
@@ -553,9 +554,32 @@ export async function renderPR() {
 		const _hostLabel = scmLabel(_scm);
 		const _linkedBug = prLinkedBugIdOf(pr, _scm);
 		const _linkedIssues = prLinkedIssueIdsOf(pr);
-		let h = '';
-		h += `<div class="pr-detail__header"><div class="pr-detail__header-main">`;
-		h += `<div class="pr-detail__header-meta"><button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label="Open repo ${esc(repo)}"><span class="pr-detail__repo-dot"></span>${esc(repo)}</button><span class="pr-detail__branch-meta" title="Worktree ${esc(repo.split('/')[1])}/${esc(String(_linkedBug || pr.number))} — created on demand">${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${(() => {
+		// GROM-GR-68 slice 3: the shell stamps views/pr-detail.html. Plain-text
+		// fields use textContent (no esc needed); conditional cards and the rail
+		// stay as already-escaped string islands via fragFromHtml.
+		const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+		if (!isViewReady('pr-detail')) {
+			ensureView('pr-detail')
+				.then(() => {
+					if (shouldRenderPr(repo, prNum)) {
+						renderPR();
+						updateChrome();
+					}
+				})
+				.catch((e) => {
+					try {
+						console.warn('[pr-detail] view load failed', e);
+					} catch {}
+					if (shouldRenderPr(repo, prNum))
+						showToast(
+							`PR view failed to load (${e?.message || 'unknown error'})`,
+							3500,
+						);
+				});
+			return;
+		}
+		const viewFrag = clone('pr-detail-view');
+		const closesHtml = (() => {
 			if (!_linkedIssues.length) return '';
 			return (
 				' · ' +
@@ -566,7 +590,8 @@ export async function renderPR() {
 					)
 					.join(' ')
 			);
-		})()}</span>${(() => {
+		})();
+		const linkedBadgeHtml = (() => {
 			const _lb = _linkedBug;
 			if (!_lb) return '';
 			const bug =
@@ -602,8 +627,28 @@ export async function renderPR() {
 				badgeHtml +
 				`<a class="pr__link" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ${icon('external', { size: 12 })}</a>`
 			);
-		})()}</div><div class="pr-detail__title">${esc(pr.title)}</div></div></div>`;
-		h += `</div></div>`;
+		})();
+		viewFrag
+			.querySelector('#prRepoBtn')
+			.setAttribute('aria-label', `Open repo ${repo}`);
+		viewFrag.querySelector('[data-bind="repoName"]').textContent = repo;
+		{
+			const bm = viewFrag.querySelector('[data-bind="branchMeta"]');
+			bm.setAttribute(
+				'title',
+				`Worktree ${repo.split('/')[1]}/${String(_linkedBug || pr.number)} — created on demand`,
+			);
+			bm.replaceChildren(
+				fragFromHtml(
+					`${esc(pr.headRefName || '')} → ${esc(pr.baseRefName || 'main')}${closesHtml}`,
+				),
+			);
+		}
+		viewFrag
+			.querySelector('[data-bind="linkedBadge"]')
+			.replaceChildren(fragFromHtml(linkedBadgeHtml));
+		viewFrag.querySelector('[data-bind="title"]').textContent =
+			pr.title || '';
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';
 		const isDraft = !!pr.isDraft;
 		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
@@ -637,12 +682,33 @@ export async function renderPR() {
 				? 'CLOSED'
 				: String(pr.state || 'OPEN').toUpperCase();
 		const _tbCloseLabel = _scm === 'bitbucket' ? 'Decline' : 'Close';
+		viewFrag.querySelector('[data-bind="pushLink"]').href = _prUrl;
+		viewFrag.querySelector('[data-bind="hostLabel"]').textContent =
+			_hostLabel;
 		if (isMerged) {
-			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ${icon('external', { size: 12 })}</a></div><div class="toolbar-actions"><span class="pr-detail__toolbar-meta">merged</span></div></div>`;
+			viewFrag
+				.querySelector('[data-bind="toolbarActions"]')
+				.replaceChildren(
+					fragFromHtml(
+						'<span class="pr-detail__toolbar-meta">merged</span>',
+					),
+				);
 		} else if (_tbState === 'CLOSED') {
-			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ${icon('external', { size: 12 })}</a></div><div class="toolbar-actions"><button class="btn primary" id="reopenBtnTop">Reopen</button></div></div>`;
+			viewFrag
+				.querySelector('[data-bind="toolbarActions"]')
+				.replaceChildren(
+					fragFromHtml(
+						'<button class="btn primary" id="reopenBtnTop">Reopen</button>',
+					),
+				);
 		} else {
-			h += `<div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" href="${esc(_prUrl)}" target="_blank">View<span class="btn-long"> on ${_hostLabel}</span> ${icon('external', { size: 12 })}</a></div><div class="toolbar-actions"><button class="btn btn--danger-secondary" id="closeBtnTop" title="Close this PR (shortcut: c)" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button></div></div>`;
+			viewFrag
+				.querySelector('[data-bind="toolbarActions"]')
+				.replaceChildren(
+					fragFromHtml(
+						`<button class="btn btn--danger-secondary" id="closeBtnTop" title="Close this PR (shortcut: c)" ${mergePending ? 'disabled' : ''}>${_tbCloseLabel}</button><button class="btn" id="reviewBtnTop" ${mergePending ? 'disabled' : ''}>Request changes</button>`,
+					),
+				);
 		}
 		// build description card for left column (alongside rail, below header)
 		let descHtml = '';
@@ -663,7 +729,6 @@ export async function renderPR() {
 					: '') +
 				`</div>`;
 		}
-		const timelineHtml = `<details class="pr-timeline" id="prTimeline"><summary class="pr-timeline-head"><span class="filter-label">Conversation</span><span class="pr__muted-text" id="prTimelineCount">loading…</span><span class="pr-detail__desc-actions"><span class="pr-detail__raw-link">read-only</span></span></summary><div class="pr-timeline-body" id="prTimelineBody"><div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading conversation…</span></div></div></details>`;
 		const _cacheKey = `${repo}:${prNum}`;
 		const _cached = window._diffCache && window._diffCache[_cacheKey];
 		const _cachedHtml = _cached
@@ -682,8 +747,32 @@ export async function renderPR() {
 		const _statAdds = _cachedStats ? `+${_cachedStats.adds}` : '…';
 		const _statDels = _cachedStats ? `-${_cachedStats.dels}` : '…';
 		const _wrapNowrap = getDiffWrapMode() === 'nowrap';
-		h += `<div class="split split--padded"><div class="diff-pane">${descHtml}${timelineHtml}<div class="diff-card${descHtml ? ' is-spaced' : ''}"><div class="diff-head"><div class="queue-controls-actions"><span class="pr-detail__section-label">Diff</span><span class="pr__muted-text" id="diffFileCount">${_statFiles}</span><span class="pr__pill--success" id="diffAddCount">${_statAdds}</span><span class="pr__pill--danger" id="diffDelCount">${_statDels}</span><span class="diff-conflict-cluster"><span class="pr__pill--danger is-hidden" id="diffConflictCount" role="status"></span><button class="btn btn--clear is-hidden" id="diffConflictJump">Next conflict</button><button class="btn btn--clear is-hidden" id="diffConflictPrev">Previous conflict</button></span><button class="btn btn--clear is-hidden" id="diffExpandAll">Expand all</button><select class="filter-select diff-file-select is-hidden" id="diffFileSelect" aria-label="Jump to a file in this diff"></select><span class="sr-only" role="status" id="diffConflictLive"></span><span class="sr-only" role="status" id="diffBulkLive"></span></div><div class="diff-wrap-toggle"><span class="pr-detail__section-label">Wrap</span><label class="switch" title="Wrap long lines (off = sideways scroll, keeps lines aligned)"><input type="checkbox" id="diffWrapToggle" aria-label="Wrap long diff lines (off means sideways scroll)"${_wrapNowrap ? '' : ' checked'}><span class="switch-slider"></span></label></div></div><div class="pr-detail__diff-wrap diff-wrap${_wrapNowrap ? ' is-nowrap' : ''}" id="diffWrap" data-loaded="${_cachedHtml ? '1' : ''}">${_cachedHtml ? _cachedHtml : `<div class="pr__loading-row" role="status"><span class="spinner pr__spinner"></span><span>Loading diff…</span></div>`}</div></div></div>`;
-		h += `<div class="right-rail">`;
+		{
+			const dp = viewFrag.querySelector('[data-bind="diffPane"]');
+			const descSlot = dp.querySelector('[data-bind="desc"]');
+			if (descHtml) descSlot.replaceChildren(fragFromHtml(descHtml));
+			else descSlot.remove();
+			dp.querySelector('[data-bind="diffCard"]').classList.toggle(
+				'is-spaced',
+				!!descHtml,
+			);
+			if (_cachedStats) {
+				dp.querySelector('#diffFileCount').textContent = _statFiles;
+				dp.querySelector('#diffAddCount').textContent = _statAdds;
+				dp.querySelector('#diffDelCount').textContent = _statDels;
+			}
+			dp.querySelector('#diffWrapToggle').checked = !_wrapNowrap;
+			const dw = dp.querySelector('#diffWrap');
+			if (_wrapNowrap) dw.classList.add('is-nowrap');
+			dw.dataset.loaded = _cachedHtml ? '1' : '';
+			if (_cachedHtml)
+				dw.querySelector('[data-bind="diffBody"]').replaceChildren(
+					fragFromHtml(_cachedHtml),
+				);
+		}
+		// Rail steps stay string islands (six merge/deploy/close variants with
+		// provider-specific gates) — the template owns the rail shell.
+		let h = '';
 		{
 			const _riskHead = pr.headRefName || pr.branch || '';
 			const _isScanRisk =
@@ -844,10 +933,10 @@ export async function renderPR() {
 		const _deployShaNote = repoState.deployedTag
 			? esc(repoState.deployedTag) + ' ' + icon('check')
 			: repoState.deployedSha
-			? 'SHA ' + esc(repoState.deployedSha) + ' ' + icon('check')
-			: repoState.lastRun?.at
-				? 'last run ' + esc(fmtAge(repoState.lastRun.at))
-				: 'unknown — no successful run recorded';
+				? 'SHA ' + esc(repoState.deployedSha) + ' ' + icon('check')
+				: repoState.lastRun?.at
+					? 'last run ' + esc(fmtAge(repoState.lastRun.at))
+					: 'unknown — no successful run recorded';
 		if (!isMerged && pr.mergeable === 'CONFLICTING') {
 			// order hint: the checks repair stands down while conflicted
 			// (see above), so say why this button is the one to press.
@@ -950,19 +1039,29 @@ export async function renderPR() {
 		const _deployWhere = repoState.deployInfo?.host
 			? ` to ${repoState.deployInfo.host}`
 			: '';
-		const _deployEnvNames = Array.isArray(repoState.deployEnvironments) && repoState.deployEnvironments.length
-			? ` (${repoState.deployEnvironments.map((e) => esc(e)).join(', ')})`
-			: '';
-		const _deployEnvRows = Array.isArray(repoState.deployEnvironments) && repoState.deployEnvironments.length
-			? repoState.deployEnvironments.map((e) => {
-				const sha = repoState.deployedShas?.[e];
-				const lr = repoState.lastRun?.byEnv?.[e];
-				const ref = deployTagHtml(repoState, e);
-				const live = ref ? ref + ' ' + icon('check') : lr?.ok ? 'last run ok' : 'unknown';
-				const cls = ref || lr?.ok ? ' is-live' : '';
-				return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-rail-env="${esc(e)}"${deployEnabled ? ' checked' : ' disabled'}> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;
-			}).join('')
-			: '';
+		const _deployEnvNames =
+			Array.isArray(repoState.deployEnvironments) &&
+			repoState.deployEnvironments.length
+				? ` (${repoState.deployEnvironments.map((e) => esc(e)).join(', ')})`
+				: '';
+		const _deployEnvRows =
+			Array.isArray(repoState.deployEnvironments) &&
+			repoState.deployEnvironments.length
+				? repoState.deployEnvironments
+						.map((e) => {
+							const sha = repoState.deployedShas?.[e];
+							const lr = repoState.lastRun?.byEnv?.[e];
+							const ref = deployTagHtml(repoState, e);
+							const live = ref
+								? ref + ' ' + icon('check')
+								: lr?.ok
+									? 'last run ok'
+									: 'unknown';
+							const cls = ref || lr?.ok ? ' is-live' : '';
+							return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-rail-env="${esc(e)}"${deployEnabled ? ' checked' : ' disabled'}> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;
+						})
+						.join('')
+				: '';
 		if (!isMerged && !_bugClosed) {
 			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? `Deploy${_deployWhere}${_deployEnvNames} and close unlock after merge` : `Deploy${_deployWhere}${_deployEnvNames} unlocks after merge`}</div></div></div>`;
 		} else {
@@ -973,8 +1072,15 @@ export async function renderPR() {
 				h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><div class="field-grid"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}" role="img" aria-label="Step 3 of 3">3</span><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div></div><div class="rail-step-main"><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug ? _linkedBug : 'Closes ' + _linkedIssues.map((n) => '#' + n).join(' '))}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
 			}
 		}
-		h += `</div></div>`;
-		$app.innerHTML = h;
+		viewFrag
+			.querySelector('[data-bind="rail"]')
+			.replaceChildren(fragFromHtml(h));
+		$app.replaceChildren(viewFrag);
+		try {
+			const ms = performance.now() - t0;
+			if (ms > 30)
+				console.warn(`[pr-detail] slow render ${Math.round(ms)}ms`);
+		} catch {}
 		scheduleDockUpdate();
 		bindDiffWrapToggle();
 		// hold-to-confirm quick actions: same gates as the buttons, options from
@@ -1225,22 +1331,32 @@ export async function renderPR() {
 				updateChrome();
 			});
 		const railEnvs = () =>
-			[...document.querySelectorAll('[data-rail-env]')].filter((n) => n.checked).map((n) => n.getAttribute('data-rail-env')).filter(Boolean);
+			[...document.querySelectorAll('[data-rail-env]')]
+				.filter((n) => n.checked)
+				.map((n) => n.getAttribute('data-rail-env'))
+				.filter(Boolean);
 		const hasRailPicker = !!document.querySelector('[data-rail-env]');
 		document
 			.getElementById('railDeploy')
-			?.addEventListener('click', () => openDeployModal(repo, hasRailPicker ? railEnvs() : null));
+			?.addEventListener('click', () =>
+				openDeployModal(repo, hasRailPicker ? railEnvs() : null),
+			);
 		const railDeployBtn = document.getElementById('railDeploy');
-		railDeployBtn?.closest('.rail-step-main')?.addEventListener('change', () => {
-			if (hasRailPicker) railDeployBtn.disabled = railEnvs().length === 0;
-		});
+		railDeployBtn
+			?.closest('.rail-step-main')
+			?.addEventListener('change', () => {
+				if (hasRailPicker)
+					railDeployBtn.disabled = railEnvs().length === 0;
+			});
 		attachQuickDeploy(document.getElementById('railDeploy'), repo, {
 			enabled: deployEnabled,
 			getEnvs: hasRailPicker ? railEnvs : undefined,
 		});
 		document
 			.getElementById('railDry')
-			?.addEventListener('click', () => openDeployModal(repo, hasRailPicker ? railEnvs() : null));
+			?.addEventListener('click', () =>
+				openDeployModal(repo, hasRailPicker ? railEnvs() : null),
+			);
 		if (repoState.path) prefetchTags(repo).catch(() => {});
 		document.getElementById('railTag')?.addEventListener('click', (e) => {
 			const btn = e.currentTarget;
@@ -2859,14 +2975,27 @@ export function openDeployModal(repo, presetEnvs = null) {
 		}
 	})();
 	const box = document.getElementById('modalBox');
-	const deployEnvs = Array.isArray(rInfo?.deployEnvironments) ? rInfo.deployEnvironments : [];
+	const deployEnvs = Array.isArray(rInfo?.deployEnvironments)
+		? rInfo.deployEnvironments
+		: [];
 	const envChecks = deployEnvs.length
-		? `<div class="repo__section--spaced">${deployEnvs.map((e) => `<label class="modal-check"><input type="checkbox" data-deploy-env="${esc(e)}"${!presetEnvs || presetEnvs.includes(e) ? ' checked' : ''}> ${esc(e)}${(() => { const _t = deployTagHtml(rInfo, e); return _t ? ` · ${_t}` : '' })()}</label>`).join('')}</div>`
+		? `<div class="repo__section--spaced">${deployEnvs
+				.map(
+					(e) =>
+						`<label class="modal-check"><input type="checkbox" data-deploy-env="${esc(e)}"${!presetEnvs || presetEnvs.includes(e) ? ' checked' : ''}> ${esc(e)}${(() => {
+							const _t = deployTagHtml(rInfo, e);
+							return _t ? ` · ${_t}` : '';
+						})()}</label>`,
+				)
+				.join('')}</div>`
 		: '';
 	const selectedDeployEnvs = () => {
 		const nodes = [...document.querySelectorAll('[data-deploy-env]')];
 		if (!nodes.length) return null;
-		const picked = nodes.filter((n) => n.checked).map((n) => n.getAttribute('data-deploy-env')).filter(Boolean);
+		const picked = nodes
+			.filter((n) => n.checked)
+			.map((n) => n.getAttribute('data-deploy-env'))
+			.filter(Boolean);
 		return picked.length ? picked : [];
 	};
 	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div>${envChecks}<div class="repo__section--spaced"><label class="config-label" for="dTagName">Tag</label><input id="dTagName" class="config-input" placeholder="vX.Y.Z" autocomplete="off" spellcheck="false" maxlength="200"><div class="mono field-err is-hidden" data-tag-error></div></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
@@ -2926,7 +3055,9 @@ export function openDeployModal(repo, presetEnvs = null) {
 		// so a validation miss can't leave an orphan tag behind.
 		const preEnvs = selectedDeployEnvs();
 		if (preEnvs && preEnvs.length === 0) {
-			openDrawer(ansiToHtml('Failed: pick at least one environment.'), { log: true });
+			openDrawer(ansiToHtml('Failed: pick at least one environment.'), {
+				log: true,
+			});
 			return;
 		}
 		if (tagName) {
@@ -2942,7 +3073,11 @@ export function openDeployModal(repo, presetEnvs = null) {
 				(!tagHead
 					? 'Still loading tag info — try again in a moment.'
 					: '');
-			if (err) { showTagError(err); tagInput?.focus(); return; }
+			if (err) {
+				showTagError(err);
+				tagInput?.focus();
+				return;
+			}
 			btn.disabled = true;
 			btn.textContent = 'Tagging…';
 			try {
@@ -3172,7 +3307,9 @@ export function openDeployModal(repo, presetEnvs = null) {
 			const r = await fetch('/api/deploy?stream=1', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(streamEnvs ? { repo, envs: streamEnvs } : { repo }),
+				body: JSON.stringify(
+					streamEnvs ? { repo, envs: streamEnvs } : { repo },
+				),
 			});
 			const ct = r.headers.get('content-type') || '';
 			if (!r.ok && ct.includes('application/json')) {

@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // linkifyFileRefs turns `path:line` in scan evidence / bug-PR bodies into
-// links to the in-app file view. Stash-first so `path:line` inside code,
-// pre, or an existing anchor never nests.
+// links to the in-app file view. Stash-first so `path:line` inside a fenced
+// block or an existing anchor never nests; inline <code> spans DO link.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UTILS_JS = fs.readFileSync(
 	path.join(__dirname, '..', 'dashboard/js/utils.js'),
@@ -63,24 +63,31 @@ describe('dashboard linkifyFileRefs', () => {
 		assert.ok(out.includes('line=10'), out);
 	});
 
-	it('leaves code spans, pre blocks and existing anchors alone', () => {
+	it('leaves pre blocks and existing anchors alone', () => {
 		const { linkifyFileRefs } = loadFileRefs();
-		for (const html of [
-			'<p><code>dashboard/index.html:99</code></p>',
-			'<p><pre>lib/a.mjs:3</pre></p>',
-		]) {
-			const out = linkifyFileRefs(html, 'o/r');
-			assert.equal(
-				(out.match(/<a[\s>]/g) || []).length,
-				0,
-				`${html} → ${out}`,
-			);
-		}
+		const out = linkifyFileRefs('<p><pre>lib/a.mjs:3</pre></p>', 'o/r');
+		assert.equal((out.match(/<a[\s>]/g) || []).length, 0, out);
 		const linked = linkifyFileRefs(
 			'<p><a href="https://x.com">lib/a.mjs:3 [keep]</a> done</p>',
 			'o/r',
 		);
 		assert.equal((linked.match(/<a[\s>]/g) || []).length, 1, linked);
+	});
+
+	it('links path:line inside inline code spans', () => {
+		const { linkifyFileRefs } = loadFileRefs();
+		const out = linkifyFileRefs(
+			'<p><code>dashboard/index.html:99</code></p>',
+			'o/r',
+		);
+		assert.equal((out.match(/<a[\s>]/g) || []).length, 1, out);
+		assert.ok(
+			out.includes(
+				'<code><a href="/repos/o/r/file?path=dashboard%2Findex.html&line=99"',
+			),
+			out,
+		);
+		assert.ok(out.includes('dashboard/index.html:99</a></code>'), out);
 	});
 
 	it('url-encodes repo segments in href so quotes cannot break out', () => {

@@ -21,6 +21,7 @@ import {
 } from './autofix.js';
 import { renderConfigRail } from './config.js';
 import { skeletonFor } from './skeleton.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 export function taskTypeLabel(t) {
 	const m = {
@@ -549,40 +550,88 @@ export async function renderTasksView() {
 		if (f.type !== 'all' && t.type !== f.type) return false;
 		return true;
 	});
-	let h =
-		'<div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane">';
-	h += `<div class="config-section-head"><h2>Tasks</h2><div class="meta">${active.length} running${failed ? ` · <span style="color:var(--red-600)">${failed} failed</span>` : ''} · ${done.length} done</div></div>`;
-	h += `<div class="tasks-stats"><div class="tasks-stat"><span class="tasks-stat__num">${active.length}</span><span class="tasks-stat__label">Running</span></div><div class="tasks-stat is-failed"><span class="tasks-stat__num">${failed}</span><span class="tasks-stat__label">Failed</span></div><div class="tasks-stat is-muted"><span class="tasks-stat__num">${done.length}</span><span class="tasks-stat__label">Done</span></div></div>`;
-	h +=
-		'<div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear finished</button></div></div>';
-	h += `<div class="tasks-filters"><div class="tasks-filter-row"><input id="tasksSearch" class="filter-input tasks-filter__search" placeholder="Search tasks, repos, PRs" value="${esc(f.q || '')}" aria-label="Search tasks"><div class="tasks-filter__pills" role="group" aria-label="Filter by status">`;
-	for (const opt of [
-		['all', 'All'],
-		['running', 'Running'],
-		['failed', 'Failed'],
-		['done', 'Done'],
-	]) {
-		h += `<button class="pill ${f.status === opt[0] ? 'pill--active' : 'pill--muted'}" data-tasks-filter="status" data-value="${opt[0]}">${opt[1]}</button>`;
+	if (!isViewReady('tasks')) {
+		try {
+			await ensureView('tasks');
+		} catch (e) {
+			try {
+				console.warn('[tasks] view load failed', e);
+			} catch {}
+			if (S.view !== 'tasks') return;
+			$app.innerHTML = skeletonFor('config');
+			const box = document.getElementById('configPane');
+			if (box)
+				box.innerHTML = `<div class="config__load-error">Failed to load tasks view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="tasksViewRetry">Retry</button></div>`;
+			document
+				.getElementById('tasksViewRetry')
+				?.addEventListener('click', () => renderTasksView());
+			return;
+		}
+		if (S.view !== 'tasks') return;
 	}
-	h +=
-		'</div><div class="tasks-filter__pills" role="group" aria-label="Filter by type">';
-	h += `<button class="pill ${f.type === 'all' ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="all">All types</button>`;
-	for (const tp of allTypes) {
-		h += `<button class="pill ${f.type === tp ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="${esc(tp)}">${esc(tp)}</button>`;
+	const viewFrag = clone('tasks-view');
+	viewFrag
+		.querySelector('[data-bind="counts"]')
+		.replaceChildren(
+			fragFromHtml(
+				`${active.length} running${failed ? ` · <span style="color:var(--red-600)">${failed} failed</span>` : ''} · ${done.length} done`,
+			),
+		);
+	viewFrag.querySelector('[data-bind="numRunning"]').textContent = String(
+		active.length,
+	);
+	viewFrag.querySelector('[data-bind="numFailed"]').textContent =
+		String(failed);
+	viewFrag.querySelector('[data-bind="numDone"]').textContent = String(
+		done.length,
+	);
+	viewFrag.querySelector('#tasksSearch').value = f.q || '';
+	viewFrag.querySelector('[data-bind="statusPills"]').replaceChildren(
+		fragFromHtml(
+			[
+				['all', 'All'],
+				['running', 'Running'],
+				['failed', 'Failed'],
+				['done', 'Done'],
+			]
+				.map(
+					([v, label]) =>
+						`<button class="pill ${f.status === v ? 'pill--active' : 'pill--muted'}" data-tasks-filter="status" data-value="${v}">${label}</button>`,
+				)
+				.join(''),
+		),
+	);
+	viewFrag
+		.querySelector('[data-bind="typePills"]')
+		.replaceChildren(
+			fragFromHtml(
+				`<button class="pill ${f.type === 'all' ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="all">All types</button>` +
+					allTypes
+						.map(
+							(tp) =>
+								`<button class="pill ${f.type === tp ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="${esc(tp)}">${esc(tp)}</button>`,
+						)
+						.join(''),
+			),
+		);
+	{
+		const rowsSlot = viewFrag.querySelector('[data-bind="rows"]');
+		if (!filtered.length) {
+			rowsSlot.replaceChildren(
+				fragFromHtml(
+					!S.tasksCache.length
+						? '<div class="tasks-empty"><div class="tasks-empty__icon">◈</div><div class="tasks-empty__title">No tasks yet</div><div class="meta">Background bulk merges, deploys and autofix/watch runs show up here.</div></div>'
+						: '<div class="load-fail">No tasks match filters — try clearing search or pills.</div>',
+				),
+			);
+		} else {
+			const rowsFrag = document.createDocumentFragment();
+			for (const tt of filtered)
+				rowsFrag.appendChild(fragFromHtml(taskRowHtml(tt)));
+			rowsSlot.replaceChildren(rowsFrag);
+		}
 	}
-	h += '</div></div></div><div class="task-list">';
-	if (!filtered.length) {
-		if (!S.tasksCache.length)
-			h +=
-				'<div class="tasks-empty"><div class="tasks-empty__icon">◈</div><div class="tasks-empty__title">No tasks yet</div><div class="meta">Background bulk merges, deploys and autofix/watch runs show up here.</div></div>';
-		else
-			h +=
-				'<div class="load-fail">No tasks match filters — try clearing search or pills.</div>';
-	} else {
-		for (const tt of filtered) h += taskRowHtml(tt);
-	}
-	h += '</div></div></div></div>';
-	$app.innerHTML = h;
+	$app.replaceChildren(viewFrag);
 	renderConfigRail();
 }
 // failure toast with both doors attached: the poll/pr-rail toasts know the

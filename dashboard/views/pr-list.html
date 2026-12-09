@@ -1,0 +1,13 @@
+<template id="pr-list-view">
+  <div class="list-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button><div class="list-toolbar-right"><span class="list-count" id="prFilterCount"></span></div></div>
+  <div class="list-wrap">
+    <div data-bind="createSlot"></div>
+    <div class="list-card">
+      <div data-bind="listHead"></div>
+      <div data-bind="activeFilters"></div>
+      <div data-bind="bulkBar"></div>
+      <div data-bind="filterPanel"></div>
+      <div data-bind="table"></div>
+    </div>
+  </div>
+</template>

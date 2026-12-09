@@ -372,12 +372,14 @@ export function linkifyIssues(html, repo, scm, host) {
 }
 // Linkify path:line refs (scan evidence, bug/PR bodies) to the in-app file
 // view. Runs on already-escaped HTML — same stash trick as linkifyIssues so
-// `path:line` inside code/pre or an existing anchor never nests.
+// `path:line` inside a fenced block or an existing anchor never nests.
+// Inline <code> spans DO link: authors backtick `path:line` refs in prose to
+// name a file, and the anchor stays inside the code span.
 export function linkifyFileRefs(html, repo) {
 	if (!html || !repo) return html;
 	const tags = [];
 	let s = String(html).replace(
-		/<(a|code|pre)\b[^>]*>[\s\S]*?<\/\1>/gi,
+		/<(a|pre)\b[^>]*>[\s\S]*?<\/\1>/gi,
 		(m) => {
 			const i = tags.length;
 			tags.push(m);

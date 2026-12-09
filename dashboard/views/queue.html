@@ -1,0 +1,11 @@
+<template id="queue-view">
+  <div class="list-wrap queue-wrap">
+    <div class="list-card">
+      <div data-bind="listHead"></div>
+      <div data-bind="activeFilters"></div>
+      <div data-bind="bulkBar"></div>
+      <div class="table-head" id="tableHead" role="row"><button type="button" class="col-head col-prio" data-sort-col="priority" aria-sort="ascending" aria-label="Sort by priority" title="Sort by priority">Priority<span class="sort-arrow"> &#9650;</span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><div class="col-id">ID</div><button type="button" class="col-head col-bug" data-sort-col="title" aria-sort="none" title="Sort by title">Bug &middot; file path<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="age" aria-sort="none">Age<span class="sort-arrow"></span></button><div class="col-action">Action</div></div>
+      <div data-list="bugs"></div>
+    </div>
+  </div>
+</template>

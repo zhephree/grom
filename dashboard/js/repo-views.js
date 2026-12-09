@@ -14,6 +14,7 @@ import { openDeployModal } from './pr-detail.js';
 import { attachQuickDeploy } from './quick-actions.js';
 import { mountTagForm, prefetchTags } from './tag-release.js';
 import { skeletonFor } from './skeleton.js';
+import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 // strip the leading segments every visible row shares (same checkout
 // root) so the leaf stays in view instead of a wall of identical prefixes.
@@ -91,8 +92,28 @@ export function renderReposList() {
 		$app.innerHTML = skeletonFor('queue');
 		return;
 	}
-	let h =
-		'<div class="page-toolbar"><button class="btn" id="backBtn" aria-label="Back to queue">← <span class="btn-label">Queue</span></button></div><div class="page-stack"><div class="list-card">';
+	// GROM-GR-68 slice 4: the shell stamps views/repos.html. Count, sort,
+	// and filter controls fill via DOM; rows + diagnostics stay as
+	// already-escaped string islands via fragFromHtml.
+	const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+	if (!isViewReady('repos')) {
+		$app.innerHTML = skeletonFor('queue');
+		ensureView('repos')
+			.then(() => {
+				if (S.view === 'repos') render();
+			})
+			.catch((e) => {
+				try {
+					console.warn('[repos] view load failed', e);
+				} catch {}
+				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load repos view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="reposViewRetry">Retry</button></div></div>`;
+				document
+					.getElementById('reposViewRetry')
+					?.addEventListener('click', () => render());
+			});
+		return;
+	}
+	const viewFrag = clone('repos-view');
 	// ranking: worst-first so the dispatcher sees burning repos, not volume.
 	const _q = _repoFilter.trim().toLowerCase();
 	const _total = S.overview.repos.length;
@@ -106,17 +127,21 @@ export function renderReposList() {
 					.includes(_q),
 		),
 	);
-	const _sortOpts = [
-		['attention', 'Needs attention'],
-		['bugs', 'Most bugs'],
-		['alpha', 'A–Z'],
-	]
-		.map(
-			([v, l]) =>
-				`<option value="${v}"${_repoSort === v ? ' selected' : ''}>${l}</option>`,
-		)
-		.join('');
-	h += `<div class="list-head repo-list-head"><span class="filter-label">Repos · ${_rows.length}${_q ? ` of ${_total}` : ''}</span><div class="list-head-right"><label class="list-sort-label" for="repoSort">Sort</label><select id="repoSort" class="sort-select">${_sortOpts}</select><input type="search" id="repoFilter" class="filter-input" placeholder="Filter name or path…" aria-label="Filter repos by name or path" value="${esc(_repoFilter)}">${_q ? `<button class="btn btn--clear" id="repoFilterClear" aria-label="Clear repo filter">${icon('x', { size: 12 })} Clear</button>` : ''}<button class="btn primary btn--add" id="addRepoBtn">+ Add repo</button></div></div>`;
+	viewFrag.querySelector('[data-bind="count"]').textContent =
+		`Repos · ${_rows.length}${_q ? ` of ${_total}` : ''}`;
+	viewFrag.querySelector('#repoSort').value = _repoSort;
+	viewFrag.querySelector('#repoFilter').value = _repoFilter;
+	{
+		const clearSlot = viewFrag.querySelector('[data-bind="clearBtn"]');
+		if (_q)
+			clearSlot.replaceChildren(
+				fragFromHtml(
+					`<button class="btn btn--clear" id="repoFilterClear" aria-label="Clear repo filter">${icon('x', { size: 12 })} Clear</button>`,
+				),
+			);
+		else clearSlot.remove();
+	}
+	let rowsHtml = '';
 	const _common = commonRootSegs(_rows.map((r) => r.path));
 	const _dispPath = (p) => {
 		const segs = String(p || '')
@@ -128,7 +153,7 @@ export function renderReposList() {
 		return p;
 	};
 	if (!_rows.length)
-		h += `<div class="empty-note">${_q ? `No repos match “${esc(_repoFilter.trim())}”.` : 'No repos tracked yet — add one above.'}</div>`;
+		rowsHtml += `<div class="empty-note">${_q ? `No repos match “${esc(_repoFilter.trim())}”.` : 'No repos tracked yet — add one above.'}</div>`;
 	for (const r of _rows) {
 		const dep = r.deployConfigured
 			? '<span class="mini-pill mini-pill--ok">deploy</span>'
@@ -144,10 +169,11 @@ export function renderReposList() {
 		const bugsLabel = enabled
 			? `${p1 ? `P1 ${p1} · ` : ''}${r.pendingBugs.length} bugs · ${r.openPRs.length} PRs`
 			: `disabled`;
-		h += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}" tabindex="0" role="group" aria-label="${esc(r.repo)} — activate to open"><div class="row-slide"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div></div>`;
+		rowsHtml += `<div class="${rowCls}" data-repo-row="${esc(r.repo)}" tabindex="0" role="group" aria-label="${esc(r.repo)} — activate to open"><div class="row-slide"><span class="mono repo-name" title="${esc(r.repo)}">${esc(r.repo)}</span><span class="mono repo-path repo-path--full" title="${esc(r.path || '')}">${esc(_dispPath(r.path))}</span><span class="mono repo-path repo-path--tail" title="${esc(r.path || '')}">${esc(repoPathTail(r.path))}</span><span class="repo-meta">${bugsLabel}</span>${dep}<span class="queue-controls-actions">${toggleHtml}<button class="btn btn--slim" data-repo-focus="${esc(r.repo)}" aria-label="Focus ${esc(r.repo)} — scope queue to this repo">Focus</button><button class="btn btn--open" data-repo="${esc(r.repo)}">Open</button></span></div></div>`;
 	}
-	h += '</div>';
-	// diagnostics sections — gaps / ignored / scan roots
+	// diagnostics sections — gaps / ignored / scan roots. This island keeps
+	// the `h` accumulator name so the block below stays byte-identical.
+	let h = '';
 	const d = S.overview.diagnostics;
 	if (d) {
 		if (d.detailMode && d.gaps && d.gaps.length) {
@@ -200,8 +226,17 @@ export function renderReposList() {
 		const _roots = d.scanRoots || [];
 		h += `<details class="notice notice--muted diag-fold"><summary class="notice-head notice-head--muted"><span class="filter-label">Scan</span><span class="repo-hint">· ${d.localFindingsCount} checkouts found</span><span class="diag-fold-toggle" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span></summary><div class="notice-row notice-row--sm"><span class="mono repo-path">${_roots.length ? esc(_roots.join(', ')) : 'no scan roots'}</span></div><div class="notice-row"><a href="#" id="editScanRoots" class="diag-link diag-link--push">Edit in Config →</a></div></details>`;
 	}
-	h += '</div>';
-	$app.innerHTML = h;
+	viewFrag
+		.querySelector('[data-bind="rows"]')
+		.replaceChildren(fragFromHtml(rowsHtml));
+	const diagsSlot = viewFrag.querySelector('[data-bind="diags"]');
+	if (h) diagsSlot.replaceChildren(fragFromHtml(h));
+	else diagsSlot.remove();
+	$app.replaceChildren(viewFrag);
+	try {
+		const ms = performance.now() - t0;
+		if (ms > 30) console.warn(`[repos] slow render ${Math.round(ms)}ms`);
+	} catch {}
 	document.getElementById('backBtn').addEventListener('click', () => {
 		S.view = 'queue';
 		pushUrl();
@@ -361,7 +396,14 @@ function bindTagKeys() {
 		if (S.view !== 'repo') return;
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;
-		if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+		if (
+			t &&
+			(t.tagName === 'INPUT' ||
+				t.tagName === 'TEXTAREA' ||
+				t.tagName === 'SELECT' ||
+				t.isContentEditable)
+		)
+			return;
 		if (document.querySelector('#modal.open')) return;
 		if (e.key !== 't') return;
 		const btn = document.querySelector('[data-tag-open]');
@@ -478,21 +520,49 @@ export function renderRepo() {
 		});
 		return;
 	}
+	// GROM-GR-68 slice 4: the shell stamps views/repo.html. Titles and
+	// counts fill via textContent; rows + rail cards stay as already-escaped
+	// string islands via fragFromHtml.
+	const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+	if (!isViewReady('repo')) {
+		$app.innerHTML = skeletonFor('queue');
+		ensureView('repo')
+			.then(() => {
+				if (S.view === 'repo') render();
+			})
+			.catch((e) => {
+				try {
+					console.warn('[repo] view load failed', e);
+				} catch {}
+				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load repo view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="repoViewRetry">Retry</button></div></div>`;
+				document
+					.getElementById('repoViewRetry')
+					?.addEventListener('click', () => render());
+			});
+		return;
+	}
+	const viewFrag = clone('repo-view');
 	const enabled = r.enabled !== false;
 	const bugCount = r.pendingBugs.length;
 	const openPRsOnly = (r.openPRs || [])
 		.filter((pr) => String(pr.state).toUpperCase() === 'OPEN')
 		.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
 	const prCount = openPRsOnly.length;
-	let h = `<div class="detail-head"><button class="btn" id="backBtn" aria-label="Back to repos">← <span class="btn-label">Repos</span></button><span class="detail-title">${esc(r.repo)}</span><span class="detail-sub">· ${bugCount} bug${bugCount === 1 ? '' : 's'} · ${prCount} PR${prCount === 1 ? '' : 's'}</span></div>`;
-	h += `<div class="repo-detail-layout repo-detail-body">`;
-	// Left: lists
-	h += `<div class="detail-main">`;
-	h += `<div id="createPrSlot"></div>`;
+	viewFrag.querySelector('[data-bind="title"]').textContent = r.repo;
+	viewFrag.querySelector('[data-bind="sub"]').textContent =
+		`· ${bugCount} bug${bugCount === 1 ? '' : 's'} · ${prCount} PR${prCount === 1 ? '' : 's'}`;
+	{
+		const slot = viewFrag.querySelector('[data-bind="createSlot"]');
+		const d = document.createElement('div');
+		d.id = 'createPrSlot';
+		slot.replaceChildren(d);
+	}
 	// Pending bugs card
-	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Pending bugs · ${bugCount}</span></div>`;
+	viewFrag.querySelector('[data-bind="bugsHead"]').textContent =
+		`Pending bugs · ${bugCount}`;
+	let bugsHtml = '';
 	if (!r.pendingBugs.length)
-		h += `<div class="empty-note">No pending bugs.</div>`;
+		bugsHtml += `<div class="empty-note">No pending bugs.</div>`;
 	for (let i = 0; i < r.pendingBugs.length; i++) {
 		const b = r.pendingBugs[i];
 		const prio = b.priority || 'none';
@@ -509,12 +579,17 @@ export function renderRepo() {
 			badgeLabel = 'P3';
 		}
 		const isLast = i === r.pendingBugs.length - 1;
-		h += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}"><div class="row-slide"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><div class="row-action"><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div></div></div>`;
+		bugsHtml += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}"><div class="row-slide"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><div class="row-action"><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div></div></div>`;
 	}
-	h += `</div>`;
+	viewFrag
+		.querySelector('[data-bind="bugs"]')
+		.replaceChildren(fragFromHtml(bugsHtml));
 	// Open PRs card
-	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Open PRs · ${openPRsOnly.length}</span><span class="panel-note">Sort: Newest</span></div>`;
-	if (!openPRsOnly.length) h += `<div class="empty-note">No open PRs.</div>`;
+	viewFrag.querySelector('[data-bind="prsHead"]').textContent =
+		`Open PRs · ${openPRsOnly.length}`;
+	let prsHtml = '';
+	if (!openPRsOnly.length)
+		prsHtml += `<div class="empty-note">No open PRs.</div>`;
 	for (let i = 0; i < openPRsOnly.length; i++) {
 		const pr = openPRsOnly[i];
 		const isLast = i === openPRsOnly.length - 1;
@@ -532,10 +607,11 @@ export function renderRepo() {
 					day: 'numeric',
 				})
 			: fmtAge(pr.updatedAt);
-		h += `<div class="pr-row${isConflict ? ' is-conflict' : ''}${isLast ? ' is-last' : ''}" data-pr-row="${esc(r.repo)}:${pr.number}"><div class="row-slide">${isConflict ? `<span class="conflict-dot"></span>` : ''}<span class="mono ${isConflict ? 'pr-num is-conflict' : 'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict ? 'pr-title is-conflict' : 'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · ${esc(updatedStr)}</div></div>${ciPill}<div class="pr-action-slot"><button class="btn btn--open-strong${isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div></div></div>`;
+		prsHtml += `<div class="pr-row${isConflict ? ' is-conflict' : ''}${isLast ? ' is-last' : ''}" data-pr-row="${esc(r.repo)}:${pr.number}"><div class="row-slide">${isConflict ? `<span class="conflict-dot"></span>` : ''}<span class="mono ${isConflict ? 'pr-num is-conflict' : 'pr-num'}">#${pr.number}</span><div class="pr-main"><div class="${isConflict ? 'pr-title is-conflict' : 'pr-title'} pr-title--clip">${esc(pr.title)}</div><div class="mono pr-sub">${esc(pr.headRefName || pr.branch || '')} ${pr.linkedBugId || pr.detailBugId ? '· ' + esc((pr.linkedBugId || pr.detailBugId).slice(0, 8)) : ''} · ${esc(updatedStr)}</div></div>${ciPill}<div class="pr-action-slot"><button class="btn btn--open-strong${isConflict ? ' is-conflict' : ''}" data-pr="${pr.number}" data-repo="${esc(r.repo)}">Review →</button></div></div></div>`;
 	}
-	h += `</div>`;
-	h += `</div>`;
+	viewFrag
+		.querySelector('[data-bind="prs"]')
+		.replaceChildren(fragFromHtml(prsHtml));
 	// Right rail
 	const deployLive = r.deployedSha
 		? esc(r.deployedSha) + ` ${icon('check', { size: 12 })}`
@@ -544,26 +620,70 @@ export function renderRepo() {
 				new Date(r.lastRun.at).toLocaleDateString() +
 				` ${icon('check', { size: 12 })}`
 			: 'unknown';
-	h += `<div class="repo-detail-rail repo-rail">`;
 	// Repo card
-	h += `<div class="panel-card"><div class="panel-head"><span class="filter-label">Repo</span></div><div class="panel-body"><div class="repo-title">${esc(r.repo)}</div><div class="path-row"><span class="mono path-chip" id="copyPathChip">${esc(r.path || 'no path')}</span><button class="btn btn--copy" id="copyPathBtn">Copy</button></div><div class="enabled-row"><span class="repo-meta">Enabled</span><label class="switch switch--push"><input type="checkbox" data-toggle-enabled="${esc(r.repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(r.repo)}"><span class="switch-slider"></span></label></div></div></div>`;
+	viewFrag.querySelector('[data-bind="repoTitle"]').textContent = r.repo;
+	viewFrag.querySelector('[data-bind="repoPath"]').textContent =
+		r.path || 'no path';
+	{
+		const tgl = viewFrag.querySelector('[data-bind="enabledToggle"]');
+		tgl.dataset.toggleEnabled = r.repo;
+		tgl.checked = enabled;
+		tgl.setAttribute('aria-label', `Enable ${r.repo}`);
+	}
 	// Deploy card (black)
 	const mergeLabel = r.merge || 'squash';
-	const envRows = Array.isArray(r.deployEnvironments) && r.deployEnvironments.length
-		? r.deployEnvironments.map((e) => {
-				const ref = deployTagHtml(r, e);
-				const lr = r.lastRun?.byEnv?.[e];
-				const live = ref ? ref + ` ${icon('check', { size: 12 })}` : lr?.ok ? 'ok ' + ` ${icon('check', { size: 12 })}` : 'unknown';
-				const cls = ref || lr?.ok ? ' is-live' : '';
-				return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-card-env="${esc(e)}" checked> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;
-			}).join('')
-		: '';
-	h += `<div class="deploy-card"><div class="deploy-card-head"><span class="filter-label">Deploy</span><span class="deploy-merge">merge: ${esc(mergeLabel)}</span></div><div class="deploy-card-body"><div class="deploy-line"><span>main</span><span class="mono deploy-sha">${esc((r.mainSha || '').slice(0, 7) || '?')}</span><span class="deploy-sha" aria-hidden="true">→</span><span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span></div>${envRows}<button class="btn btn--deploy" id="deployBtn">Deploy now</button><button class="btn btn--slim" data-tag-open${r.path ? '' : ' disabled'} title="Tag a release${r.path ? '' : ' (needs a local checkout)'}">Tag release…</button></div></div>`;
+	const envRows =
+		Array.isArray(r.deployEnvironments) && r.deployEnvironments.length
+			? r.deployEnvironments
+					.map((e) => {
+						const ref = deployTagHtml(r, e);
+						const lr = r.lastRun?.byEnv?.[e];
+						const live = ref
+							? ref + ` ${icon('check', { size: 12 })}`
+							: lr?.ok
+								? 'ok ' + ` ${icon('check', { size: 12 })}`
+								: 'unknown';
+						const cls = ref || lr?.ok ? ' is-live' : '';
+						return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-card-env="${esc(e)}" checked> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;
+					})
+					.join('')
+			: '';
+	viewFrag.querySelector('[data-bind="mergeLabel"]').textContent =
+		`merge: ${mergeLabel}`;
+	viewFrag.querySelector('[data-bind="mainSha"]').textContent =
+		(r.mainSha || '').slice(0, 7) || '?';
+	viewFrag
+		.querySelector('[data-bind="deployLive"]')
+		.replaceChildren(
+			fragFromHtml(
+				`<span class="mono deploy-live">${deployLive}</span><span class="deploy-state${r.deployedSha || r.lastRun?.ok ? ' is-live' : ''}">${r.deployedSha || r.lastRun?.ok ? 'live' : 'unknown'}</span>`,
+			),
+		);
+	{
+		const er = viewFrag.querySelector('[data-bind="envRows"]');
+		if (envRows) er.replaceChildren(fragFromHtml(envRows));
+		else er.remove();
+	}
+	{
+		const tagBtn = viewFrag.querySelector('[data-tag-open]');
+		if (!r.path) {
+			tagBtn.disabled = true;
+			tagBtn.title = 'Tag a release (needs a local checkout)';
+		}
+	}
 	// Next card
-	h += `<div class="next-card"><div class="filter-label">Next</div><button class="btn primary btn--autofix-next${bugCount ? '' : ' is-off'}" id="autoFixRepoBtn" ${bugCount ? '' : 'disabled'}>Autofix next bug →</button></div>`;
-	h += `</div>`;
-	h += `</div>`;
-	$app.innerHTML = h;
+	{
+		const nx = viewFrag.querySelector('#autoFixRepoBtn');
+		if (!bugCount) {
+			nx.classList.add('is-off');
+			nx.disabled = true;
+		}
+	}
+	$app.replaceChildren(viewFrag);
+	try {
+		const ms = performance.now() - t0;
+		if (ms > 30) console.warn(`[repo] slow render ${Math.round(ms)}ms`);
+	} catch {}
 	document.getElementById('backBtn')?.addEventListener('click', () => {
 		S.view = 'repos';
 		pushUrl();
@@ -593,14 +713,21 @@ export function renderRepo() {
 		});
 	document
 		.getElementById('deployBtn')
-		?.addEventListener('click', () => openDeployModal(r.repo, hasCardPicker ? cardEnvs() : null));
+		?.addEventListener('click', () =>
+			openDeployModal(r.repo, hasCardPicker ? cardEnvs() : null),
+		);
 	const cardEnvs = () =>
-		[...document.querySelectorAll('[data-card-env]')].filter((n) => n.checked).map((n) => n.getAttribute('data-card-env')).filter(Boolean);
+		[...document.querySelectorAll('[data-card-env]')]
+			.filter((n) => n.checked)
+			.map((n) => n.getAttribute('data-card-env'))
+			.filter(Boolean);
 	const hasCardPicker = !!document.querySelector('[data-card-env]');
-	document.querySelector('.deploy-card-body')?.addEventListener('change', () => {
-		const btn = document.getElementById('deployBtn');
-		if (btn) btn.disabled = cardEnvs().length === 0;
-	});
+	document
+		.querySelector('.deploy-card-body')
+		?.addEventListener('change', () => {
+			const btn = document.getElementById('deployBtn');
+			if (btn) btn.disabled = cardEnvs().length === 0;
+		});
 	attachQuickDeploy(document.getElementById('deployBtn'), r.repo, {
 		enabled: !!r.deployConfigured,
 		getEnvs: hasCardPicker ? cardEnvs : undefined,
