@@ -29,6 +29,7 @@ const VIEW_PARTS = {
 	'config/notify': { view: 'config-notify', partials: [] },
 	'config/automation': { view: 'config-automation', partials: [] },
 	'config/scanning': { view: 'config-scanning', partials: [] },
+	'config/repos-list': { view: 'config-repos-list', partials: [] },
 	repos: { view: 'repos-view', partials: [] },
 	repo: { view: 'repo-view', partials: [] },
 	'shared/bug-row': { view: 'bug-row', partials: [] },

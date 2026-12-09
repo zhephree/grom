@@ -1081,6 +1081,80 @@ function fillScanningForm(frag) {
 	);
 }
 
+function fillReposListForm(frag) {
+	const allRepos = S.overview
+		? S.overview.repos.map((r) => r.repo).sort()
+		: Object.keys(S.configData.repos || {}).sort();
+	const q = S.configReposSearch.toLowerCase();
+	const filtered = allRepos.filter((r) => r.toLowerCase().includes(q));
+	frag.querySelector('[data-bind="count"]').textContent =
+		`${filtered.length}${filtered.length !== allRepos.length ? ' / ' + allRepos.length : ''} repos`;
+	frag.querySelector('#config-repos-search').value = S.configReposSearch;
+	const hint = frag.querySelector('[data-bind="hint"]');
+	if (S.globalRepo != null)
+		hint.replaceChildren(
+			fragFromHtml(
+				`<div class="mono config__focus-hint">Focused on ${esc(S.globalRepo)} — clear the header selector to multi-search.</div>`,
+			),
+		);
+	else hint.remove();
+	let rows = '';
+	if (!allRepos.length) {
+		rows = `<div class="config__repos-empty">No repos yet — add scanRoots or create one below.<div class="config__section--spaced"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input config__repo-input"><button class="btn config__repo-add-btn" id="cfg-add-repo-btn">Add repo</button></div></div>`;
+	} else if (!filtered.length) {
+		rows = `<div class="config__repos-no-match">No repos match “${esc(S.configReposSearch)}”.</div>`;
+	} else {
+		for (const repo of filtered) {
+			const v = (S.configData.repos || {})[repo] || {};
+			const enabled = v.enabled !== false;
+			const isFocus = S.globalRepo != null && repo === S.globalRepo;
+			const dep =
+				v.deploy && v.deploy.type && v.deploy.type !== 'none'
+					? `<span class="pr__pill--success">deploy</span>`
+					: `<span class="config__pill--muted">no deploy</span>`;
+			rows += `<div class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><span class="mono config__repo-name">${esc(repo)}</span><span class="mono config__repo-path">${esc(v.path || '')}</span>${dep}<label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label><span class="pr__chevron">›</span></div>`;
+		}
+	}
+	frag.querySelector('[data-bind="rows"]').replaceChildren(
+		fragFromHtml(rows),
+	);
+	return frag;
+}
+
+async function buildReposListNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/repos-list')) {
+		try {
+			await ensureView('config/repos-list');
+		} catch (e) {
+			try {
+				console.warn('[config] repos view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			if (S.configDirty) {
+				showToast(
+					`Repos view failed to load (${e?.message || 'unknown error'}) — keeping your edits`,
+					3500,
+				);
+				return null;
+			}
+			pane.innerHTML = `<div class="config__load-error">Failed to load repos view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgReposRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgReposRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	return fillReposListForm(clone('config-repos-list'));
+}
+
 async function buildScanningNode(pane, section) {
 	const myData = S.configData;
 	if (!isViewReady('config/scanning')) {
@@ -1337,10 +1411,13 @@ export async function renderConfigSection() {
 		if (!bodyNode) return;
 	} else if (S.configSection === 'shell') body = cfgShellHtml();
 	else if (S.configSection === 'cleanup') body = cfgCleanupHtml();
-	else if (S.configSection === 'repos')
-		body = S.configRepo
-			? cfgRepoDetailHtml(S.configRepo)
-			: cfgReposListHtml();
+	else if (S.configSection === 'repos') {
+		if (S.configRepo) body = cfgRepoDetailHtml(S.configRepo);
+		else {
+			bodyNode = await buildReposListNode(pane, S.configSection);
+			if (!bodyNode) return;
+		}
+	}
 	// (no final else — unknown sections take the discovery template path above)
 	const errorsHtml = S.configErrors.length
 		? `<div class="config__validation-errors"><b>Validation:</b><br>${S.configErrors.map(esc).join('<br>')}</div>`
@@ -1705,36 +1782,6 @@ export function cfgSoundsHtml() {
 		`<div class="meta" id="sounds-note" aria-live="polite">Silent when the tab is hidden. With reduced motion on, sounds stay off until you turn the master switch on.</div>` +
 		`<div class="sounds-divider" role="separator"></div><h4 class="config__table-title">Sound events</h4><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div>`
 	);
-}
-
-export function cfgReposListHtml() {
-	const allRepos = S.overview
-		? S.overview.repos.map((r) => r.repo).sort()
-		: Object.keys(S.configData.repos || {}).sort();
-	const q = S.configReposSearch.toLowerCase();
-	const filtered = allRepos.filter((r) => r.toLowerCase().includes(q));
-	let rows = '';
-	if (!allRepos.length) {
-		rows = `<div class="config__repos-empty">No repos yet — add scanRoots or create one below.<div class="config__section--spaced"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input config__repo-input"><button class="btn config__repo-add-btn" id="cfg-add-repo-btn">Add repo</button></div></div>`;
-	} else if (!filtered.length) {
-		rows = `<div class="config__repos-no-match">No repos match “${esc(S.configReposSearch)}”.</div>`;
-	} else {
-		for (const repo of filtered) {
-			const v = (S.configData.repos || {})[repo] || {};
-			const enabled = v.enabled !== false;
-			const isFocus = S.globalRepo != null && repo === S.globalRepo;
-			const dep =
-				v.deploy && v.deploy.type && v.deploy.type !== 'none'
-					? `<span class="pr__pill--success">deploy</span>`
-					: `<span class="config__pill--muted">no deploy</span>`;
-			rows += `<div class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><span class="mono config__repo-name">${esc(repo)}</span><span class="mono config__repo-path">${esc(v.path || '')}</span>${dep}<label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label><span class="pr__chevron">›</span></div>`;
-		}
-	}
-	const hint =
-		S.globalRepo != null
-			? `<div class="mono config__focus-hint">Focused on ${esc(S.globalRepo)} — clear the header selector to multi-search.</div>`
-			: '';
-	return `<div class="config-card config__repos-card"><div class="config__repos-head"><span class="mono config__repos-count">${filtered.length}${filtered.length !== allRepos.length ? ' / ' + allRepos.length : ''} repos</span><input id="config-repos-search" placeholder="Filter repos…" value="${esc(S.configReposSearch)}" class="config-input config__repos-search">${hint}</div>${rows}</div>`;
 }
 
 export function cfgRepoDetailHtml(repo) {

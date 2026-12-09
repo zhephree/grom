@@ -348,6 +348,18 @@ describe('server static routes', () => {
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
   });
 
+  it('serves config repos-list template as html', async () => {
+    const v = await get('/views/config/repos-list.html');
+    assert.equal(v.status, 200);
+    const html = v.body.toString('utf8');
+    assert.ok(html.includes('<template id="config-repos-list"'), 'repos-list template present');
+    for (const id of ['config-repos-search']) {
+      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
+    }
+    assert.ok(html.includes('data-bind="rows"'), 'rows slot present');
+    assert.ok(!html.includes('style="'), 'no inline styles in templates');
+  });
+
   // XSS: notify type fills via .value — never interpolated.
   it('config notify binds values via DOM, not innerHTML', () => {
     const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/config.js'), 'utf8');
