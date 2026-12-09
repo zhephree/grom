@@ -602,6 +602,10 @@ export function configNavigate(section, repo) {
 	if (S.configDirty) {
 		showDirtyModal(() => {
 			S.configDirty = false;
+			// leaving whatever view we were on (tasks included) — without
+			// this the tasks refresh poll keeps S.view === 'tasks' and
+			// repaints the tasks view right back over the section.
+			S.view = 'config';
 			S.configSection = section;
 			S.configRepo = repo;
 			replaceUrl();
@@ -609,6 +613,7 @@ export function configNavigate(section, repo) {
 		});
 		return;
 	}
+	S.view = 'config';
 	S.configSection = section;
 	S.configRepo = repo;
 	replaceUrl();
