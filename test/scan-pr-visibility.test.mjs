@@ -172,4 +172,33 @@ describe('scan pr visibility + orphans', () => {
     assert.equal(byId[merged.id].status, 'fixed');
     assert.equal(byId[orphan.id].status, 'staged');
   });
+
+  it('reconcileRepoScans retires promoted findings on merged fix, keeps open/closed-unmerged', async () => {
+    const { enrichFindings } = await import('../lib/scan/runner.mjs');
+    const { stageFindings, updateFindingStatus, readFindings } = await import('../lib/scan/store.mjs');
+    const { reconcileRepoScans } = await import('../lib/overview.mjs');
+    const repo = 'test/prvis-promoted';
+    const mk = (file, n) => {
+      const { staged } = stageFindings(repo, enrichFindings(
+        [{ file, line: 1, summary: `Unused export '${file[0]}' in ${file}`, evidence: 'e', confidence: 'high' }], { repo, category: 'dead-code' }));
+      updateFindingStatus(repo, staged[0].id, 'promoted', { promotedAt: new Date().toISOString(), promotedUrl: `https://example.com/o/r/issues/${n}`, promotedIssueId: `gh-${n}` });
+      return staged[0].id;
+    };
+    const byBranch = mk('b.js', 101), byCloses = mk('c.js', 102), stillOpen = mk('o.js', 103), rejected = mk('r.js', 104), noPr = mk('n.js', 105);
+    const openPRs = [
+      { number: 201, headRefName: 'fix/gh-101', state: 'MERGED' },
+      { number: 202, headRefName: 'other-branch', state: 'MERGED', linkedBugId: 'gh-102' },
+      { number: 203, headRefName: 'fix/gh-103', state: 'OPEN' },
+      { number: 204, headRefName: 'fix/gh-104', state: 'CLOSED' },
+    ];
+    const promotedScans = readFindings(repo).filter(f => f.status === 'promoted');
+    assert.equal(promotedScans.length, 5);
+    const r = await reconcileRepoScans(repo, { stagedScans: [], prOpenScans: [], promotedScans, openPRs });
+    assert.deepEqual([...r.fixedIds].sort(), [byBranch, byCloses].sort());
+    const byId = Object.fromEntries(readFindings(repo).map(f => [f.id, f]));
+    assert.equal(byId[byBranch].status, 'fixed');
+    assert.equal(byId[byBranch].fixedByPR, 201);
+    assert.equal(byId[byCloses].status, 'fixed');
+    for (const id of [stillOpen, rejected, noPr]) assert.equal(byId[id].status, 'promoted');
+  });
 });

@@ -206,14 +206,22 @@
 	color: var(--text-secondary);
 }
 .row-action {
-	/* three-button scan rows (Accept + Dismiss + Open/View log) need ~224px
-	   on one line — narrower clips into the age column. */
+	/* promoted trios (Accepted → #N + Dismiss + Open) need ~275px on one
+	   line — narrower paints over the age cell. Only promoted scan rows
+	   pay it (see .bug-row.is-promoted below); everything else keeps the
+	   compact cell so the title keeps its width. */
 	width: 232px;
 	display: flex;
 	justify-content: flex-end;
 	flex-shrink: 0;
 	gap: 6px;
 	flex-wrap: nowrap;
+}
+/* desktop table only: below the 1023 card gate the cell sizes itself. */
+@media (min-width: 1024px) {
+	.bug-row.is-promoted .row-action {
+		width: 288px;
+	}
 }
 .sec-flag {
 	display: flex;
