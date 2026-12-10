@@ -91,6 +91,13 @@ so use the MCP for this (or `POST /api/bugs/:id/status` with `{status, agent: tr
 `grom serve`). Claim first, then work — don't wait until the fix is ready. A
 human transition to any other status clears the flag automatically.
 
+**Move it to `in_review` when the PR opens.** The moment a PR is created for
+the bug, mark it `in_review` so the queue shows it's awaiting review, not
+still being worked. MCP: `update_bug` with `{repo, id, status: "in_review",
+agent: true}`. Same rule as the claim: only via MCP (or `POST
+/api/bugs/:id/status`), and leaving `in_progress` clears the agent flag by
+design — the status itself is what carries the signal now.
+
 ### 1. List the queue
 
 MCP: `await tools.grom.list_bugs({ repo: "owner/repo" })` — or
