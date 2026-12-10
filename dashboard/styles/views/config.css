@@ -147,12 +147,14 @@ input.config-input {
 	flex-direction: column;
 	gap: var(--config-card-gap);
 }
+.config-card h3,
 .config-card h4 {
 	margin: 0;
 	font-size: 13px;
 	font-weight: 700;
 	color: var(--text-primary);
 }
+.config-card > h3 + .meta,
 .config-card > h4 + .meta {
 	margin-top: 0;
 	margin-bottom: 0;
