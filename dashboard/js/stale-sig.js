@@ -113,6 +113,134 @@ function allBugsHot(ov) {
 	return out.sort().join(';');
 }
 
+// GROM-GR-111: per-view diff between two overview snapshots. Pure — no DOM,
+// no S — so the auto-refresh coordinator can choose between a surgical patch
+// and the banner, and a future entity store can reuse the taxonomy.
+// IDs are view-scoped: bug ids on the queue, `repo:number` for PRs, repo
+// names for the repos list.
+function viewEntries(ov, view, sel) {
+	const s = sel || {};
+	switch (view) {
+		case 'queue': {
+			const bugs = (ov && ov.queue) || [];
+			return {
+				ids: bugs.map((b) => (b && b.id) || '?'),
+				get: (id) => bugs.find((b) => b && b.id === id) || null,
+			};
+		}
+		case 'prs': {
+			const prs = [];
+			for (const r of (ov && ov.repos) || [])
+				for (const p of r.openPRs || [])
+					if (p) prs.push({ ...p, repo: r.repo });
+			return {
+				ids: prs.map((p) => `${p.repo}:${p.number}`),
+				get: (id) =>
+					prs.find((p) => `${p.repo}:${p.number}` === id) || null,
+			};
+		}
+		case 'pr': {
+			const id = `${s.repo}:${s.pr}`;
+			return { ids: [id], get: () => findPr(ov, s.repo, s.pr) };
+		}
+		case 'bug': {
+			const id = String(s.bug || '');
+			return { ids: [id], get: () => findBug(ov, s.bug) };
+		}
+		case 'repo': {
+			const r = ((ov && ov.repos) || []).find((x) => x.repo === s.repo);
+			if (!r) return { ids: [], get: () => null };
+			const bugs = r.pendingBugs || [];
+			const prs = r.openPRs || [];
+			return {
+				ids: [
+					...bugs.map((b) => (b && b.id) || '?'),
+					...prs.map((p) => `${r.repo}:${p.number}`),
+				],
+				get: (id) =>
+					String(id).includes(':')
+						? prs.find((p) => `${r.repo}:${p.number}` === id) ||
+							null
+						: bugs.find((b) => b && b.id === id) || null,
+			};
+		}
+		case 'repos': {
+			const repos = (ov && ov.repos) || [];
+			return {
+				ids: repos.map((r) => r.repo),
+				get: (id) => repos.find((r) => r.repo === id) || null,
+			};
+		}
+		default:
+			return { ids: [], get: () => null };
+	}
+}
+
+// PRs carry `number`, bugs `priority`/`status`; the repos list carries counts.
+function diffFields(view, item) {
+	if (view === 'repos') {
+		if (!item || typeof item !== 'object') return { full: '∅', hot: '∅' };
+		const sig = `${(item.pendingBugs || []).length}/${(item.openPRs || []).length}`;
+		return { full: sig, hot: sig };
+	}
+	if (!item || typeof item !== 'object') return { full: '∅', hot: '∅' };
+	const isPr =
+		item.number != null ||
+		item.headRefName != null ||
+		item.mergeable != null;
+	return isPr
+		? { full: prFields(item), hot: prHotFields(item) }
+		: { full: bugFields(item), hot: bugHotFields(item) };
+}
+
+export function diffOverview(prevOv, liveOv, view, sel) {
+	const out = {
+		added: [],
+		removed: [],
+		updated: [],
+		moved: false,
+		hotChanged: false,
+		cosmeticOnly: false,
+	};
+	if (!prevOv || !liveOv) return out;
+	if (typeof prevOv !== 'object' || typeof liveOv !== 'object') return out;
+	const prev = viewEntries(prevOv, view, sel);
+	const live = viewEntries(liveOv, view, sel);
+	const prevSet = new Set(prev.ids);
+	const liveSet = new Set(live.ids);
+	for (const id of live.ids) if (!prevSet.has(id)) out.added.push(id);
+	for (const id of prev.ids) if (!liveSet.has(id)) out.removed.push(id);
+	for (const id of live.ids) {
+		if (!prevSet.has(id)) continue;
+		const a = diffFields(view, prev.get(id));
+		const b = diffFields(view, live.get(id));
+		if (a.full === b.full) continue;
+		out.updated.push(id);
+		if (a.hot !== b.hot) out.hotChanged = true;
+	}
+	// only the queue paints in overview order — every other list sorts
+	if (
+		view === 'queue' &&
+		!out.added.length &&
+		!out.removed.length &&
+		prev.ids.length === live.ids.length
+	) {
+		for (let i = 0; i < live.ids.length; i++) {
+			if (prev.ids[i] !== live.ids[i]) {
+				out.moved = true;
+				break;
+			}
+		}
+	}
+	out.cosmeticOnly =
+		out.updated.length > 0 &&
+		!out.hotChanged &&
+		!out.added.length &&
+		!out.removed.length &&
+		!out.moved;
+	return out;
+}
+
 export function findPr(ov, repo, prNum) {
 	try {
 		return (

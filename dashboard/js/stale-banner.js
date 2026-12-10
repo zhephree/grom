@@ -20,6 +20,136 @@ import { pushUrl } from './router.js';
 // own data sources, a banner there would be noise
 const BANNER_VIEWS = new Set(['queue', 'prs', 'pr', 'bug', 'repo', 'repos']);
 
+// GROM-GR-111: auto-refresh must never nag while grom is mid-operation. A
+// merge/close/deploy/autofix we started rewrites this view on its own a moment
+// later, so the tick adopts the new data silently instead of raising the
+// banner the instant a merge lands (the banner then looked silly, because the
+// rail repainted itself two seconds later anyway).
+const MERGE_PENDING_TTL = 10 * 60 * 1000;
+const AUTOMERGE_GRACE = 5 * 60 * 1000;
+const SETTLE_TTL = 5 * 60 * 1000;
+// task types grom itself dispatched and that will move rows around — a scan
+// heartbeat is long-running and must never suppress the banner
+const OP_TASKS = new Set([
+	'merge',
+	'bulk-merge',
+	'pr-close',
+	'bulk-close',
+	'bug-close',
+	'bulk-bug-close',
+	'deploy',
+	'autofix',
+]);
+
+function markAge(map, key) {
+	try {
+		const f = map && map.get(key);
+		return f && typeof f.at === 'number' ? Date.now() - f.at : Infinity;
+	} catch {
+		return Infinity;
+	}
+}
+
+function autoMergeActive(repo, prNum) {
+	try {
+		const cur = (S.overview?.repos || [])
+			.find((r) => r.repo === repo)
+			?.openPRs?.find((p) => String(p.number) === String(prNum));
+		if (cur && (cur.autoMergeRequest || cur.autoMergeEnabled)) return true;
+	} catch {}
+	return markAge(S._autoMergeQueued, `${repo}:${prNum}`) < AUTOMERGE_GRACE;
+}
+
+function autofixActive(repo, prNum) {
+	try {
+		if (S.autofixPrKeys?.has(`${repo}:${prNum}`)) return true;
+	} catch {}
+	try {
+		return (S.autofixJobs || []).some(
+			(j) =>
+				j &&
+				j.repo === repo &&
+				String(j.pr) === String(prNum) &&
+				(j.status === 'running' || j.running),
+		);
+	} catch {
+		return false;
+	}
+}
+
+function runningTaskFor(repo) {
+	const jobs = [];
+	try {
+		for (const e of S._optimisticTasks?.values() || [])
+			if (e && e.job) jobs.push(e.job);
+	} catch {}
+	for (const t of S.tasksCache || []) jobs.push(t);
+	for (const t of jobs) {
+		if (!t || !OP_TASKS.has(t.type)) continue;
+		if (t.status !== 'running' && t.status !== 'queued') continue;
+		if (!repo || t.repo === repo) return true;
+		if ((t.items || []).some((i) => i && i.repo === repo)) return true;
+	}
+	return false;
+}
+
+// which repo the current view is looking at (lists are cross-repo)
+function focusedRepo() {
+	if (S.view === 'pr' || S.view === 'bug' || S.view === 'repo')
+		return S.selectedRepo || null;
+	return null;
+}
+
+export function isActiveOpOnView() {
+	try {
+		// overlays own the pixels — never patch or nag under one
+		if (document.getElementById('modal')?.classList.contains('open'))
+			return true;
+		if (document.querySelector('.status-pop.is-open')) return true;
+		if (document.querySelector('.ds-band[data-shown]')) return true;
+		const t = document.activeElement;
+		if (
+			t &&
+			(t.tagName === 'INPUT' ||
+				t.tagName === 'TEXTAREA' ||
+				t.tagName === 'SELECT' ||
+				t.isContentEditable)
+		)
+			return true;
+	} catch {}
+	const repo = focusedRepo();
+	if (!repo) return false;
+	if (S.view === 'pr') {
+		const key = `${repo}:${S.selectedPR}`;
+		if (markAge(S._prMergePending, key) < MERGE_PENDING_TTL) return true;
+		if (autoMergeActive(repo, S.selectedPR)) return true;
+		if (autofixActive(repo, S.selectedPR)) return true;
+		// the PR-detail repair polls repaint the rail themselves — a banner
+		// here would only race them to the same pixels
+		if (window._prPrPoll || window._prChecksPrPoll) return true;
+	}
+	return runningTaskFor(repo);
+}
+
+// A row we removed ourselves (merged/closed from the dashboard) must not read
+// as "a new version of this page" — the settle mark is the proof it was us.
+export function isExpectedRemoval(removedIds, view) {
+	if (!Array.isArray(removedIds) || !removedIds.length) return false;
+	for (const id of removedIds) {
+		const isPrId = String(id).includes(':');
+		if (view === 'prs' || (view === 'repo' && isPrId)) {
+			if (markAge(S._settledPrs, id) >= SETTLE_TTL) return false;
+			continue;
+		}
+		if (view === 'queue' || view === 'bug' || view === 'repo') {
+			if (markAge(S._closedBugs, id) >= SETTLE_TTL) return false;
+			continue;
+		}
+		return false;
+	}
+	return true;
+}
+
 export function staleSelOf() {
 	return { repo: S.selectedRepo, pr: S.selectedPR, bug: S.selectedBugId };
 }
@@ -97,6 +227,16 @@ export function maybeShowStaleBanner() {
 		S._staleHotSig = hot;
 		S._staleView = S.view;
 		S._staleSel = staleSelOf();
+		return false;
+	}
+	// GROM-GR-111: an operation we started is rewriting this view anyway —
+	// take the data without a word, so the next tick can't replay it either
+	if (isActiveOpOnView()) {
+		S._staleSig = next;
+		S._staleHotSig = hot;
+		S._staleSel = staleSelOf();
+		S._staleBehind = false;
+		hideStaleBanner();
 		return false;
 	}
 	if (!staleIsStale(S._staleSig, next)) {

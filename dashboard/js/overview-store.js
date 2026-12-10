@@ -11,7 +11,11 @@ import {
 	maybeShowStaleBanner,
 	hideStaleBanner,
 	noteRendered,
+	isActiveOpOnView,
+	isExpectedRemoval,
+	staleSelOf,
 } from './stale-banner.js';
+import { diffOverview } from './stale-sig.js';
 import { resetRefreshClock, markRefreshFailed } from './refresh-ring.js';
 import { dispatchSound } from './sound.js';
 
@@ -557,6 +561,38 @@ export function pruneStalePrMergePending() {
 		if (changed) persistPrMergePending();
 	} catch {}
 }
+// GROM-GR-111: one surgical patch per view. True only when the DOM now matches
+// the live overview — anything a patch cannot express (reorder, batch
+// membership churn, a structural card swap) falls through to the banner.
+async function applyOverviewPatch(diff) {
+	try {
+		if (S.view === 'queue') {
+			const { patchQueueRows } = await import('./queue.js');
+			return patchQueueRows(diff);
+		}
+		if (S.view === 'prs') {
+			const { patchPrRows } = await import('./pr-list.js');
+			return patchPrRows(diff);
+		}
+		if (S.view === 'pr') {
+			const { patchPrRail } = await import('./pr-detail.js');
+			return patchPrRail(diff);
+		}
+	} catch {}
+	return false;
+}
+
+// true when the view's list has nothing left to show — the patch path can't
+// express an empty state, so the caller repaints instead of adopting.
+function liveListEmpty(ov) {
+	try {
+		if (S.view === 'queue') return !(ov.queue || []).length;
+		if (S.view === 'prs')
+			return !(ov.repos || []).some((r) => (r.openPRs || []).length);
+	} catch {}
+	return false;
+}
+
 export async function load(opts = {}) {
 	const viewAtStart = S.view;
 	const isDetailAtStart = [
@@ -616,6 +652,7 @@ export async function load(opts = {}) {
 				return;
 			}
 		}
+		const prevOverview = S.overview;
 		S.overview = live;
 		S.lastGeneratedAt = live.generatedAt;
 		resetRefreshClock();
@@ -634,10 +671,9 @@ export async function load(opts = {}) {
 			return;
 		}
 		if (isAuto) {
-			// GH #113: auto-refresh swaps data (chrome counts stay live) but
-			// never re-renders — when this view's slice changed, raise the
-			// "new version available" banner instead of scroll-jacking.
-			// First paint still needs a render to populate the view.
+			// GH #113 / GROM-GR-111: auto-refresh swaps data (chrome counts stay
+			// live) and patches the view surgically. The banner is now the last
+			// resort — only when the change cannot be expressed as a patch.
 			updateChrome();
 			if (!hadOverview) {
 				hideStaleBanner();
@@ -652,21 +688,36 @@ export async function load(opts = {}) {
 				render();
 				return;
 			}
-			// GROM-g-91 slice 1: status-only changes patch in place (with a
-			// freshness flash) instead of raising the banner; membership and
-			// order changes still banner as before.
-			try {
-				if (S.view === 'queue' || S.view === 'prs') {
-					const { patchQueueRows } = await import('./queue.js');
-					const { patchPrRows } = await import('./pr-list.js');
-					const patched =
-						S.view === 'queue' ? patchQueueRows() : patchPrRows();
-					if (patched) {
-						noteRendered();
-						return;
-					}
-				}
-			} catch {}
+			const active = isActiveOpOnView();
+			const diff = diffOverview(prevOverview, live, S.view, staleSelOf());
+			const expected = isExpectedRemoval(diff.removed, S.view);
+			const patched = await applyOverviewPatch(diff);
+			if (patched) {
+				// the banner used to be the only report of a row appearing or
+				// leaving — keep that signal as a toast now the banner is quiet
+				try {
+					const { notifyOverviewChanges } =
+						await import('./overview-notice.js');
+					void notifyOverviewChanges({
+						prev: prevOverview,
+						live,
+						view: S.view,
+						sel: staleSelOf(),
+						ours: active || expected,
+					});
+				} catch {}
+				noteRendered();
+				return;
+			}
+			// nothing to patch, but this change is ours or about to be
+			// repainted by the op that is running — adopt it quietly
+			if (active || expected) {
+				// a list that emptied out needs its empty state, not a
+				// silently adopted last row
+				if (liveListEmpty(live)) render();
+				else noteRendered();
+				return;
+			}
 			maybeShowStaleBanner();
 			return;
 		}

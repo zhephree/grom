@@ -13,6 +13,8 @@ import {
 	keyedBugRef,
 	listHeadHtml,
 	flashFresh,
+	animateRowIn,
+	animateRowOut,
 } from './utils.js';
 import {
 	getFilteredQueue,
@@ -1200,60 +1202,324 @@ function bugPrioClassName(prio) {
 				? 'is-p3'
 				: 'is-none';
 }
-// GROM-g-91 slice 1: patch queue status pills + priority in place on
-// auto-refresh. Same contract as patchPrRows: true when the screen fully
-// matches live data (banner stays down); false on any membership/order
-// change (banner path, as before). Never touches selection, action cells,
-// labels, or age — status and priority only.
-export function patchQueueRows() {
+// cell-only patch: status/priority/title text on rows that already exist.
+// Never touches selection, action cells, labels, or age.
+function patchQueueCells(q, rows) {
+	const prios = ['is-p1', 'is-p2', 'is-p3', 'is-none'];
+	for (let i = 0; i < q.length; i++) {
+		const b = q[i];
+		const row = rows[i];
+		const cell =
+			row.querySelector('[data-bind="status"]') ||
+			row.querySelector('.row-status');
+		if (!cell) return false;
+		if (cell.contains(document.activeElement)) return false;
+		let changed = false;
+		const want = statusBadge(b.status || b.state || 'open', b);
+		if (cell.innerHTML !== want) {
+			cell.innerHTML = want;
+			changed = true;
+		}
+		const prio = b.priority || 'none';
+		const wantPrio = bugPrioClassName(prio);
+		for (const c of prios)
+			if (row.classList.contains(c) !== (c === wantPrio)) {
+				row.classList.toggle(c, c === wantPrio);
+				changed = true;
+			}
+		const keyRef = keyedBugRef(b.id, b.repo) || normBugId(b.id);
+		const aria = `${prio} ${keyRef}: ${b.title} — activate to open`;
+		if (row.getAttribute('aria-label') !== aria) {
+			row.setAttribute('aria-label', aria);
+			changed = true;
+		}
+		const title = `${prio} · ${keyRef} · ${b.title}`;
+		if (row.getAttribute('title') !== title) {
+			row.setAttribute('title', title);
+			changed = true;
+		}
+		if (changed) flashFresh(row);
+	}
+	return true;
+}
+
+// GROM-g-91 / GROM-GR-111: patch the queue in place on auto-refresh. `diff`
+// (from diffOverview) additionally lets one row arrive or leave without
+// repainting the list — arrivals slide in, departures fold away. Returns true
+// only when the DOM now matches live data; anything the patch cannot express
+// (reorder, a batch of arrivals, an open overlay) keeps the banner path.
+export function patchQueueRows(diff) {
 	try {
 		if (!S.overview) return false;
 		if (document.getElementById('modal')?.classList.contains('open'))
 			return false;
+		if (document.querySelector('.status-pop.is-open')) return false;
+		if (document.querySelector('.ds-band[data-shown]')) return false;
 		const q = getFilteredQueue();
-		const rows = [...$app.querySelectorAll('[data-bug-row]')];
-		if (!q.length || !rows.length || q.length !== rows.length) return false;
-		for (let i = 0; i < q.length; i++)
-			if (rows[i].getAttribute('data-bug-row') !== q[i].id) return false;
-		const prios = ['is-p1', 'is-p2', 'is-p3', 'is-none'];
-		for (let i = 0; i < q.length; i++) {
-			const b = q[i];
-			const row = rows[i];
-			const cell =
-				row.querySelector('[data-bind="status"]') ||
-				row.querySelector('.row-status');
-			if (!cell) return false;
-			if (cell.contains(document.activeElement)) return false;
-			let changed = false;
-			const want = statusBadge(b.status || b.state || 'open', b);
-			if (cell.innerHTML !== want) {
-				cell.innerHTML = want;
-				changed = true;
-			}
-			const prio = b.priority || 'none';
-			const wantPrio = bugPrioClassName(prio);
-			for (const c of prios)
-				if (row.classList.contains(c) !== (c === wantPrio)) {
-					row.classList.toggle(c, c === wantPrio);
-					changed = true;
-				}
-			const keyRef = keyedBugRef(b.id, b.repo) || normBugId(b.id);
-			const aria = `${prio} ${keyRef}: ${b.title} — activate to open`;
-			if (row.getAttribute('aria-label') !== aria) {
-				row.setAttribute('aria-label', aria);
-				changed = true;
-			}
-			const title = `${prio} · ${keyRef} · ${b.title}`;
-			if (row.getAttribute('title') !== title) {
-				row.setAttribute('title', title);
-				changed = true;
-			}
-			if (changed) flashFresh(row);
+		// rows already folding away are gone as far as the live list is concerned
+		const rows = [...$app.querySelectorAll('[data-bug-row]')].filter(
+			(r) => !r.hasAttribute('data-exiting'),
+		);
+		if (!q.length || !rows.length) return false;
+		if (diff?.moved) return false;
+		const liveIds = q.map((b) => b.id);
+		const domIds = rows.map((r) => r.getAttribute('data-bug-row'));
+		const domSet = new Set(domIds);
+		const liveSet = new Set(liveIds);
+		const missing = liveIds.filter((id) => !domSet.has(id));
+		const stale = rows.filter(
+			(r) => !liveSet.has(r.getAttribute('data-bug-row')),
+		);
+		// one arrival and/or one departure per tick — a batch (bulk close,
+		// filter switch) is a repaint, not a patch
+		if (missing.length > 1 || stale.length > 1) return false;
+		if (!missing.length && !stale.length) {
+			for (let i = 0; i < rows.length; i++)
+				if (domIds[i] !== liveIds[i]) return false;
+			return patchQueueCells(q, rows);
 		}
-		return true;
+		const list = $app.querySelector('[data-list="bugs"]');
+		if (!list) return false;
+		// build everything before touching the DOM so a bailout changes nothing
+		const prByBug = new Map();
+		for (const r of S.overview.repos || [])
+			for (const pr of r.openPRs || [])
+				if (pr.linkedBugId || pr.detailBugId)
+					prByBug.set(pr.linkedBugId || pr.detailBugId, {
+						pr,
+						repo: r.repo,
+					});
+		const arrivals = new Map();
+		for (const id of missing) {
+			const bug = q.find((b) => b.id === id);
+			if (!bug) return false;
+			const frag = bugRowFrag(bug, prByBug.get(id));
+			const node = frag.querySelector('[data-bug-row]');
+			if (!node) return false;
+			arrivals.set(id, node);
+		}
+		for (let i = 0; i < liveIds.length; i++) {
+			const node = arrivals.get(liveIds[i]);
+			if (!node) continue;
+			// nearest surviving row below it is the insertion anchor
+			let anchor = null;
+			for (let k = i + 1; k < liveIds.length; k++) {
+				anchor = rows.find(
+					(r) => r.getAttribute('data-bug-row') === liveIds[k],
+				);
+				if (anchor) break;
+			}
+			list.insertBefore(node, anchor);
+			bindBugRow(node);
+			animateRowIn(node);
+		}
+		for (const row of stale) {
+			const id = row.getAttribute('data-bug-row');
+			S.bulkSelectedBugs.delete(id);
+			if (queueAnchorKey === id) queueAnchorKey = null;
+			animateRowOut(row);
+		}
+		// verify the order the patch produced matches live, then refresh cells
+		const after = [...list.querySelectorAll('[data-bug-row]')].filter(
+			(r) => !r.hasAttribute('data-exiting'),
+		);
+		if (after.length !== liveIds.length) return false;
+		for (let i = 0; i < after.length; i++)
+			if (after[i].getAttribute('data-bug-row') !== liveIds[i])
+				return false;
+		return patchQueueCells(q, after);
 	} catch {
 		return false;
 	}
+}
+
+// one row definition shared by renderQueue and the auto-refresh insert
+// patch, so a patched-in row can never drift from a freshly painted one.
+function buildRowActions(rowActionEl, b, hit, hasPR, scanSlot) {
+	const isAutofix = S.autofixRunning.has(b.id);
+	const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
+	const isPromoted =
+		isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
+	const isStaged = isStagedScan(b);
+	if (isScan && !hasPR) {
+		if (isPromoted) {
+			const url = b.raw?.promotedUrl || '';
+			const num = url ? String(url).split('/').pop() : '';
+			if (url) {
+				const a = document.createElement('a');
+				a.className = 'btn btn--promoted';
+				a.href = url;
+				a.target = '_blank';
+				a.textContent = `Accepted → #${num} `;
+				a.appendChild(fragFromHtml(icon('external', { size: 12 })));
+				rowActionEl.appendChild(a);
+			} else {
+				const s = document.createElement('span');
+				s.className = 'mini-pill mini-pill--done';
+				s.textContent = 'Accepted';
+				rowActionEl.appendChild(s);
+			}
+			const d = document.createElement('button');
+			d.className = 'btn btn--mini';
+			d.dataset.scanDismiss = b.id;
+			d.dataset.scanRepo = b.repo;
+			d.textContent = 'Dismiss';
+			rowActionEl.appendChild(d);
+		} else if (isStaged) {
+			const p = document.createElement('button');
+			p.className = 'btn btn--promote';
+			p.dataset.scanPromote = b.id;
+			p.dataset.scanRepo = b.repo;
+			p.title = 'Accept files this as a tracker issue';
+			p.setAttribute('aria-label', 'Accept as tracker issue');
+			if (S.acceptRunning.has(b.id)) {
+				p.disabled = true;
+				p.setAttribute('aria-busy', 'true');
+				p.classList.add('is-busy');
+				p.appendChild(
+					fragFromHtml('<span class="spinner spinner--sm"></span>'),
+				);
+				p.append('Accepting…');
+			} else {
+				p.textContent = 'Accept';
+			}
+			rowActionEl.appendChild(p);
+			const d = document.createElement('button');
+			d.className = 'btn btn--mini';
+			d.dataset.scanDismiss = b.id;
+			d.dataset.scanRepo = b.repo;
+			d.textContent = 'Dismiss';
+			rowActionEl.appendChild(d);
+		}
+	}
+	if (isAutofix) {
+		const v = document.createElement('button');
+		v.className = 'btn-review is-busy';
+		v.dataset.task = 'log';
+		v.dataset.id = b.id;
+		v.title =
+			'Autofix running — view the task log' +
+			(!hasPR && scanSlot
+				? ' · click the row title to open the bug'
+				: '');
+		v.textContent = 'View log →';
+		rowActionEl.appendChild(v);
+		if (hasPR || !scanSlot) {
+			const o = document.createElement('button');
+			o.className = 'btn btn--mini';
+			o.dataset.bugOpen = b.id;
+			o.title = 'Open the bug';
+			o.textContent = 'Open';
+			rowActionEl.appendChild(o);
+		}
+	} else {
+		const o = document.createElement('button');
+		o.className = 'btn-review';
+		o.dataset.bugOpen = b.id;
+		o.textContent = 'Open →';
+		rowActionEl.appendChild(o);
+	}
+}
+
+function bugRowFrag(b, hit) {
+	const repoShort = b.repo.split('/')[1];
+	const isAutofix = S.autofixRunning.has(b.id);
+	const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
+	const bugId = normBugId(b.id);
+	// grom-54: canonical keyed reference when the repo has a key
+	const keyRef = keyedBugRef(b.id, b.repo) || bugId;
+	const scanMeta = isScan ? `: Scan ${b.category || 'finding'}` : '';
+	const hasPR = !!hit;
+	const isSel = S.bulkSelectedBugs.has(b.id);
+	const prio = b.priority || 'none';
+	const labelPills = labelsHtml(b.labels, 3);
+	const rowFrag = clone('bug-row');
+	const row = rowFrag.querySelector('[data-bug-row]');
+	row.dataset.bugRow = b.id;
+	row.setAttribute(
+		'aria-label',
+		`${prio} ${keyRef}: ${b.title} — activate to open`,
+	);
+	row.setAttribute('title', `${prio} · ${keyRef} · ${b.title}`);
+	if (b.isSecurityVulnerability) row.classList.add('sec');
+	if (isAutofix) row.classList.add('is-autofix');
+	if (isScan) row.classList.add('is-scan');
+	// promoted scan rows carry the wide Accepted → #N link — the row
+	// hook lets the action cell widen for them instead of painting
+	// over the age cell (see .bug-row.is-promoted .row-action).
+	if (isScan && (b.status === 'promoted' || b.raw?.status === 'promoted'))
+		row.classList.add('is-promoted');
+	row.classList.add(
+		prio === 'P1'
+			? 'is-p1'
+			: prio === 'P2'
+				? 'is-p2'
+				: prio === 'P3'
+					? 'is-p3'
+					: 'is-none',
+	);
+	if (isSel) row.classList.add('is-selected');
+	const check = row.querySelector('[data-bug-bulk]');
+	check.dataset.bugBulk = b.id;
+	if (isSel) check.checked = true;
+	check.setAttribute('aria-label', `Select ${prio} ${bugId}`);
+	row.querySelector('[data-bind="repoShort"]').textContent = repoShort;
+	const repoMeta = row.querySelector('[data-bind="repoMeta"]');
+	if (b.isSecurityVulnerability) {
+		const sec = document.createElement('span');
+		sec.className = 'badge sec';
+		sec.textContent = 'SEC';
+		repoMeta.appendChild(sec);
+	}
+	if (isAutofix) {
+		const mini = document.createElement('div');
+		mini.className = 'autofix-mini';
+		mini.appendChild(
+			fragFromHtml('<span class="spinner spinner--sm"></span>'),
+		);
+		const lbl = document.createElement('span');
+		lbl.className = 'autofix-mini-label';
+		lbl.textContent = 'Autofix';
+		mini.appendChild(lbl);
+		repoMeta.appendChild(mini);
+	}
+	row.querySelector('.row-id').setAttribute('title', b.id);
+	row.querySelector('[data-bind="keyRef"]').textContent = keyRef;
+	const prSlot = row.querySelector('[data-bind="prLink"]');
+	if (hasPR) {
+		const link = document.createElement('button');
+		link.type = 'button';
+		link.className = 'row-pr-link';
+		link.dataset.pr = String(hit.pr.number);
+		link.dataset.repo = hit.repo;
+		link.title = `Open PR #${hit.pr.number} in ${hit.repo}`;
+		link.textContent = `PR #${hit.pr.number}`;
+		prSlot.replaceChildren(link);
+	} else prSlot.remove();
+	row.querySelector('[data-bind="title"]').textContent = b.title;
+	const fileMeta = row.querySelector('[data-bind="fileMeta"]');
+	if (b.filePath || scanMeta)
+		fileMeta.textContent = (b.filePath || '') + scanMeta;
+	else fileMeta.remove();
+	const labelsSlot = row.querySelector('[data-bind="labels"]');
+	if (labelPills) labelsSlot.replaceChildren(fragFromHtml(labelPills));
+	else labelsSlot.remove();
+	row.querySelector('[data-bind="status"]').replaceChildren(
+		fragFromHtml(statusBadge(b.status || b.state || 'open', b)),
+	);
+	row.querySelector('[data-bind="age"]').textContent = fmtAge(b.createdAt);
+	row.querySelector('[data-bind="date"]').textContent = fmtDate(b.createdAt);
+	const actionEl = row.querySelector('[data-bind="actions"]');
+	const hasScanSlot =
+		isScan &&
+		!hasPR &&
+		(b.status === 'promoted' ||
+			b.raw?.status === 'promoted' ||
+			b.status === 'staged' ||
+			b.raw?.status === 'staged' ||
+			!b.status);
+	buildRowActions(actionEl, b, hit, hasPR, hasScanSlot);
+	return rowFrag;
 }
 
 export function renderQueue() {
@@ -1345,200 +1611,9 @@ export function renderQueue() {
 					pr,
 					repo: r.repo,
 				});
-	const buildRowActions = (rowActionEl, b, hit, hasPR, scanSlot) => {
-		const isAutofix = S.autofixRunning.has(b.id);
-		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
-		const isPromoted =
-			isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
-		const isStaged = isStagedScan(b);
-		if (isScan && !hasPR) {
-			if (isPromoted) {
-				const url = b.raw?.promotedUrl || '';
-				const num = url ? String(url).split('/').pop() : '';
-				if (url) {
-					const a = document.createElement('a');
-					a.className = 'btn btn--promoted';
-					a.href = url;
-					a.target = '_blank';
-					a.textContent = `Accepted → #${num} `;
-					a.appendChild(fragFromHtml(icon('external', { size: 12 })));
-					rowActionEl.appendChild(a);
-				} else {
-					const s = document.createElement('span');
-					s.className = 'mini-pill mini-pill--done';
-					s.textContent = 'Accepted';
-					rowActionEl.appendChild(s);
-				}
-				const d = document.createElement('button');
-				d.className = 'btn btn--mini';
-				d.dataset.scanDismiss = b.id;
-				d.dataset.scanRepo = b.repo;
-				d.textContent = 'Dismiss';
-				rowActionEl.appendChild(d);
-			} else if (isStaged) {
-				const p = document.createElement('button');
-				p.className = 'btn btn--promote';
-				p.dataset.scanPromote = b.id;
-				p.dataset.scanRepo = b.repo;
-				p.title = 'Accept files this as a tracker issue';
-				p.setAttribute('aria-label', 'Accept as tracker issue');
-				if (S.acceptRunning.has(b.id)) {
-					p.disabled = true;
-					p.setAttribute('aria-busy', 'true');
-					p.classList.add('is-busy');
-					p.appendChild(
-						fragFromHtml(
-							'<span class="spinner spinner--sm"></span>',
-						),
-					);
-					p.append('Accepting…');
-				} else {
-					p.textContent = 'Accept';
-				}
-				rowActionEl.appendChild(p);
-				const d = document.createElement('button');
-				d.className = 'btn btn--mini';
-				d.dataset.scanDismiss = b.id;
-				d.dataset.scanRepo = b.repo;
-				d.textContent = 'Dismiss';
-				rowActionEl.appendChild(d);
-			}
-		}
-		if (isAutofix) {
-			const v = document.createElement('button');
-			v.className = 'btn-review is-busy';
-			v.dataset.task = 'log';
-			v.dataset.id = b.id;
-			v.title =
-				'Autofix running — view the task log' +
-				(!hasPR && scanSlot
-					? ' · click the row title to open the bug'
-					: '');
-			v.textContent = 'View log →';
-			rowActionEl.appendChild(v);
-			if (hasPR || !scanSlot) {
-				const o = document.createElement('button');
-				o.className = 'btn btn--mini';
-				o.dataset.bugOpen = b.id;
-				o.title = 'Open the bug';
-				o.textContent = 'Open';
-				rowActionEl.appendChild(o);
-			}
-		} else {
-			const o = document.createElement('button');
-			o.className = 'btn-review';
-			o.dataset.bugOpen = b.id;
-			o.textContent = 'Open →';
-			rowActionEl.appendChild(o);
-		}
-	};
 	const viewFrag = clone('queue-view');
 	const listEl = viewFrag.querySelector('[data-list="bugs"]');
-	for (const b of q) {
-		const repoShort = b.repo.split('/')[1];
-		const hit = prByBug.get(b.id);
-		const isAutofix = S.autofixRunning.has(b.id);
-		const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
-		const bugId = normBugId(b.id);
-		// grom-54: canonical keyed reference when the repo has a key
-		const keyRef = keyedBugRef(b.id, b.repo) || bugId;
-		const scanMeta = isScan ? `: Scan ${b.category || 'finding'}` : '';
-		const hasPR = !!hit;
-		const isSel = S.bulkSelectedBugs.has(b.id);
-		const prio = b.priority || 'none';
-		const labelPills = labelsHtml(b.labels, 3);
-		const rowFrag = clone('bug-row');
-		const row = rowFrag.querySelector('[data-bug-row]');
-		row.dataset.bugRow = b.id;
-		row.setAttribute(
-			'aria-label',
-			`${prio} ${keyRef}: ${b.title} — activate to open`,
-		);
-		row.setAttribute('title', `${prio} · ${keyRef} · ${b.title}`);
-		if (b.isSecurityVulnerability) row.classList.add('sec');
-		if (isAutofix) row.classList.add('is-autofix');
-		if (isScan) row.classList.add('is-scan');
-		// promoted scan rows carry the wide Accepted → #N link — the row
-		// hook lets the action cell widen for them instead of painting
-		// over the age cell (see .bug-row.is-promoted .row-action).
-		if (isScan && (b.status === 'promoted' || b.raw?.status === 'promoted'))
-			row.classList.add('is-promoted');
-		row.classList.add(
-			prio === 'P1'
-				? 'is-p1'
-				: prio === 'P2'
-					? 'is-p2'
-					: prio === 'P3'
-						? 'is-p3'
-						: 'is-none',
-		);
-		if (isSel) row.classList.add('is-selected');
-		const check = row.querySelector('[data-bug-bulk]');
-		check.dataset.bugBulk = b.id;
-		if (isSel) check.checked = true;
-		check.setAttribute('aria-label', `Select ${prio} ${bugId}`);
-		row.querySelector('[data-bind="repoShort"]').textContent = repoShort;
-		const repoMeta = row.querySelector('[data-bind="repoMeta"]');
-		if (b.isSecurityVulnerability) {
-			const sec = document.createElement('span');
-			sec.className = 'badge sec';
-			sec.textContent = 'SEC';
-			repoMeta.appendChild(sec);
-		}
-		if (isAutofix) {
-			const mini = document.createElement('div');
-			mini.className = 'autofix-mini';
-			mini.appendChild(
-				fragFromHtml('<span class="spinner spinner--sm"></span>'),
-			);
-			const lbl = document.createElement('span');
-			lbl.className = 'autofix-mini-label';
-			lbl.textContent = 'Autofix';
-			mini.appendChild(lbl);
-			repoMeta.appendChild(mini);
-		}
-		row.querySelector('.row-id').setAttribute('title', b.id);
-		row.querySelector('[data-bind="keyRef"]').textContent = keyRef;
-		const prSlot = row.querySelector('[data-bind="prLink"]');
-		if (hasPR) {
-			const link = document.createElement('button');
-			link.type = 'button';
-			link.className = 'row-pr-link';
-			link.dataset.pr = String(hit.pr.number);
-			link.dataset.repo = hit.repo;
-			link.title = `Open PR #${hit.pr.number} in ${hit.repo}`;
-			link.textContent = `PR #${hit.pr.number}`;
-			prSlot.replaceChildren(link);
-		} else prSlot.remove();
-		row.querySelector('[data-bind="title"]').textContent = b.title;
-		const fileMeta = row.querySelector('[data-bind="fileMeta"]');
-		if (b.filePath || scanMeta)
-			fileMeta.textContent = (b.filePath || '') + scanMeta;
-		else fileMeta.remove();
-		const labelsSlot = row.querySelector('[data-bind="labels"]');
-		if (labelPills) labelsSlot.replaceChildren(fragFromHtml(labelPills));
-		else labelsSlot.remove();
-		row.querySelector('[data-bind="status"]').replaceChildren(
-			fragFromHtml(statusBadge(b.status || b.state || 'open', b)),
-		);
-		row.querySelector('[data-bind="age"]').textContent = fmtAge(
-			b.createdAt,
-		);
-		row.querySelector('[data-bind="date"]').textContent = fmtDate(
-			b.createdAt,
-		);
-		const actionEl = row.querySelector('[data-bind="actions"]');
-		const hasScanSlot =
-			isScan &&
-			!hasPR &&
-			(b.status === 'promoted' ||
-				b.raw?.status === 'promoted' ||
-				b.status === 'staged' ||
-				b.raw?.status === 'staged' ||
-				!b.status);
-		buildRowActions(actionEl, b, hit, hasPR, hasScanSlot);
-		listEl.appendChild(rowFrag);
-	}
+	for (const b of q) listEl.appendChild(bugRowFrag(b, prByBug.get(b.id)));
 	filterPanel?.remove();
 	const activeChips = activeQueueFilters();
 	if (activeChips.length <= 8) showAllChips = false;
@@ -1663,8 +1738,10 @@ export function bindBugBulkEvents() {
 	});
 }
 
-export function bindQueueEvents() {
-	$app.querySelectorAll('[data-bug]').forEach((el) =>
+// per-row wiring, shared by a full render and the auto-refresh insert patch
+// (a patched-in row must behave exactly like a painted one).
+export function bindBugRow(row) {
+	row.querySelectorAll('[data-bug]').forEach((el) =>
 		el.addEventListener('click', (e) => {
 			e.preventDefault();
 			e.stopPropagation();
@@ -1674,7 +1751,7 @@ export function bindQueueEvents() {
 			render();
 		}),
 	);
-	$app.querySelectorAll('[data-bug-open]').forEach((el) =>
+	row.querySelectorAll('[data-bug-open]').forEach((el) =>
 		el.addEventListener('click', (e) => {
 			e.stopPropagation();
 			S.selectedBugId = el.dataset.bugOpen;
@@ -1683,104 +1760,7 @@ export function bindQueueEvents() {
 			render();
 		}),
 	);
-	$app.querySelectorAll('[data-bug-row]').forEach((el) => {
-		trackRowPress(el);
-		el.addEventListener('click', (e) => {
-			if (!isRowOpenClick(e, el)) return;
-			openRowBug(el);
-		});
-	});
-	$app.querySelectorAll('[data-bug-row]').forEach((el) =>
-		el.addEventListener('keydown', (e) => {
-			if (e.target !== el) return;
-			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-				S.selectedBugId = el.dataset.bugRow;
-				S.view = 'bug';
-				pushUrl();
-				render();
-				return;
-			}
-			// Space toggles bulk on the focused row — the mouse-free
-			// equivalent of clicking its checkbox.
-			if (
-				(e.key === ' ' || e.key === 'Spacebar') &&
-				!e.ctrlKey &&
-				!e.metaKey &&
-				!e.altKey
-			) {
-				e.preventDefault();
-				const id = el.dataset.bugRow;
-				if (S.bulkSelectedBugs.has(id)) S.bulkSelectedBugs.delete(id);
-				else {
-					S.bulkSelectedBugs.add(id);
-					queueAnchorKey = id;
-				}
-				const label = el.getAttribute('aria-label');
-				renderBarMorph();
-				updateChrome();
-				if (label) {
-					try {
-						document
-							.querySelector(
-								`[aria-label="${CSS.escape(label)}"]`,
-							)
-							?.focus({ preventScroll: true });
-					} catch {}
-				}
-				return;
-			}
-			const dir =
-				e.key === 'ArrowDown' || e.key === 'j'
-					? 1
-					: e.key === 'ArrowUp' || e.key === 'k'
-						? -1
-						: 0;
-			// Shift+arrows extends the bulk range from the anchor —
-			// the keyboard equivalent of drag-select.
-			if (dir && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-				e.preventDefault();
-				const rows = [...$app.querySelectorAll('[data-bug-row]')];
-				const curIdx = rows.indexOf(el);
-				const nextIdx = curIdx + dir;
-				if (nextIdx < 0 || nextIdx >= rows.length) return;
-				const anchorId = queueAnchorKey ?? el.dataset.bugRow;
-				const anchorIdx = rows.findIndex(
-					(r) => r.dataset.bugRow === anchorId,
-				);
-				const lo = Math.min(
-					anchorIdx < 0 ? curIdx : anchorIdx,
-					nextIdx,
-				);
-				const hi = Math.max(
-					anchorIdx < 0 ? curIdx : anchorIdx,
-					nextIdx,
-				);
-				for (let i = lo; i <= hi; i++)
-					S.bulkSelectedBugs.add(rows[i].dataset.bugRow);
-				queueAnchorKey = anchorId;
-				const label = rows[nextIdx].getAttribute('aria-label');
-				renderBarMorph();
-				updateChrome();
-				if (label) {
-					try {
-						document
-							.querySelector(
-								`[aria-label="${CSS.escape(label)}"]`,
-							)
-							?.focus({ preventScroll: true });
-					} catch {}
-				}
-				return;
-			}
-			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
-				return;
-			e.preventDefault();
-			const rows = [...$app.querySelectorAll('[data-bug-row]')];
-			focusQueueRowAt(rows, rows.indexOf(el) + dir);
-		}),
-	);
-	bindQueueRowKeys();
-	$app.querySelectorAll('[data-pr][data-repo]').forEach((el) =>
+	row.querySelectorAll('[data-pr][data-repo]').forEach((el) =>
 		el.addEventListener('click', (e) => {
 			e.stopPropagation();
 			S.selectedRepo = el.dataset.repo;
@@ -1790,6 +1770,95 @@ export function bindQueueEvents() {
 			render();
 		}),
 	);
+	row.querySelectorAll('.bulk-check-hit').forEach((hit) =>
+		hit.addEventListener('click', (e) => e.stopPropagation()),
+	);
+	trackRowPress(row);
+	row.addEventListener('click', (e) => {
+		if (!isRowOpenClick(e, row)) return;
+		openRowBug(row);
+	});
+	row.addEventListener('keydown', (e) => {
+		if (e.target !== row) return;
+		if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			S.selectedBugId = row.dataset.bugRow;
+			S.view = 'bug';
+			pushUrl();
+			render();
+			return;
+		}
+		// Space toggles bulk on the focused row — the mouse-free
+		// equivalent of clicking its checkbox.
+		if (
+			(e.key === ' ' || e.key === 'Spacebar') &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.altKey
+		) {
+			e.preventDefault();
+			const id = row.dataset.bugRow;
+			if (S.bulkSelectedBugs.has(id)) S.bulkSelectedBugs.delete(id);
+			else {
+				S.bulkSelectedBugs.add(id);
+				queueAnchorKey = id;
+			}
+			const label = row.getAttribute('aria-label');
+			renderBarMorph();
+			updateChrome();
+			if (label) {
+				try {
+					document
+						.querySelector(`[aria-label="${CSS.escape(label)}"]`)
+						?.focus({ preventScroll: true });
+				} catch {}
+			}
+			return;
+		}
+		const dir =
+			e.key === 'ArrowDown' || e.key === 'j'
+				? 1
+				: e.key === 'ArrowUp' || e.key === 'k'
+					? -1
+					: 0;
+		// Shift+arrows extends the bulk range from the anchor —
+		// the keyboard equivalent of drag-select.
+		if (dir && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-bug-row]')];
+			const curIdx = rows.indexOf(row);
+			const nextIdx = curIdx + dir;
+			if (nextIdx < 0 || nextIdx >= rows.length) return;
+			const anchorId = queueAnchorKey ?? row.dataset.bugRow;
+			const anchorIdx = rows.findIndex(
+				(r) => r.dataset.bugRow === anchorId,
+			);
+			const lo = Math.min(anchorIdx < 0 ? curIdx : anchorIdx, nextIdx);
+			const hi = Math.max(anchorIdx < 0 ? curIdx : anchorIdx, nextIdx);
+			for (let i = lo; i <= hi; i++)
+				S.bulkSelectedBugs.add(rows[i].dataset.bugRow);
+			queueAnchorKey = anchorId;
+			const label = rows[nextIdx].getAttribute('aria-label');
+			renderBarMorph();
+			updateChrome();
+			if (label) {
+				try {
+					document
+						.querySelector(`[aria-label="${CSS.escape(label)}"]`)
+						?.focus({ preventScroll: true });
+				} catch {}
+			}
+			return;
+		}
+		if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		e.preventDefault();
+		const rows = [...$app.querySelectorAll('[data-bug-row]')];
+		focusQueueRowAt(rows, rows.indexOf(row) + dir);
+	});
+}
+
+export function bindQueueEvents() {
+	$app.querySelectorAll('[data-bug-row]').forEach(bindBugRow);
+	bindQueueRowKeys();
 	// sort menu (pill as anchor): same open/close/keyboard contract
 	// as the other menus — focus moves in only on keyboard open
 	{
