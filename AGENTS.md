@@ -139,7 +139,7 @@ node --test test/state.test.mjs   # single suite
 - For pure helpers, one happy + one error `it()` max, parameterized — not one `it()` per permutation. Forge parity is one `describe.each([github, gitlab, forgejo, bitbucket])` table, not one file per platform.
 - No static markup pins: never `readFileSync('dashboard/js/...')` + `assert(JS.includes(...))` or CSS equivalents. The server integration suite (`server-branches`, `server-pr-actions`) owns that contract; dashboard text pins only duplicate it and go stale on rename. Exceptions are XSS/security assertions and a named deploy-break guard like GROM-g-77, which have no integration path.
 - Do not add a regression test with every bug fix. Add one only if you can name the deploy-verification gap it fills and note which existing suite would have missed it (put that in the PR description).
-- Aim for `npm test` <15s and `test/` LOC ≤ `lib/` LOC. Prefer deleting a low-value test to adding a new one. CI fails past 15000 test lines — collapse into tables, don't bump the cap.
+- Aim for `npm test` <15s and `test/` LOC ≤ `lib/` LOC. Prefer deleting a low-value test to adding a new one. CI fails past 15000 test lines — collapse into tables, don't bump the cap. The same gate runs as `pretest`, so `npm test` fails locally before push, not just in CI.
 - Keep suites focused: `discover*.test.mjs` for URL/host logic, `auth.test.mjs` for token bypass, `priority.test.mjs` minimal, `scan` store tests for fingerprint dedup — but don't create a new file to test a single helper.
 - Shared fixtures live in `test/helpers/` (`repo.mjs`, `server.mjs`) — use them instead of copying `mkdtempSync + git init + http.request` boilerplate.
 - Run the relevant suite before claiming done; run `npm test` before a PR.
