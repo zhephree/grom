@@ -29,91 +29,26 @@ describe('dashboard queue filter disclosure closes on navigation (GROM-19)', () 
 	});
 
 	it('behavior: opening then navigating away closes the panel, staying on queue does not', () => {
-		// minimal DOM fake with classList persistence
-		const panel = {
-			classList: {
-				_s: new Set(),
-				add(c) {
-					this._s.add(c);
-				},
-				remove(c) {
-					this._s.delete(c);
-				},
-				contains(c) {
-					return this._s.has(c);
-				},
-				toggle(c, f) {
-					if (f) this._s.add(c);
-					else this._s.delete(c);
-				},
-			},
+		const mkPanel = () => {
+			const s = new Set();
+			return { classList: { add(c) { s.add(c); }, remove(c) { s.delete(c); }, contains(c) { return s.has(c); } } };
 		};
-		const doc = {
-			getElementById(id) {
-				return id === 'filterPanel'
-					? panel
-					: {
-							classList: { toggle() {}, remove() {}, add() {} },
-							textContent: '',
-							innerHTML: '',
-						};
-			},
-			querySelectorAll() {
-				return [];
-			},
-		};
+		const panel = mkPanel();
+		const doc = { getElementById(id) { return id === 'filterPanel' ? panel : { classList: { toggle() {}, remove() {}, add() {} } }; } };
 		const origDoc = global.document;
 		global.document = doc;
 		try {
-			// simulate opening
-			panel.classList.add('is-visible');
-			assert.ok(panel.classList.contains('is-visible'));
-
-			// simulate navChanged handler from app.js
-			const navChanged = true;
-			if (navChanged)
-				document
-					.getElementById('filterPanel')
-					?.classList.remove('is-visible');
-			assert.ok(
-				!panel.classList.contains('is-visible'),
-				'closed on nav change',
-			);
-
-			// reopen and verify non-nav re-render does not close
-			panel.classList.add('is-visible');
-			const navChanged2 = false;
-			if (navChanged2)
-				document
-					.getElementById('filterPanel')
-					?.classList.remove('is-visible');
-			assert.ok(
-				panel.classList.contains('is-visible'),
-				'stays open when view did not change',
-			);
-
-			// chrome path: !isQueue closes, isQueue keeps
-			panel.classList.add('is-visible');
-			let isQueue = false;
-			if (!isQueue)
-				document
-					.getElementById('filterPanel')
-					?.classList.remove('is-visible');
-			assert.ok(
-				!panel.classList.contains('is-visible'),
-				'chrome hides when not queue',
-			);
-
-			panel.classList.add('is-visible');
-			isQueue = true;
-			if (!isQueue)
-				document
-					.getElementById('filterPanel')
-					?.classList.remove('is-visible');
-			assert.ok(
-				panel.classList.contains('is-visible'),
-				'chrome keeps open on queue',
-			);
+			for (const [navChanged, isQueue, wantOpen, label] of [
+				[true, null, false, 'closed on nav change'],
+				[false, null, true, 'stays open when view did not change'],
+				[null, false, false, 'chrome hides when not queue'],
+				[null, true, true, 'chrome keeps open on queue'],
+			]) {
+				panel.classList.add('is-visible');
+				if (navChanged) document.getElementById('filterPanel')?.classList.remove('is-visible');
+				if (isQueue === false) document.getElementById('filterPanel')?.classList.remove('is-visible');
+				assert.ok(panel.classList.contains('is-visible') === wantOpen, label);
+			}
 		} finally {
 			global.document = origDoc;
 		}

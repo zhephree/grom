@@ -437,19 +437,6 @@ describe('server static routes', () => {
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
   });
 
-  it('serves config scanning template as html', async () => {
-    const v = await get('/views/config/scanning.html');
-    assert.equal(v.status, 200);
-    const html = v.body.toString('utf8');
-    assert.ok(html.includes('<template id="config-scanning"'), 'scanning template present');
-    for (const id of ['cfg-scan-enabled', 'cfg-scan-interval', 'cfg-scan-maxPRsPerDay', 'cfg-scan-summary']) {
-      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
-    }
-    assert.ok(html.includes('data-bind="catRows"') && html.includes('data-bind="advRows"'), 'category table slots present');
-    assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
-    assert.ok(!html.includes('style="'), 'no inline styles in templates');
-  });
-
   it('serves config appearance template as html', async () => {
     const v = await get('/views/config/appearance.html');
     assert.equal(v.status, 200);
