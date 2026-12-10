@@ -41,6 +41,15 @@
 	.bug-row.is-fresh {
 		animation: row-fresh 1.4s ease-out;
 	}
+	/* GROM-GR-111: arrivals slide in, departures fold away (see utils.js) */
+	.bug-row.is-enter {
+		animation: row-enter 260ms ease-out;
+	}
+	.bug-row.is-exit {
+		animation: row-exit 220ms ease-in forwards;
+		overflow: clip;
+		pointer-events: none;
+	}
 }
 .bug-row.is-autofix.is-selected,
 .bug-row.is-draft.is-selected {

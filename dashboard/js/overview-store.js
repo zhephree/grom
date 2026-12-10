@@ -11,7 +11,11 @@ import {
 	maybeShowStaleBanner,
 	hideStaleBanner,
 	noteRendered,
+	isActiveOpOnView,
+	isExpectedRemoval,
+	staleSelOf,
 } from './stale-banner.js';
+import { diffOverview } from './stale-sig.js';
 import { resetRefreshClock, markRefreshFailed } from './refresh-ring.js';
 import { dispatchSound } from './sound.js';
 
@@ -557,6 +561,27 @@ export function pruneStalePrMergePending() {
 		if (changed) persistPrMergePending();
 	} catch {}
 }
+// GROM-GR-111: one surgical patch per view. True only when the DOM now matches
+// the live overview — anything a patch cannot express (reorder, batch
+// membership churn, a structural card swap) falls through to the banner.
+async function applyOverviewPatch(diff) {
+	try {
+		if (S.view === 'queue') {
+			const { patchQueueRows } = await import('./queue.js');
+			return patchQueueRows(diff);
+		}
+		if (S.view === 'prs') {
+			const { patchPrRows } = await import('./pr-list.js');
+			return patchPrRows(diff);
+		}
+		if (S.view === 'pr') {
+			const { patchPrRail } = await import('./pr-detail.js');
+			return patchPrRail(diff);
+		}
+	} catch {}
+	return false;
+}
+
 export async function load(opts = {}) {
 	const viewAtStart = S.view;
 	const isDetailAtStart = [
@@ -616,6 +641,7 @@ export async function load(opts = {}) {
 				return;
 			}
 		}
+		const prevOverview = S.overview;
 		S.overview = live;
 		S.lastGeneratedAt = live.generatedAt;
 		resetRefreshClock();
@@ -634,10 +660,9 @@ export async function load(opts = {}) {
 			return;
 		}
 		if (isAuto) {
-			// GH #113: auto-refresh swaps data (chrome counts stay live) but
-			// never re-renders — when this view's slice changed, raise the
-			// "new version available" banner instead of scroll-jacking.
-			// First paint still needs a render to populate the view.
+			// GH #113 / GROM-GR-111: auto-refresh swaps data (chrome counts stay
+			// live) and patches the view surgically. The banner is now the last
+			// resort — only when the change cannot be expressed as a patch.
 			updateChrome();
 			if (!hadOverview) {
 				hideStaleBanner();
@@ -652,21 +677,55 @@ export async function load(opts = {}) {
 				render();
 				return;
 			}
-			// GROM-g-91 slice 1: status-only changes patch in place (with a
-			// freshness flash) instead of raising the banner; membership and
-			// order changes still banner as before.
-			try {
-				if (S.view === 'queue' || S.view === 'prs') {
-					const { patchQueueRows } = await import('./queue.js');
-					const { patchPrRows } = await import('./pr-list.js');
-					const patched =
-						S.view === 'queue' ? patchQueueRows() : patchPrRows();
-					if (patched) {
-						noteRendered();
-						return;
-					}
-				}
-			} catch {}
+			const active = isActiveOpOnView();
+			// measure against what the screen was painted from, not this fetch:
+			// a change a tick couldn't paint must stay visible to the next tick
+			// or the banner disappears while the DOM stays stale
+			const baseline = S._renderedOverview || prevOverview;
+			const diff = diffOverview(baseline, live, S.view, staleSelOf());
+			const expected = isExpectedRemoval(diff.removed, S.view);
+			const patched = await applyOverviewPatch(diff);
+			if (patched) {
+				// the banner used to be the only report of a row appearing or
+				// leaving — keep that signal as a toast now the banner is quiet
+				try {
+					const { notifyOverviewChanges } =
+						await import('./overview-notice.js');
+					void notifyOverviewChanges({
+						prev: baseline,
+						live,
+						view: S.view,
+						sel: staleSelOf(),
+						ours: active || expected,
+					});
+				} catch {}
+				noteRendered();
+				return;
+			}
+			// an op of ours is going to repaint this view itself. skip the tick
+			// WITHOUT adopting — the diff is measured against the painted
+			// overview, so the next tick tries again instead of forgetting
+			if (active) return;
+			// lists repaint instead of nagging: a batch of arrivals, a reorder
+			// or a row we closed is cheaper to render than to explain, and
+			// render() restores scroll, search focus and the drag anchor
+			if (S.view === 'queue' || S.view === 'prs') {
+				try {
+					const { notifyOverviewChanges } =
+						await import('./overview-notice.js');
+					void notifyOverviewChanges({
+						prev: baseline,
+						live,
+						view: S.view,
+						sel: staleSelOf(),
+						ours: expected,
+					});
+				} catch {}
+				render();
+				return;
+			}
+			// ours, on a detail view — the flow that caused it repaints
+			if (expected) return;
 			maybeShowStaleBanner();
 			return;
 		}

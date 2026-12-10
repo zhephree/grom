@@ -27,6 +27,7 @@ import {
 	stripAnsi,
 	renderConflictPreview,
 	deployTagHtml,
+	flashFresh,
 } from './utils.js';
 import {
 	prefetchTags,
@@ -504,6 +505,76 @@ function makePrAutofixRunner(cfg, ctx) {
 	}
 	return { refresh, start };
 }
+// GROM-GR-111: patch the PR rail in place on the global auto-refresh tick
+// instead of raising the banner. Only the checks card and the merge step-1
+// title are safe to patch without a rebuild — every structural swap
+// (conflicts, draft, merged, merge-pending, failing checks with its repair
+// buttons) still falls through to the banner/render path.
+export function patchPrRail() {
+	try {
+		const repo = S.selectedRepo;
+		const prNum = S.selectedPR;
+		const pr = (S.overview?.repos || [])
+			.find((r) => r.repo === repo)
+			?.openPRs?.find((p) => String(p.number) === String(prNum));
+		if (!pr) return false;
+		if (String(pr.state || 'OPEN').toUpperCase() !== 'OPEN') return false;
+		if (pr.isDraft || pr.mergeable === 'CONFLICTING') return false;
+		if (pr.ci === 'fail') return false;
+		if (isPrMergePending(repo, prNum)) return false;
+		if (isAutoMergeQueued(repo, prNum, pr)) return false;
+		const step = document.getElementById('railStep1');
+		const mergeBtn = document.getElementById('mergeBtn2');
+		// only the plain numbered step is patchable — the warn/waiting/merged
+		// variants are different cards entirely
+		if (!step || !mergeBtn) return false;
+		if (!step.querySelector('.step-num--bordered')) return false;
+		const rollup = pr.statusCheckRollup || [];
+		const isPending = pr.ci === 'pending';
+		const ciOk = pr.ci === 'pass' || pr.ci === 'unknown';
+		const blocked =
+			getMergeCfg(repo).blockOnChangesRequested &&
+			String(pr.reviewDecision || '').toUpperCase() ===
+				'CHANGES_REQUESTED';
+		let changed = false;
+		const titleEl = step.querySelector('.rail-step-title');
+		const wantTitle = `${blocked ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}`;
+		if (titleEl && titleEl.textContent !== wantTitle) {
+			titleEl.textContent = wantTitle;
+			titleEl.classList.toggle('is-muted', blocked);
+			changed = true;
+		}
+		const card = $app.querySelector('[data-bind="rail"] .check-card');
+		const head = card?.querySelector('.check-card-head');
+		let cardChanged = false;
+		if (head) {
+			const headerText = !rollup.length
+				? 'Checks'
+				: isPending
+					? 'Checks · pending'
+					: `Checks · ${rollup.length} passing`;
+			const want =
+				esc(headerText) +
+				(isPending
+					? '<span class="check-flag check-flag--pending">pending</span>'
+					: '') +
+				(rollup.length
+					? `<span class="check-ci">${esc(pr.ci || 'unknown')}</span>`
+					: '');
+			if (head.innerHTML !== want) {
+				head.innerHTML = want;
+				cardChanged = true;
+			}
+			card.classList.toggle('is-pending', isPending);
+			if (cardChanged) flashFresh(card);
+		}
+		if (changed) flashFresh(step);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export async function renderPR() {
 	if (window._renderingPR) return;
 	window._renderingPR = true;

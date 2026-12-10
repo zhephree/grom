@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { staleViewSig, staleIsStale } from '../dashboard/js/stale-sig.js';
+import {
+	staleViewSig,
+	staleIsStale,
+	diffOverview,
+} from '../dashboard/js/stale-sig.js';
+import { buildOverviewEvents } from '../dashboard/js/overview-notice.js';
 
 // GH #113: "new version of this page" banner. The auto-refresh swaps data
 // but never re-renders — per-view signatures decide whether the banner goes
@@ -160,5 +165,52 @@ describe('stale view signatures (GH #113)', () => {
 		assert.ok(!staleIsStale(null, 'x'));
 		assert.ok(!staleIsStale('x', 'x'));
 		assert.ok(staleIsStale('x', 'y'));
+	});
+});
+
+// GROM-GR-111: the quiet tick — what the coordinator patches, and what it says.
+describe('overview diff + change toasts (GROM-GR-111)', () => {
+	const sel = { repo: 'o/r', pr: '7', bug: 'gh-1' };
+	const d = (a, b, view = 'queue', s = sel) => diffOverview(a, b, view, s);
+	const bugs = [bug({ id: 'gh-1' }), bug({ id: 'gh-2' })];
+
+	it('reports arrivals, departures and reorders by id', () => {
+		const one = ov([repo()]);
+		assert.deepEqual(d(one, ov([repo({ pendingBugs: [...bugs] })])).added, ['gh-2']);
+		assert.deepEqual(d(one, ov([repo({ pendingBugs: [] })], [])).removed, ['gh-1']);
+		const a = ov([repo({ pendingBugs: bugs })], bugs);
+		const b = ov([repo({ pendingBugs: bugs })], [...bugs].reverse());
+		assert.equal(d(a, b).moved, true);
+		const pa = ov([repo({ openPRs: [pr(), pr({ number: 8 })] })]);
+		const pb = ov([repo({ openPRs: [pr({ number: 8 }), pr()] })]);
+		assert.equal(d(pa, pb, 'prs').moved, false);
+	});
+
+	it('splits hot from cosmetic, scopes to the subject, degrades quietly', () => {
+		const one = ov([repo()]);
+		const hot = d(one, ov([repo({ pendingBugs: [bug({ status: 'resolved' })] })]));
+		assert.deepEqual(hot.updated, ['gh-1']);
+		assert.equal(hot.hotChanged, true);
+		assert.equal(hot.cosmeticOnly, false);
+		const cos = d(one, ov([repo({ pendingBugs: [bug({ title: 'crash!!' })] })]));
+		assert.equal(cos.hotChanged, false);
+		assert.equal(cos.cosmeticOnly, true);
+		const other = ov([repo(), repo({ repo: 'o/other', pendingBugs: [bug({ id: 'gh-9' })] })]);
+		assert.deepEqual(d(one, other, 'pr').updated, []);
+		for (const [x, y] of [[null, one], [one, null], [{}, {}]])
+			assert.deepEqual(d(x, y).added.concat(d(x, y).updated), []);
+	});
+
+	it('toasts departures everywhere, arrivals only off-list, drops scan churn', () => {
+		const b = (id) => ({ id, repo: 'o/r' });
+		const prev = ov([repo({ pendingBugs: [b('grom-1')] })]);
+		const live = ov([repo({ pendingBugs: [b('grom-2')] })]);
+		const bugDiff = { added: ['grom-2', 'scan-abc1'], removed: ['grom-1'] };
+		const prDiff = { added: ['o/r:10'], removed: ['o/r:9'] };
+		const at = (view) => buildOverviewEvents({ prev, live, view, bugDiff, prDiff });
+		const closed = 'o/r#grom-1 closed';
+		const merged = 'o/r#9 merged or closed';
+		assert.deepEqual(at('queue'), [closed, merged, 'o/r#10 opened']);
+		assert.deepEqual(at('prs'), [closed, merged, 'o/r#grom-2 opened']);
 	});
 });

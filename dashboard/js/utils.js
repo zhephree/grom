@@ -146,6 +146,65 @@ export function flashFresh(row) {
 		);
 	} catch {}
 }
+// GROM-GR-111: a row that just arrived fades/slides in instead of popping.
+// Arrival announces itself with the motion, so it deliberately skips the
+// freshness ring — that stays the signal for a row that changed in place.
+export function animateRowIn(row) {
+	try {
+		if (!row || !row.classList) return;
+		row.classList.remove('is-enter');
+		void row.offsetWidth;
+		row.classList.add('is-enter');
+		row.addEventListener(
+			'animationend',
+			() => {
+				try {
+					row.classList.remove('is-enter');
+				} catch {}
+			},
+			{ once: true },
+		);
+	} catch {}
+}
+
+// fold a departed row away, then drop the node. `data-exiting` keeps the next
+// auto-refresh tick from seeing it as a row that still needs removing.
+export function animateRowOut(row) {
+	try {
+		if (!row || !row.classList) return;
+		row.dataset.exiting = '1';
+		let done = false;
+		const finish = () => {
+			if (done) return;
+			done = true;
+			try {
+				row.remove();
+			} catch {}
+		};
+		let reduced = false;
+		try {
+			reduced =
+				typeof window.matchMedia === 'function' &&
+				window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		} catch {}
+		if (reduced) {
+			finish();
+			return;
+		}
+		row.classList.add('is-exit');
+		row.addEventListener(
+			'animationend',
+			(e) => {
+				if (e.target === row) finish();
+			},
+			{ once: true },
+		);
+		// the animation can be skipped (hidden tab, forced-colors) — never
+		// leave a collapsing ghost row behind
+		setTimeout(finish, 400);
+	} catch {}
+}
+
 // Queue IDs in one voice: GH-123, GL-123, FORGEJO-123, GROM-456, SCAN-a1b2c3,
 // DETAIL-cc02. Raw ids stay in data attributes / titles; this is display only.
 export function normBugId(id) {
@@ -378,14 +437,11 @@ export function linkifyIssues(html, repo, scm, host) {
 export function linkifyFileRefs(html, repo) {
 	if (!html || !repo) return html;
 	const tags = [];
-	let s = String(html).replace(
-		/<(a|pre)\b[^>]*>[\s\S]*?<\/\1>/gi,
-		(m) => {
-			const i = tags.length;
-			tags.push(m);
-			return `\u0000FILETAG${i}\u0000`;
-		},
-	);
+	let s = String(html).replace(/<(a|pre)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => {
+		const i = tags.length;
+		tags.push(m);
+		return `\u0000FILETAG${i}\u0000`;
+	});
 	// extension required, optional :col ignored (overlay is line-level)
 	s = s.replace(
 		/(^|[\s(>"'\[`])((?:[\w.-]+\/)*[\w.-]+\.[\w]+):(\d+)(?::\d+)?\b/g,

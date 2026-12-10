@@ -7,6 +7,8 @@ import {
 	fmtDate,
 	listHeadHtml,
 	flashFresh,
+	animateRowIn,
+	animateRowOut,
 } from './utils.js';
 import { icon } from './icons.js';
 import {
@@ -844,103 +846,230 @@ export function prStatusDetail(pr, f = prRowFlags(pr)) {
 		dRow('Risk', `${riskVal}${riskTip ? ` — ${riskTip}` : ''}`, !!riskTip);
 	return { html, count, rich };
 }
-// GROM-g-91 slice 1: patch status pills in place on auto-refresh. Returns
-// true when the screen fully matches live data (banner stays down);
-// false on any membership/order/layout change (banner path, as before).
-export function patchPrRows() {
+// GROM-g-91 / GROM-GR-111: patch status pills in place on auto-refresh, and
+// let one row arrive or leave without repainting the list. Returns true only
+// when the screen fully matches live data; anything the patch cannot express
+// (reorder, a batch of arrivals, an open overlay) keeps the banner path.
+export function patchPrRows(diff) {
 	try {
 		if (!S.overview) return false;
 		if (document.getElementById('modal')?.classList.contains('open'))
 			return false;
 		if (document.querySelector('.status-pop.is-open')) return false;
+		if (document.querySelector('.ds-band[data-shown]')) return false;
 		const all = getFilteredPRs();
-		const rows = [...$app.querySelectorAll('[data-pr-row]')];
-		if (!all.length || !rows.length || all.length !== rows.length)
-			return false;
-		for (let i = 0; i < all.length; i++)
-			if (rows[i].getAttribute('data-pr-row') !== bulkKey(all[i]))
-				return false;
-		const washes = [
-			'is-merging',
-			'is-autofix',
-			'is-draft',
-			'is-conflict',
-			'is-mergefail',
-			'is-automerge',
-		];
-		for (let i = 0; i < all.length; i++) {
-			const pr = all[i];
-			const row = rows[i];
-			const f = prRowFlags(pr);
-			const cell =
-				row.querySelector('[data-bind="status"]') ||
-				row.querySelector('.pr-status');
-			if (!cell) return false;
-			if (cell.contains(document.activeElement)) return false;
-			const det = prStatusDetail(pr, f);
-			const hasDetail = !!(det.html && (det.count > 1 || det.rich));
-			const curDi = cell.hasAttribute('data-di')
-				? Number(cell.getAttribute('data-di'))
-				: -1;
-			// detail presence flips (or slot bookkeeping changed) — a tap
-			// target appeared/vanished, treat as layout and banner it
-			if (curDi >= 0 !== hasDetail) return false;
-			if (
-				curDi >= 0 &&
-				(!Array.isArray(window._prStatusDetails) ||
-					window._prStatusDetails[curDi] !== det.html)
-			)
-				window._prStatusDetails[curDi] = det.html;
-			const want =
-				prStatusPill(pr, f) +
-				(hasDetail
-					? '<span class="status-caret" aria-hidden="true"></span>'
-					: '');
-			let changed = false;
-			if (cell.innerHTML !== want) {
-				cell.innerHTML = want;
-				changed = true;
-			}
-			const wash = prWashClass(f);
-			for (const w of washes)
-				if (row.classList.contains(w) !== (w === wash)) {
-					row.classList.toggle(w, w === wash);
-					changed = true;
-				}
-			const tone = prToneClass(f);
-			const box = row.querySelector('input[data-bulk]');
-			if (box)
-				for (const t of ['warn', 'err', 'plain'])
-					if (
-						box.classList.contains(`bulk-check--${t}`) !==
-						(t === tone)
-					) {
-						box.classList.toggle(`bulk-check--${t}`, t === tone);
-						changed = true;
-					}
-			const review = row.querySelector('.pr-action-slot .btn');
-			if (review) {
-				if (
-					review.classList.contains('is-warn') !==
-					(tone === 'warn')
-				) {
-					review.classList.toggle('is-warn', tone === 'warn');
-					changed = true;
-				}
-				if (
-					review.classList.contains('is-conflict') !==
-					(tone === 'err')
-				) {
-					review.classList.toggle('is-conflict', tone === 'err');
-					changed = true;
-				}
-			}
-			if (changed) flashFresh(row);
+		// rows already folding away are gone as far as the live list is concerned
+		const rows = [...$app.querySelectorAll('[data-pr-row]')].filter(
+			(r) => !r.hasAttribute('data-exiting'),
+		);
+		if (!all.length || !rows.length) return false;
+		if (diff?.moved) return false;
+		const liveKeys = all.map(bulkKey);
+		const domKeys = rows.map((r) => r.getAttribute('data-pr-row'));
+		const domSet = new Set(domKeys);
+		const liveSet = new Set(liveKeys);
+		const missing = liveKeys.filter((k) => !domSet.has(k));
+		const stale = rows.filter(
+			(r) => !liveSet.has(r.getAttribute('data-pr-row')),
+		);
+		if (missing.length > 1 || stale.length > 1) return false;
+		if (!missing.length && !stale.length) {
+			for (let i = 0; i < rows.length; i++)
+				if (domKeys[i] !== liveKeys[i]) return false;
+			return patchPrCells(all, rows);
 		}
-		return true;
+		const table = $app.querySelector('[data-bind="table"]');
+		if (!table) return false;
+		// build arrivals first — a bailout then leaves the DOM untouched
+		const arrivals = new Map();
+		for (const key of missing) {
+			const pr = all.find((p) => bulkKey(p) === key);
+			if (!pr) return false;
+			const frag = prRowFrag(pr);
+			const node = frag.querySelector('[data-pr-row]');
+			if (!node) return false;
+			arrivals.set(key, node);
+		}
+		for (let i = 0; i < liveKeys.length; i++) {
+			const node = arrivals.get(liveKeys[i]);
+			if (!node) continue;
+			let anchor = null;
+			for (let k = i + 1; k < liveKeys.length; k++) {
+				anchor = rows.find(
+					(r) => r.getAttribute('data-pr-row') === liveKeys[k],
+				);
+				if (anchor) break;
+			}
+			table.insertBefore(node, anchor);
+			animateRowIn(node);
+		}
+		for (const row of stale) {
+			S.bulkSelected.delete(row.getAttribute('data-pr-row'));
+			animateRowOut(row);
+		}
+		const after = [...$app.querySelectorAll('[data-pr-row]')].filter(
+			(r) => !r.hasAttribute('data-exiting'),
+		);
+		if (after.length !== liveKeys.length) return false;
+		for (let i = 0; i < after.length; i++)
+			if (after[i].getAttribute('data-pr-row') !== liveKeys[i])
+				return false;
+		return patchPrCells(all, after);
 	} catch {
 		return false;
 	}
+}
+
+// cell-only patch for rows that already exist.
+function patchPrCells(all, rows) {
+	const washes = [
+		'is-merging',
+		'is-autofix',
+		'is-draft',
+		'is-conflict',
+		'is-mergefail',
+		'is-automerge',
+	];
+	for (let i = 0; i < all.length; i++) {
+		const pr = all[i];
+		const row = rows[i];
+		const f = prRowFlags(pr);
+		const cell =
+			row.querySelector('[data-bind="status"]') ||
+			row.querySelector('.pr-status');
+		if (!cell) return false;
+		if (cell.contains(document.activeElement)) return false;
+		const det = prStatusDetail(pr, f);
+		const hasDetail = !!(det.html && (det.count > 1 || det.rich));
+		const curDi = cell.hasAttribute('data-di')
+			? Number(cell.getAttribute('data-di'))
+			: -1;
+		// detail presence flips (or slot bookkeeping changed) — a tap
+		// target appeared/vanished, treat as layout and banner it
+		if (curDi >= 0 !== hasDetail) return false;
+		if (
+			curDi >= 0 &&
+			(!Array.isArray(window._prStatusDetails) ||
+				window._prStatusDetails[curDi] !== det.html)
+		)
+			window._prStatusDetails[curDi] = det.html;
+		const want =
+			prStatusPill(pr, f) +
+			(hasDetail
+				? '<span class="status-caret" aria-hidden="true"></span>'
+				: '');
+		let changed = false;
+		if (cell.innerHTML !== want) {
+			cell.innerHTML = want;
+			changed = true;
+		}
+		const wash = prWashClass(f);
+		for (const w of washes)
+			if (row.classList.contains(w) !== (w === wash)) {
+				row.classList.toggle(w, w === wash);
+				changed = true;
+			}
+		const tone = prToneClass(f);
+		const box = row.querySelector('input[data-bulk]');
+		if (box)
+			for (const t of ['warn', 'err', 'plain'])
+				if (
+					box.classList.contains(`bulk-check--${t}`) !==
+					(t === tone)
+				) {
+					box.classList.toggle(`bulk-check--${t}`, t === tone);
+					changed = true;
+				}
+		const review = row.querySelector('.pr-action-slot .btn');
+		if (review) {
+			if (review.classList.contains('is-warn') !== (tone === 'warn')) {
+				review.classList.toggle('is-warn', tone === 'warn');
+				changed = true;
+			}
+			if (review.classList.contains('is-conflict') !== (tone === 'err')) {
+				review.classList.toggle('is-conflict', tone === 'err');
+				changed = true;
+			}
+		}
+		if (changed) flashFresh(row);
+	}
+	return true;
+}
+
+// one row definition shared by renderPRsList and the auto-refresh insert
+// patch, so a patched-in row can never drift from a freshly painted one.
+function prRowFrag(pr) {
+	const sel = S.bulkSelected.has(bulkKey(pr));
+	const f = prRowFlags(pr);
+	const wash = prWashClass(f);
+	const tone = prToneClass(f);
+	const headName = pr.headRefName || pr.branch || '';
+	const statusPill = prStatusPill(pr, f);
+	const det = prStatusDetail(pr, f);
+	const rowFrag = clone('pr-row');
+	const row = rowFrag.querySelector('[data-pr-row]');
+	row.dataset.prRow = `${pr.repo}:${pr.number}`;
+	row.setAttribute(
+		'aria-label',
+		`PR #${pr.number} in ${pr.repo}: ${pr.title} — activate to open`,
+	);
+	if (wash) row.classList.add(wash);
+	if (sel) row.classList.add('is-selected');
+	const box = row.querySelector('[data-bulk]');
+	box.classList.add(`bulk-check--${tone}`);
+	box.dataset.bulk = `${pr.repo}:${pr.number}`;
+	if (sel) box.checked = true;
+	box.setAttribute('aria-label', `Select PR #${pr.number}`);
+	row.querySelector('[data-bind="num"]').textContent = `#${pr.number}`;
+	const repoEl = row.querySelector('[data-bind="repo"]');
+	repoEl.textContent = pr.repo.split('/')[1] || pr.repo;
+	repoEl.setAttribute('title', pr.repo);
+	row.querySelector('[data-bind="title"]').textContent = pr.title;
+	const linkedId = pr.linkedBugId || pr.detailBugId;
+	row.querySelector('[data-bind="sub"]').textContent =
+		headName + (linkedId ? ` · ${linkedId.slice(0, 8)}` : '');
+	const statusEl = row.querySelector('[data-bind="status"]');
+	let statusDi = -1;
+	if (det.html && (det.count > 1 || det.rich)) {
+		statusDi = window._prStatusDetails.length;
+		window._prStatusDetails.push(det.html);
+	}
+	if (statusDi >= 0) {
+		statusEl.tabIndex = 0;
+		statusEl.setAttribute('role', 'button');
+		statusEl.setAttribute('aria-expanded', 'false');
+		statusEl.setAttribute(
+			'aria-label',
+			`Status details for PR #${pr.number}`,
+		);
+		statusEl.setAttribute('title', 'Show status details');
+		statusEl.dataset.di = String(statusDi);
+		statusEl.dataset.prLabel = `${pr.repo}#${pr.number}`;
+		statusEl.replaceChildren(
+			fragFromHtml(
+				statusPill +
+					'<span class="status-caret" aria-hidden="true"></span>',
+			),
+		);
+	} else {
+		statusEl.replaceChildren(fragFromHtml(statusPill));
+	}
+	row.querySelector('[data-bind="age"]').textContent = pr.updatedAt
+		? fmtAge(pr.updatedAt)
+		: '—';
+	const dateEl = row.querySelector('[data-bind="date"]');
+	if (pr.updatedAt) dateEl.textContent = fmtDate(pr.updatedAt);
+	else dateEl.remove();
+	const actionEl = row.querySelector('[data-bind="action"]');
+	const reviewBtn = document.createElement('button');
+	reviewBtn.className =
+		'btn btn--review-pr' +
+		(tone === 'warn' ? ' is-warn' : tone === 'err' ? ' is-conflict' : '');
+	reviewBtn.dataset.pr = String(pr.number);
+	reviewBtn.dataset.repo = pr.repo;
+	reviewBtn.textContent = 'Review →';
+	actionEl.appendChild(reviewBtn);
+	return rowFrag;
 }
 
 export function renderPRsList() {
@@ -1214,84 +1343,7 @@ export function renderPRsList() {
 		window._prStatusDetails = [];
 		h +=
 			'<div class="pr-table-head"><span class="col-check" aria-hidden="true"></span><button type="button" class="col-head col-num" data-sort-col="number" aria-sort="none" aria-label="Sort by PR number" title="Sort by PR number">#<span class="sort-arrow"></span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><button type="button" class="col-head col-main" data-sort-col="title" aria-sort="none" title="Sort by title">PR · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="updated" aria-sort="none">Age<span class="sort-arrow"></span></button><span class="col-action" aria-hidden="true"></span></div>';
-		for (const pr of all) {
-			const sel = S.bulkSelected.has(bulkKey(pr));
-			const f = prRowFlags(pr);
-			const wash = prWashClass(f);
-			const tone = prToneClass(f);
-			const headName = pr.headRefName || pr.branch || '';
-			const statusPill = prStatusPill(pr, f);
-			const det = prStatusDetail(pr, f);
-			const rowFrag = clone('pr-row');
-			const row = rowFrag.querySelector('[data-pr-row]');
-			row.dataset.prRow = `${pr.repo}:${pr.number}`;
-			row.setAttribute(
-				'aria-label',
-				`PR #${pr.number} in ${pr.repo}: ${pr.title} — activate to open`,
-			);
-			if (wash) row.classList.add(wash);
-			if (sel) row.classList.add('is-selected');
-			const box = row.querySelector('[data-bulk]');
-			box.classList.add(`bulk-check--${tone}`);
-			box.dataset.bulk = `${pr.repo}:${pr.number}`;
-			if (sel) box.checked = true;
-			box.setAttribute('aria-label', `Select PR #${pr.number}`);
-			row.querySelector('[data-bind="num"]').textContent =
-				`#${pr.number}`;
-			const repoEl = row.querySelector('[data-bind="repo"]');
-			repoEl.textContent = pr.repo.split('/')[1] || pr.repo;
-			repoEl.setAttribute('title', pr.repo);
-			row.querySelector('[data-bind="title"]').textContent = pr.title;
-			const linkedId = pr.linkedBugId || pr.detailBugId;
-			row.querySelector('[data-bind="sub"]').textContent =
-				headName + (linkedId ? ` · ${linkedId.slice(0, 8)}` : '');
-			const statusEl = row.querySelector('[data-bind="status"]');
-			let statusDi = -1;
-			if (det.html && (det.count > 1 || det.rich)) {
-				statusDi = window._prStatusDetails.length;
-				window._prStatusDetails.push(det.html);
-			}
-			if (statusDi >= 0) {
-				statusEl.tabIndex = 0;
-				statusEl.setAttribute('role', 'button');
-				statusEl.setAttribute('aria-expanded', 'false');
-				statusEl.setAttribute(
-					'aria-label',
-					`Status details for PR #${pr.number}`,
-				);
-				statusEl.setAttribute('title', 'Show status details');
-				statusEl.dataset.di = String(statusDi);
-				statusEl.dataset.prLabel = `${pr.repo}#${pr.number}`;
-				statusEl.replaceChildren(
-					fragFromHtml(
-						statusPill +
-							'<span class="status-caret" aria-hidden="true"></span>',
-					),
-				);
-			} else {
-				statusEl.replaceChildren(fragFromHtml(statusPill));
-			}
-			row.querySelector('[data-bind="age"]').textContent = pr.updatedAt
-				? fmtAge(pr.updatedAt)
-				: '—';
-			const dateEl = row.querySelector('[data-bind="date"]');
-			if (pr.updatedAt) dateEl.textContent = fmtDate(pr.updatedAt);
-			else dateEl.remove();
-			const actionEl = row.querySelector('[data-bind="action"]');
-			const reviewBtn = document.createElement('button');
-			reviewBtn.className =
-				'btn btn--review-pr' +
-				(tone === 'warn'
-					? ' is-warn'
-					: tone === 'err'
-						? ' is-conflict'
-						: '');
-			reviewBtn.dataset.pr = String(pr.number);
-			reviewBtn.dataset.repo = pr.repo;
-			reviewBtn.textContent = 'Review →';
-			actionEl.appendChild(reviewBtn);
-			rowsFrag.appendChild(rowFrag);
-		}
+		for (const pr of all) rowsFrag.appendChild(prRowFrag(pr));
 	}
 	// Islands (list head, chips, bulk bar, filter panel, table head or
 	// empty note) were built as strings above — slice them into the view
