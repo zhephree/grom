@@ -3124,6 +3124,84 @@ export function wireConfigSection() {
 				if (btn) btn.disabled = false;
 			}
 		});
+	// GROM-106: one-click self-restart. POST closes the listener and
+	// respawns on the same host:port; poll /api/health until it answers.
+	// Busy state rides the button (spinner + label, merge-button precedent)
+	// with a shimmer bar and elapsed counter underneath.
+	document
+		.getElementById('cfg-server-restart')
+		?.addEventListener('click', async () => {
+			const btn = document.getElementById('cfg-server-restart');
+			const note = document.getElementById('cfg-server-restart-note');
+			const shimmer = document.getElementById(
+				'cfg-server-restart-shimmer',
+			);
+			const setBusy = (label) => {
+				if (btn) {
+					btn.disabled = true;
+					btn.innerHTML = `<span class="spinner spinner--sm" aria-hidden="true"></span> ${label}`;
+				}
+				shimmer?.classList.remove('is-hidden');
+			};
+			const setIdle = () => {
+				if (btn) {
+					btn.disabled = false;
+					btn.textContent = 'Restart server';
+				}
+				shimmer?.classList.add('is-hidden');
+			};
+			const say = (text, isError) => {
+				if (note) {
+					note.textContent = text;
+					note.classList.toggle('is-error', !!isError);
+				}
+			};
+			setBusy('Restarting…');
+			say('Restarting…');
+			try {
+				const r = await fetch('/api/server/restart', {
+					method: 'POST',
+				});
+				const j = await r.json().catch(() => ({}));
+				if (!r.ok) {
+					setIdle();
+					say(
+						r.status === 403
+							? 'Remote restarts are blocked — run this dashboard on the server machine.'
+							: `Restart failed: ${String(j.error || r.status).slice(0, 120)}`,
+						true,
+					);
+					return;
+				}
+				const t0 = Date.now();
+				for (;;) {
+					const elapsedSec = Math.floor((Date.now() - t0) / 1000);
+					say(
+						`Waiting for the server to come back…${elapsedSec > 5 ? ` (${elapsedSec}s)` : ''}`,
+					);
+					await new Promise((resolve) => setTimeout(resolve, 1000));
+					try {
+						const h = await fetch('/api/health', {
+							cache: 'no-store',
+						});
+						if (h.ok) break;
+					} catch {}
+					if (Date.now() - t0 > 30000) {
+						setIdle();
+						say(
+							'Server has not come back within 30s — check the server log.',
+							true,
+						);
+						return;
+					}
+				}
+				setIdle();
+				say('Server is back.');
+				showToast('Server restarted');
+			} finally {
+				if (btn) btn.disabled = false;
+			}
+		});
 	const depSel = pane.querySelector('[data-f="deploy.type"]');
 	if (depSel) {
 		const f = pane.querySelector('[data-deploy-fields]');

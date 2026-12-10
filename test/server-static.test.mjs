@@ -321,7 +321,7 @@ describe('server static routes', () => {
     assert.equal(v.status, 200);
     const html = v.body.toString('utf8');
     assert.ok(html.includes('<template id="config-network"'), 'network template present');
-    for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token', 'cfg-mcp-enabled', 'cfg-net-effective', 'cfg-token-status', 'cfg-mcp-test', 'cfg-serve-token-save']) {
+    for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token', 'cfg-mcp-enabled', 'cfg-net-effective', 'cfg-token-status', 'cfg-mcp-test', 'cfg-serve-token-save', 'cfg-server-restart', 'cfg-server-restart-note', 'cfg-server-restart-shimmer']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
     assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
