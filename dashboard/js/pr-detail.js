@@ -919,15 +919,23 @@ export async function renderPR() {
 			// stays blocked no matter what checks do, so the checks repair
 			// stands down and the conflict button below is the single repair.
 			if (isFail && !isMerged && pr.mergeable !== 'CONFLICTING') {
-				// paint busy when a start is in flight or optimistic state says running —
-				// otherwise the click handler's render() repaints an idle button (flicker).
+				// paint busy when a recheck is in flight or the autofix runner
+				// is starting — otherwise a poll repaint mid-POST resets the
+				// button to idle and invites a double-fire.
+				const _rechecking = (() => {
+					try {
+						return window._prRechecking === `${repo}:${prNum}`;
+					} catch {
+						return false;
+					}
+				})();
 				const _checksBusy = prAutofixBusyLabel(
 					repo,
 					prNum,
 					pr,
 					'_prChecksStarting',
 				);
-				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn" title="Run your agent to fix the failing checks on this PR (shortcut: a)"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix PR'}</button><div id="checksAutofixBody" class="conflict-body">${prStartFailCard(repo, prNum, 'checks')}</div></div>`;
+				h += `<div class="conflict-actions"><button class="btn primary btn--conflict" id="autofixChecksBtn" title="Run your agent to fix the failing checks on this PR (shortcut: a)"${_checksBusy ? ' disabled' : ''}>${_checksBusy ? `<span class="spinner pr__spinner--sm"></span> ${_checksBusy}` : 'Autofix PR'}</button>${pr.recheckAvailable ? `<button class="btn btn--conflict" id="recheckBtn" title="Re-run the failed checks on this PR via the provider"${_rechecking || _checksBusy ? ' disabled' : ''}>${_rechecking ? `<span class="spinner pr__spinner--sm"></span> Re-running…` : 'Recheck failed'}</button>` : ''}<div id="checksAutofixBody" class="conflict-body">${prStartFailCard(repo, prNum, 'checks')}</div></div>`;
 			}
 			h += `</div>`;
 		}
@@ -1289,6 +1297,48 @@ export async function renderPR() {
 			?.addEventListener('click', () => {
 				clearPrMergeFailure(repo, prNum);
 				renderPR();
+				updateChrome();
+			});
+		document
+			.getElementById('recheckBtn')
+			?.addEventListener('click', async () => {
+				// the button only renders when the provider has a clean
+				// rerun path (recheckAvailable) — no fallback, no web link.
+				const key = `${repo}:${prNum}`;
+				try {
+					if (window._prRechecking === key) return;
+				} catch {}
+				try {
+					window._prRechecking = key;
+				} catch {}
+				const btn = document.getElementById('recheckBtn');
+				if (btn) {
+					btn.disabled = true;
+					btn.innerHTML =
+						'<span class="spinner pr__spinner--sm"></span> Re-running…';
+				}
+				try {
+					const r = await fetch(`/api/prs/${repo}/${prNum}/recheck`, {
+						method: 'POST',
+					});
+					const j = await r.json();
+					if (!r.ok) throw new Error(j.error || 'failed');
+					showToast(
+						Array.isArray(j.retried) && j.retried.length
+							? `Re-running ${j.retried.length} failed check${j.retried.length === 1 ? '' : 's'}`
+							: 'Failed checks re-queued ✓',
+					);
+				} catch (e) {
+					showToast('Recheck failed: ' + e.message, 3500);
+				}
+				try {
+					if (window._prRechecking === key)
+						window._prRechecking = null;
+				} catch {}
+				// the request may have finished after the user navigated
+				// away — don't paint this PR over their current view.
+				if (!shouldRenderPr(repo, prNum)) return;
+				await renderPR();
 				updateChrome();
 			});
 		document
