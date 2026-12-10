@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "pretest": "test $(cat test/*.test.mjs | wc -l) -le 15000 || (echo 'test LOC grew past budget — justify or collapse' && exit 1)",
     "test": "node --test test/*.test.mjs",
     "format": "prettier --write \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\"",
     "format:check": "prettier --check \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\"",
