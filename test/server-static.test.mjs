@@ -73,10 +73,10 @@ describe('server static routes', () => {
     assert.match(r.headers['cache-control'] || '', /immutable/);
   });
 
-  it('blocks traversal and non-woff2 under /fonts/', async () => {
-    assert.equal((await get('/fonts/..%2f..%2fpackage.json')).status, 404);
-    assert.equal((await get('/fonts/evil.css')).status, 404);
-    assert.equal((await get('/fonts/nope.woff2')).status, 404);
+  it('blocks traversal and wrong extensions on static routes', async () => {
+    for (const p of ['/fonts/..%2f..%2fpackage.json', '/fonts/evil.css', '/fonts/nope.woff2', '/js/..%2f..%2flib/server.mjs', '/js/evil.css', '/js/nope.js', '/views/..%2f..%2fpackage.json', '/views/queue.js', '/views/nope.html']) {
+      assert.equal((await get(p)).status, 404, `${p} should 404`);
+    }
   });
 
   it('dashboard links fonts.css before tokens.css', () => {
@@ -102,12 +102,6 @@ describe('server static routes', () => {
       assert.equal(r.status, 200, `/js/${m}.js should serve`);
       assert.match(r.headers['content-type'], /text\/javascript/);
     }
-  });
-
-  it('blocks traversal and non-js under /js/', async () => {
-    assert.equal((await get('/js/..%2f..%2flib/server.mjs')).status, 404);
-    assert.equal((await get('/js/evil.css')).status, 404);
-    assert.equal((await get('/js/nope.js')).status, 404);
   });
 
   it('dashboard entry is a module script with no inline JS block', async () => {
@@ -139,12 +133,6 @@ describe('server static routes', () => {
     assert.ok(rowHtml.includes('data-bind="title"'), 'title binds via textContent');
     assert.ok(rowHtml.includes('data-bind="status"'), 'status slot for in-place patch');
     assert.ok(!rowHtml.includes('style="'), 'no inline styles in templates');
-  });
-
-  it('blocks traversal and non-html under /views/', async () => {
-    assert.equal((await get('/views/..%2f..%2fpackage.json')).status, 404);
-    assert.equal((await get('/views/queue.js')).status, 404);
-    assert.equal((await get('/views/nope.html')).status, 404);
   });
 
   // XSS: row text slots fill via textContent — a <script> title must stay
