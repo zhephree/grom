@@ -1,0 +1,1 @@
+{"history": [{"date": "2026-12-10", "limit": 15000, "why": "initial file — 2026-11 audit baseline (~15k)"}], "limit": 15000, "rationale": "2026-11 audit baseline (~15k). bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."}
