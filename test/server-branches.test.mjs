@@ -236,10 +236,7 @@ describe('server branches + create', () => {
       seen.some((a) => a.includes('fetch') && a.includes('--prune') && a.includes('origin')),
       `expected fetch --prune origin, got ${JSON.stringify(seen)}`,
     );
-    const failing = await gitFetch('/repo', {
-      execFn: async () => { throw new Error('offline'); },
-    });
-    assert.equal(failing.ok, false);
+    // failure path stays covered by 'fetchOk is false only when the fetch itself fails' below.
   });
 
   // Must run before the hanging-fetch test below: ensureBackgroundFetch
