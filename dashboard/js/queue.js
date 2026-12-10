@@ -1458,6 +1458,11 @@ export function renderQueue() {
 		if (b.isSecurityVulnerability) row.classList.add('sec');
 		if (isAutofix) row.classList.add('is-autofix');
 		if (isScan) row.classList.add('is-scan');
+		// promoted scan rows carry the wide Accepted → #N link — the row
+		// hook lets the action cell widen for them instead of painting
+		// over the age cell (see .bug-row.is-promoted .row-action).
+		if (isScan && (b.status === 'promoted' || b.raw?.status === 'promoted'))
+			row.classList.add('is-promoted');
 		row.classList.add(
 			prio === 'P1'
 				? 'is-p1'
