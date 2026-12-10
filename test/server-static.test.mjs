@@ -321,7 +321,7 @@ describe('server static routes', () => {
     assert.equal(v.status, 200);
     const html = v.body.toString('utf8');
     assert.ok(html.includes('<template id="config-network"'), 'network template present');
-    for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token', 'cfg-mcp-enabled', 'cfg-net-effective', 'cfg-token-status', 'cfg-mcp-test', 'cfg-serve-token-save']) {
+    for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token', 'cfg-mcp-enabled', 'cfg-net-effective', 'cfg-token-status', 'cfg-mcp-test', 'cfg-serve-token-save', 'cfg-server-restart', 'cfg-server-restart-note', 'cfg-server-restart-shimmer']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
     assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
@@ -422,19 +422,6 @@ describe('server static routes', () => {
     const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/config.js'), 'utf8');
     assert.ok(js.includes("q('#cfg-agent-command').value"), 'agent command assigned as value');
     assert.ok(!js.includes('cfgAutomationHtml'), 'old automation string builder is gone');
-  });
-
-  it('serves config scanning template as html', async () => {
-    const v = await get('/views/config/scanning.html');
-    assert.equal(v.status, 200);
-    const html = v.body.toString('utf8');
-    assert.ok(html.includes('<template id="config-scanning"'), 'scanning template present');
-    for (const id of ['cfg-scan-enabled', 'cfg-scan-interval', 'cfg-scan-maxPRsPerDay', 'cfg-scan-summary']) {
-      assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
-    }
-    assert.ok(html.includes('data-bind="catRows"') && html.includes('data-bind="advRows"'), 'category table slots present');
-    assert.ok(!html.includes('checked'), 'no prechecked boxes — JS sets state');
-    assert.ok(!html.includes('style="'), 'no inline styles in templates');
   });
 
   it('serves config scanning template as html', async () => {

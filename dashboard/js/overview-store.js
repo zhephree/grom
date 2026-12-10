@@ -644,6 +644,14 @@ export async function load(opts = {}) {
 				render();
 				return;
 			}
+			// a failed tick paints .load-fail over the view (queue only) —
+			// the next success must repaint, not patch: there are no rows
+			// left to patch, so patch-and-banner leaves the error up forever.
+			if ($app.querySelector('.load-fail')) {
+				hideStaleBanner();
+				render();
+				return;
+			}
 			// GROM-g-91 slice 1: status-only changes patch in place (with a
 			// freshness flash) instead of raising the banner; membership and
 			// order changes still banner as before.
