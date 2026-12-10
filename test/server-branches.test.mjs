@@ -219,6 +219,29 @@ describe('server branches + create', () => {
     assert.equal(data.branches.length, 1);
   });
 
+  it('gitFetch prunes deleted remote branches so pushed stays honest', async () => {
+    // a merged-and-deleted branch keeps a stale origin/<name> ref without
+    // prune, still counts as pushed, and the create-PR banner nudges a
+    // branch whose PR already merged (squash merges read ahead, so only
+    // the pushed flag + PR state suppress).
+    const { gitFetch } = await import('../lib/git/branches.mjs');
+    const seen = [];
+    const execFn = async (args) => {
+      seen.push(args);
+      return { stdout: '' };
+    };
+    const ok = await gitFetch('/repo', { execFn });
+    assert.equal(ok.ok, true);
+    assert.ok(
+      seen.some((a) => a.includes('fetch') && a.includes('--prune') && a.includes('origin')),
+      `expected fetch --prune origin, got ${JSON.stringify(seen)}`,
+    );
+    const failing = await gitFetch('/repo', {
+      execFn: async () => { throw new Error('offline'); },
+    });
+    assert.equal(failing.ok, false);
+  });
+
   // Must run before the hanging-fetch test below: ensureBackgroundFetch
   // dedups per checkout, so a still-pending fetch from that test gets reused
   // here and masks the failure this one exists to catch.
