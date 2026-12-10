@@ -173,51 +173,32 @@ describe('scan pr visibility + orphans', () => {
     assert.equal(byId[orphan.id].status, 'staged');
   });
 
-  it('reconcileRepoScans retires promoted findings when the linked issue is fixed', async () => {
+  it('reconcileRepoScans retires promoted findings on merged fix, keeps open/closed-unmerged', async () => {
     const { enrichFindings } = await import('../lib/scan/runner.mjs');
     const { stageFindings, updateFindingStatus, readFindings } = await import('../lib/scan/store.mjs');
     const { reconcileRepoScans } = await import('../lib/overview.mjs');
     const repo = 'test/prvis-promoted';
-    const mk = (file, summary) => {
+    const mk = (file, n) => {
       const { staged } = stageFindings(repo, enrichFindings(
-        [{ file, line: 1, summary, evidence: 'e', confidence: 'high' }], { repo, category: 'dead-code' }));
-      return staged[0];
+        [{ file, line: 1, summary: `Unused export '${file[0]}' in ${file}`, evidence: 'e', confidence: 'high' }], { repo, category: 'dead-code' }));
+      updateFindingStatus(repo, staged[0].id, 'promoted', { promotedAt: new Date().toISOString(), promotedUrl: `https://example.com/o/r/issues/${n}`, promotedIssueId: `gh-${n}` });
+      return staged[0].id;
     };
-    const byBranch = mk('b.js', "Unused export 'b' in b.js");
-    const byCloses = mk('c.js', "Unused export 'c' in c.js");
-    const stillOpen = mk('o.js', "Unused export 'o' in o.js");
-    const rejected = mk('r.js', "Unused export 'r' in r.js");
-    const noPr = mk('n.js', "Unused export 'n' in n.js");
-    const toPromoted = (f, n) => updateFindingStatus(repo, f.id, 'promoted', {
-      promotedAt: new Date().toISOString(),
-      promotedUrl: `https://example.com/o/r/issues/${n}`,
-      promotedIssueId: `gh-${n}`,
-    });
-    toPromoted(byBranch, 101);
-    toPromoted(byCloses, 102);
-    toPromoted(stillOpen, 103);
-    toPromoted(rejected, 104);
-    toPromoted(noPr, 105);
-
+    const byBranch = mk('b.js', 101), byCloses = mk('c.js', 102), stillOpen = mk('o.js', 103), rejected = mk('r.js', 104), noPr = mk('n.js', 105);
     const openPRs = [
-      // autofix branch convention: fix/<promotedIssueId>
       { number: 201, headRefName: 'fix/gh-101', state: 'MERGED' },
-      // closes-link path (attached by buildOverview in prod)
       { number: 202, headRefName: 'other-branch', state: 'MERGED', linkedBugId: 'gh-102' },
       { number: 203, headRefName: 'fix/gh-103', state: 'OPEN' },
-      // closed without merge leaves the issue open — must not retire
       { number: 204, headRefName: 'fix/gh-104', state: 'CLOSED' },
     ];
     const promotedScans = readFindings(repo).filter(f => f.status === 'promoted');
     assert.equal(promotedScans.length, 5);
     const r = await reconcileRepoScans(repo, { stagedScans: [], prOpenScans: [], promotedScans, openPRs });
-    assert.deepEqual([...r.fixedIds].sort(), [byBranch.id, byCloses.id].sort());
+    assert.deepEqual([...r.fixedIds].sort(), [byBranch, byCloses].sort());
     const byId = Object.fromEntries(readFindings(repo).map(f => [f.id, f]));
-    assert.equal(byId[byBranch.id].status, 'fixed');
-    assert.equal(byId[byBranch.id].fixedByPR, 201);
-    assert.equal(byId[byCloses.id].status, 'fixed');
-    assert.equal(byId[stillOpen.id].status, 'promoted', 'open PR keeps the finding');
-    assert.equal(byId[rejected.id].status, 'promoted', 'closed-unmerged PR keeps the finding');
-    assert.equal(byId[noPr.id].status, 'promoted', 'no PR keeps the finding');
+    assert.equal(byId[byBranch].status, 'fixed');
+    assert.equal(byId[byBranch].fixedByPR, 201);
+    assert.equal(byId[byCloses].status, 'fixed');
+    for (const id of [stillOpen, rejected, noPr]) assert.equal(byId[id].status, 'promoted');
   });
 });
