@@ -77,6 +77,9 @@ export const S = {
 	_lastRenderBug: null,
 	_lastRenderRepo: null,
 	_staleSig: null,
+	// the overview object the screen was last painted from — staleness is
+	// measured against this, never against the previous fetch
+	_renderedOverview: null,
 	_staleView: null,
 	_staleSel: null,
 	_staleVisible: false,

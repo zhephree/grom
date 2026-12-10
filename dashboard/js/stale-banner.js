@@ -185,6 +185,7 @@ function relAge() {
 export function noteRendered() {
 	try {
 		if (S.overview) {
+			S._renderedOverview = S.overview;
 			S._staleSig = staleViewSig(S.overview, S.view, staleSelOf());
 			S._staleHotSig = staleHotSig(S.overview, S.view, staleSelOf());
 			S._staleView = S.view;

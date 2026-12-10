@@ -582,17 +582,6 @@ async function applyOverviewPatch(diff) {
 	return false;
 }
 
-// true when the view's list has nothing left to show — the patch path can't
-// express an empty state, so the caller repaints instead of adopting.
-function liveListEmpty(ov) {
-	try {
-		if (S.view === 'queue') return !(ov.queue || []).length;
-		if (S.view === 'prs')
-			return !(ov.repos || []).some((r) => (r.openPRs || []).length);
-	} catch {}
-	return false;
-}
-
 export async function load(opts = {}) {
 	const viewAtStart = S.view;
 	const isDetailAtStart = [
@@ -689,7 +678,11 @@ export async function load(opts = {}) {
 				return;
 			}
 			const active = isActiveOpOnView();
-			const diff = diffOverview(prevOverview, live, S.view, staleSelOf());
+			// measure against what the screen was painted from, not this fetch:
+			// a change a tick couldn't paint must stay visible to the next tick
+			// or the banner disappears while the DOM stays stale
+			const baseline = S._renderedOverview || prevOverview;
+			const diff = diffOverview(baseline, live, S.view, staleSelOf());
 			const expected = isExpectedRemoval(diff.removed, S.view);
 			const patched = await applyOverviewPatch(diff);
 			if (patched) {
@@ -699,7 +692,7 @@ export async function load(opts = {}) {
 					const { notifyOverviewChanges } =
 						await import('./overview-notice.js');
 					void notifyOverviewChanges({
-						prev: prevOverview,
+						prev: baseline,
 						live,
 						view: S.view,
 						sel: staleSelOf(),
@@ -709,15 +702,30 @@ export async function load(opts = {}) {
 				noteRendered();
 				return;
 			}
-			// nothing to patch, but this change is ours or about to be
-			// repainted by the op that is running — adopt it quietly
-			if (active || expected) {
-				// a list that emptied out needs its empty state, not a
-				// silently adopted last row
-				if (liveListEmpty(live)) render();
-				else noteRendered();
+			// an op of ours is going to repaint this view itself. skip the tick
+			// WITHOUT adopting — the diff is measured against the painted
+			// overview, so the next tick tries again instead of forgetting
+			if (active) return;
+			// lists repaint instead of nagging: a batch of arrivals, a reorder
+			// or a row we closed is cheaper to render than to explain, and
+			// render() restores scroll, search focus and the drag anchor
+			if (S.view === 'queue' || S.view === 'prs') {
+				try {
+					const { notifyOverviewChanges } =
+						await import('./overview-notice.js');
+					void notifyOverviewChanges({
+						prev: baseline,
+						live,
+						view: S.view,
+						sel: staleSelOf(),
+						ours: expected,
+					});
+				} catch {}
+				render();
 				return;
 			}
+			// ours, on a detail view — the flow that caused it repaints
+			if (expected) return;
 			maybeShowStaleBanner();
 			return;
 		}
