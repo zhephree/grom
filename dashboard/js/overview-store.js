@@ -629,7 +629,7 @@ export async function load(opts = {}) {
 		} catch {}
 	}
 	try {
-		const live = await fetchOverview(false);
+		const live = await fetchOverview(false, { fresh: !!opts.fresh });
 		// 400ms skeleton hold on first paint — hides cached→live flash.
 		if (!hadOverview) {
 			try {

@@ -103,7 +103,8 @@ exit 1
     const src = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'lib', 'server.mjs'), 'utf8');
     const getBlock = src.slice(src.indexOf("pathname.startsWith('/api/bugs/') && req.method === 'GET'"));
     const fast = getBlock.indexOf("if (bugId.startsWith('bug_'))");
-    const fanout = getBlock.indexOf('buildLiveOverview()');
+    // grom-113 routes the fanout through the shared cache helper
+    const fanout = getBlock.search(/startOverviewBuild\(\)|buildLiveOverview\(\)/);
     assert.ok(fast !== -1 && fanout !== -1, 'expected both fast path and overview fanout');
     assert.ok(fast < fanout, 'detail lookup must precede the overview fanout');
   });

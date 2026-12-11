@@ -329,7 +329,8 @@ export async function staleRefresh() {
 			Date.now() - S.lastRefreshAt > REFRESH_INTERVAL_MS + 30000
 		) {
 			const { load } = await import('./overview-store.js');
-			await load({ isAuto: true });
+			// an explicit Refresh bypasses the server overview cache (grom-113)
+			await load({ isAuto: true, fresh: true });
 		}
 		render();
 		noteRendered();
