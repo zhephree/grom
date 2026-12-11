@@ -36,6 +36,7 @@ import {
 import { trackBackgroundTask, refreshTasks, renderTaskBar } from './tasks.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
 import { attachDragSelect } from './drag-select.js';
+import { attachTagAssist } from './tag-suggest.js';
 
 import { createIssue, stageAttachment, removeStagedAttachment } from './api.js';
 import {
@@ -300,6 +301,13 @@ function saveComboHist(key, values) {
 export function openCreateIssueModal(repo, trackerLabel) {
 	const needsRepoPicker = !repo;
 	let currentRepo = repo || '';
+	let tagAssist = null;
+	// GROM-GR-108: suggestions rank against this repo's own bugs
+	const corpusFor = (repoName) => {
+		const r = (S.overview?.repos || []).find((x) => x.repo === repoName);
+		if (!r) return [];
+		return [...(r.pendingBugs || []), ...(r.recentlyClosedBugs || [])];
+	};
 	const getRepo = () =>
 		needsRepoPicker
 			? document.getElementById('createIssueRepo')?.value || ''
@@ -324,7 +332,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		`<div class="modal-pad create-issue-modal__form">${modalHeaderHtml(headerTitle, `provider: grom`)}` +
 		`<div class="modal-stack">${repoPickerHtml}<div class="issue-title-row"><label class="filter-label">Title (required)</label><span class="meta" id="issueTitleCount">0 / 240</span><button class="btn btn--slim" id="issueGenBtn">${icon('sparkles')} Generate</button></div><input id="createIssueTitle" class="filter-input" placeholder="Short, specific — e.g. queue flickers on close" maxlength="240">` +
 		`<label class="filter-label">Body (markdown, optional)</label><textarea id="createIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual — drop or paste images"></textarea><div class="attach-zone" id="attachZone"><div class="attach-drop" id="attachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="attachPickBtn">Attach images</button><input type="file" id="attachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="attachPreviews"></div><div class="attach-error meta" id="attachError"></div></div>` +
-		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
+		`<div class="issue-grid"><div class="field-col"><label class="field-label" for="createIssueLabels">Labels (comma-separated)</label><span class="combo-wrap"><input id="createIssueLabels" class="filter-input" placeholder="bug, P1" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="createIssueLabelsSuggest"><span class="combo-list is-hidden" id="createIssueLabelsSuggest" role="listbox"></span></span><span class="tag-suggest is-hidden" id="createIssueTagSuggest"></span><span class="tag-dup is-hidden" id="createIssueTagDup"></span></div><label class="field-col"><span class="field-label">Priority</span><select id="createIssuePriority" class="filter-select"><option value="">auto</option><option>P1</option><option>P2</option><option>P3</option><option>none</option></select></label></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="createIssueAssignee" class="filter-input" placeholder="name" list="createIssueAssigneeList" autocomplete="off"><datalist id="createIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="createIssueMilestone" class="filter-input" placeholder="v1.1"></label></div>` +
 		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="createIssuePrompt" class="config-input pr-action-text" aria-label="Agent prompt (optional)" placeholder="Extra instructions for Autofix"></textarea></details>` +
 		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="createIssueFiles" class="filter-input" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
@@ -387,6 +395,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 					label.innerHTML = `<input type="checkbox" id="createIssueAlso"> Also create on ${newTracker}`;
 			}
 			refreshIssueCreateBtn();
+			tagAssist?.refresh();
 		});
 	}
 	titleEl.focus();
@@ -407,6 +416,14 @@ export function openCreateIssueModal(repo, trackerLabel) {
 	window._gromStaged = [];
 	const bodyEl = document.getElementById('createIssueBody');
 	attachIssueAutocomplete(bodyEl, getRepo() || repo || '');
+	tagAssist = attachTagAssist({
+		chipsHost: document.getElementById('createIssueTagSuggest'),
+		dupHost: document.getElementById('createIssueTagDup'),
+		input: document.getElementById('createIssueLabels'),
+		draftEls: [titleEl, bodyEl],
+		items: () => corpusFor(getRepo() || repo || ''),
+		fallbackLabels: labelHist,
+	});
 	const attachZone = document.getElementById('attachZone');
 	const attachDrop = document.getElementById('attachDrop');
 	const attachInput = document.getElementById('attachFileInput');
@@ -664,6 +681,9 @@ export function openCreateIssueModal(repo, trackerLabel) {
 						j.error || 'generate failed (' + r.status + ')',
 					);
 				if (bodyEl && j.body) bodyEl.value = j.body;
+				// Generate writes the textarea directly — no input event fires,
+				// so the tag chips would still describe the pre-generate draft
+				tagAssist?.refresh();
 				showToast('Generated ✓ — edit before Create', 2500);
 				closeDrawer({ clear: true });
 			} catch (e) {

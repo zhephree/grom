@@ -1,6 +1,7 @@
 // issue-autocomplete.js — # and provider-prefix autocomplete at cursor in body
 import { S } from './state.js';
 import { esc, badge, labelsHtml, isTerminalStatus } from './utils.js';
+import { tokenize } from './nlp.js';
 
 let overlay = null;
 let active = null; // { textarea, repo, selectedIdx, filtered, token }
@@ -116,24 +117,36 @@ function filterIssues(issues, query) {
 			.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
 			.slice(0, 6);
 	const q = query.toLowerCase();
+	// GROM-GR-108: order-free token match so "button style" still finds
+	// "Styles are broken on buttons", with the shared-token count as the
+	// tie-break inside a tier (then priority/recency, as before).
+	const qTokens = [...new Set(tokenize(query))];
 	const scored = [];
 	for (const b of issues) {
 		const id = String(b.id || '').toLowerCase();
 		const title = String(b.title || '').toLowerCase();
+		const body = String(b.body || b.summary || '').toLowerCase();
 		const labels = (b.labels || [])
 			.map((l) =>
 				String(typeof l === 'string' ? l : l.name || '').toLowerCase(),
 			)
 			.join(' ');
+		const hay = `${title} ${body} ${labels} ${id}`;
 		let score = 99;
 		if (id.includes(q)) score = 0;
 		else if (title.includes(q)) score = 1;
 		else if (labels.includes(q)) score = 2;
+		else if (qTokens.length && qTokens.every((t) => hay.includes(t)))
+			score = 3;
 		else continue;
-		scored.push({ b, score });
+		let overlap = 0;
+		if (qTokens.length)
+			for (const t of qTokens) if (hay.includes(t)) overlap++;
+		scored.push({ b, score, overlap });
 	}
 	scored.sort((a, b) => {
 		if (a.score !== b.score) return a.score - b.score;
+		if (b.overlap !== a.overlap) return b.overlap - a.overlap;
 		const ao = { P1: 0, P2: 1, P3: 2, none: 3 }[a.b.priority] ?? 3;
 		const bo = { P1: 0, P2: 1, P3: 2, none: 3 }[b.b.priority] ?? 3;
 		if (ao !== bo) return ao - bo;
@@ -391,9 +404,7 @@ export function attachIssueAutocomplete(textarea, repo) {
 	const repoVal = repo;
 	const inputHandler = () => showForTextarea(textarea, repoVal);
 	const keyupHandler = (e) => {
-		if (
-			['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key)
-		)
+		if (['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(e.key))
 			return;
 		showForTextarea(textarea, repoVal);
 	};
