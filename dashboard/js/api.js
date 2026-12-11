@@ -3,9 +3,11 @@ import { showAuthBanner } from './auth.js';
 
 export async function fetchOverview(
 	cached = false,
-	{ timeoutMs = 45000 } = {},
+	{ timeoutMs = 45000, fresh = false } = {},
 ) {
-	const qs = cached ? '?cached=1' : '';
+	// fresh=1 makes the server rebuild instead of serving its cached overview
+	// (grom-113) — only the explicit Refresh paths need it
+	const qs = cached ? '?cached=1' : fresh ? '?fresh=1' : '';
 	// a hung overview build must fail, not hang forever: without a timeout
 	// a stalled /api/overview leaves load() awaiting forever — no clock
 	// reset, no failure flag, ring stuck full with "auto in 0s". 45s stays

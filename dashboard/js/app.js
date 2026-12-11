@@ -327,7 +327,8 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 	btn.disabled = true;
 	btn.classList.add('is-refreshing');
 	try {
-		await load();
+		// explicit refresh bypasses the server's overview cache (grom-113)
+		await load({ fresh: true });
 		showToast(
 			'Refreshed — ' +
 				(S.overview?.diagnostics?.gaps?.length
@@ -500,9 +501,34 @@ window.addEventListener('keydown', (e) => {
 		if (btn && !btn.disabled) btn.click();
 	}
 });
+// grom-113: the 60s tick used to run a full server fan-out every minute even
+// with the tab in the background. Skip hidden tabs (refresh once on return)
+// and back off a couple of ticks after a failure instead of hammering.
+const AUTO_INTERVAL_MS = 60000;
+const AUTO_BACKOFF_MAX = 3;
+let autoBackoff = 0;
+let autoMissed = false;
+
+async function autoTick() {
+	if (document.hidden) {
+		autoMissed = true;
+		return;
+	}
+	if (autoBackoff > 0) {
+		autoBackoff--;
+		return;
+	}
+	await load({ isAuto: true });
+	// S.refreshFailed is set by the load() catch path (markRefreshFailed)
+	if (S.refreshFailed)
+		autoBackoff = Math.min(autoBackoff + 1, AUTO_BACKOFF_MAX);
+	else autoBackoff = 0;
+	autoMissed = false;
+}
+
 setInterval(() => {
-	load({ isAuto: true });
-}, 60000);
+	void autoTick();
+}, AUTO_INTERVAL_MS);
 setInterval(() => {
 	refreshAutofixRunning();
 	refreshTasks();
@@ -511,7 +537,15 @@ setInterval(() => {
 	updateRefreshRing();
 }, 1000);
 document.addEventListener('visibilitychange', () => {
-	if (!document.hidden) updateRefreshRing();
+	if (!document.hidden) {
+		updateRefreshRing();
+		// catch up after a paused spell rather than waiting out the next tick
+		if (
+			autoMissed ||
+			Date.now() - (S.lastRefreshAt || 0) > AUTO_INTERVAL_MS
+		)
+			void autoTick();
+	}
 });
 
 // delegated nav for data-nav / data-nav-bug links (replaces inline onclick=, GH #115)

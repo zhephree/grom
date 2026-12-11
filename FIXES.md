@@ -2,6 +2,31 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-12-11 — overview refresh: cache the rebuild, gzip the payload, stop polling hidden tabs (grom-113)
+
+Profiling the dashboard's 60s poll turned up the actual cost. `GET /api/overview` rebuilt everything on every request — discovery walk, then per-repo `listBugs` + `listPRs` (CLI spawns for gh/glab/detail), deploy probes, scan reads and reconcile — with no cache and no singleflight:
+
+| request | before |
+| --- | --- |
+| `GET /api/overview?cached=1` (reads the file) | 6–15 ms, 890 KB |
+| `GET /api/overview` (live rebuild) | 5.7–9.1 s, 894 KB |
+
+and `JSON.parse` was 2 ms of it, so splitting the payload across requests would have optimised noise. After: a cold build still takes ~5 s, but every other poll is 6–20 ms and ships 253 KB gzipped, and a hidden tab costs nothing.
+
+What changed in `lib/server.mjs`:
+
+- The last build lives in module scope and is served stale-while-revalidate. Within `GROM_OVERVIEW_CACHE_MS` (default 15s) the response comes from memory; past it the response is still immediate and a background rebuild starts behind it. `startOverviewBuild()` holds one promise, so tabs polling together join a build instead of each starting one, and `/api/repos/:repo` plus the bug-lookup fallback reuse it instead of rebuilding.
+- `?fresh=1` waits for a real build. The topbar Refresh and the stale banner's Refresh now pass `load({fresh:true})` so an explicit click never shows cached data.
+- Every non-GET `/api/*` request calls `invalidateOverviewCache()` before dispatch — one line instead of a per-route list, and it means our own close/merge/issue actions show up on the next poll.
+- `sendJson` gzips JSON over 1KB when the request advertises `Accept-Encoding: gzip` (sets `Vary: Accept-Encoding`). Integration tests don't send the header, so they still read plain JSON — the header check is what keeps the whole suite working.
+- Responses carry `servedFrom: build|memory|stale` and `cacheAgeMs`, which is how the test asserts behaviour without timing anything.
+- `app.js` `autoTick` skips hidden tabs, catches up once on `visibilitychange`, and skips up to 3 ticks while `S.refreshFailed` instead of hammering a failing source.
+
+Found while testing: the first cut returned the memory copy even for `?fresh=1` (the fresh check came after the cache hit), so the test caught it before the browser ever did.
+
+Deferred from the issue: pulling closed history into a separate `GET /api/issues/history?repo=` endpoint, and parallelising the per-repo provider chain inside `buildOverview`. The first is what should land before raising `recentlyClosedBugs` past 5 for the tag-suggestion corpus; the second is a latency win that's now less pressing, since a stalled rebuild no longer costs the caller anything.
+
+
 ## 2026-12-04 — autofix jobs unresolvable via keyed/qualified ids (bug_c37e7306-f973-44df-a27d-defe7e774916)
 
 `getJob` in `lib/jobs.mjs` used the raw input string verbatim as the on-disk dir key (`~/.cache/grom/autofix/<id>/job.json`), so a job started under the bare id was invisible to `grom logs owner/repo#gh-12` / `grom jobs kill GROM-gh-12` — "No job found" / "no job for ..." — even though AGENTS.md says CLI accepts keyed/qualified ids wherever a bare id works. Same story in `lib/autofix.mjs` (`getJob`, `killJob`, `getMonitorJob`, `spawnMonitor`, `runMonitor`, `startAutofix` + conflict/checks variants), which all built paths from the raw string.
