@@ -444,7 +444,14 @@ describe('getCachedPlan', () => {
     assert.equal(await getCachedPlan(), first);
     const fresh = await getCachedPlan({ live: true });
     assert.notEqual(fresh, first);
-    assert.deepEqual(fresh, first);
+    // the plan is a live probe of this machine (worktrees, job dirs, PR lookups),
+    // so two calls minutes apart legitimately differ — pin the shape, not the
+    // contents (GROM-113: content equality failed 3/3 on a busy box)
+    assert.deepEqual(Object.keys(fresh).sort(), Object.keys(first).sort());
+    assert.ok(Array.isArray(fresh.jobs) && Array.isArray(fresh.worktrees));
+    // past the TTL the cached object is served as-is while a refresh runs
+    const stale = await getCachedPlan({ ttlMs: 1 });
+    assert.equal(stale, fresh, 'stale call serves the cached plan, not a new one');
     assert.equal(await getCachedPlan({ ttlMs: 0 }), fresh);
   });
 });
