@@ -22,7 +22,7 @@ The join across sources: any bug source (detail / github / gitlab / forgejo / lo
 
 - CLI-first daily use (`grom next`, `grom ship`) plus an optional dashboard served by `grom serve`, loopback by default (127.0.0.1:4747).
 - Config at `~/.config/grom/config.json` (XDG-aware); cache/state at `~/.cache/grom`; local checkouts discovered under `scanRoots`.
-- Depends on host CLIs on the user's path (`gh`, `glab`, `bb`, optional `detail`); AI CLI agents (opencode, claude, codex, aider, gemini, cursor) run the autofix jobs.
+- Depends on host CLIs on the user's path (`gh`, `glab`, `bkt`, optional `detail`); AI CLI agents (opencode, claude, codex, aider, gemini, cursor) run the autofix jobs.
 - Self-hosted: optional bearer/cookie token auth (`serve.token` / `GROM_TOKEN`) with a loopback bypass for local CLI. Never a hosted multi-tenant service.
 - Design notes live in `docs/brainstorms/`; one-time fix write-ups in `FIXES.md`; standing rules in `AGENTS.md`.
 - Pre-release: no backward-compat guarantees yet — breaking changes to config, cache, or APIs are expected; optimize for the cleanest design, not migration shims.
