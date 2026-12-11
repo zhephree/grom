@@ -52,6 +52,7 @@ import { scheduleDockUpdate } from './bottom-dock.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
+import { attachTagAssist } from './tag-suggest.js';
 
 function loadComboHist(key) {
 	try {
@@ -106,7 +107,7 @@ export function openEditGromModal(bug, repo) {
 		`<div class="modal-stack"><div class="issue-title-row"><label class="filter-label" for="editIssueTitle">Title (required)</label><span class="meta" id="editIssueTitleCount">${esc(String((raw.title || bug.title || '').length))} / 240</span><button class="btn btn--slim" id="editIssueGenBtn">${icon('sparkles')} Generate</button></div><input id="editIssueTitle" class="filter-input" value="${esc(raw.title || bug.title || '')}" maxlength="240">` +
 		`<label class="filter-label" for="editIssueBody">Body (markdown, optional)</label><textarea id="editIssueBody" class="config-input pr-action-text" placeholder="What is wrong, expected vs actual">${esc(raw.body || bug.body || bug.summary || '')}</textarea><div class="attach-zone" id="editAttachZone"><div class="attach-drop" id="editAttachDrop"><span class="attach-drop__hint">Drop images here, paste (⌘V), or</span> <button type="button" class="btn btn--slim" id="editAttachPickBtn">Attach images</button><input type="file" id="editAttachFileInput" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden></div><div class="attach-previews" id="editAttachPreviews"></div><div class="attach-error meta" id="editAttachError"></div></div>` +
 		`<div class="edit-existing-attachments" id="editExistingAttachments"></div>` +
-		`<div class="issue-grid"><label class="field-col"><span class="field-label">Labels (comma-separated)</span><span class="combo-wrap"><input id="editIssueLabels" class="filter-input" value="${esc(curLabels)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="editIssueLabelsSuggest"><span class="combo-list is-hidden" id="editIssueLabelsSuggest" role="listbox"></span></span></label><label class="field-col"><span class="field-label">Priority</span><select id="editIssuePriority" class="filter-select"><option value="">auto</option><option value="P1" ${curPriority === 'P1' ? 'selected' : ''}>P1</option><option value="P2" ${curPriority === 'P2' ? 'selected' : ''}>P2</option><option value="P3" ${curPriority === 'P3' ? 'selected' : ''}>P3</option><option value="none" ${curPriority === 'none' ? 'selected' : ''}>none</option></select></label></div>` +
+		`<div class="issue-grid"><div class="field-col"><label class="field-label" for="editIssueLabels">Labels (comma-separated)</label><span class="combo-wrap"><input id="editIssueLabels" class="filter-input" value="${esc(curLabels)}" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="editIssueLabelsSuggest"><span class="combo-list is-hidden" id="editIssueLabelsSuggest" role="listbox"></span></span><span class="tag-suggest is-hidden" id="editIssueTagSuggest"></span><span class="tag-dup is-hidden" id="editIssueTagDup"></span></div><label class="field-col"><span class="field-label">Priority</span><select id="editIssuePriority" class="filter-select"><option value="">auto</option><option value="P1" ${curPriority === 'P1' ? 'selected' : ''}>P1</option><option value="P2" ${curPriority === 'P2' ? 'selected' : ''}>P2</option><option value="P3" ${curPriority === 'P3' ? 'selected' : ''}>P3</option><option value="none" ${curPriority === 'none' ? 'selected' : ''}>none</option></select></label></div>` +
 		`<div class="issue-grid"><label class="field-col"><span class="field-label">Assignee</span><input id="editIssueAssignee" class="filter-input" value="${esc(raw.assignee || '')}" list="editIssueAssigneeList" autocomplete="off"><datalist id="editIssueAssigneeList">${assigneeHist.map((a) => `<option value="${esc(a)}">`).join('')}</datalist></label><label class="field-col"><span class="field-label">Milestone</span><input id="editIssueMilestone" class="filter-input" value="${esc(raw.milestone || '')}" placeholder="v1.1"></label></div>` +
 		`<details class="issue-prompt"><summary class="filter-label">Agent prompt (optional)</summary><textarea id="editIssuePrompt" class="config-input pr-action-text" aria-label="Agent prompt (optional)">${esc(raw.prompt || '')}</textarea></details>` +
 		`<label class="field-col"><span class="field-label">Context files (comma-separated paths, optional)</span><input id="editIssueFiles" class="filter-input" value="${esc(curFiles)}" placeholder="lib/foo.mjs, dashboard/js/queue.js"></label>` +
@@ -402,6 +403,19 @@ export function openEditGromModal(bug, repo) {
 			pickLabel(btn);
 		});
 	}
+	// GROM-GR-108: rank tags against this repo's own bugs (local, no LLM)
+	const tagAssist = attachTagAssist({
+		chipsHost: document.getElementById('editIssueTagSuggest'),
+		dupHost: document.getElementById('editIssueTagDup'),
+		input: labelsEl,
+		draftEls: [titleEl, bodyEl],
+		fallbackLabels: labelHist,
+		items: () => {
+			const r = (S.overview?.repos || []).find((x) => x.repo === repo);
+			if (!r) return [];
+			return [...(r.pendingBugs || []), ...(r.recentlyClosedBugs || [])];
+		},
+	});
 	const genBtn = document.getElementById('editIssueGenBtn');
 	if (genBtn)
 		genBtn.onclick = async () => {
@@ -428,6 +442,9 @@ export function openEditGromModal(bug, repo) {
 						j.error || 'generate failed (' + r.status + ')',
 					);
 				if (bodyEl && j.body) bodyEl.value = j.body;
+				// Generate writes the textarea directly — no input event fires,
+				// so the tag chips would still describe the pre-generate draft
+				tagAssist.refresh();
 				showToast('Generated ✓', 2500);
 				out.classList.remove('is-visible');
 				out.innerHTML = '';

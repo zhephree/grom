@@ -221,7 +221,10 @@ export function normBugId(id) {
 // gh-style {name,color} objects (github, forgejo); normalize both, drop
 // blanks, dedupe case-insensitively, escape. `limit` truncates with a
 // "+N more" pill — 0/omitted shows everything.
-export function labelKeys(labels) {
+// Labels → [{key, display}], deduped case-insensitively, blanks dropped.
+// `display` keeps the original casing so suggestions can echo what the repo
+// actually uses; `key` is the lowercase match key.
+export function labelsOf(labels) {
 	if (!Array.isArray(labels)) return [];
 	const seen = new Set();
 	const out = [];
@@ -231,9 +234,12 @@ export function labelKeys(labels) {
 		const key = name.toLowerCase();
 		if (seen.has(key)) continue;
 		seen.add(key);
-		out.push(key);
+		out.push({ key, display: name });
 	}
 	return out;
+}
+export function labelKeys(labels) {
+	return labelsOf(labels).map((l) => l.key);
 }
 // GROM-28: deterministic per-name hue (0-359) for label pills. Hash the
 // lowercased name so `Bug` and `bug` (deduped case-insensitively) share a
@@ -245,17 +251,7 @@ export function labelHue(name) {
 	return h % 360;
 }
 export function labelsHtml(labels, limit = 0) {
-	if (!Array.isArray(labels) || !labels.length) return '';
-	const names = [];
-	const seen = new Set();
-	for (const l of labels) {
-		const name = String(typeof l === 'string' ? l : l?.name || '').trim();
-		if (!name) continue;
-		const key = name.toLowerCase();
-		if (seen.has(key)) continue;
-		seen.add(key);
-		names.push(name);
-	}
+	const names = labelsOf(labels).map((l) => l.display);
 	if (!names.length) return '';
 	const shown = limit > 0 ? names.slice(0, limit) : names;
 	const rest = names.length - shown.length;

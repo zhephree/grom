@@ -73,12 +73,14 @@ const INDEX_HTML = fs.readFileSync(
 );
 
 function loadLabelKeys() {
-	const start = UTILS_JS.indexOf('function labelKeys(');
+	// labelKeys delegates to labelsOf, so both come along
+	const start = UTILS_JS.indexOf('export function labelsOf(');
+	const keysStart = UTILS_JS.indexOf('export function labelKeys(');
 	const anchor = '\n}\n';
-	const end = UTILS_JS.indexOf(anchor, start) + anchor.length - 1;
+	const end = UTILS_JS.indexOf(anchor, keysStart) + anchor.length - 1;
 	assert.ok(
-		start !== -1 && end > start,
-		'labelKeys must be extractable from dashboard/js/utils.js',
+		start !== -1 && keysStart > start && end > keysStart,
+		'labelsOf + labelKeys must be extractable from dashboard/js/utils.js',
 	);
 	const src = UTILS_JS.slice(start, end).replace(/^export /gm, '');
 	return new Function(`${src}; return { labelKeys };`)();

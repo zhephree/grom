@@ -34,7 +34,12 @@ const BUG_CSS = fs.readFileSync(
 );
 
 function loadLabelsHtml() {
-	const anchorFns = ['export function labelsHtml', 'export function labelHue'];
+	// labelsOf is the {key, display} normalizer labelsHtml builds on
+	const anchorFns = [
+		'export function labelsHtml',
+		'export function labelHue',
+		'export function labelsOf',
+	];
 	let src = '';
 	for (const startMark of anchorFns) {
 		const start = UTILS_JS.indexOf(startMark);

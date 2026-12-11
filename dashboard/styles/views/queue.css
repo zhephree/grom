@@ -618,6 +618,46 @@
 	background: var(--surface-hover-background);
 }
 
+/* GROM-GR-108: deterministic tag suggestions + near-duplicate hint */
+.tag-suggest {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
+}
+.tag-suggest.is-hidden {
+	display: none;
+}
+.tag-suggest__label {
+	font-size: 11px;
+	color: var(--text-faint);
+}
+.tag-suggest__chip {
+	padding: 2px 8px;
+	border-radius: 6px;
+	border: 1px solid var(--border-default);
+	background: var(--surface-muted-background);
+	color: var(--text-secondary);
+	font: inherit;
+	font-size: 11px;
+	cursor: pointer;
+}
+.tag-suggest__chip:hover {
+	background: var(--surface-hover-background);
+	border-color: var(--blue-400);
+	color: var(--text-primary);
+}
+.tag-dup {
+	display: block;
+	margin-top: 6px;
+	font-size: 11px;
+	color: var(--text-muted);
+}
+.tag-dup.is-hidden {
+	display: none;
+}
+
 /* attach zone */
 .attach-zone {
 	display: flex;
