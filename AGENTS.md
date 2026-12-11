@@ -152,6 +152,7 @@ node --test test/state.test.mjs   # single suite
 - Don't commit/push/PR unless asked. Delegate prose (commit messages, PR bodies) to the `@git` subagent — it already loads `WRITING_STYLE.md` + `example_pr.txt`; review before publishing.
 - Keep commit messages lowercase, casual per `WRITING_STYLE.md` (e.g. `fix: dont wipe defaults when saving from scanning tabs`).
 - PR body structure per `example_pr.txt`: headline summary with test stats, grouped changes, testing/docs, cross-linked issue numbers.
+- **Stacked PRs**: a PR whose base is another feature branch merges *into that branch*, never `main` — and squash-merging a parent breaks every child's ancestry (the parent's content lands on `main` under a new SHA while the child still carries the original commits, so the child's PR re-presents the parent's diff and conflicts). Either give the parent of a stack a **merge commit** (or rebase-and-merge) and reserve squash for the tip, or retarget each child to `main` (`gh pr edit <n> --base main`) before merging the parent; deleting the base branch on merge also makes GitHub retarget children automatically. Squash plus keeping the branch is the one combination that guarantees manual `git rebase --onto` surgery on every child — it cost a recovery PR twice on GR-108/grom-113 (#456→#458, #459→#460).
 - Design notes go in `docs/brainstorms/` — read `code-health` and `state race` notes before touching `lib/state.mjs` or `lib/scan/`.
 
 ## Keeping this file updated
