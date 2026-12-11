@@ -24,7 +24,7 @@ What changed in `lib/server.mjs`:
 
 Found while testing: the first cut returned the memory copy even for `?fresh=1` (the fresh check came after the cache hit), so the test caught it before the browser ever did.
 
-Deferred from the issue: pulling closed history into a separate `GET /api/issues/history?repo=` endpoint, and parallelising the per-repo provider chain inside `buildOverview`. The first is what should land before raising `recentlyClosedBugs` past 5 for the tag-suggestion corpus; the second is a latency win that's now less pressing, since a stalled rebuild no longer costs the caller anything.
+Deferred at the time: pulling closed history out of the overview, and parallelising the per-repo provider chain inside `buildOverview`. The first landed as a follow-up on top of this branch — `GET /api/issues/history?repo=&limit=` returns slim records (id/labels/title/createdAt/status, no body) from the local grom store, 200 default / 500 max, `BAD_REPO` on anything that isn't two safe path segments (the store builds a directory from the repo name). The tag chips fetch it once per repo, cache it 60s and dedupe against the queue by id, which takes the corpus from 5 closed issues to ~110 on this repo — enough that "button padding is broken" finally ranks `ui` above `enhancement`. Because history arrives outside `/api/overview`, `recentlyClosedBugs` can stay at 5 and the extra examples cost the poll nothing. The parallel chain is still open.
 
 ## 2026-12-11 — issue tags: local deterministic suggestions instead of a history list (GROM-GR-108)
 

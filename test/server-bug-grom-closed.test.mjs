@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { writeConfig } from './helpers/repo.mjs';
 
 // GROM-21: a closed grom issue is in no overview (open-only) and no tracker,
 // so GET /api/bugs/:id 404'd it. The handler now probes the per-repo grom
@@ -47,34 +48,8 @@ describe('server closed grom issue lookup', () => {
 		origData = process.env.XDG_DATA_HOME;
 		origToken = process.env.GROM_TOKEN;
 		tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-bug-grom-test-'));
-		const cfgDir = path.join(tmpDir, 'config');
-		fs.mkdirSync(path.join(cfgDir, 'grom'), { recursive: true });
-		fs.writeFileSync(
-			path.join(cfgDir, 'grom/config.json'),
-			JSON.stringify(
-				{
-					scanRoots: [],
-					hosts: {},
-					serve: { host: '127.0.0.1', port: 0 },
-					auth: { mode: 'off' },
-					notify: 'auto',
-					repos: {},
-					defaults: {
-						bugs: 'github',
-						scm: 'github',
-						agent: 'opencode',
-						autoDiscover: false,
-						maxAutoDiscovered: 50,
-					},
-				},
-				null,
-				2,
-			),
-		);
-		process.env.XDG_CONFIG_HOME = cfgDir;
-		process.env.XDG_CACHE_HOME = path.join(tmpDir, 'cache');
+		writeConfig(tmpDir, { repos: {} });
 		process.env.XDG_DATA_HOME = path.join(tmpDir, 'data');
-		delete process.env.GROM_TOKEN;
 
 		// a closed grom issue: invisible to listBugs (open-only)
 		const dir = path.join(tmpDir, 'data', 'grom', 'issues', 'o__grom');
@@ -128,5 +103,15 @@ describe('server closed grom issue lookup', () => {
 	it('unknown grom id still 404', async () => {
 		const r = await get('/api/bugs/grom-999?repo=o%2Fgrom');
 		assert.equal(r.status, 404);
+	});
+
+	// grom-113: the tag ranker's corpus — slim, capped, and never a path escape
+	it('issue history serves slim records and rejects a malformed repo', async () => {
+		const r = await get('/api/issues/history?repo=o%2Fgrom');
+		assert.equal(r.status, 200);
+		assert.deepEqual(Object.keys(r.json.issues[0]).sort(), ['createdAt', 'id', 'labels', 'status', 'title'], 'no body in history');
+		assert.equal(r.json.issues[0].id, 'grom-1');
+		assert.equal((await get('/api/issues/history?repo=..%2F..')).status, 400);
+		assert.equal((await get('/api/issues/history?repo=o%2Fgrom&limit=1')).json.issues.length, 1);
 	});
 });

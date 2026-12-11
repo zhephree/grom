@@ -29,6 +29,8 @@ import {
 	updateBugStatus,
 	stageAttachment,
 	removeStagedAttachment,
+	fetchIssueHistory,
+	invalidateIssueHistory,
 } from './api.js';
 import {
 	attachIssueAutocomplete,
@@ -415,6 +417,7 @@ export function openEditGromModal(bug, repo) {
 			if (!r) return [];
 			return [...(r.pendingBugs || []), ...(r.recentlyClosedBugs || [])];
 		},
+		loadHistory: () => fetchIssueHistory(repo),
 	});
 	const genBtn = document.getElementById('editIssueGenBtn');
 	if (genBtn)
@@ -623,6 +626,8 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 				try {
 					pruneBugFromOverview(bugId);
 					markBugClosed(bugId);
+					// a close changes the tag corpus
+					invalidateIssueHistory(repo);
 					updateChrome();
 				} catch {}
 				trackBackgroundTask(j.taskId, 'bug-close', 'Closing ' + bugId);
@@ -636,6 +641,8 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 			try {
 				pruneBugFromOverview(bugId);
 				markBugClosed(bugId);
+				// a close changes the tag corpus
+				invalidateIssueHistory(repo);
 				updateChrome();
 			} catch {}
 			if (window._bugCommentsCache)

@@ -33,6 +33,32 @@ export async function fetchOverview(
 		clearTimeout(t);
 	}
 }
+// grom-113: slim issue history for the tag ranker (labels + title only, no
+// bodies). Cached per repo for 60s — the same pattern as _branchesCache — so
+// opening the modal twice in a row doesn't re-walk the issue store.
+window._issueHistoryCache = window._issueHistoryCache || {};
+export async function fetchIssueHistory(repo, { force = false } = {}) {
+	if (!repo) return [];
+	const hit = window._issueHistoryCache[repo];
+	if (!force && hit && Date.now() - hit.at < 60000) return hit.issues;
+	try {
+		const r = await fetch(
+			`/api/issues/history?repo=${encodeURIComponent(repo)}&limit=200`,
+		);
+		const j = await r.json().catch(() => ({}));
+		const issues = Array.isArray(j.issues) ? j.issues : [];
+		window._issueHistoryCache[repo] = { at: Date.now(), issues };
+		return issues;
+	} catch {
+		return hit?.issues || [];
+	}
+}
+export function invalidateIssueHistory(repo) {
+	try {
+		if (repo) delete window._issueHistoryCache[repo];
+		else window._issueHistoryCache = {};
+	} catch {}
+}
 export async function fetchPrComments(repo, prNum, { force = false } = {}) {
 	window._prCommentsCache = window._prCommentsCache || {};
 	const key = `${repo}:${prNum}`;

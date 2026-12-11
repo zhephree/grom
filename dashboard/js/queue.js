@@ -38,7 +38,13 @@ import { topBug, setGlobalRepo } from './repo-focus.js';
 import { attachDragSelect } from './drag-select.js';
 import { attachTagAssist } from './tag-suggest.js';
 
-import { createIssue, stageAttachment, removeStagedAttachment } from './api.js';
+import {
+	createIssue,
+	stageAttachment,
+	removeStagedAttachment,
+	fetchIssueHistory,
+	invalidateIssueHistory,
+} from './api.js';
 import {
 	attachIssueAutocomplete,
 	detachIssueAutocomplete,
@@ -423,6 +429,7 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		draftEls: [titleEl, bodyEl],
 		items: () => corpusFor(getRepo() || repo || ''),
 		fallbackLabels: labelHist,
+		loadHistory: () => fetchIssueHistory(getRepo() || repo || ''),
 	});
 	const attachZone = document.getElementById('attachZone');
 	const attachDrop = document.getElementById('attachDrop');
@@ -744,6 +751,8 @@ export function openCreateIssueModal(repo, trackerLabel) {
 		try {
 			const j = await createIssue(effRepo, data);
 			detachIssueAutocomplete(document.getElementById('createIssueBody'));
+			// the new issue is now part of the tag corpus
+			invalidateIssueHistory(effRepo);
 			window._gromStaged = [];
 			saveComboHist('grom:issueLabels', [...labelHist, ...labels]);
 			if (data.assignee)
