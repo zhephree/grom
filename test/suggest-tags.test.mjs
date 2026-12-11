@@ -25,13 +25,11 @@ const corpus = [
 	item('grom-5', ['docs'], 'README typo in install section', 'Documentation typo in the readme.', 5),
 ];
 
-test('tokenize splits identifiers and folds plurals', () => {
+test('suggestions follow the draft wording, deterministically', () => {
+	// tokenizer contract: identifier/path split, plural fold, stopwords dropped
 	assert.deepEqual(tokenize('createIssueLabels'), ['create', 'issue', 'label']);
 	assert.deepEqual(tokenize('Queue crashes on null'), ['queue', 'crash', 'null']);
 	assert.deepEqual(tokenize('the a of it x'), []);
-});
-
-test('suggestions follow the draft wording, deterministically', () => {
 	for (const [draft, want] of [
 		['button style overlap in the modal', 'ui'],
 		['queue crashes when labels are null', 'bug'],
@@ -57,7 +55,6 @@ test('ties break on name, list caps, machine labels stay out', () => {
 	assert.equal(capped.length, 2);
 	assert.equal(new Set(capped.map((s) => s.tag)).size, 2);
 });
-
 test('cold start and no-match fallbacks', () => {
 	assert.equal(suggestTags('the app crashes and is broken', [], { now: NOW })[0].tag, 'bug');
 	assert.equal(suggestTags('the app crashes and is broken', [], { now: NOW })[0].source, 'hint');
