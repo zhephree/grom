@@ -50,7 +50,7 @@ describe('scm plugin architecture', () => {
 		const r = await gh.getDefaultBranch({ execFn: async () => ({ stdout: '"main"\n' }) });
 		assert.equal(r.name, 'main');
 		const bb = getScmProvider('bitbucket', { repo: 'o/r' });
-		const r2 = await bb.getDefaultBranch({ fetchFn: async () => ({ ok: true, json: async () => ({ mainbranch: { name: 'master' } }) }) });
+		const r2 = await bb.getDefaultBranch({ execFn: async () => ({ stdout: JSON.stringify({ mainbranch: { name: 'master' } }) }) });
 		assert.equal(r2.name, 'master');
 	});
 
@@ -62,33 +62,30 @@ describe('scm plugin architecture', () => {
 	});
 });
 
-describe('bitbucket bbPrList state forwarding', () => {
+describe('bitbucket bktPrList state forwarding', () => {
 	let binDir;
 	let origPath;
 	let origCache;
 	let tmpCache;
 
 	before(() => {
-		binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-bb-'));
-		// fake bb: records args, returns one open + one merged + one declined
-		// PR; rejects --all when FAKE_BB_REJECT_ALL is set (old bb builds).
+		binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-bkt-'));
+		// fake bkt: records args and answers the requested --state, the way bkt
+		// does (one state per call, payload wrapped in pull_requests).
 		const script = `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-fs.writeFileSync(process.env.FAKE_BB_ARGS_FILE, JSON.stringify(args));
-if (args.includes('--all') && process.env.FAKE_BB_REJECT_ALL) {
-  process.stderr.write('unknown flag: --all\\n');
-  process.exit(1);
-}
-const prs = [
-  { id: 1, title: 'open fix', source: { branch: { name: 'fix/open' } }, state: 'OPEN', links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/1' } }, description: '' },
-  { id: 2, title: 'merged fix', source: { branch: { name: 'fix/merged' } }, state: 'MERGED', links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/2' } }, description: '' },
-  { id: 3, title: 'declined fix', source: { branch: { name: 'fix/declined' } }, state: 'DECLINED', links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/3' } }, description: '' },
-];
-process.stdout.write(JSON.stringify(prs));
+fs.appendFileSync(process.env.FAKE_BKT_ARGS_FILE, JSON.stringify(args) + '\\n');
+const state = args[args.indexOf('--state') + 1] || 'OPEN';
+const byState = {
+  OPEN: [{ id: 1, title: 'open fix', source: { branch: { name: 'fix/open' } }, state: 'OPEN', links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/1' } }, description: '' }],
+  MERGED: [{ id: 2, title: 'merged fix', source: { branch: { name: 'fix/merged' } }, state: 'MERGED', links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/2' } }, description: '' }],
+  DECLINED: [{ id: 3, title: 'declined fix', source: { branch: { name: 'fix/declined' } }, state: 'DECLINED', links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/3' } }, description: '' }],
+};
+process.stdout.write(JSON.stringify({ workspace: 'o', repo: 'r', pull_requests: byState[state] || [] }));
 `;
-		process.env.FAKE_BB_ARGS_FILE = path.join(binDir, 'args.json');
-		fs.writeFileSync(path.join(binDir, 'bb'), script, { mode: 0o755 });
+		process.env.FAKE_BKT_ARGS_FILE = path.join(binDir, 'args.jsonl');
+		fs.writeFileSync(path.join(binDir, 'bkt'), script, { mode: 0o755 });
 		origPath = process.env.PATH;
 		process.env.PATH = `${binDir}${path.delimiter}${origPath}`;
 		origCache = process.env.XDG_CACHE_HOME;
@@ -98,37 +95,38 @@ process.stdout.write(JSON.stringify(prs));
 
 	after(() => {
 		process.env.PATH = origPath;
-		delete process.env.FAKE_BB_ARGS_FILE;
-		delete process.env.FAKE_BB_REJECT_ALL;
+		delete process.env.FAKE_BKT_ARGS_FILE;
 		if (origCache === undefined) delete process.env.XDG_CACHE_HOME;
 		else process.env.XDG_CACHE_HOME = origCache;
 		try { fs.rmSync(binDir, { recursive: true, force: true }); } catch {}
 		try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
 	});
 
-	function readArgs() {
-		return JSON.parse(fs.readFileSync(process.env.FAKE_BB_ARGS_FILE, 'utf8'));
+	function readCalls() {
+		return fs.readFileSync(process.env.FAKE_BKT_ARGS_FILE, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 	}
 
-	it('asks for every state by default, open only when openOnly', async () => {
-		const { bbPrList } = await import('../lib/scm/bitbucket.mjs');
-		const all = await bbPrList('o/r', {});
-		assert.ok(readArgs().includes('--all'), `expected --all, got: ${readArgs().join(' ')}`);
-		const states = all.map((p) => p.state);
-		assert.ok(states.includes('MERGED'), `expected MERGED, got: ${states.join(',')}`);
-		assert.ok(states.includes('CLOSED'), `expected DECLINED normalized to CLOSED, got: ${states.join(',')}`);
-		await bbPrList('o/r', { openOnly: true });
-		assert.ok(!readArgs().includes('--all'), `expected no --all for openOnly, got: ${readArgs().join(' ')}`);
+	it('maps grom operations onto bkt flags', async () => {
+		const bb = getScmProvider('bitbucket', { repo: 'o/r' });
+		const cmd = async (p) => (await p).cmd;
+		assert.match(await cmd(bb.mergePR('o/r', 7, 'merge', { dryRun: true, deleteBranch: true })), /--strategy merge_commit --close-source=true/);
+		assert.match(await cmd(bb.mergePR('o/r', 7, 'rebase', { dryRun: true })), /--strategy rebase_fast_forward --close-source=false/);
+		assert.match(await cmd(bb.createPR('o/r', { head: 'f', base: 'main', title: 't', body: 'b', draft: true }, { dryRun: true })), /pr create .*--source f --target main --title t --description b --draft/);
+		assert.match(await cmd(bb.reviewPR('o/r', 7, { event: 'APPROVE', dryRun: true })), /pr approve 7/);
+		assert.match(await cmd(bb.reviewPR('o/r', 7, { event: 'REQUEST_CHANGES', body: 'no', dryRun: true })), /pr comment 7 .*--text "\[CHANGES REQUESTED\] no"/);
+		assert.match(await cmd(bb.deleteBranch('o/r', 'feat/x', { dryRun: true })), /api \/repositories\/o\/r\/refs\/branches\/feat%2Fx -X DELETE/);
 	});
 
-	it('falls back to the open list when bb rejects --all', async () => {
-		process.env.FAKE_BB_REJECT_ALL = '1';
-		try {
-			const { bbPrList } = await import('../lib/scm/bitbucket.mjs');
-			const prs = await bbPrList('o/r', { openOnly: false });
-			assert.ok(Array.isArray(prs) && prs.length === 3, `expected fallback list, got: ${JSON.stringify(prs).slice(0, 120)}`);
-		} finally {
-			delete process.env.FAKE_BB_REJECT_ALL;
-		}
+	it('asks one --state per call, forwards workspace/repo, and skips DECLINED for openOnly', async () => {
+		const { bktPrList } = await import('../lib/scm/bitbucket.mjs');
+		const all = await bktPrList('o/r', {});
+		const calls = readCalls();
+		assert.deepEqual(calls.map((c) => c[c.indexOf('--state') + 1]).sort(), ['DECLINED', 'MERGED', 'OPEN']);
+		assert.ok(calls.every((c) => c.includes('--workspace') && c.includes('o') && c.includes('--repo') && c.includes('r')));
+		const states = all.map((p) => p.state);
+		assert.deepEqual(states.sort(), ['CLOSED', 'MERGED', 'OPEN']);
+		fs.writeFileSync(process.env.FAKE_BKT_ARGS_FILE, '');
+		await bktPrList('o/r', { openOnly: true });
+		assert.equal(readCalls().length, 1);
 	});
 });

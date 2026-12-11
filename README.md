@@ -20,7 +20,7 @@ pick your bug source (`detail`, `github`, `gitlab`, or `forgejo` issues) and you
 | `github` | `github` | `gh issue list` (mapped to bugs, priority via labels) | `gh pr` | `gh-123` in branch/pr body |
 | `gitlab` | `gitlab` | `glab issue list` (mapped to bugs, priority via labels) | `glab mr` | `gl-123` in branch/pr body |
 | `github` | `gitlab` | `glab issue list` (mapped to bugs, priority via labels) | `glab mr` | same, host inferred from remote |
-| `github` | `bitbucket` | `gh`/`bb` issues | `bb pr` | same |
+| `github` | `bitbucket` | `gh` issues | `bkt pr` | same |
 | `forgejo` | `forgejo` | forgejo `/api/v1/repos/:owner/:repo/issues` (via `FORGEJO_TOKEN`) | forgejo `POST /pulls/:n/merge` | `forgejo-123` |
 
 per-repo overrides in `~/.config/grom/config.json` (see `config.example.json`) let you mix — e.g. `defaults.bugs=github` globally, one `repos["myco/jira-repo"].bugs=detail` for the detail repo.
@@ -86,7 +86,7 @@ npm link
 # or: npm install -g grom  (once published)
 ```
 
-needs node >=20, plus `gh` on your path. `detail` only if you use `defaults.bugs = detail` or per-repo `bugs: detail`. `glab` for gitlab repos, `bb` for bitbucket. quick start:
+needs node >=20, plus `gh` on your path. `detail` only if you use `defaults.bugs = detail` or per-repo `bugs: detail`. `glab` for gitlab repos, [`bkt`](https://github.com/avivsinai/bitbucket-cli) for bitbucket (`brew install bitbucket-cli`). quick start:
 
 ```sh
 grom init              # writes ~/.config/grom/config.json from config.example.json

@@ -52,7 +52,7 @@ describe('scm pr close/reopen/review dry-run commands', () => {
     assert.ok(gh.cmd.includes('gh pr comment 7') && gh.cmd.includes('gh pr close 7'), gh.cmd);
     const gl = await getScmProvider('gitlab').closePR('o/r', 7, { comment: 'nope', dryRun: true });
     assert.ok(gl.cmd.includes('glab mr close 7') && gl.cmd.includes('glab mr note 7'), gl.cmd);
-    assert.ok((await getScmProvider('bitbucket').closePR('o/r', 7, { dryRun: true })).cmd.includes('bb pr decline 7'));
+    assert.ok((await getScmProvider('bitbucket').closePR('o/r', 7, { dryRun: true })).cmd.includes('pr decline 7'));
     const fj = await getScmProvider('forgejo').closePR('o/r', 7, { comment: 'nope', dryRun: true });
     assert.ok(fj.cmd.includes('/pulls/7/close') && fj.cmd.includes('PATCH'), fj.cmd);
   });
@@ -70,7 +70,7 @@ describe('scm pr close/reopen/review dry-run commands', () => {
   it('reopen dry-run per provider', async () => {
     assert.ok((await getScmProvider('github').reopenPR('o/r', 3, { dryRun: true })).cmd.includes('gh pr reopen 3'));
     assert.ok((await getScmProvider('gitlab').reopenPR('o/r', 3, { dryRun: true })).cmd.includes('glab mr reopen 3'));
-    assert.ok((await getScmProvider('bitbucket').reopenPR('o/r', 3, { dryRun: true })).cmd.includes('bb pr reopen 3'));
+    assert.ok((await getScmProvider('bitbucket').reopenPR('o/r', 3, { dryRun: true })).cmd.includes('pr reopen 3'));
     assert.ok((await getScmProvider('forgejo').reopenPR('o/r', 3, { dryRun: true })).cmd.includes('/pulls/3/reopen'));
   });
 

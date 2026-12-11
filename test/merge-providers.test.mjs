@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { glabMrMerge, glabMrCancelAuto, normalizeGlabMr } from '../lib/scm/gitlab.mjs';
 import { forgejoPrMerge, forgejoPrCancelAuto } from '../lib/scm/forgejo.mjs';
-import { bbPrMerge, bbPrCancelAuto } from '../lib/scm/bitbucket.mjs';
+import { bktPrMerge, bktPrCancelAuto } from '../lib/scm/bitbucket.mjs';
 
 // grom-52: merge + auto-merge go through the provider seam on all four
 // forges. Same dryRun-cmd style as test/merge-auto.test.mjs does for gh.
@@ -33,14 +33,14 @@ describe('provider merge auto flags (dryRun cmd building)', () => {
 		assert.match(cancel.cmd, /\/pulls\/7\/merge/);
 	});
 
-	it('bitbucket rejects auto, immediate stays a plain bb command', async () => {
+	it('bitbucket rejects auto, immediate is a bkt merge that keeps the branch', async () => {
 		await assert.rejects(
-			bbPrMerge('o/r', 7, 'squash', { auto: true }),
+			bktPrMerge('o/r', 7, 'squash', { auto: true }),
 			(e) => e.code === 'AUTO_MERGE_UNSUPPORTED',
 		);
-		await assert.rejects(bbPrCancelAuto('o/r', 7, {}), (e) => e.code === 'AUTO_MERGE_UNSUPPORTED');
-		const now = await bbPrMerge('o/r', 7, 'squash', { dryRun: true });
-		assert.match(now.cmd, /^bb pr merge 7/);
+		await assert.rejects(bktPrCancelAuto('o/r', 7, {}), (e) => e.code === 'AUTO_MERGE_UNSUPPORTED');
+		const now = await bktPrMerge('o/r', 7, 'squash', { dryRun: true });
+		assert.match(now.cmd, /pr merge 7 --strategy squash --close-source=false/);
 		assert.doesNotMatch(now.cmd, /auto/i);
 	});
 });
@@ -176,7 +176,7 @@ describe('merge + cancel across providers (stubbed)', () => {
 		providers.forgejo.forgejoProvider.getPR = async () => greenView();
 		providers.forgejo.forgejoProvider.mergePR = async () => ({ merged: true, data: {} });
 		providers.forgejo.forgejoProvider.disableAutoMerge = async () => ({ cancelled: true });
-		// bitbucket has no bb CLI here: stub the immediate path but keep the
+		// bitbucket has no bkt CLI here: stub the immediate path but keep the
 		// real AUTO_MERGE_UNSUPPORTED guard semantics (unit-tested for real above)
 		providers.bitbucket.bitbucketProvider.getPR = async () => greenView();
 		providers.bitbucket.bitbucketProvider.mergePR = async (a, b, c, d) => {

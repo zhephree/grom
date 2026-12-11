@@ -32,12 +32,12 @@ describe('scm createPR parity', () => {
     assert.equal(err.code, 'PROVIDER_MISSING');
   });
 
-  it('bitbucket draft warns, missing bb maps missing', async () => {
+  it('bitbucket draft is a real draft, missing bkt maps missing', async () => {
     const p = getScmProvider('bitbucket');
     const r = await p.createPR('o/r', { head: 'feat', base: 'main', title: 't', draft: true }, { execFn: async () => ({ stdout: JSON.stringify({ id: 3, links: { html: { href: 'https://bitbucket.org/o/r/pull-requests/3' } } }) }) });
-    assert.equal(r.isDraft, false);
-    assert.match(r.warning || '', /draft not supported/);
-    const err = await p.createPR('o/r', { head: 'a', base: 'main', title: 't' }, { execFn: async () => { const e = new Error('spawn bb ENOENT'); e.code = 'ENOENT'; throw e; } }).catch((e) => e);
+    assert.equal(r.isDraft, true);
+    assert.equal(r.number, 3);
+    const err = await p.createPR('o/r', { head: 'a', base: 'main', title: 't' }, { execFn: async () => { const e = new Error('spawn bkt ENOENT'); e.code = 'ENOENT'; throw e; } }).catch((e) => e);
     assert.equal(err.code, 'PROVIDER_MISSING');
   });
 
