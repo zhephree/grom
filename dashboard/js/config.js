@@ -71,6 +71,7 @@ function deployEnvUiFor(repo, v, dflts) {
 		post: '',
 		cmd: '',
 		statusProbe: '',
+		statusProbeGit: false,
 		...globalDeploy,
 		...(v.deploy || {}),
 	};
@@ -120,7 +121,26 @@ function deployEnvReadFields(pane) {
 		post: g('deploy.post').trim(),
 		cmd: g('deploy.cmd').trim(),
 		statusProbe: g('deploy.statusProbe').trim(),
+		statusProbeGit: !!pane.querySelector('[data-f="deploy.statusProbeGit"]')
+			?.checked,
 	};
+}
+
+// a git probe and a hand-written command are mutually exclusive in the UI:
+// the checkout HEAD wins in lib/deploy.mjs, so hide the field it overrides.
+function deployProbeMode(pane) {
+	const on = !!pane.querySelector('[data-f="deploy.statusProbeGit"]')
+		?.checked;
+	const input = pane.querySelector('[data-f="deploy.statusProbe"]');
+	if (input) input.disabled = on;
+	pane.querySelector('[data-deploy-probe-git]')?.classList.toggle(
+		'is-hidden',
+		!on,
+	);
+	pane.querySelector('[data-deploy-probe-cmd]')?.classList.toggle(
+		'is-hidden',
+		on,
+	);
 }
 
 function deployEnvWriteFields(pane, vals) {
@@ -134,6 +154,9 @@ function deployEnvWriteFields(pane, vals) {
 	set('deploy.post', vals.post || '');
 	set('deploy.cmd', vals.cmd || '');
 	set('deploy.statusProbe', vals.statusProbe || '');
+	const gitBox = pane.querySelector('[data-f="deploy.statusProbeGit"]');
+	if (gitBox) gitBox.checked = !!vals.statusProbeGit;
+	deployProbeMode(pane);
 	pane.querySelector('[data-f="deploy.type"]')?.dispatchEvent(
 		new Event('change'),
 	);
@@ -3231,6 +3254,7 @@ export function wireConfigSection() {
 		pane.querySelector('[data-deploy-fields]')?.addEventListener(
 			'input',
 			() => {
+				deployProbeMode(pane);
 				uiFor().dirty.add(uiFor().sel);
 				markConfigDirty();
 			},
@@ -3368,6 +3392,7 @@ export function wireConfigSection() {
 					post: '',
 					cmd: '',
 					statusProbe: '',
+					statusProbeGit: false,
 				};
 			} else {
 				const old = ui.sel;
@@ -4055,6 +4080,7 @@ export async function saveConfigGlobal(opts = {}) {
 				if (o.type) p.type = o.type;
 				for (const k of ['host', 'dir', 'post', 'cmd', 'statusProbe'])
 					if (o[k]) p[k] = o[k];
+				if (o.statusProbeGit) p.statusProbeGit = true;
 				return p;
 			};
 			const defPruned = pruneDeploy(dui.vals.default || {});

@@ -789,6 +789,21 @@ which is near-black in dark mode. Keep this white button's hover black-on-light.
 	justify-content: flex-end;
 	margin-top: 12px;
 }
+.deploy-cmd-list:empty {
+	display: none;
+}
+.deploy-cmd-list .repo__cmd-box + .repo__cmd-box {
+	margin-top: 6px;
+}
+.deploy-cmd-env {
+	color: var(--text-secondary);
+}
+.deploy-live-now {
+	color: var(--text-muted);
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 11px;
+	margin-left: 4px;
+}
 .repo__status-row {
 	align-items: center;
 	display: flex;

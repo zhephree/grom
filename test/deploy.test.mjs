@@ -1,6 +1,27 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { runDeploy } from '../lib/deploy.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { runDeploy, probeDeployedSha } from '../lib/deploy.mjs';
+
+async function withTempHome(prefix, fn) {
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const prev = { c: process.env.XDG_CONFIG_HOME, h: process.env.XDG_CACHE_HOME };
+  process.env.XDG_CONFIG_HOME = path.join(tmpBase, 'config');
+  process.env.XDG_CACHE_HOME = path.join(tmpBase, 'cache');
+  const logs = [console.log, console.error];
+  console.log = console.error = () => {};
+  try {
+    await fn();
+  } finally {
+    [console.log, console.error] = logs;
+    if (prev.c === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prev.c;
+    if (prev.h === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prev.h;
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  }
+}
 
 describe('runDeploy script timeout', () => {
   it('resolves fast scripts normally', async () => {
@@ -26,17 +47,7 @@ describe('runDeploy script timeout', () => {
 
 describe('cmdDeploy lastRun', () => {
   it('records ok:true after a successful script deploy', async () => {
-    const os = await import('node:os');
-    const path = await import('node:path');
-    const fs = await import('node:fs');
-    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-deploy-'));
-    const prevConfig = process.env.XDG_CONFIG_HOME;
-    const prevCache = process.env.XDG_CACHE_HOME;
-    process.env.XDG_CONFIG_HOME = path.join(tmpBase, 'config');
-    process.env.XDG_CACHE_HOME = path.join(tmpBase, 'cache');
-    const origLog = console.log;
-    console.log = () => {};
-    try {
+    await withTempHome('grom-deploy-', async () => {
       const { ensureDefaultConfig, loadConfig, saveConfig } = await import('../lib/config.mjs');
       ensureDefaultConfig();
       const cfg = loadConfig();
@@ -48,28 +59,11 @@ describe('cmdDeploy lastRun', () => {
       const state = loadState();
       assert.equal(state.lastRun['a/b'].ok, true);
       assert.equal(state.lastRun['a/b'].deployType, 'script');
-    } finally {
-      console.log = origLog;
-      if (prevConfig === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevConfig;
-      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prevCache;
-      fs.rmSync(tmpBase, { recursive: true, force: true });
-    }
+    });
   });
 
   it('deploys all envs by default and records per-env results', async () => {
-    const os = await import('node:os');
-    const path = await import('node:path');
-    const fs = await import('node:fs');
-    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-deploy-env-'));
-    const prevConfig = process.env.XDG_CONFIG_HOME;
-    const prevCache = process.env.XDG_CACHE_HOME;
-    process.env.XDG_CONFIG_HOME = path.join(tmpBase, 'config');
-    process.env.XDG_CACHE_HOME = path.join(tmpBase, 'cache');
-    const origLog = console.log;
-    const origErr = console.error;
-    console.log = () => {};
-    console.error = () => {};
-    try {
+    await withTempHome('grom-deploy-env-', async () => {
       const { ensureDefaultConfig, loadConfig, saveConfig } = await import('../lib/config.mjs');
       ensureDefaultConfig();
       const cfg = loadConfig();
@@ -86,13 +80,7 @@ describe('cmdDeploy lastRun', () => {
       assert.equal(state.lastRun['a/b'].ok, true);
       assert.equal(state.lastRun['a/b'].byEnv.staging.ok, true);
       assert.equal(state.lastRun['a/b'].byEnv.production.ok, true);
-    } finally {
-      console.log = origLog;
-      console.error = origErr;
-      if (prevConfig === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevConfig;
-      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prevCache;
-      fs.rmSync(tmpBase, { recursive: true, force: true });
-    }
+    });
   });
 });
 
@@ -135,5 +123,15 @@ describe('deploy environments (grom-85)', () => {
     assert.equal(draft.lastRun['a/b'].byEnv.staging.ok, true);
     assert.equal(draft.lastRun['a/b'].byEnv.production.ok, false);
     assert.equal(draft.lastRun['a/b'].ok, false);
+  });
+
+  it('git probes read the checkout, not the process cwd', async () => {
+    const { initRepo, cleanup } = await import('./helpers/repo.mjs');
+    const { repoPath, tmpDir } = initRepo();
+    try {
+      const head = execFileSync('git', ['-C', repoPath, 'rev-parse', '--short', 'HEAD']).toString().trim();
+      for (const probe of [{ statusProbeGit: true }, { statusProbe: 'git rev-parse --short HEAD' }])
+        assert.equal(await probeDeployedSha('a/b', { repos: { 'a/b': { path: repoPath, deploy: { type: 'script', cmd: 'x', ...probe } } } }), head);
+    } finally { cleanup(tmpDir); }
   });
 });

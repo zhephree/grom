@@ -1010,10 +1010,13 @@ export async function renderPR() {
 			}
 			h += `</div>`;
 		}
+		// Deploy step copy, built below once the live/PR sha comparison exists.
+		// Never claim "this PR is live" off a bare sha: the live sha is usually
+		// the viewed PR's own merge commit, so an unlabelled it reads as done.
 		const _deployShaNote = repoState.deployedTag
-			? esc(repoState.deployedTag) + ' ' + icon('check')
+			? 'live: ' + esc(repoState.deployedTag) + ' ' + icon('check')
 			: repoState.deployedSha
-				? 'SHA ' + esc(repoState.deployedSha) + ' ' + icon('check')
+				? 'live: ' + esc(repoState.deployedSha) + ' ' + icon('check')
 				: repoState.lastRun?.at
 					? 'last run ' + esc(fmtAge(repoState.lastRun.at))
 					: 'unknown — no successful run recorded';
@@ -1088,10 +1091,34 @@ export async function renderPR() {
 			}
 		}
 		const deployEnabled = isMerged;
-		// green check once a deploy launched from this PR's view succeeds —
-		// same treatment as the merged/closed steps. deployEnabled only
-		// gates the buttons; the check reflects this PR's own deploy.
-		const _deployed = isMerged && isDeployed(repo, prNum);
+		// "deployed" means *this PR's commit* is what's live, not that some
+		// deploy happened at some point: compare the probed live sha against
+		// the PR's merge commit (exact match only — a later PR's merge commit
+		// is also "live" and we can't tell inclusion without walking history).
+		const _prMergeSha = pr.mergeSha || pr.merge_commit_sha || null;
+		const _shaSame = (a, b) =>
+			!!a &&
+			!!b &&
+			(String(a).startsWith(String(b)) ||
+				String(b).startsWith(String(a)));
+		const _deployEnvCount = Array.isArray(repoState.deployEnvironments)
+			? repoState.deployEnvironments.length
+			: 0;
+		const _liveShaFor = (env) =>
+			(_deployEnvCount
+				? repoState.deployedShas?.[env]
+				: repoState.deployedSha) || null;
+		const _envIsPrLive = (env) =>
+			isMerged && _shaSame(_liveShaFor(env), _prMergeSha);
+		const _prLiveAll =
+			!!_prMergeSha &&
+			isMerged &&
+			(_deployEnvCount
+				? repoState.deployEnvironments.every((e) => _envIsPrLive(e))
+				: _envIsPrLive(null));
+		// green check once a deploy launched from this PR's view succeeds, or
+		// once the probe proves this PR's merge commit is the live one.
+		const _deployed = isMerged && (isDeployed(repo, prNum) || _prLiveAll);
 		const closeEnabled =
 			isMerged && (!!repoState.deployedSha || !!repoState.lastRun?.ok);
 		// closed manually elsewhere (gh CLI, another session) leaves no
@@ -1116,36 +1143,71 @@ export async function renderPR() {
 		// completes. a bug closed elsewhere keeps its green card either way.
 		// the note names the deploy target so the dispatch decision happens
 		// before the merge click, not after.
-		const _deployWhere = repoState.deployInfo?.host
-			? ` to ${repoState.deployInfo.host}`
-			: '';
+		const _deployWhereHost =
+			repoState.deployInfo?.host ||
+			Object.values(repoState.deployInfos || {}).find((i) => i?.host)
+				?.host ||
+			'';
+		const _deployWhere = _deployWhereHost ? ` to ${_deployWhereHost}` : '';
 		const _deployEnvNames =
 			Array.isArray(repoState.deployEnvironments) &&
 			repoState.deployEnvironments.length
 				? ` (${repoState.deployEnvironments.map((e) => esc(e)).join(', ')})`
 				: '';
 		const _deployEnvRows =
+			deployEnabled &&
 			Array.isArray(repoState.deployEnvironments) &&
 			repoState.deployEnvironments.length
 				? repoState.deployEnvironments
 						.map((e) => {
-							const sha = repoState.deployedShas?.[e];
 							const lr = repoState.lastRun?.byEnv?.[e];
 							const ref = deployTagHtml(repoState, e);
-							const live = ref
-								? ref + ' ' + icon('check')
+							// green "live" only when the ref IS this PR's merge
+							// commit; anything else is just "something is deployed
+							// here" and gets a neutral badge.
+							const isPrLive = _envIsPrLive(e);
+							const deployed = !!(ref || lr?.ok);
+							const value = ref
+								? ref + (isPrLive ? ' ' + icon('check') : '')
 								: lr?.ok
 									? 'last run ok'
 									: 'unknown';
-							const cls = ref || lr?.ok ? ' is-live' : '';
-							return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-rail-env="${esc(e)}"${deployEnabled ? ' checked' : ' disabled'}> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;
+							const label = isPrLive
+								? 'live'
+								: deployed
+									? 'deployed'
+									: 'unknown';
+							const cls = isPrLive ? ' is-live' : '';
+							return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-rail-env="${esc(e)}"${deployEnabled ? ' checked' : ' disabled'}> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${value}</span><span class="deploy-state${cls}">${label}</span></label>`;
 						})
 						.join('')
 				: '';
+		// built only for a merged PR: until then what's live is unrelated to
+		// this branch, and showing it here is what made an open PR look shipped.
+		let _deployNoteHtml = '';
+		if (isMerged) {
+			const _prShort = _prMergeSha
+				? esc(String(_prMergeSha).slice(0, 7))
+				: '';
+			const _liveShort = _deployEnvCount
+				? ''
+				: esc(String(_liveShaFor(null) || '').slice(0, 7) || '');
+			let _noteLine = '';
+			if (_prShort && _prLiveAll)
+				// env rows already say "live · this sha" per target
+				_noteLine = _deployEnvCount
+					? ''
+					: `merged as ${_prShort} ${icon('check')} live`;
+			else if (_prShort)
+				_noteLine = `merged as ${_prShort}${_liveShort ? ` · live ${_liveShort}` : ''}`;
+			else if (!_deployEnvCount) _noteLine = _deployShaNote;
+			if (_noteLine)
+				_deployNoteHtml = `<div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_noteLine}</div>`;
+		}
 		if (!isMerged && !_bugClosed) {
 			h += `<div class="rail-step is-disabled"><div class="rail-step-main"><div class="rail-step-title is-muted">${_closeKnown ? `Deploy${_deployWhere}${_deployEnvNames} and close unlock after merge` : `Deploy${_deployWhere}${_deployEnvNames} unlocks after merge`}</div></div></div>`;
 		} else {
-			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main"><div class="mono rail-step-sub${deployEnabled ? ' rail-step-sub--light' : ''}" id="deployShaNote">${_deployShaNote}</div>${_deployEnvRows}<div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-btn-row"><button class="btn btn--rail btn--rail-light-dim" id="railTag" ${deployEnabled && repoState.path ? '' : 'disabled'}${!repoState.path ? ' title="Needs a local checkout"' : ''}>Tag release…</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
+			h += `<div class="rail-step${deployEnabled ? ' rail-step--dark' : ' is-disabled'}"><div class="field-grid"><span class="step-num${_deployed ? ' step-num--ok' : deployEnabled ? ' step-num--light' : ' step-num--off'}"${_deployed ? ' role="img" aria-label="Step 2 of 3: deployed"' : ' role="img" aria-label="Step 2 of 3"'}>${_deployed ? icon('check') : '2'}</span><div class="rail-step-title${deployEnabled ? ' rail-step-title--light' : ''}">Deploy?</div></div><div class="rail-step-main">${_deployNoteHtml}${_deployEnvRows}<div class="rail-btn-row"><button class="btn btn--rail${deployEnabled ? ' btn--rail-light' : ''}" id="railDeploy" ${deployEnabled ? '' : 'disabled'}>Deploy now</button><button class="btn btn--rail${deployEnabled ? ' btn--rail-light-dim' : ''}" id="railDry" ${deployEnabled ? '' : 'disabled'}>Dry run</button></div><div class="rail-btn-row"><button class="btn btn--rail btn--rail-light-dim" id="railTag" ${deployEnabled && repoState.path ? '' : 'disabled'}${!repoState.path ? ' title="Needs a local checkout"' : ''}>Tag release…</button></div><div class="rail-hint${deployEnabled ? ' rail-hint--light' : ''}">${deployEnabled ? '' : 'Available after merge'}</div></div></div>`;
 			if (_bugClosed) {
 				h += `<div class="rail-step is-disabled"><div class="field-grid"><span class="step-num step-num--ok" role="img" aria-label="Step 3 of 3: closed">${icon('check')}</span><div class="rail-step-title is-muted">Close bug</div></div><div class="rail-step-main"><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug)} · ${icon('check')} Closed</div><button class="btn merge-btn is-blocked" id="railClose" disabled>${icon('check')} Closed</button></div></div>`;
 			} else {
@@ -3083,10 +3145,25 @@ export function openMergeModal(repo, pr, bugId) {
 export function openDeployModal(repo, presetEnvs = null) {
 	ensureFreshView();
 	const rInfo = S.overview?.repos.find((x) => x.repo === repo);
-	const cmd =
-		rInfo?.deployInfo?.sshCmd ||
-		rInfo?.deployInfo?.cmd ||
-		'no deploy configured';
+	const cmdForEnv = (env) => {
+		const info = env ? rInfo?.deployInfos?.[env] : rInfo?.deployInfo;
+		return info?.sshCmd || info?.cmd || '';
+	};
+	// one command line per selected target — an env-only config has no legacy
+	// `deploy`, so a single box used to claim "no deploy configured" on a repo
+	// that deploys fine.
+	const cmdRowsHtml = (envs) => {
+		if (Array.isArray(envs) && !envs.length)
+			return `<div class="mono repo__cmd-box">no environment selected</div>`;
+		const list = Array.isArray(envs) && envs.length ? envs : [null];
+		return list
+			.map((e) => {
+				const c = cmdForEnv(e);
+				const body = c ? esc(c) : 'no deploy configured';
+				return `<div class="mono repo__cmd-box">${e ? `<span class="deploy-cmd-env">${esc(e)}</span> ${body}` : body}</div>`;
+			})
+			.join('');
+	};
 	const _scmForDeploy = (() => {
 		try {
 			const _r = S.overview?.repos.find((x) => x.repo === repo);
@@ -3109,7 +3186,9 @@ export function openDeployModal(repo, presetEnvs = null) {
 					(e) =>
 						`<label class="modal-check"><input type="checkbox" data-deploy-env="${esc(e)}"${!presetEnvs || presetEnvs.includes(e) ? ' checked' : ''}> ${esc(e)}${(() => {
 							const _t = deployTagHtml(rInfo, e);
-							return _t ? ` · ${_t}` : '';
+							return _t
+								? ` <span class="deploy-live-now">currently live ${_t}</span>`
+								: '';
 						})()}</label>`,
 				)
 				.join('')}</div>`
@@ -3123,7 +3202,24 @@ export function openDeployModal(repo, presetEnvs = null) {
 			.filter(Boolean);
 		return picked.length ? picked : [];
 	};
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="mono repo__cmd-box">${esc(cmd)}</div>${envChecks}<div class="repo__section--spaced"><label class="config-label" for="dTagName">Tag</label><input id="dTagName" class="config-input" placeholder="vX.Y.Z" autocomplete="off" spellcheck="false" maxlength="200"><div class="mono field-err is-hidden" data-tag-error></div></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
+	// preset envs narrow the command list; the checkboxes re-render it live so
+	// what you're about to run is always the thing on screen.
+	const initialEnvs = deployEnvs.length
+		? presetEnvs && presetEnvs.length
+			? deployEnvs.filter((e) => presetEnvs.includes(e))
+			: deployEnvs
+		: null;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Deploy ${esc(repo)}?`, `provider: ${_scmForDeploy}`)}<div class="deploy-cmd-list" data-bind="deployCmds">${cmdRowsHtml(initialEnvs)}</div>${envChecks}<div class="repo__section--spaced"><label class="config-label" for="dTagName">Tag</label><input id="dTagName" class="config-input" placeholder="vX.Y.Z" autocomplete="off" spellcheck="false" maxlength="200"><div class="mono field-err is-hidden" data-tag-error></div></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="deployBg"> Run in background</label><div class="repo__modal-actions"><button class="btn" id="dCancel">Cancel</button><button class="btn" id="dDry">Dry run</button><button class="btn primary" id="dDo">Deploy now</button></div></div>`;
+	const cmdBox = box.querySelector('[data-bind="deployCmds"]');
+	const refreshCmdRows = () => {
+		const picked = selectedDeployEnvs();
+		if (cmdBox)
+			cmdBox.innerHTML = cmdRowsHtml(
+				picked === null ? null : picked.length ? picked : [],
+			);
+	};
+	for (const n of box.querySelectorAll('[data-deploy-env]'))
+		n.addEventListener('change', refreshCmdRows);
 	const _modalDeploy = document.getElementById('modal');
 	_modalDeploy.classList.add('is-drawer');
 	_modalDeploy.classList.add('open');
@@ -3222,7 +3318,7 @@ export function openDeployModal(repo, presetEnvs = null) {
 			btn.textContent = 'Deploy now';
 		}
 		openDrawer(
-			`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Deploying…</span></div><div class="shimmer-bar repo__section--spaced"></div><div class="mono repo__foot-note">${esc(cmd)}</div><div class="repo__live-log" id="dLive"></div>`,
+			`<div class="repo__status-row"><span class="spinner pr__spinner"></span><span>Deploying…</span></div><div class="shimmer-bar repo__section--spaced"></div><div class="mono repo__foot-note">${cmdRowsHtml(preEnvs)}</div><div class="repo__live-log" id="dLive"></div>`,
 			{ log: true },
 		);
 		const live = document.getElementById('dLive');
