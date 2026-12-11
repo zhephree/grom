@@ -502,6 +502,7 @@ export function openAddRepoModal(prefillFullName, opts = {}) {
 							lastRun: null,
 							deployConfigured: false,
 							deployInfo: null,
+							deployInfos: {},
 							_optimistic: true,
 						});
 						S.overview.repos.sort((a, b) =>

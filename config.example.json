@@ -122,7 +122,8 @@
       "deploy": {
         "type": "script",
         "cmd": "npm run deploy",
-        "statusProbe": "git rev-parse --short HEAD"
+        "statusProbeGit": true,
+        "_comment_statusProbe": "statusProbeGit runs `git rev-parse --short HEAD` in this repo's checkout. Prefer a custom `statusProbe` shell command only when the live sha isn't the checkout HEAD — it runs in the same checkout either way"
       }
     }
   },

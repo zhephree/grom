@@ -40,8 +40,9 @@ describe('forgejo providers mocked fetch', () => {
 			assert.equal(prs[0].headRefName, 'feat/x');
 			global.fetch = async () => ({ ok: true, json: async () => [{ number: 2, title: 'legacy', head_branch: 'feat/legacy', base_branch: 'main', body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/2' }] });
 			assert.equal((await forgejoProvider.listPRs('o/r'))[0].baseRefName, 'main');
-			global.fetch = async () => ({ ok: true, json: async () => ({ number: 3, title: 'view', head: { ref: 'fix/bug_abc123' }, base: { ref: 'trunk' }, body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/3' }) });
-			assert.equal((await forgejoProvider.getPR('o/r', 3)).headRefName, 'fix/bug_abc123');
+			global.fetch = async () => ({ ok: true, json: async () => ({ number: 3, title: 'view', head: { ref: 'fix/bug_abc123' }, base: { ref: 'trunk' }, body: '', state: 'open', mergeable: true, html_url: 'https://codeberg.org/o/r/pulls/3', merged_commit_id: 'aaa1111' }) });
+			const view = await forgejoProvider.getPR('o/r', 3);
+			assert.deepEqual([view.headRefName, view.mergeSha], ['fix/bug_abc123', 'aaa1111']);
 		} finally {
 			global.fetch = origFetch;
 		}

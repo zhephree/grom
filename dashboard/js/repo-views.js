@@ -612,14 +612,25 @@ export function renderRepo() {
 	viewFrag
 		.querySelector('[data-bind="prs"]')
 		.replaceChildren(fragFromHtml(prsHtml));
-	// Right rail
-	const deployLive = r.deployedSha
-		? esc(r.deployedSha) + ` ${icon('check', { size: 12 })}`
-		: r.lastRun?.ok
-			? 'last run ' +
-				new Date(r.lastRun.at).toLocaleDateString() +
-				` ${icon('check', { size: 12 })}`
-			: 'unknown';
+	// Right rail. `main X → X` reads like "already deployed, nothing to do",
+	// and when the probe lands on main's own head it literally is the same
+	// commit twice — collapse that case to "up to date" instead.
+	const _mainSha = (r.mainSha || '').slice(0, 7);
+	const _liveSha = (r.deployedSha || '').slice(0, 7);
+	const mainIsLive = !!(
+		_mainSha &&
+		_liveSha &&
+		(_mainSha.startsWith(_liveSha) || _liveSha.startsWith(_mainSha))
+	);
+	const deployLive = mainIsLive
+		? 'up to date ' + icon('check', { size: 12 })
+		: r.deployedSha
+			? esc(r.deployedSha) + ` ${icon('check', { size: 12 })}`
+			: r.lastRun?.ok
+				? 'last run ' +
+					new Date(r.lastRun.at).toLocaleDateString() +
+					` ${icon('check', { size: 12 })}`
+				: 'unknown';
 	// Repo card
 	viewFrag.querySelector('[data-bind="repoTitle"]').textContent = r.repo;
 	viewFrag.querySelector('[data-bind="repoPath"]').textContent =
@@ -652,6 +663,10 @@ export function renderRepo() {
 		`merge: ${mergeLabel}`;
 	viewFrag.querySelector('[data-bind="mainSha"]').textContent =
 		(r.mainSha || '').slice(0, 7) || '?';
+	{
+		const arrow = viewFrag.querySelector('[data-bind="deployArrow"]');
+		if (arrow) arrow.textContent = mainIsLive ? '·' : '→';
+	}
 	viewFrag
 		.querySelector('[data-bind="deployLive"]')
 		.replaceChildren(

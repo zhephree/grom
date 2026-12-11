@@ -33,10 +33,10 @@ deploy is per-repo in `repos["owner/repo"].deploy` — four types:
 
 - `ssh-pull` — `ssh host "git -C dir pull --ff-only && post"` — live check is `ssh host "git -C dir rev-parse --short HEAD"` on the deployed host
 - `docker` — `ssh host "cd dir && docker compose pull && docker compose up -d"` — same `git rev-parse` live check
-- `script` — `bash -c cmd` locally (your `npm run deploy` case) — live check is `statusProbe` if you set it (`bash -c statusProbe` should print the deployed sha), otherwise `live` in the dashboard falls back to `lastRun.ok` from the last successful `grom deploy` so a script deploy still flips `1 live` after you run it
+- `script` — `bash -c cmd` locally (your `npm run deploy` case) — live check is `statusProbeGit: true` (`git rev-parse --short HEAD` in the repo's checkout, no command to write) or a custom `statusProbe` shell command that prints the deployed sha (also run in the checkout); with neither, `live` in the dashboard falls back to `lastRun.ok` from the last successful `grom deploy` so a script deploy still flips `1 live` after you run it
 - `none` or no `deploy` block — shows as `unknown` / `none` in the dashboard
 
-the deploy command itself is only shown in the deploy modal (not in the PR/bug rails) — the rails just show `unknown — last run` or the sha + `✓` when the probe (or `lastRun`) says live.
+the deploy command itself is only shown in the deploy modal (not in the PR/bug rails). A merged PR's rail compares what's live against that PR's merge commit: `live` (green) only when the probe says your commit is the one running, `merged as <sha>` + a neutral `deployed` badge when something else is, and nothing at all before the merge (what's live has nothing to do with an unmerged branch). The repo card shows `main <sha> · up to date` when main's head is the live commit.
 
 ## commands
 

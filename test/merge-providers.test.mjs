@@ -64,9 +64,10 @@ describe('gate-view coverage (normalized views carry gate inputs)', () => {
 		assert.equal(v.number, 7);
 		const clean = normalizeGlabMr({
 			iid: 8, title: 'fine', state: 'opened', source_branch: 'feat',
-			description: '', merge_status: 'can_be_merged', pipelines: [{ status: 'failed' }],
+			description: '', merge_status: 'can_be_merged', pipelines: [{ status: 'failed' }], squash_commit_sha: 'def5678',
 		});
 		assert.equal(clean.mergeable, 'MERGEABLE');
+		assert.equal(clean.mergeSha, 'def5678');
 		assert.equal(clean.ci, 'fail');
 		const raw = normalizeGlabMr({ iid: 9, state: 'opened', source_branch: 'feat', description: '' });
 		assert.equal(raw.source_branch, 'feat');

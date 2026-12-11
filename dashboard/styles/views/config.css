@@ -120,6 +120,12 @@
 	outline: 2px solid var(--focus-ring-color);
 	outline-offset: 2px;
 }
+.config-input:disabled {
+	color: var(--text-muted);
+	border-color: var(--border-soft);
+	background: var(--surface-muted-background);
+	cursor: not-allowed;
+}
 select.config-input {
 	font-family:
 		Space Grotesk,

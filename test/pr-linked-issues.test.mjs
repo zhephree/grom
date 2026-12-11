@@ -41,14 +41,14 @@ describe('PR closes-links are linked bugs', () => {
     const execFn = async (args) => {
       const isOpen = args.includes('open');
       const prs = isOpen
-        ? [{ number: 10, title: 'with closes', headRefName: 'fix-thing', body: 'Closes #123', statusCheckRollup: [], state: 'OPEN', url: 'https://x/10' }]
+        ? [{ number: 10, title: 'with closes', headRefName: 'fix-thing', body: 'Closes #123', statusCheckRollup: [], state: 'OPEN', url: 'https://x/10', mergeCommit: { oid: 'abc1234' } }]
         : [];
       return { stdout: JSON.stringify(prs) };
     };
     const prs = await ghPrList('acme/repo', { execFn });
     assert.equal(prs.length, 1);
     assert.deepEqual(prs[0].linkedIssueIds, ['123']);
-    assert.equal(prs[0].detailBugId, null);
+    assert.deepEqual([prs[0].detailBugId, prs[0].mergeSha], [null, 'abc1234']);
   });
 
   it('closesToBugId maps the first closes id to a bug id', async () => {
