@@ -61,21 +61,32 @@ export function attachTagAssist({
 	draftEls,
 	items,
 	fallbackLabels,
+	loadHistory,
 	onPick,
 	limit = 5,
 }) {
 	if (!chipsHost || !input || typeof items !== 'function') {
 		return { refresh() {} };
 	}
+	// grom-113: the queue alone only carries the last handful of closed issues,
+	// which is a thin corpus to learn tags from. History arrives async and is
+	// merged once it lands (deduped by id, so an issue already in the queue is
+	// not double-counted).
+	let historyItems = [];
+	let historySeen = false;
 	const corpusOf = () => {
-		const corpus = items() || [];
+		const byId = new Map();
+		for (const it of items() || []) if (it?.id) byId.set(it.id, it);
+		for (const it of historyItems)
+			if (it?.id && !byId.has(it.id)) byId.set(it.id, it);
+		const corpus = [...byId.values()];
 		// the user's own label history keeps the fallback list useful on a repo
 		// whose queue carries no labels yet (it is what the old combobox had)
-		const history = (fallbackLabels || []).filter(
+		const labels = (fallbackLabels || []).filter(
 			(l) => typeof l === 'string' && l.trim(),
 		);
-		if (!history.length) return corpus;
-		return corpus.concat([{ labels: history, title: '', body: '' }]);
+		if (!labels.length) return corpus;
+		return corpus.concat([{ labels, title: '', body: '' }]);
 	};
 	const draft = () =>
 		(draftEls || [])
@@ -144,5 +155,17 @@ export function attachTagAssist({
 	for (const el of draftEls || []) el?.addEventListener('input', refresh);
 	input.addEventListener('input', refresh);
 	refresh();
+	if (typeof loadHistory === 'function') {
+		Promise.resolve()
+			.then(() => loadHistory())
+			.then((extra) => {
+				if (historySeen || !Array.isArray(extra) || !extra.length)
+					return;
+				historySeen = true;
+				historyItems = extra;
+				refresh();
+			})
+			.catch(() => {});
+	}
 	return { refresh };
 }
