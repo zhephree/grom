@@ -6,6 +6,7 @@ import {
 	tokenize,
 	suggestTags,
 	findMostSimilar,
+	inferPriority,
 } from '../dashboard/js/nlp.js';
 
 const NOW = Date.UTC(2026, 11, 10);
@@ -68,4 +69,24 @@ test('findMostSimilar flags a near duplicate only', () => {
 	const hit = findMostSimilar(corpus, 'Button padding wrong in settings modal', { threshold: 0.5 });
 	assert.equal(hit?.item?.id, 'grom-1');
 	assert.equal(findMostSimilar(corpus, 'zzz qqq unrelated', { threshold: 0.5 }), null);
+});
+
+// GROM-GR-115: `priority: auto` resolves through deterministic keyword tiers.
+test('inferPriority resolves auto from wording, P2 fallback', () => {
+	for (const [text, want] of [
+		['App crashes on launch, losing user data', 'P1'],
+		['Login is broken, throws an error on submit', 'P2'],
+		['Typo in the readme install section', 'P3'],
+		['Queue order looks odd on Tuesdays', 'P2'],
+		['Nothing is saving to files, changes are lost', 'P1'],
+		['The app crashed on launch', 'P1'],
+		['Request timed out after 30s', 'P2'],
+		['Server is down for all users', 'P1'],
+		['Avatar shows a blank box for new users', 'P2'],
+		['Session tokens in plaintext logs can hijack accounts', 'P1'],
+		['Show app version in the config output', 'P3'],
+		['', 'P2'],
+	]) assert.equal(inferPriority(text).priority, want);
+	assert.equal(inferPriority('').confidence, 'low');
+	assert.equal(inferPriority('Crash on startup, data loss in prod').confidence, 'high');
 });
