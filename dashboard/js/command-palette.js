@@ -1,6 +1,8 @@
 // command-palette.js — global command palette overlay: Cmd/Ctrl+K, client-side fuzzy nav + actions (GROM-43).
 import { S } from './state.js';
 import { esc } from './utils.js';
+import { skeletonFor } from './skeleton.js';
+import { emptyState } from './empty-state.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
@@ -464,10 +466,7 @@ function renderList() {
 	for (const g of getSources(query, getStaticCommands(), runs())) {
 		if (g.loading && !g.items.length) {
 			loadingAny = true;
-			h +=
-				'<div class="cmd-palette__group-label">' +
-				esc(g.label) +
-				'</div><div class="cmd-palette__loading">Loading…</div>';
+			h += skeletonFor('inline');
 			continue;
 		}
 		if (!g.items.length) continue;
@@ -493,8 +492,12 @@ function renderList() {
 		}
 	}
 	if (!flat.length)
-		h +=
-			'<div class="cmd-palette__empty">No results — try a bug id, owner/repo, or command</div>';
+		h += emptyState({
+			icon: 'search',
+			title: 'No results',
+			sub: 'Try a bug id, owner/repo, or command',
+			compact: true,
+		});
 	// legend footer: the focus keyword is undiscoverable otherwise, and the
 	// teacher row can itself be capped out — say it here when Repos overflows
 	h +=

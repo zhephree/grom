@@ -142,6 +142,18 @@ dark mode flips automatically; keyframes loop seamlessly. */
 	animation-delay: 1.8s;
 	background: var(--twp-number, #0550ae);
 }
+/* diff loading wears diff colors, not syntax colors: added lines fill
+green, deleted red, context neutral. Same 2.4s loop + nth-child stagger
+as above; later in the file so the backgrounds win the tie. */
+.file-skel__line.file-skel__line--add::after {
+	background: var(--diff-add-marker);
+}
+.file-skel__line.file-skel__line--del::after {
+	background: var(--diff-del-marker);
+}
+.file-skel__line.file-skel__line--ctx::after {
+	background: var(--text-faint);
+}
 @keyframes file-skel-fill {
 	0% {
 		opacity: 0;

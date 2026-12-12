@@ -162,6 +162,21 @@ export const ICON_SET = {
 		inner: '<path d="M2.5 5A1.5 1.5 0 0 1 4 3.5h2.8L8.3 5.5H12A1.5 1.5 0 0 1 13.5 7v4.5a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z"/>',
 		strokeWidth: 1.6,
 	},
+	// inbox (empty states: all-clear / no results)
+	inbox: {
+		inner: '<path d="M2.5 9.5 3.5 4h9l1 5.5v2a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 11.5z"/><path d="M2.5 9.5H6a2 2 0 0 0 4 0h3.5"/>',
+		strokeWidth: 1.6,
+	},
+	// git-branch (empty states: no open PRs)
+	'git-branch': {
+		inner: '<circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="8" r="1.6"/><path d="M5 5.6v4.8M6.6 7H9.4"/>',
+		strokeWidth: 1.6,
+	},
+	// file (empty states: no file selected / no diff)
+	file: {
+		inner: '<path d="M4 2.5h5.5L12.5 5.5V13.5H4z"/><path d="M9.5 2.5v3h3"/>',
+		strokeWidth: 1.6,
+	},
 };
 
 const DEFAULT_VIEWBOX = '0 0 16 16';

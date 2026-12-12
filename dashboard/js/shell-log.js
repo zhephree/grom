@@ -2,6 +2,8 @@
 import { S } from './state.js';
 import { esc } from './utils.js';
 import { icon } from './icons.js';
+import { skeletonFor } from './skeleton.js';
+import { emptyState } from './empty-state.js';
 
 let _pollTimer = null;
 let _debounceTimer = null;
@@ -220,7 +222,13 @@ export async function refreshShellLog() {
 			const clearBtn = hasFilters
 				? ` <button class="shell-clear shell-clear--inline" type="button" data-clear-filters>Clear filters</button>`
 				: '';
-			box.innerHTML = `<div class="meta">${esc(emptyMsg)}${clearBtn}</div>`;
+			box.innerHTML = emptyState({
+				icon: 'terminal',
+				title: emptyMsg.split(' — ')[0],
+				sub: emptyMsg.includes(' — ') ? emptyMsg.split(' — ')[1] : '',
+				actionHtml: clearBtn,
+				compact: true,
+			});
 			_prevTopKey = null;
 			return;
 		}

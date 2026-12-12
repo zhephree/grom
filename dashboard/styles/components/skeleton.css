@@ -182,6 +182,33 @@
 	padding: 16px 24px;
 }
 
+.skel-diff {
+	align-items: center;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 48px 0;
+}
+
+/* config skeleton mirrors the pane's field layout so the card lands
+   where the real sections will paint */
+.skel-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.skel-box--input {
+	height: 32px;
+}
+
+.skel-inline {
+	align-items: center;
+	display: flex;
+	gap: 12px;
+	padding: 24px;
+}
+
 @keyframes skel-sweep {
 	0% {
 		transform: translateX(-100%);

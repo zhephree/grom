@@ -42,6 +42,7 @@ import { mountCreatePrSlot } from './branches.js';
 import { attachDragSelect } from './drag-select.js';
 import { trackRowPress, isRowOpenClick, openShortcutOverlay } from './queue.js';
 import { skeletonFor } from './skeleton.js';
+import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 // one enhancer per rendered PR list; destroyed at the top of renderPRsList()
@@ -1130,7 +1131,11 @@ export function renderPRsList() {
 					console.warn('[pr-list] view load failed', e);
 				} catch {}
 				const why = esc(e?.message || 'unknown error');
-				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load PR list view (${why}) — <button class="btn" id="prListViewRetry">Retry</button></div></div>`;
+				$app.innerHTML = errorState({
+					title: 'Failed to load PR list view',
+					sub: why,
+					retryId: 'prListViewRetry',
+				});
 				document
 					.getElementById('prListViewRetry')
 					?.addEventListener('click', () => render());
@@ -1335,10 +1340,18 @@ export function renderPRsList() {
 	const tableStart = h.length;
 	const rowsFrag = document.createDocumentFragment();
 	if (!allRaw.length) {
-		h += '<div class="empty-note">No open PRs</div>';
+		h += emptyState({
+			icon: 'git-branch',
+			title: 'No open PRs',
+			compact: true,
+		});
 	} else if (!all.length) {
-		h +=
-			'<div class="empty-note">No PRs match filters — <button class="btn btn--clear" id="prFilterClear2">Clear filters</button></div>';
+		h += emptyState({
+			icon: 'search',
+			title: 'No PRs match filters',
+			compact: true,
+			actionHtml: `<button class="btn btn--clear" id="prFilterClear2">Clear filters</button>`,
+		});
 	} else {
 		window._prStatusDetails = [];
 		h +=

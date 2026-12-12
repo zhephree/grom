@@ -1,0 +1,102 @@
+/* empty.css — systematic empty / error states (GROM-GR-97, approach B).
+   Per-view illustrative: icon circle + title + sub + action.
+   Old .empty-note / .empty-card / .check-empty / .tasks-empty stay as
+   aliases during migration — new code uses .empty-state only. */
+
+.empty-state {
+	align-items: center;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--card-border-radius);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 12px 24px 16px;
+	padding: 32px 16px;
+	text-align: center;
+}
+
+.empty-state__icon {
+	align-items: center;
+	background: var(--surface-raised-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	color: var(--text-muted);
+	display: grid;
+	height: 40px;
+	place-items: center;
+	width: 40px;
+}
+
+.empty-state__title {
+	color: var(--text-primary);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.empty-state__sub {
+	color: var(--text-muted);
+	font-size: 12px;
+	max-width: 52ch;
+}
+
+.empty-state__action {
+	margin-top: 4px;
+}
+
+/* compact variant for inline places: bug timeline, checks, diff,
+   palette rows, shell rows — no card chrome, tight spacing. */
+.empty-state--compact {
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	margin: 0;
+	padding: 24px 16px;
+}
+
+/* legacy aliases — same voice, so mixed callers match during migration */
+.empty-note,
+.check-empty,
+.pr-detail__diff-empty {
+	color: var(--text-muted);
+	padding: 24px;
+	text-align: center;
+}
+
+.queue-empty {
+	padding: 40px 28px;
+}
+
+.empty-card {
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--card-border-radius);
+	color: var(--text-muted);
+	padding: 40px;
+	text-align: center;
+}
+
+.tasks-empty {
+	align-items: center;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	justify-content: center;
+	padding: 32px 16px;
+	text-align: center;
+}
+
+:root[data-theme='dark'] .empty-state__icon {
+	background: var(--surface-muted-background);
+}
+
+@media (forced-colors: active) {
+	.empty-state,
+	.empty-state__icon {
+		border-color: CanvasText;
+	}
+	.empty-state__title,
+	.empty-state__sub {
+		color: CanvasText;
+	}
+}

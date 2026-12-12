@@ -21,6 +21,7 @@ import {
 } from './autofix.js';
 import { renderConfigRail } from './config.js';
 import { skeletonFor } from './skeleton.js';
+import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 export function taskTypeLabel(t) {
@@ -521,10 +522,20 @@ function visibleTasks() {
 		if (f.type !== 'all' && t.type !== f.type) return false;
 		return true;
 	});
-	return { active, done, failed, filtered };
+	return { active, done, failed, filtered, f };
 }
 
 export async function renderTasksView() {
+	// typing re-renders on every keystroke — capture focus like the queue
+	// list so the search box keeps it across the rebuild below.
+	const wasSearchFocused =
+		document.activeElement && document.activeElement.id === 'tasksSearch';
+	const wasSearchSelection = wasSearchFocused
+		? [
+				document.activeElement.selectionStart,
+				document.activeElement.selectionEnd,
+			]
+		: null;
 	// Tasks lives in the config rail now — same left nav as every System
 	// section, navigated via rail/topbar instead of a ← Queue button.
 	if (!S.configData && !_tasksCfgFetch) {
@@ -556,7 +567,7 @@ export async function renderTasksView() {
 	// the rail marks Discovery active on section alone — claim a tasks
 	// section while here so only the Tasks item highlights.
 	S.configSection = 'tasks';
-	const { active, done, failed, filtered } = visibleTasks();
+	const { active, done, failed, filtered, f } = visibleTasks();
 	const allTypes = [
 		...new Set(S.tasksCache.map((t) => t.type).filter(Boolean)),
 	].sort();
@@ -630,7 +641,11 @@ export async function renderTasksView() {
 			rowsSlot.replaceChildren(
 				fragFromHtml(
 					!S.tasksCache.length
-						? '<div class="tasks-empty"><div class="tasks-empty__icon">◈</div><div class="tasks-empty__title">No tasks yet</div><div class="meta">Background bulk merges, deploys and autofix/watch runs show up here.</div></div>'
+						? emptyState({
+								icon: 'stack',
+								title: 'No tasks yet',
+								sub: 'Background bulk merges, deploys and autofix/watch runs show up here.',
+							})
 						: '<div class="load-fail">No tasks match filters — try clearing search or pills.</div>',
 				),
 			);
@@ -643,6 +658,19 @@ export async function renderTasksView() {
 	}
 	$app.replaceChildren(viewFrag);
 	renderConfigRail();
+	if (wasSearchFocused) {
+		const el = document.getElementById('tasksSearch');
+		if (el) {
+			el.focus();
+			if (wasSearchSelection)
+				try {
+					el.setSelectionRange(
+						wasSearchSelection[0],
+						wasSearchSelection[1],
+					);
+				} catch {}
+		}
+	}
 }
 
 // GROM-98: patch the tasks view in place on the 5s poll (cleanup/queue

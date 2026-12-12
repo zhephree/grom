@@ -187,7 +187,7 @@ export function renderDiffLines(body) {
 
 export function renderDiff(diffText, conflictedSet, opts = {}) {
 	if (typeof diffText !== 'string' || !/\S/.test(diffText))
-		return '<div class="pr-detail__diff-empty">No diff — no file changes in this PR.</div>';
+		return `<div class="empty-state empty-state--compact" role="status"><div class="empty-state__icon">${icon('file', { size: 20 })}</div><div class="empty-state__title">No diff — no file changes in this PR.</div></div>`;
 	const maxLines = opts.maxLinesPerFile ?? MAX_DIFF_LINES_PER_FILE;
 	_pendingBodies.clear();
 	// ids restart per render so a long session never grows df-N unboundedly.

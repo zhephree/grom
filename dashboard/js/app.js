@@ -294,7 +294,15 @@ function renderInner() {
 		return;
 	}
 	if (!S.overview) {
-		$app.innerHTML = skeletonFor(S.view === 'prs' ? 'prs' : 'queue');
+		const skelByView = {
+			prs: 'prs',
+			pr: 'pr',
+			bug: 'bug',
+			repo: 'repo',
+			config: 'config',
+			tasks: 'config',
+		};
+		$app.innerHTML = skeletonFor(skelByView[S.view] || 'queue');
 		return;
 	}
 	if (S.view === 'queue') renderQueue();

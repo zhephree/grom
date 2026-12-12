@@ -557,3 +557,9 @@ Details worth knowing:
 - Doctor checks `bkt` instead of `bb`; README/PRODUCT/AGENTS and the shell-log cmd filter follow.
 
 Tests: the fake-binary suite now stubs `bkt` and asserts one `--state` per call plus workspace/repo forwarding; a table-style `it()` pins the argv for merge strategies, create (draft), approve, request-changes and the branch-delete API call; timeline normalization feeds bkt comment objects. `npm test`: 801 pass, budget 15148/15150.
+
+## 2026-12-12 — filter search boxes lose focus on re-render (queue empty branches, tasks)
+
+Typing in the queue search re-renders on every keystroke. The full-list path captured focus and handed it back, but the two filter-zero early returns (and the all-clear branch) returned without restoring — so every keystroke that left zero matches dropped focus to `<body>`. Tasks was worse: `renderTasksView` rebuilds the whole view (new `#tasksSearch` node) and never restored at all, so its search lost focus on every keystroke with or without matches. PR list, repos filter, config repos search, shell-log, palette, and the repo dropdowns were already fine (restore at end, explicit refocus, or row-only refresh that never touches the inputs).
+
+Fix is capture + hand-back on all paths: queue got a `restoreSearchFocus()` closure called in both empty branches and the full path; tasks captures `#tasksSearch` focus/selection at the top of `renderTasksView` and restores after the rebuild. Verified live in the browser (visible-panel.queue typing keeps caret at end of query, tasks typing keeps focus, zero console errors). The `tasks.js` visibility bug found alongside this (`visibleTasks()` never returned its filter `f`, crashing every tasks render) is fixed in the same branch.

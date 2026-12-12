@@ -8,6 +8,8 @@ import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
+import { skeletonFor } from './skeleton.js';
+import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 let fileGen = 0;
@@ -204,7 +206,13 @@ export async function renderFile() {
 	const line = S.fileLine;
 	syncDark();
 	if (!repo || !file) {
-		$app.innerHTML = `<div class="file-view__topbar"><button class="btn" id="backBtn">${fileBackLabel()}</button></div><div class="card"><div class="card-b">No file selected — open a <span class="mono">path:line</span> link from a bug or PR.</div></div>`;
+		$app.innerHTML =
+			`<div class="file-view__topbar"><button class="btn" id="backBtn">${fileBackLabel()}</button></div>` +
+			emptyState({
+				icon: 'file',
+				title: 'No file selected',
+				sub: 'Open a path:line link from a bug or PR.',
+			});
 		document.getElementById('backBtn').addEventListener('click', () => {
 			goFileBack();
 		});
@@ -529,20 +537,25 @@ export async function renderFile() {
 			const ghMenuLink = `<a role="menuitem" href="${esc(repoUrl)}" target="_blank" rel="noopener">View repo ${icon('external', { size: 12 })}</a>`;
 			const note =
 				code === 'NO_CHECKOUT'
-					? `No local checkout of ${esc(repo)} on the server — file view needs one.`
+					? `No local checkout of ${repo} on the server — file view needs one.`
 					: code === 'BINARY'
-						? `${esc(file)} is binary — no text preview.`
-						: `File not found: ${esc(file)}`;
-			document.getElementById('fileContent').innerHTML =
-				`<div class="card"><div class="card-b">${note}</div><div class="card-b">${ghLink}</div></div>`;
+						? `${file} is binary — no text preview.`
+						: `File not found: ${file}`;
+			document.getElementById('fileContent').innerHTML = emptyState({
+				icon: code === 'BINARY' ? 'file' : 'warning',
+				title: note,
+				actionHtml: ghLink,
+			});
 			document.getElementById('fileGithubWrap').innerHTML = ghMenuLink;
 			updateChrome();
 			return;
 		}
 	} catch {
 		if (myGen !== fileGen || S.view !== 'file') return;
-		document.getElementById('fileContent').innerHTML =
-			`<div class="card"><div class="card-b">Failed to load ${esc(file)} — server unreachable. <button class="btn" id="fileRetryBtn">Retry</button></div></div>`;
+		document.getElementById('fileContent').innerHTML = errorState({
+			title: `Failed to load ${file} — server unreachable`,
+			retryId: 'fileRetryBtn',
+		});
 		document
 			.getElementById('fileRetryBtn')
 			?.addEventListener('click', () => {

@@ -1,6 +1,8 @@
 // branches.js — create-PR nudge banner + picker modal (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
 import { esc, ansiToHtml, fmtAge, getRepoScmHost } from './utils.js';
+import { skeletonFor } from './skeleton.js';
+import { emptyState } from './empty-state.js';
 import { showToast, updateChrome } from './chrome.js';
 import { render } from './app.js';
 import { load, seedCreatedPr, patchPrInOverview } from './overview-store.js';
@@ -601,15 +603,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		const body = document.getElementById('createPrPreviewBody');
 		if (!box || !body) return;
 		box.classList.remove('is-hidden');
-		body.textContent = '';
-		const row = document.createElement('div');
-		row.className = 'busy-row';
-		const spin = document.createElement('span');
-		spin.className = 'spinner spinner--sm';
-		spin.setAttribute('aria-hidden', 'true');
-		row.appendChild(spin);
-		row.appendChild(document.createTextNode('Checking diff…'));
-		body.appendChild(row);
+		body.innerHTML = skeletonFor('inline');
 		setPreviewCount(' — checking…');
 	};
 	const renderPreview = (preview) => {
@@ -623,7 +617,10 @@ export function openCreatePrModal(repo, data, preselectHead) {
 				// successful fetch, nothing ahead — say so instead of hiding,
 				// so empty-diff and fetch-fail never look identical
 				box.classList.remove('is-hidden');
-				body.textContent = 'No commits ahead of base.';
+				body.innerHTML = emptyState({
+					title: 'No commits ahead of base.',
+					compact: true,
+				});
 				setPreviewCount(
 					typeof preview.count === 'number'
 						? ` — ${preview.count} commit${preview.count === 1 ? '' : 's'}`

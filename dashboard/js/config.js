@@ -41,6 +41,7 @@ import {
 import { checkAuth } from './auth.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
 import { skeletonFor } from './skeleton.js';
+import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 export function cfgLabel(t, forId) {
@@ -1129,9 +1130,18 @@ function fillReposListForm(frag) {
 	else hint.remove();
 	let rows = '';
 	if (!allRepos.length) {
-		rows = `<div class="config__repos-empty">No repos yet — add scanRoots or create one below.<div class="config__section--spaced"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input config__repo-input"><button class="btn config__repo-add-btn" id="cfg-add-repo-btn">Add repo</button></div></div>`;
+		rows = emptyState({
+			icon: 'folder',
+			title: 'No repos yet',
+			sub: 'Add scanRoots or create one below.',
+			actionHtml: `<div class="config__section--spaced"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input config__repo-input"><button class="btn config__repo-add-btn" id="cfg-add-repo-btn">Add repo</button></div>`,
+		});
 	} else if (!filtered.length) {
-		rows = `<div class="config__repos-no-match">No repos match “${esc(S.configReposSearch)}”.</div>`;
+		rows = emptyState({
+			icon: 'search',
+			title: `No repos match “${S.configReposSearch}”.`,
+			compact: true,
+		});
 	} else {
 		rows = `<div class="config__table-wrap"><table class="config__table config__repos-table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Repo</th><th class="config__table-head" scope="col">Path</th><th class="config__table-head" scope="col">Deploy</th><th class="config__table-head" scope="col">Enabled</th><th class="config__table-head" scope="col"><span class="meta">Open</span></th></tr></thead><tbody>`;
 		for (const repo of filtered) {

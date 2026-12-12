@@ -1,6 +1,7 @@
 // bug-detail.js — bug detail view (autofix, close/reopen) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
 import { skeletonFor } from './skeleton.js';
+import { emptyState, errorState } from './empty-state.js';
 import { icon } from './icons.js';
 import {
 	esc,
@@ -1571,7 +1572,10 @@ export async function renderBug() {
 						: 'no comments yet';
 				if (!bodyEl) return;
 				if (!n) {
-					bodyEl.innerHTML = `<div class="empty-note">${esc(out.note || 'No conversation yet')}</div>`;
+					bodyEl.innerHTML = emptyState({
+						title: out.note || 'No conversation yet',
+						compact: true,
+					});
 					return;
 				}
 				bodyEl.innerHTML =
@@ -1587,7 +1591,11 @@ export async function renderBug() {
 			} catch (e) {
 				if (countEl) countEl.textContent = 'failed to load';
 				if (bodyEl)
-					bodyEl.innerHTML = `<div class="empty-note">Failed to load conversation: ${esc(e.message)}</div>`;
+					bodyEl.innerHTML = errorState({
+						title: 'Failed to load conversation',
+						sub: e.message,
+						compact: true,
+					});
 			}
 		});
 	}
