@@ -51,6 +51,7 @@ import {
 } from './issue-autocomplete.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { skeletonFor } from './skeleton.js';
+import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 // one enhancer per rendered queue list; destroyed at the top of renderQueue()
@@ -1569,6 +1570,21 @@ export function renderQueue() {
 				document.activeElement.selectionEnd,
 			]
 		: null;
+	// typing re-renders on every keystroke — hand focus (and caret) back to
+	// the search box on every exit path, not just the full-list path below.
+	const restoreSearchFocus = () => {
+		if (!wasSearchFocused) return;
+		const el = document.getElementById('filterSearch');
+		if (!el) return;
+		el.focus();
+		if (wasSearchSelection)
+			try {
+				el.setSelectionRange(
+					wasSearchSelection[0],
+					wasSearchSelection[1],
+				);
+			} catch {}
+	};
 	const prevScrollY = window.scrollY;
 	const bulkBarHtml = bugBulkBarHtml();
 	// filter panel is a live node with module-load bindings — sync it while
@@ -1578,8 +1594,13 @@ export function renderQueue() {
 	if (!S.overview.queue.length) {
 		syncFilterPanel();
 		filterPanel?.remove();
-		$app.innerHTML = `<div class="queue-empty"><div class="empty-card">No pending bugs — all clear.</div></div>`;
+		$app.innerHTML = emptyState({
+			icon: 'inbox',
+			title: 'All clear',
+			sub: 'No pending bugs.',
+		});
 		if (filterPanel) $app.before(filterPanel);
+		restoreSearchFocus();
 		return;
 	}
 	if (!q.length) {
@@ -1590,18 +1611,32 @@ export function renderQueue() {
 				(b) => b.repo === S.globalRepo,
 			);
 			if (repoHasBugs) {
-				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">No bugs match filters — <button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button></div></div>`;
+				$app.innerHTML = emptyState({
+					icon: 'search',
+					title: 'No bugs match filters',
+					actionHtml: `<button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button>`,
+				});
 			} else {
-				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">No pending bugs in ${esc(S.globalRepo)} — <button class="btn btn--clear" id="clearFocusQueueBtn">Clear focus</button></div></div>`;
+				$app.innerHTML = emptyState({
+					icon: 'folder',
+					title: `No pending bugs in ${S.globalRepo}`,
+					actionHtml: `<button class="btn btn--clear" id="clearFocusQueueBtn">Clear focus</button>`,
+				});
 				document
 					.getElementById('clearFocusQueueBtn')
 					?.addEventListener('click', () => setGlobalRepo(null));
 			}
 			if (filterPanel) $app.before(filterPanel);
+			restoreSearchFocus();
 			return;
 		}
-		$app.innerHTML = `<div class="queue-empty"><div class="empty-card">No bugs match filters — <button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button></div></div>`;
+		$app.innerHTML = emptyState({
+			icon: 'search',
+			title: 'No bugs match filters',
+			actionHtml: `<button class="btn" onclick="document.getElementById('filterClear').click()">Clear filters</button>`,
+		});
 		if (filterPanel) $app.before(filterPanel);
+		restoreSearchFocus();
 		return;
 	}
 	// GROM-GR-68 pilot: rows stamp views/shared/bug-row.html, the shell
@@ -1624,7 +1659,11 @@ export function renderQueue() {
 					console.warn('[queue] view load failed', e);
 				} catch {}
 				const why = esc(e?.message || 'unknown error');
-				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load queue view (${why}) — <button class="btn" id="queueViewRetry">Retry</button></div></div>`;
+				$app.innerHTML = errorState({
+					title: 'Failed to load queue view',
+					sub: why,
+					retryId: 'queueViewRetry',
+				});
 				document
 					.getElementById('queueViewRetry')
 					?.addEventListener('click', () => render());
@@ -1743,19 +1782,7 @@ export function renderQueue() {
 	});
 	syncFilterPanel();
 	// auto-refresh safe — preserve search focus + scroll like the PR list
-	if (wasSearchFocused) {
-		const el = document.getElementById('filterSearch');
-		if (el) {
-			el.focus();
-			if (wasSearchSelection)
-				try {
-					el.setSelectionRange(
-						wasSearchSelection[0],
-						wasSearchSelection[1],
-					);
-				} catch {}
-		}
-	}
+	restoreSearchFocus();
 	if (typeof prevScrollY === 'number' && window.scrollY !== prevScrollY) {
 		window.scrollTo(0, prevScrollY);
 	}

@@ -37,6 +37,8 @@ import {
 	mountTagForm,
 } from './tag-release.js';
 import { fetchPrComments } from './api.js';
+import { skeletonFor } from './skeleton.js';
+import { emptyState, errorState } from './empty-state.js';
 import {
 	renderDiff,
 	renderDiffLines,
@@ -600,7 +602,11 @@ export async function renderPR() {
 			} catch {}
 		}
 		if (!pr) {
-			$app.innerHTML = `<div class="pr-detail__empty"><div class="meta">PR not found</div><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button></div>`;
+			$app.innerHTML = errorState({
+				title: 'PR not found',
+				retryId: 'backBtn',
+				retryLabel: '← PRs',
+			});
 			scheduleDockUpdate();
 			document
 				.getElementById('backBtn')
@@ -902,7 +908,11 @@ export async function renderPR() {
 			// the header already carries the ci verdict.
 			const _checksFolded = pr.mergeable === 'CONFLICTING';
 			if (!_checksFolded && !rollup.length) {
-				h += `<div class="check-empty">None reported by ${_hostLabel}</div>`;
+				h += emptyState({
+					icon: 'check',
+					title: `None reported by ${_hostLabel}`,
+					compact: true,
+				});
 			} else if (!_checksFolded) {
 				const orderForCheck = (c) => {
 					const s = (c.conclusion || c.state || '').toUpperCase();
@@ -1363,7 +1373,10 @@ export async function renderPR() {
 					const bodyEl = document.getElementById('prTimelineBody');
 					if (!bodyEl) return;
 					if (!c.comments.length) {
-						bodyEl.innerHTML = `<div class="check-empty">${esc(c.note || 'No comments')}</div>`;
+						bodyEl.innerHTML = emptyState({
+							title: c.note || 'No comments',
+							compact: true,
+						});
 					} else {
 						bodyEl.innerHTML =
 							c.comments
@@ -1383,7 +1396,11 @@ export async function renderPR() {
 					_tl.dataset.loaded = '';
 					const bodyEl = document.getElementById('prTimelineBody');
 					if (bodyEl)
-						bodyEl.innerHTML = `<div class="check-empty">Conversation failed: ${esc(e.message)}</div>`;
+						bodyEl.innerHTML = errorState({
+							title: 'Conversation failed',
+							sub: e.message,
+							compact: true,
+						});
 				}
 			});
 		}

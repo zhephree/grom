@@ -2,6 +2,7 @@
 import { S } from './state.js';
 import { esc, flashFresh } from './utils.js';
 import { attachDragSelect } from './drag-select.js';
+import { emptyState } from './empty-state.js';
 
 let _pollTimer = null;
 let _abort = null;
@@ -133,8 +134,12 @@ function renderWorktrees(box, worktrees) {
 		_wtDrag = null;
 	}
 	if (!worktrees.length) {
-		box.innerHTML =
-			'<div class="meta">No worktrees found. Autofix and PR checkouts create worktrees here — nothing to clean right now.</div>';
+		box.innerHTML = emptyState({
+			icon: 'trash',
+			title: 'No worktrees found',
+			sub: 'Autofix and PR checkouts create worktrees here — nothing to clean right now.',
+			compact: true,
+		});
 		_selectedWorktrees.clear();
 		updateWorktreesButton();
 		return;

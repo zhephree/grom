@@ -2,6 +2,8 @@
 import { S } from './state.js';
 import { esc, badge, labelsHtml, isTerminalStatus } from './utils.js';
 import { tokenize } from './nlp.js';
+import { skeletonFor } from './skeleton.js';
+import { emptyState } from './empty-state.js';
 
 let overlay = null;
 let active = null; // { textarea, repo, selectedIdx, filtered, token }
@@ -268,7 +270,11 @@ function positionOverlay(textarea, pos) {
 function renderOverlay(filtered, selectedIdx) {
 	const ov = ensureOverlay();
 	if (!filtered.length) {
-		ov.innerHTML = `<div class="issue-ac__empty">No matches</div>`;
+		ov.innerHTML = emptyState({
+			icon: 'search',
+			title: 'No matches',
+			compact: true,
+		});
 		return;
 	}
 	ov.innerHTML = filtered

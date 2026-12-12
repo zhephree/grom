@@ -6,6 +6,8 @@
 import { esc } from './utils.js';
 import { showToast } from './chrome.js';
 import { load } from './overview-store.js';
+import { skeletonFor } from './skeleton.js';
+import { emptyState } from './empty-state.js';
 import { S } from './state.js';
 const tagInfoCache = new Map();
 
@@ -194,6 +196,7 @@ export async function mountTagForm(container, { repo, targetNoun, invoker }) {
 		invoker.disabled = true;
 		invoker.textContent = 'Loading…';
 	}
+	host.innerHTML = skeletonFor('inline');
 	let data = null;
 	try {
 		data = await prefetchTags(repo);
@@ -212,7 +215,7 @@ export async function mountTagForm(container, { repo, targetNoun, invoker }) {
 	restoreInvoker();
 	const head = data.head || null;
 	if (!head) {
-		host.innerHTML = `<div class="tag-form" data-tag-form><div class="meta">No origin head found — is the checkout fetched?</div><div class="modal-row modal-row--spaced"><button class="btn btn--slim" data-tag-cancel>Close</button></div></div>`;
+		host.innerHTML = `<div class="tag-form" data-tag-form>${emptyState({ icon: 'git-branch', title: 'No origin head found', sub: 'Is the checkout fetched?', compact: true })}<div class="modal-row modal-row--spaced"><button class="btn btn--slim" data-tag-cancel>Close</button></div></div>`;
 		host.querySelector('[data-tag-cancel]')?.addEventListener(
 			'click',
 			() => {

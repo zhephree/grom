@@ -14,6 +14,7 @@ import { openDeployModal } from './pr-detail.js';
 import { attachQuickDeploy } from './quick-actions.js';
 import { mountTagForm, prefetchTags } from './tag-release.js';
 import { skeletonFor } from './skeleton.js';
+import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 
 // strip the leading segments every visible row shares (same checkout
@@ -106,7 +107,11 @@ export function renderReposList() {
 				try {
 					console.warn('[repos] view load failed', e);
 				} catch {}
-				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load repos view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="reposViewRetry">Retry</button></div></div>`;
+				$app.innerHTML = errorState({
+					title: 'Failed to load repos view',
+					sub: e?.message || 'unknown error',
+					retryId: 'reposViewRetry',
+				});
 				document
 					.getElementById('reposViewRetry')
 					?.addEventListener('click', () => render());
@@ -153,7 +158,18 @@ export function renderReposList() {
 		return p;
 	};
 	if (!_rows.length)
-		rowsHtml += `<div class="empty-note">${_q ? `No repos match “${esc(_repoFilter.trim())}”.` : 'No repos tracked yet — add one above.'}</div>`;
+		rowsHtml += _q
+			? emptyState({
+					icon: 'search',
+					title: `No repos match “${_repoFilter.trim()}”.`,
+					compact: true,
+				})
+			: emptyState({
+					icon: 'folder',
+					title: 'No repos tracked yet',
+					sub: 'Add scanRoots or add one below.',
+					compact: true,
+				});
 	for (const r of _rows) {
 		const dep = r.deployConfigured
 			? '<span class="mini-pill mini-pill--ok">deploy</span>'
@@ -512,7 +528,12 @@ function goToNextBug(r) {
 export function renderRepo() {
 	const r = S.overview.repos.find((x) => x.repo === S.selectedRepo);
 	if (!r) {
-		$app.innerHTML = `<div class="repo-missing"><div class="empty-card"><h1 class="empty-title">Repo not found</h1><p class="empty-sub">“${esc(S.selectedRepo || '')}” isn’t in the overview — it may have been removed, renamed, or never discovered.</p><button class="btn primary" id="backBtn" aria-label="Return to queue">← <span class="btn-label">Queue</span></button></div></div>`;
+		$app.innerHTML = emptyState({
+			icon: 'folder',
+			title: 'Repo not found',
+			sub: `“${S.selectedRepo || ''}” isn’t in the overview — it may have been removed, renamed, or never discovered.`,
+			actionHtml: `<button class="btn primary" id="backBtn" aria-label="Return to queue">← <span class="btn-label">Queue</span></button>`,
+		});
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'queue';
 			pushUrl();
@@ -525,7 +546,7 @@ export function renderRepo() {
 	// string islands via fragFromHtml.
 	const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
 	if (!isViewReady('repo')) {
-		$app.innerHTML = skeletonFor('queue');
+		$app.innerHTML = skeletonFor('repo');
 		ensureView('repo')
 			.then(() => {
 				if (S.view === 'repo') render();
@@ -534,7 +555,11 @@ export function renderRepo() {
 				try {
 					console.warn('[repo] view load failed', e);
 				} catch {}
-				$app.innerHTML = `<div class="queue-empty"><div class="empty-card">Failed to load repo view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="repoViewRetry">Retry</button></div></div>`;
+				$app.innerHTML = errorState({
+					title: 'Failed to load repo view',
+					sub: e?.message || 'unknown error',
+					retryId: 'repoViewRetry',
+				});
 				document
 					.getElementById('repoViewRetry')
 					?.addEventListener('click', () => render());
@@ -562,7 +587,11 @@ export function renderRepo() {
 		`Pending bugs · ${bugCount}`;
 	let bugsHtml = '';
 	if (!r.pendingBugs.length)
-		bugsHtml += `<div class="empty-note">No pending bugs.</div>`;
+		bugsHtml += emptyState({
+			icon: 'inbox',
+			title: 'No pending bugs',
+			compact: true,
+		});
 	for (let i = 0; i < r.pendingBugs.length; i++) {
 		const b = r.pendingBugs[i];
 		const prio = b.priority || 'none';
@@ -589,7 +618,11 @@ export function renderRepo() {
 		`Open PRs · ${openPRsOnly.length}`;
 	let prsHtml = '';
 	if (!openPRsOnly.length)
-		prsHtml += `<div class="empty-note">No open PRs.</div>`;
+		prsHtml += emptyState({
+			icon: 'git-branch',
+			title: 'No open PRs',
+			compact: true,
+		});
 	for (let i = 0; i < openPRsOnly.length; i++) {
 		const pr = openPRsOnly[i];
 		const isLast = i === openPRsOnly.length - 1;
