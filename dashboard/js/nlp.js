@@ -390,3 +390,193 @@ export function findMostSimilar(items, text, opts = {}) {
 	}
 	return best;
 }
+
+// Priority inference behind `priority: auto` (GROM-GR-115). Deterministic
+// keyword tiers over the same tokenizer as the tag ranker — no LLM, no
+// network, no randomness: the same text always yields the same tier.
+// Severity wins upward: any P1 hit beats any number of P2/P3 hits. No
+// negation handling — `not urgent` still reads urgent (same limit as the
+// tag hints). Nothing matching falls back to P2 (neutral medium, same
+// default as scan's unknown-category tier) at low confidence instead of
+// leaving `auto` unresolved.
+const P1_WORDS = new Set([
+	'crash',
+	'crashed',
+	'crashing',
+	'segfault',
+	'panic',
+	'outage',
+	'urgent',
+	'critical',
+	'blocker',
+	'exploit',
+	'vulnerability',
+	'vulnerable',
+	'xss',
+	'csrf',
+	'rce',
+	'breach',
+	'corruption',
+	'corrupt',
+	'deadlock',
+	'security',
+	'lose',
+	'loses',
+	'losing',
+	'lost',
+	'unsaved',
+	'wiped',
+	'hijack',
+	'hijacking',
+]);
+const P2_WORDS = new Set([
+	'error',
+	'fail',
+	'failed',
+	'failing',
+	'failure',
+	'break',
+	'broke',
+	'broken',
+	'wrong',
+	'incorrect',
+	'regression',
+	'timeout',
+	'timed',
+	'exception',
+	'leak',
+	'leaked',
+	'leaking',
+	'bug',
+	'buggy',
+	'defect',
+	'flaky',
+	'freeze',
+	'froze',
+	'frozen',
+	'hang',
+	'hung',
+	'slow',
+	'lag',
+	'lags',
+	'laggy',
+	'stale',
+	'mismatch',
+	'null',
+]);
+const P3_WORDS = new Set([
+	'typo',
+	'doc',
+	'documentation',
+	'readme',
+	'cosmetic',
+	'polish',
+	'nit',
+	'wording',
+	'spacing',
+	'padding',
+	'margin',
+	'alignment',
+	'font',
+	'minor',
+	'trivial',
+	'cleanup',
+	'refactor',
+	'suggestion',
+	'idea',
+	'proposal',
+	'enhancement',
+	'feature',
+	'request',
+	'show',
+	'display',
+	'surface',
+	'expose',
+	'version',
+	'add',
+	'question',
+]);
+// Verb members of P3_WORDS: only the base form counts (see inferPriority).
+const P3_VERBS = new Set([
+	'show',
+	'display',
+	'surface',
+	'expose',
+	'add',
+	'request',
+]);
+// [pattern, tier, label] — array order is the match order, so the output
+// never depends on anything but the text.
+const PRIORITY_PHRASES = [
+	[/data loss/, 'P1', 'data loss'],
+	[/loses? data/, 'P1', 'loses data'],
+	[/lost data/, 'P1', 'lost data'],
+	[/production (is )?down/, 'P1', 'production down'],
+	[/(server|site|service|api|app|system) is down/, 'P1', 'is down'],
+	[/auth bypass/, 'P1', 'auth bypass'],
+	[/privilege escalation/, 'P1', 'privilege escalation'],
+	[/remote code execution/, 'P1', 'remote code execution'],
+	[/denial of service/, 'P1', 'denial of service'],
+	[/nothing (is )?sav\w*/, 'P1', 'nothing saved'],
+	[/not sav\w+/, 'P1', 'not saving'],
+	[/doesn.?t (save|persist\w*)/, 'P1', "doesn't save"],
+	[/does not (save|persist\w*)/, 'P1', 'does not save'],
+	[/not persist\w*/, 'P1', 'not persisting'],
+	[/never (save|saved|persist\w*)/, 'P1', 'never saved'],
+	[/fail\w* to (save|persist\w*)/, 'P1', 'fails to save'],
+	[/doesn.?t work/, 'P2', "doesn't work"],
+	[/does not work/, 'P2', 'does not work'],
+	[/not working/, 'P2', 'not working'],
+	[/null pointer/, 'P2', 'null pointer'],
+	[/times? out/, 'P2', 'times out'],
+	[/out of memory/, 'P2', 'out of memory'],
+	[/feature request/, 'P3', 'feature request'],
+	[/nice to have/, 'P3', 'nice to have'],
+	[/would be nice/, 'P3', 'would be nice'],
+];
+
+/**
+ * Infer a concrete priority from issue wording for `priority: auto`.
+ * @param {string} text title + body
+ * @returns {{priority:'P1'|'P2'|'P3', confidence:'high'|'medium'|'low', reason:string, matched:string[]}}
+ */
+export function inferPriority(text) {
+	const raw = String(text ?? '').toLowerCase();
+	const hits = { P1: [], P2: [], P3: [] };
+	const seen = new Set();
+	for (const t of tokenize(text)) {
+		if (seen.has(t)) continue;
+		seen.add(t);
+		if (P1_WORDS.has(t)) hits.P1.push(t);
+		else if (P2_WORDS.has(t)) hits.P2.push(t);
+		else if (P3_WORDS.has(t)) {
+			// Verb signals only count in base form: `shows blank box` is a
+			// symptom report (falls through to P2), `Show app version` is a
+			// request (P3). The tokenizer folds inflections, so confirm the
+			// base form against the raw text. Fixed word list — safe to RegExp.
+			if (P3_VERBS.has(t) && !new RegExp(`\\b${t}\\b`).test(raw))
+				continue;
+			hits.P3.push(t);
+		}
+	}
+	for (const [re, tier, label] of PRIORITY_PHRASES) {
+		if (re.test(raw)) hits[tier].push(label);
+	}
+	for (const tier of ['P1', 'P2', 'P3']) {
+		if (!hits[tier].length) continue;
+		const matched = hits[tier].slice(0, 3);
+		const phraseHit = matched.some((m) => m.includes(' '));
+		return {
+			priority: tier,
+			confidence: phraseHit || hits[tier].length > 1 ? 'high' : 'medium',
+			reason: `${tier} signal: ${matched.join(', ')}`,
+			matched,
+		};
+	}
+	return {
+		priority: 'P2',
+		confidence: 'low',
+		reason: 'no priority signal, default P2',
+		matched: [],
+	};
+}

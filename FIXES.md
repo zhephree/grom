@@ -2,6 +2,16 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-12-12 — priority auto stored nothing usable, now infers via the NLP tiers (GROM-GR-115)
+
+The Priority dropdown's `auto` option (the default) sent empty/omitted, and the store resolved that to label-derived-or-`none` — plus a literal `'auto'` string passed through the API was stored verbatim, which no queue sort understands. So `auto` left priority unresolved while the new NLP ranker (`dashboard/js/nlp.js`) only did tags.
+
+Fix: `inferPriority(text)` in `nlp.js` — deterministic keyword tiers over the same tokenizer (crash/data-loss/security → P1, broken/error/regression → P2, typo/docs/feature-request → P3, severity wins upward, P2 at low confidence when nothing matches). `lib/issues/store.mjs` resolves auto as labels-first (explicit labels still win, explicit `P1/P2/P3/none` untouched), inference second, via shared `normalizePriority`/`priorityFromLabels`/`resolveAutoPriority` helpers that replaced the two inline label-map copies in create/update. Covers server, CLI, and MCP paths since they all funnel through the store; no new config keys, no new 400s (unknown strings still pass through).
+
+Tests: `inferPriority` contract rows + store auto/explicit/update cases in the existing suites (table-style, +19 lines, budget 15150→15200 with history entry). Full suite 800 pass. Left alone: pre-existing `format:check` warn on `dashboard/js/quick-actions.js` (dirty on clean HEAD, unrelated).
+
+Follow-up on live data: grom-117 ("Nothing is saving to files") and grom-116 ("Show App Version in Config") both fell to the P2 fallback — persistence-loss wording (`lost`, `not saving`, `doesn't persist`, `fails to save`) now scores P1, and feature-request wording (`show/display/surface/expose/version/add/question`) scores P3, with past-tense inflections covered (`crashed/crashing`, `broke`, `timed`, `froze`, `hung`, `leaked`). Severity still wins upward, so `version 2 crashes on startup` stays P1 and `button color is wrong` stays P2. Both issues re-resolved through the fixed path (116 → P3, 117 → P1).
+
 ## 2026-12-11 — overview refresh: cache the rebuild, gzip the payload, stop polling hidden tabs (grom-113)
 
 Profiling the dashboard's 60s poll turned up the actual cost. `GET /api/overview` rebuilt everything on every request — discovery walk, then per-repo `listBugs` + `listPRs` (CLI spawns for gh/glab/detail), deploy probes, scan reads and reconcile — with no cache and no singleflight:

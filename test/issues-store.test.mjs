@@ -19,6 +19,17 @@ describe('issues store', () => {
 		const b = store.createIssue({ title: 'second' });
 		assert.equal(b.id, 'grom-2');
 		assert.equal(store.listIssues()[0].id, 'grom-2');
+		// GROM-GR-115: auto resolves through the NLP tiers, P2 fallback
+		const auto = store.createIssue({ title: 'App crashes on launch', body: 'losing data' });
+		assert.equal(auto.priority, 'P1');
+		const fallback = store.createIssue({ title: 'Queue order looks odd on Tuesdays' });
+		assert.equal(fallback.priority, 'P2');
+		const explicit = store.createIssue({ title: 'App crashes on launch', priority: 'none' });
+		assert.equal(explicit.priority, 'none');
+		const info = store.createIssue({ title: 'Show app version in the config output' });
+		assert.equal(info.priority, 'P3');
+		store.updateIssue(fallback.id, { priority: 'auto', body: 'segfault in prod' });
+		assert.equal(store.getIssue(fallback.id).priority, 'P1');
 		store.addComment('grom-1', { body: 'hi' });
 		assert.equal(store.getIssue('grom-1').comments.length, 1);
 		store.closeIssue('grom-1', { state: 'dismissed', reason: 'wontfix' });
