@@ -512,8 +512,20 @@ function makePrAutofixRunner(cfg, ctx) {
 // title are safe to patch without a rebuild — every structural swap
 // (conflicts, draft, merged, merge-pending, failing checks with its repair
 // buttons) still falls through to the banner/render path.
-export function patchPrRail() {
+export function patchPrRail(diff) {
 	try {
+		// Deploy env rows live in this rail but have no surgical patch — a new
+		// env or live sha must fall through to the banner + full render.
+		try {
+			if (
+				diff &&
+				Array.isArray(diff.updated) &&
+				diff.updated.some((id) =>
+					String(id || '').startsWith('deploy:'),
+				)
+			)
+				return false;
+		} catch {}
 		const repo = S.selectedRepo;
 		const prNum = S.selectedPR;
 		const pr = (S.overview?.repos || [])
@@ -1026,7 +1038,10 @@ export async function renderPR() {
 		const _deployShaNote = repoState.deployedTag
 			? 'live: ' + esc(repoState.deployedTag) + ' ' + icon('check')
 			: repoState.deployedSha
-				? 'live: ' + esc(repoState.deployedSha) + ' ' + icon('check')
+				? 'live: ' +
+					esc(String(repoState.deployedSha || '').slice(0, 7)) +
+					' ' +
+					icon('check')
 				: repoState.lastRun?.at
 					? 'last run ' + esc(fmtAge(repoState.lastRun.at))
 					: 'unknown — no successful run recorded';
