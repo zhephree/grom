@@ -113,6 +113,53 @@ function allBugsHot(ov) {
 	return out.sort().join(';');
 }
 
+// Deploy state shown on the repo card + PR rail (env rows, live refs,
+// configured pill). A new env keeps deployedSha identical, so the old
+// sigs never flipped and the auto tick left the card stale forever.
+function deployFields(r) {
+	if (!r || typeof r !== 'object') return '∅';
+	const envs = Array.isArray(r.deployEnvironments)
+		? [...r.deployEnvironments].sort().join(',')
+		: '';
+	let shas = '';
+	try {
+		if (r.deployedShas && typeof r.deployedShas === 'object')
+			shas = Object.entries(r.deployedShas)
+				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+				.map(([k, v]) => `${k}=${String(v || '').slice(0, 7)}`)
+				.join(',');
+		else shas = String(r.deployedSha || '').slice(0, 7);
+	} catch {
+		shas = String(r.deployedSha || '').slice(0, 7);
+	}
+	const cfg = r.deployConfigured ? '1' : '0';
+	let infos = '';
+	try {
+		if (r.deployInfos && typeof r.deployInfos === 'object')
+			infos = Object.keys(r.deployInfos).sort().join(',');
+		else if (r.deployInfo) infos = 'single';
+	} catch {}
+	let last = '';
+	try {
+		const byEnv = r.lastRun?.byEnv;
+		if (byEnv && typeof byEnv === 'object')
+			last = Object.entries(byEnv)
+				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+				.map(([k, v]) => `${k}:${v?.ok ? 1 : 0}`)
+				.join(',');
+		else if (r.lastRun) last = r.lastRun.ok ? '1' : '0';
+	} catch {}
+	return `${envs}#${shas}#${cfg}#${infos}#${last}`;
+}
+
+function findRepo(ov, repo) {
+	try {
+		return (ov.repos || []).find((r) => r.repo === repo) || null;
+	} catch {
+		return null;
+	}
+}
+
 // GROM-GR-111: per-view diff between two overview snapshots. Pure — no DOM,
 // no S — so the auto-refresh coordinator can choose between a surgical patch
 // and the banner, and a future entity store can reuse the taxonomy.
@@ -176,11 +223,12 @@ function viewEntries(ov, view, sel) {
 	}
 }
 
-// PRs carry `number`, bugs `priority`/`status`; the repos list carries counts.
+// PRs carry `number`, bugs `priority`/`status`; the repos list carries counts
+// plus the deploy pill (configured vs none).
 function diffFields(view, item) {
 	if (view === 'repos') {
 		if (!item || typeof item !== 'object') return { full: '∅', hot: '∅' };
-		const sig = `${(item.pendingBugs || []).length}/${(item.openPRs || []).length}`;
+		const sig = `${(item.pendingBugs || []).length}/${(item.openPRs || []).length}/${item.deployConfigured ? 1 : 0}`;
 		return { full: sig, hot: sig };
 	}
 	if (!item || typeof item !== 'object') return { full: '∅', hot: '∅' };
@@ -204,6 +252,27 @@ export function diffOverview(prevOv, liveOv, view, sel) {
 	};
 	if (!prevOv || !liveOv) return out;
 	if (typeof prevOv !== 'object' || typeof liveOv !== 'object') return out;
+	const s = sel || {};
+	// Deploy-only changes (new env, new live sha, new target) carry no bug/PR
+	// id, so the entry diff below would call them "no change". Surface them as
+	// a hot update so the auto tick repaints instead of adopting stale cards.
+	try {
+		if (view === 'repo' && s.repo) {
+			const a = deployFields(findRepo(prevOv, s.repo));
+			const b = deployFields(findRepo(liveOv, s.repo));
+			if (a !== b) {
+				out.updated.push(`deploy:${s.repo}`);
+				out.hotChanged = true;
+			}
+		} else if (view === 'pr' && s.repo) {
+			const a = deployFields(findRepo(prevOv, s.repo));
+			const b = deployFields(findRepo(liveOv, s.repo));
+			if (a !== b) {
+				out.updated.push(`deploy:${s.repo}`);
+				out.hotChanged = true;
+			}
+		}
+	} catch {}
 	const prev = viewEntries(prevOv, view, sel);
 	const live = viewEntries(liveOv, view, sel);
 	const prevSet = new Set(prev.ids);
@@ -278,7 +347,7 @@ export function staleViewSig(ov, view, sel) {
 		case 'prs':
 			return `prs:${allPrs(ov)}`;
 		case 'pr':
-			return `pr:${s.repo}:${s.pr}:${prFields(findPr(ov, s.repo, s.pr))}`;
+			return `pr:${s.repo}:${s.pr}:${prFields(findPr(ov, s.repo, s.pr))}+${deployFields(findRepo(ov, s.repo))}`;
 		case 'bug':
 			return `bug:${s.bug}:${bugFields(findBug(ov, s.bug))}`;
 		case 'repo':
@@ -291,7 +360,7 @@ export function staleViewSig(ov, view, sel) {
 					.join(';')}+${(r.openPRs || [])
 					.map((p) => prFields(p))
 					.sort()
-					.join(';')}+${r.deployedSha || ''}`;
+					.join(';')}+${r.deployedSha || ''}+${deployFields(r)}`;
 			} catch {
 				return `repo:${s.repo}:∅`;
 			}
@@ -299,7 +368,7 @@ export function staleViewSig(ov, view, sel) {
 			return `repos:${(ov.repos || [])
 				.map(
 					(r) =>
-						`${r.repo}:${(r.pendingBugs || []).length}/${(r.openPRs || []).length}`,
+						`${r.repo}:${(r.pendingBugs || []).length}/${(r.openPRs || []).length}/${r.deployConfigured ? 1 : 0}`,
 				)
 				.sort()
 				.join(',')}`;
@@ -326,7 +395,7 @@ export function staleHotSig(ov, view, sel) {
 		case 'prs':
 			return `prs:${allPrsHot(ov)}`;
 		case 'pr':
-			return `pr:${s.repo}:${s.pr}:${prHotFields(findPr(ov, s.repo, s.pr))}`;
+			return `pr:${s.repo}:${s.pr}:${prHotFields(findPr(ov, s.repo, s.pr))}+${deployFields(findRepo(ov, s.repo))}`;
 		case 'bug':
 			return `bug:${s.bug}:${bugHotFields(findBug(ov, s.bug))}`;
 		case 'repo':
@@ -339,7 +408,7 @@ export function staleHotSig(ov, view, sel) {
 					.join(';')}+${(r.openPRs || [])
 					.map((p) => prHotFields(p))
 					.sort()
-					.join(';')}+${r.deployedSha || ''}`;
+					.join(';')}+${r.deployedSha || ''}+${deployFields(r)}`;
 			} catch {
 				return `repo:${s.repo}:∅`;
 			}
@@ -347,7 +416,7 @@ export function staleHotSig(ov, view, sel) {
 			return `repos:${(ov.repos || [])
 				.map(
 					(r) =>
-						`${r.repo}:${(r.pendingBugs || []).length}/${(r.openPRs || []).length}`,
+						`${r.repo}:${(r.pendingBugs || []).length}/${(r.openPRs || []).length}/${r.deployConfigured ? 1 : 0}`,
 				)
 				.sort()
 				.join(',')}`;

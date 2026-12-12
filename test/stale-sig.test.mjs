@@ -159,6 +159,17 @@ describe('stale view signatures (GH #113)', () => {
 		);
 	});
 
+	it('a new deploy env stales repo + pr views as hot', () => {
+		const base = repo({ deployEnvironments: ['production'] });
+		const two = repo({ deployEnvironments: ['production', 'staging'] });
+		const a = ov([base]);
+		const b = ov([two]);
+		const sel = { repo: 'o/r', pr: '7', bug: 'gh-1' };
+		assert.ok(staleIsStale(staleViewSig(a, 'repo', sel), staleViewSig(b, 'repo', sel)));
+		assert.ok(staleIsStale(staleViewSig(a, 'pr', sel), staleViewSig(b, 'pr', sel)));
+		assert.equal(diffOverview(a, b, 'repo', sel).hotChanged, true);
+	});
+
 	it('null/empty overviews never throw and never read stale', () => {
 		assert.equal(typeof staleViewSig(null, 'queue'), 'string');
 		assert.equal(typeof staleViewSig({}, 'pr', {}), 'string');

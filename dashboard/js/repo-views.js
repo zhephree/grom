@@ -625,7 +625,8 @@ export function renderRepo() {
 	const deployLive = mainIsLive
 		? 'up to date ' + icon('check', { size: 12 })
 		: r.deployedSha
-			? esc(r.deployedSha) + ` ${icon('check', { size: 12 })}`
+			? esc((r.deployedSha || '').slice(0, 7)) +
+				` ${icon('check', { size: 12 })}`
 			: r.lastRun?.ok
 				? 'last run ' +
 					new Date(r.lastRun.at).toLocaleDateString() +
