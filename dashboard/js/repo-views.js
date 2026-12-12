@@ -686,7 +686,9 @@ export function renderRepo() {
 						const live = ref
 							? ref + ` ${icon('check', { size: 12 })}`
 							: lr?.ok
-								? 'ok ' + ` ${icon('check', { size: 12 })}`
+								? 'ok ' +
+									esc(fmtAge(lr.at)) +
+									` ${icon('check', { size: 12 })}`
 								: 'unknown';
 						const cls = ref || lr?.ok ? ' is-live' : '';
 						return `<label class="deploy-line deploy-envpick"><input type="checkbox" data-card-env="${esc(e)}" checked> <span class="mono">${esc(e)}</span><span class="mono deploy-live">${live}</span><span class="deploy-state${cls}">${ref || lr?.ok ? 'live' : 'unknown'}</span></label>`;

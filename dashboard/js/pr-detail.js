@@ -1195,7 +1195,7 @@ export async function renderPR() {
 							const value = ref
 								? ref + (isPrLive ? ' ' + icon('check') : '')
 								: lr?.ok
-									? 'last run ok'
+									? 'last run ' + esc(fmtAge(lr.at))
 									: 'unknown';
 							const label = isPrLive
 								? 'live'
