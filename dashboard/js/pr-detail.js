@@ -36,7 +36,7 @@ import {
 	tagErrorCopy,
 	mountTagForm,
 } from './tag-release.js';
-import { fetchPrComments } from './api.js';
+import { fetchPrComments, peekPrComments, postPrComment } from './api.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import {
@@ -92,6 +92,12 @@ import {
 } from './quick-actions.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
+
+// survives the full re-render renderPR() does on every update (grom-114) —
+// keyed per PR so navigating to another one doesn't inherit the open state
+let _prTimelineOpenFor = null;
+// half-typed comments survive a poll-driven re-render, keyed `repo#prNum`
+const _prCommentDrafts = {};
 
 // GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
 // drift from what renderPR arms — a missing key keeps a stale closure ticking
@@ -1265,7 +1271,7 @@ export async function renderPR() {
 							const value = ref
 								? ref + (isPrLive ? ' ' + icon('check') : '')
 								: lr?.ok
-									? 'last run ok'
+									? 'last run ' + esc(fmtAge(lr.at))
 									: 'unknown';
 							const label = isPrLive
 								? 'live'
@@ -1446,40 +1452,45 @@ export async function renderPR() {
 		);
 		const _tl = document.getElementById('prTimeline');
 		if (_tl) {
+			const countEl = document.getElementById('prTimelineCount');
+			const bodyEl = document.getElementById('prTimelineBody');
+			const tlKey = `${repo}#${prNum}`;
+			const paintPrTimeline = (c) => {
+				if (countEl)
+					countEl.textContent = `${c.comments.length} comment${c.comments.length === 1 ? '' : 's'}`;
+				if (!bodyEl) return;
+				if (!c.comments.length) {
+					bodyEl.innerHTML = emptyState({
+						title: c.note || 'No comments',
+						compact: true,
+					});
+				} else {
+					bodyEl.innerHTML =
+						c.comments
+							.map(
+								(cm) =>
+									`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="pr-detail__check-link" href="${esc(cm.url)}" target="_blank" aria-label="View comment">${icon('external', { size: 12 })}</a>` : ''}</div><div class="markdown pr-comment-body">${linkifyFileRefs(mdToHtml(cm.body || ''), repo)}</div></div>`,
+							)
+							.join('') +
+						(c.more
+							? `<div class="pr-detail__more-row">+${c.more} more — <a class="pr__more-link" href="${esc(c.moreLink || _prUrl)}" target="_blank">view on ${_hostLabel} ${icon('external', { size: 12 })}</a></div>`
+							: '') +
+						(c.note
+							? `<div class="meta">${esc(c.note)}</div>`
+							: '');
+				}
+			};
 			_tl.addEventListener('toggle', async () => {
 				_tl.classList.toggle('is-open', _tl.open);
+				_prTimelineOpenFor = _tl.open ? tlKey : null;
 				if (!_tl.open || _tl.dataset.loaded === '1') return;
-				_tl.dataset.loaded = '1';
 				try {
 					const c = await fetchPrComments(repo, prNum);
-					const countEl = document.getElementById('prTimelineCount');
-					if (countEl)
-						countEl.textContent = `${c.comments.length} comment${c.comments.length === 1 ? '' : 's'}`;
-					const bodyEl = document.getElementById('prTimelineBody');
-					if (!bodyEl) return;
-					if (!c.comments.length) {
-						bodyEl.innerHTML = emptyState({
-							title: c.note || 'No comments',
-							compact: true,
-						});
-					} else {
-						bodyEl.innerHTML =
-							c.comments
-								.map(
-									(cm) =>
-										`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(cm.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(cm.createdAt))}</span>${cm.url ? `<a class="pr-detail__check-link" href="${esc(cm.url)}" target="_blank" aria-label="View comment">${icon('external', { size: 12 })}</a>` : ''}</div><div class="markdown pr-comment-body">${linkifyFileRefs(mdToHtml(cm.body || ''), repo)}</div></div>`,
-								)
-								.join('') +
-							(c.more
-								? `<div class="pr-detail__more-row">+${c.more} more — <a class="pr__more-link" href="${esc(c.moreLink || _prUrl)}" target="_blank">view on ${_hostLabel} ${icon('external', { size: 12 })}</a></div>`
-								: '') +
-							(c.note
-								? `<div class="meta">${esc(c.note)}</div>`
-								: '');
-					}
+					_tl.dataset.loaded = '1';
+					paintPrTimeline(c);
 				} catch (e) {
 					_tl.dataset.loaded = '';
-					const bodyEl = document.getElementById('prTimelineBody');
+					_prTimelineOpenFor = null;
 					if (bodyEl)
 						bodyEl.innerHTML = errorState({
 							title: 'Conversation failed',
@@ -1488,6 +1499,62 @@ export async function renderPR() {
 						});
 				}
 			});
+			const known = peekPrComments(repo, prNum);
+			if (known) {
+				_tl.dataset.loaded = '1';
+				paintPrTimeline(known);
+				if (_prTimelineOpenFor === tlKey) {
+					_tl.open = true;
+					_tl.classList.add('is-open');
+				}
+			}
+			const ta = document.getElementById('prCommentBody');
+			const sendBtn = document.getElementById('prCommentSubmit');
+			const errEl = document.getElementById('prCommentError');
+			if (ta && sendBtn && errEl) {
+				ta.value = _prCommentDrafts[tlKey] || '';
+				sendBtn.disabled = !ta.value.trim();
+				const syncDraft = () => {
+					_prCommentDrafts[tlKey] = ta.value;
+					sendBtn.disabled =
+						!ta.value.trim() || sendBtn.dataset.busy === '1';
+				};
+				const sendComment = async () => {
+					const text = ta.value.trim();
+					if (!text || sendBtn.dataset.busy === '1') return;
+					sendBtn.dataset.busy = '1';
+					sendBtn.disabled = true;
+					sendBtn.innerHTML =
+						'<span class="spinner pr__spinner--sm"></span> Sending…';
+					errEl.classList.add('is-hidden');
+					try {
+						await postPrComment(repo, prNum, text);
+						_prCommentDrafts[tlKey] = '';
+						ta.value = '';
+						const c = await fetchPrComments(repo, prNum, {
+							force: true,
+						});
+						_tl.dataset.loaded = '1';
+						paintPrTimeline(c);
+						showToast('Comment posted', 2000);
+					} catch (e) {
+						errEl.textContent = e.message;
+						errEl.classList.remove('is-hidden');
+					} finally {
+						sendBtn.dataset.busy = '';
+						sendBtn.textContent = 'Comment';
+						sendBtn.disabled = !ta.value.trim();
+					}
+				};
+				ta.addEventListener('input', syncDraft);
+				ta.addEventListener('keydown', (e) => {
+					if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+						e.preventDefault();
+						sendComment();
+					}
+				});
+				sendBtn.addEventListener('click', sendComment);
+			}
 		}
 		document
 			.getElementById('markReadyBtn')
@@ -4309,8 +4376,6 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 				updateChrome();
 			} catch {}
 			setTimeout(async () => {
-				const _tlWasOpen =
-					!!document.getElementById('prTimeline')?.open;
 				closeDrawer({ clear: true });
 				const _mPA2 = document.getElementById('modal');
 				_mPA2.classList.remove('is-drawer');
@@ -4322,10 +4387,6 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 				S.view = 'pr';
 				await renderPR();
 				updateChrome();
-				if (_tlWasOpen) {
-					const t = document.getElementById('prTimeline');
-					if (t && !t.open) t.open = true;
-				}
 			}, 600);
 		} catch (e) {
 			openDrawer(ansiToHtml('Failed: ' + e.message), { log: true });

@@ -32,6 +32,12 @@ describe('issues store', () => {
 		assert.equal(store.getIssue(fallback.id).priority, 'P1');
 		store.addComment('grom-1', { body: 'hi' });
 		assert.equal(store.getIssue('grom-1').comments.length, 1);
+		// GROM-GR-114: agent comments keep a structured field, humans don't
+		store.addComment('grom-1', { body: 'bot note', author: 'Agent', agent: 'scan' });
+		const cm = store.getIssue('grom-1').comments[1];
+		assert.equal(cm.author, 'Agent');
+		assert.equal(cm.agent, 'scan');
+		assert.equal(store.getIssue('grom-1').comments[0].agent, undefined);
 		store.closeIssue('grom-1', { state: 'dismissed', reason: 'wontfix' });
 		assert.equal(store.getIssue('grom-1').status, 'dismissed');
 		store.reopenIssue('grom-1');

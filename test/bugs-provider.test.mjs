@@ -52,3 +52,38 @@ describe('bugs plugin architecture', () => {
 		}
 	});
 });
+
+// GROM-GR-114: the conversation write seam. Agent posts carry a footer on
+// hosted trackers (only the logged-in account is attributed there) and a
+// structured field on grom issues.
+describe('comment write seam', () => {
+	it('commentPR builds one argv per forge', async () => {
+		const { ghPrComment } = await import('../lib/scm/github.mjs');
+		const { glabMrComment } = await import('../lib/scm/gitlab.mjs');
+		const { forgejoPrComment } = await import('../lib/scm/forgejo.mjs');
+		const { bktPrComment } = await import('../lib/scm/bitbucket.mjs');
+		const gh = await ghPrComment('o/r', 7, 'hi', { dryRun: true });
+		assert.match(gh.cmd, /pr comment 7 --repo o\/r --body hi/);
+		const gl = await glabMrComment('o/r', 7, 'hi', { dryRun: true });
+		assert.match(gl.cmd, /mr note 7 --repo o\/r -m hi/);
+		const fj = await forgejoPrComment('o/r', 7, 'hi', { dryRun: true, base: 'https://git.example' });
+		assert.match(fj.cmd, /POST .*\/issues\/7\/comments/);
+		const bkt = await bktPrComment('o/r', 7, 'hi', { dryRun: true });
+		assert.match(bkt.cmd, /pr comment 7 --text hi/);
+	});
+
+	it('agent names are normalized and footered once', async () => {
+		const { normalizeAgentName, formatAgentComment } = await import('../lib/issues/author.mjs');
+		assert.equal(normalizeAgentName('Scan'), 'scan');
+		assert.equal(normalizeAgentName('not a name'), null);
+		assert.equal(normalizeAgentName(''), null);
+		assert.equal(formatAgentComment('why', null), 'why');
+		assert.equal(formatAgentComment('why', 'autofix'), 'why\n\n---\n*Posted automatically by grom autofix*');
+	});
+
+	it('commentOnBug refuses scan findings and empty bodies', async () => {
+		const { commentOnBug } = await import('../lib/bugs/base.mjs');
+		await assert.rejects(() => commentOnBug({ repo: 'o/r', bugId: 'scan-abc', body: 'x' }), (e) => e.code === 'SCAN_NO_COMPOSE');
+		await assert.rejects(() => commentOnBug({ repo: 'o/r', bugId: 'gh-1', body: '   ' }), (e) => e.code === 'BAD_ARGS');
+	});
+});

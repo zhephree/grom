@@ -145,9 +145,10 @@ function deployFields(r) {
 		if (byEnv && typeof byEnv === 'object')
 			last = Object.entries(byEnv)
 				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-				.map(([k, v]) => `${k}:${v?.ok ? 1 : 0}`)
+				.map(([k, v]) => `${k}:${v?.ok ? 1 : 0}:${v?.at || ''}`)
 				.join(',');
-		else if (r.lastRun) last = r.lastRun.ok ? '1' : '0';
+		else if (r.lastRun)
+			last = `${r.lastRun.ok ? 1 : 0}:${r.lastRun.at || ''}`;
 	} catch {}
 	return `${envs}#${shas}#${cfg}#${infos}#${last}`;
 }

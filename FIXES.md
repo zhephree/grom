@@ -2,6 +2,14 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-12-13 — conversation timeline always said "loading…" (GROM-GR-114)
+
+Both detail timelines hardcoded `loading…` in the collapsed `<details>` summary, and the only writer of that span lived inside the lazy `toggle` handler. A collapsed Conversation row therefore claimed to be fetching forever, while the feature underneath worked fine. Worse, `renderBug()`/`renderPR()` replace `$app.innerHTML` wholesale: expanding once and then letting anything re-render put the view back to collapsed `loading…`, so it really did always say that. The PR close path had an ad-hoc `_tlWasOpen` reopen that only covered the one flow it was written for.
+
+Fix: the collapsed default is `expand to load`, which is what the bug-detail-parity brainstorm had before it got "improved". The loaded answer now survives renders — `peekPrComments`/`peekBugComments` in `dashboard/js/api.js` are sync readers over the existing `_prCommentsCache`/`_bugCommentsCache`, so a render repaints the real count and body from cache, and module-scope `_prTimelineOpenFor`/`_bugTimelineOpenFor` (keyed `repo#num`, so switching PRs doesn't inherit the flag) reopen the section. Painting moved into `paintPrTimeline`/`paintBugTimeline` so the fetch path and the cached path can't drift apart. The `_tlWasOpen` hack is gone.
+
+Verified live against a server running the branch: collapsed reads `expand to load`, expanding paints `no comments yet` / `0 comments`, and a list → detail SPA round trip keeps it open with the count intact. `npm test`: 803 pass.
+
 ## 2026-12-12 — priority auto stored nothing usable, now infers via the NLP tiers (GROM-GR-115)
 
 The Priority dropdown's `auto` option (the default) sent empty/omitted, and the store resolved that to label-derived-or-`none` — plus a literal `'auto'` string passed through the API was stored verbatim, which no queue sort understands. So `auto` left priority unresolved while the new NLP ranker (`dashboard/js/nlp.js`) only did tags.
