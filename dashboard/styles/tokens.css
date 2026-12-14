@@ -102,6 +102,7 @@
 	--red-fade-dim: rgba(255, 255, 255, 0.08);
 	--dark-fade-08: rgba(17, 17, 17, 0.08);
 	--black-fade-12: rgba(0, 0, 0, 0.12);
+	--black-fade-20: rgba(0, 0, 0, 0.2);
 	--neutral-600: #4d4d4d;
 	--neutral-650: #191919;
 	--neutral-700: #303030;
@@ -204,6 +205,7 @@
 		inset 0 2px 4px var(--shadow-inset), inset 0 1px 0 var(--white-fade-06);
 	--button-split-divider-shadow: var(--black-fade-12);
 	--button-split-divider-highlight: var(--white-fade-14);
+	--pill-chain-shadow: -3px 0 4px var(--black-fade-20);
 	--button-secondary-radius: var(
 		--radius-box
 	); /* = --button-cta-radius, one family */
@@ -521,6 +523,7 @@
 	--diff-del-marker: var(--red-400);
 	--diff-gutter-blank: var(--gray-500);
 	--rail-background: var(--neutral-800);
+	--pill-chain-shadow: -3px 0 4px var(--shadow-dark-soft);
 	--button-primary-shadow:
 		0 1px 2px var(--shadow-dark-soft), 0 4px 12px var(--shadow-dark-lift),
 		inset 0 1px 0 var(--white-fade-14);
