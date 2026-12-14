@@ -16,6 +16,7 @@ import { mountTagForm, prefetchTags } from './tag-release.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { armCopyFeedback, flashCopied } from './copy-feedback.js';
 
 // strip the leading segments every visible row shares (same checkout
 // root) so the leaf stays in view instead of a wall of identical prefixes.
@@ -741,28 +742,26 @@ export function renderRepo() {
 		pushUrl();
 		render();
 	});
-	document
-		.getElementById('copyPathBtn')
-		?.addEventListener('click', async () => {
+	const copyPathBtn = document.getElementById('copyPathBtn');
+	armCopyFeedback(copyPathBtn, { ariaLabel: 'Copy repo path' });
+	copyPathBtn?.addEventListener('click', async () => {
+		try {
+			await navigator.clipboard.writeText(r.path || '');
+			flashCopied(copyPathBtn);
+		} catch {
+			// clipboard denied — select the chip so keyboard copy
+			// still works, instead of a focus-trapping dialog.
+			const chip = document.getElementById('copyPathChip');
 			try {
-				await navigator.clipboard.writeText(r.path || '');
-				const b = document.getElementById('copyPathBtn');
-				b.textContent = 'Copied!';
-				setTimeout(() => (b.textContent = 'Copy'), 1200);
-			} catch {
-				// clipboard denied — select the chip so keyboard copy
-				// still works, instead of a focus-trapping dialog.
-				const chip = document.getElementById('copyPathChip');
-				try {
-					const range = document.createRange();
-					range.selectNodeContents(chip);
-					const sel = window.getSelection();
-					sel.removeAllRanges();
-					sel.addRange(range);
-				} catch {}
-				showToast('Copy failed — path selected for manual copy');
-			}
-		});
+				const range = document.createRange();
+				range.selectNodeContents(chip);
+				const sel = window.getSelection();
+				sel.removeAllRanges();
+				sel.addRange(range);
+			} catch {}
+			showToast('Copy failed — path selected for manual copy');
+		}
+	});
 	document
 		.getElementById('deployBtn')
 		?.addEventListener('click', () =>

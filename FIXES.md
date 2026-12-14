@@ -2,6 +2,14 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-12-14 — copy buttons had no click feedback besides the toast (GROM-GR-121)
+
+`#bugCopyBtn` was a bare pill with no `:hover`, `:active` or `:focus-visible` styling and its click handler only wrote to the clipboard and toasted `Copied ✓`. Repo path copy hand-swapped `textContent` to `Copied!` with a timer; the eight other copy-ish buttons had four different ad-hoc feedback approaches (or none — two file-view menu items didn't even await `writeText`, so a denied clipboard still toasted success).
+
+Fix: one shared `dashboard/js/copy-feedback.js` module driving every dashboard copy button. `armCopyFeedback(btn, opts)` is idempotent (WeakMap) and builds two stacked layers in one CSS grid cell; label buttons get the original nodes plus a `check` icon + `Copied!` layer, icon-only buttons (shell row copies) or `feedback: 'icon'` (config field-key pills) swap the copy glyph for a check. `flashCopied(btn)` toggles `.is-copied` for 1500ms, `copyWithFeedback(btn, text)` awaits the clipboard write first and only flashes on success, so callers keep their own failure UI/toasts. CSS lives in `components/copy-feedback.css`: click-triggered swap (not hover), 220ms in / 160ms back on `cubic-bezier(0.23, 1, 0.32, 1)`, 5px blur overlap, done layer colored via `--copy-done-color` (light `green-800`, dark `green-400` in `tokens.css`), reduced-motion crossfade at 150ms. Labels are `aria-hidden` under a stable `aria-label` (existing toasts stay the live status). `#bugCopyBtn` got hover/active states in `bug.css`; config `field-key` got an active press. Wired across bug detail, repo path, config effective command/field-key/token copy, shell log (failed + per-row, re-armed after each row insert), file view menu, task log modal, and tag-cleanup button.
+
+Verified with a headless Playwright smoke run over the helper (label swap, icon swap, clipboard success/failure, timed reset) and `npm test`: 813 pass, `format:check` clean. No new test file — the change is DOM/CSS feedback on an existing behavior, and the repo's test policy rules out static markup pins; the clipboard integration path itself is unchanged.
+
 ## 2026-12-13 — conversation timeline always said "loading…" (GROM-GR-114)
 
 Both detail timelines hardcoded `loading…` in the collapsed `<details>` summary, and the only writer of that span lived inside the lazy `toggle` handler. A collapsed Conversation row therefore claimed to be fetching forever, while the feature underneath worked fine. Worse, `renderBug()`/`renderPR()` replace `$app.innerHTML` wholesale: expanding once and then letting anything re-render put the view back to collapsed `loading…`, so it really did always say that. The PR close path had an ad-hoc `_tlWasOpen` reopen that only covered the one flow it was written for.

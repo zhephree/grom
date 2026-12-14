@@ -11,6 +11,7 @@ import { scheduleDockUpdate } from './bottom-dock.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
 
 let fileGen = 0;
 let fileTargetLine = null;
@@ -437,20 +438,21 @@ export async function renderFile() {
 		e.stopPropagation();
 		_toggleFileMoreMenu();
 	});
-	document.getElementById('fileCopyPath').addEventListener('click', () => {
+	const fileCopyPathBtn = document.getElementById('fileCopyPath');
+	const fileCopyCmdBtn = document.getElementById('fileCopyCmd');
+	armCopyFeedback(fileCopyPathBtn);
+	armCopyFeedback(fileCopyCmdBtn);
+	fileCopyPathBtn.addEventListener('click', async () => {
 		_toggleFileMoreMenu(false);
 		if (!data) {
 			showToast('Still loading — try again in a moment', 2500);
 			return;
 		}
-		try {
-			navigator.clipboard.writeText(data.path || file);
-			showToast('Path copied ✓');
-		} catch {
-			showToast('Copy failed', 2500);
-		}
+		const ok = await copyWithFeedback(fileCopyPathBtn, data.path || file);
+		if (ok) showToast('Path copied ✓');
+		else showToast('Copy failed', 2500);
 	});
-	document.getElementById('fileCopyCmd').addEventListener('click', () => {
+	fileCopyCmdBtn.addEventListener('click', async () => {
 		_toggleFileMoreMenu(false);
 		if (!data) {
 			showToast('Still loading — try again in a moment', 2500);
@@ -465,14 +467,12 @@ export async function renderFile() {
 		const abs = data.root
 			? `${data.root}/${data.path || file}`
 			: data.path || file;
-		try {
-			navigator.clipboard.writeText(
-				`${cli} "${abs}:${fileTargetLine || 1}"`,
-			);
-			showToast('Command copied ✓');
-		} catch {
-			showToast('Copy failed', 2500);
-		}
+		const ok = await copyWithFeedback(
+			fileCopyCmdBtn,
+			`${cli} "${abs}:${fileTargetLine || 1}"`,
+		);
+		if (ok) showToast('Command copied ✓');
+		else showToast('Copy failed', 2500);
 	});
 	const launchEditor = async (id) => {
 		const primary = document.getElementById('editorPrimary');

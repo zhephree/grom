@@ -174,6 +174,7 @@
 	--border-default: var(--gray-200);
 	--border-soft: var(--gray-soft);
 	--link-color: var(--blue-600);
+	--copy-done-color: var(--green-800);
 	--card-border-radius: var(--radius-card);
 	--button-background-color: var(--white);
 	--button-background-hover-color: var(--gray-50);
@@ -458,6 +459,7 @@
 	--border-default: var(--border-dark);
 	--border-soft: var(--border-dark-soft);
 	--link-color: var(--blue-400);
+	--copy-done-color: var(--green-400);
 	--button-background-color: var(--neutral-850);
 	--button-background-hover-color: var(--neutral-800);
 	--button-primary-background-color: var(--white);
@@ -638,6 +640,7 @@
 		--border-default: var(--border-dark);
 		--border-soft: var(--border-dark-soft);
 		--link-color: var(--blue-400);
+		--copy-done-color: var(--green-400);
 		--nav-active-background: var(--white);
 		--nav-active-text-color: var(--black);
 		--stat-dark-background: var(--black);
@@ -752,6 +755,7 @@
 	--border-default: var(--gray-200);
 	--border-soft: var(--gray-soft);
 	--link-color: var(--blue-600);
+	--copy-done-color: var(--green-800);
 	--nav-active-background: var(--black);
 	--nav-active-text-color: var(--white);
 	--stat-dark-background: var(--black);

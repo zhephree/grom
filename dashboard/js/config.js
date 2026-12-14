@@ -43,6 +43,7 @@ import { scheduleDockUpdate } from './bottom-dock.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
 
 export function cfgLabel(t, forId) {
 	return `<label class="config-label"${forId ? ` for="${forId}"` : ''}>${t}</label>`;
@@ -395,14 +396,11 @@ export function annotateFieldKeys() {
 		b.title = 'Copy config key';
 		b.dataset.key = key;
 		b.innerHTML = `<span>${esc(key)}</span>${icon('copy', { size: 12 })}`;
+		armCopyFeedback(b, { feedback: 'icon' });
 		b.addEventListener('click', async (e) => {
 			e.stopPropagation();
-			try {
-				await navigator.clipboard.writeText(key);
-				showToast('Copied ' + key);
-			} catch {
-				showToast('Copy failed');
-			}
+			const ok = await copyWithFeedback(b, key);
+			showToast(ok ? 'Copied ' + key : 'Copy failed');
 		});
 		host.appendChild(b);
 		host.classList.add('has-key');
@@ -2699,22 +2697,21 @@ export function wireConfigSection() {
 		document.getElementById(id)?.addEventListener('input', updateEffective);
 	});
 	updateEffective();
-	const copyText = async (id) => {
+	const copyText = async (btn, id) => {
 		const el = document.getElementById(id);
 		if (!el) return;
-		try {
-			await navigator.clipboard.writeText(el.textContent || '');
-			showToast('Copied');
-		} catch {
-			showToast('Copy failed');
-		}
+		const ok = await copyWithFeedback(btn, el.textContent || '');
+		showToast(ok ? 'Copied' : 'Copy failed');
 	};
-	document
-		.getElementById('cfg-agent-copy')
-		?.addEventListener('click', () => copyText('cfg-agent-effective'));
-	document
-		.getElementById('cfg-scan-copy')
-		?.addEventListener('click', () => copyText('cfg-scan-effective'));
+	for (const [btnId, srcId] of [
+		['cfg-agent-copy', 'cfg-agent-effective'],
+		['cfg-scan-copy', 'cfg-scan-effective'],
+	]) {
+		const btn = document.getElementById(btnId);
+		if (!btn) continue;
+		armCopyFeedback(btn);
+		btn.addEventListener('click', () => copyText(btn, srcId));
+	}
 	const tplPr = document.getElementById('cfg-tpl-pr');
 	const tplIssues = document.getElementById('cfg-tpl-issues');
 	const renderTplPreview = () => {
@@ -3074,26 +3071,20 @@ export function wireConfigSection() {
 			syncNetEffective();
 			markConfigDirty();
 		});
-	document
-		.getElementById('cfg-serve-token-copy')
-		?.addEventListener('click', async () => {
-			const input = document.getElementById('cfg-serve-token');
-			const note = pane.querySelector('#cfg-serve-token-err');
-			try {
-				await navigator.clipboard.writeText(input?.value || '');
-				if (note) {
-					note.textContent = 'Copied to clipboard';
-					note.classList.remove('is-hidden');
-					note.classList.remove('is-error');
-				}
-			} catch {
-				if (note) {
-					note.textContent =
-						'Copy failed — select the field and copy manually';
-					note.classList.remove('is-hidden');
-				}
-			}
-		});
+	const tokenCopyBtn = document.getElementById('cfg-serve-token-copy');
+	armCopyFeedback(tokenCopyBtn);
+	tokenCopyBtn?.addEventListener('click', async () => {
+		const input = document.getElementById('cfg-serve-token');
+		const note = pane.querySelector('#cfg-serve-token-err');
+		const ok = await copyWithFeedback(tokenCopyBtn, input?.value || '');
+		if (note) {
+			note.textContent = ok
+				? 'Copied to clipboard'
+				: 'Copy failed — select the field and copy manually';
+			note.classList.remove('is-hidden');
+			if (ok) note.classList.remove('is-error');
+		}
+	});
 	document
 		.getElementById('cfg-serve-token-revert')
 		?.addEventListener('click', () => {

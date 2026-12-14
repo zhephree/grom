@@ -58,6 +58,7 @@ import { scheduleDockUpdate } from './bottom-dock.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
+import { armCopyFeedback, flashCopied } from './copy-feedback.js';
 import { attachTagAssist } from './tag-suggest.js';
 
 // survives the full re-render renderBug() does on every update (grom-114) —
@@ -1213,43 +1214,46 @@ export async function renderBug() {
 			console.warn(`[bug-detail] slow render ${Math.round(ms)}ms`);
 	} catch {}
 	scheduleDockUpdate();
-	document
-		.getElementById('bugCopyBtn')
-		?.addEventListener('click', async () => {
-			try {
-				await navigator.clipboard.writeText(canonRef || '');
-				showToast('Copied ✓', 1500);
-			} catch {
-				// clipboard denied — drawer with selectable text, same
-				// modal-as-drawer as scan dismiss, never a native popup.
-				const box = document.getElementById('modalBox');
-				const _m = document.getElementById('modal');
-				box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Copy bug reference</h3><div class="mono modal-sub">Clipboard was denied — select and copy manually.</div><div class="mono modal-sub" id="bugCopyRef">${esc(canonRef || '')}</div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCopyCancel">Close</button><button class="btn primary" id="bugCopyRetry">Try again</button></div></div>`;
-				_m.classList.add('is-drawer');
-				_m.classList.add('open');
-				const done = (ok) => {
-					closeDrawer({ clear: true });
-					_m.classList.remove('is-drawer');
-					_m.classList.remove('open');
-					try {
-						document
-							.getElementById('bugCopyBtn')
-							?.focus({ preventScroll: true });
-					} catch {}
-					if (ok) showToast('Copied ✓', 1500);
-				};
-				document.getElementById('bugCopyCancel').onclick = () =>
-					done(false);
-				document.getElementById('bugCopyRetry').onclick = async () => {
-					try {
-						await navigator.clipboard.writeText(canonRef || '');
-						done(true);
-					} catch {
-						showToast('Copy failed — select the reference above');
-					}
-				};
-			}
-		});
+	const bugCopyBtn = document.getElementById('bugCopyBtn');
+	armCopyFeedback(bugCopyBtn);
+	bugCopyBtn?.addEventListener('click', async () => {
+		try {
+			await navigator.clipboard.writeText(canonRef || '');
+			flashCopied(bugCopyBtn);
+			showToast('Copied ✓', 1500);
+		} catch {
+			// clipboard denied — drawer with selectable text, same
+			// modal-as-drawer as scan dismiss, never a native popup.
+			const box = document.getElementById('modalBox');
+			const _m = document.getElementById('modal');
+			box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Copy bug reference</h3><div class="mono modal-sub">Clipboard was denied — select and copy manually.</div><div class="mono modal-sub" id="bugCopyRef">${esc(canonRef || '')}</div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCopyCancel">Close</button><button class="btn primary" id="bugCopyRetry">Try again</button></div></div>`;
+			_m.classList.add('is-drawer');
+			_m.classList.add('open');
+			const done = (ok) => {
+				closeDrawer({ clear: true });
+				_m.classList.remove('is-drawer');
+				_m.classList.remove('open');
+				const copyBtn = document.getElementById('bugCopyBtn');
+				try {
+					copyBtn?.focus({ preventScroll: true });
+				} catch {}
+				if (ok) {
+					flashCopied(copyBtn);
+					showToast('Copied ✓', 1500);
+				}
+			};
+			document.getElementById('bugCopyCancel').onclick = () =>
+				done(false);
+			document.getElementById('bugCopyRetry').onclick = async () => {
+				try {
+					await navigator.clipboard.writeText(canonRef || '');
+					done(true);
+				} catch {
+					showToast('Copy failed — select the reference above');
+				}
+			};
+		}
+	});
 	// fill in which agent Autofix will run (per-repo > defaults > opencode)
 	// cached per repo for 60s — renderBug runs on every poll tick and the
 	// config rarely changes mid-triage (same pattern as branches).

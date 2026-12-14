@@ -660,16 +660,43 @@
 	gap: 6px;
 }
 .bug-detail__copy-btn {
+	align-items: center;
 	border-radius: var(--radius-pill);
 	border: 1px solid var(--border-default);
 	background: transparent;
 	color: var(--text-muted);
 	cursor: pointer;
+	display: inline-flex;
 	flex-shrink: 0;
 	font: inherit;
 	font-size: 10px;
 	padding: 2px 6px;
 	white-space: nowrap;
+	transition:
+		background 120ms ease,
+		border-color 120ms ease,
+		color 120ms ease,
+		transform 120ms ease;
+}
+.bug-detail__copy-btn:hover {
+	background: var(--surface-hover-background);
+	border-color: color-mix(
+		in oklch,
+		var(--border-default) 70%,
+		var(--text-muted)
+	);
+	color: var(--text-primary);
+}
+.bug-detail__copy-btn:active {
+	transform: translateY(1px);
+}
+@media (prefers-reduced-motion: reduce) {
+	.bug-detail__copy-btn {
+		transition: none;
+	}
+	.bug-detail__copy-btn:active {
+		transform: none;
+	}
 }
 .bug-detail__empty-value {
 	color: var(--text-faint);
