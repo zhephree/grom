@@ -750,29 +750,29 @@ export async function renderPR() {
 			if (bug) {
 				const p = bug.priority || 'none';
 				const sec = !!bug.isSecurityVulnerability;
-				let bcls = 'prio-tag prio-tag--none',
+				let mod = 'none',
 					label = '';
 				if (p === 'P1') {
-					bcls = 'prio-tag prio-tag--p1';
+					mod = 'p1';
 					label = 'P1' + (sec ? ' · SECURITY' : '');
 				} else if (p === 'P2') {
-					bcls = 'prio-tag prio-tag--p2';
+					mod = 'p2';
 					label = 'P2' + (sec ? ' · SEC' : '');
 				} else if (p === 'P3') {
-					bcls = 'prio-tag prio-tag--p3';
+					mod = 'p3';
 					label = 'P3';
-				} else {
-					label = 'none' + (sec ? ' · SEC' : '');
+				} else if (sec) {
+					label = 'SEC';
 				}
 				if (bug.source === 'scan' && bug.category)
 					label = bug.category + (sec ? ' · SEC' : '');
-				badgeHtml = `<span class="${bcls} prio-tag--sm">${esc(label)}</span>`;
-			} else {
-				badgeHtml = `<span class="pr-detail__linked-badge">linked</span>`;
+				if (label)
+					badgeHtml = `<span class="pr-detail__linked-prio pr-detail__linked-prio--${mod}">${esc(label)}</span>`;
 			}
+			const bugHref = `/bugs/${encodeURIComponent(_lb)}`;
 			return (
 				badgeHtml +
-				`<a class="pr__link" href="${esc(_prUrl)}" target="_blank">${esc(_lb)} ${icon('external', { size: 12 })}</a>`
+				`<a class="pr-detail__linked-link" href="${esc(bugHref)}" data-nav-bug="${esc(_lb)}" title="Open bug ${esc(_lb)}">${esc(_lb)} ${icon('external', { size: 12 })}</a>`
 			);
 		})();
 		viewFrag
