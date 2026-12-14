@@ -36,7 +36,7 @@ import {
 	tagErrorCopy,
 	mountTagForm,
 } from './tag-release.js';
-import { fetchPrComments, peekPrComments } from './api.js';
+import { fetchPrComments, peekPrComments, postPrComment } from './api.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import {
@@ -93,6 +93,8 @@ import { highlightCodeBlocks } from './highlight.js';
 // survives the full re-render renderPR() does on every update (grom-114) —
 // keyed per PR so navigating to another one doesn't inherit the open state
 let _prTimelineOpenFor = null;
+// half-typed comments survive a poll-driven re-render, keyed `repo#prNum`
+const _prCommentDrafts = {};
 
 // GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
 // drift from what renderPR arms — a missing key keeps a stale closure ticking
@@ -1435,6 +1437,53 @@ export async function renderPR() {
 					_tl.open = true;
 					_tl.classList.add('is-open');
 				}
+			}
+			const ta = document.getElementById('prCommentBody');
+			const sendBtn = document.getElementById('prCommentSubmit');
+			const errEl = document.getElementById('prCommentError');
+			if (ta && sendBtn && errEl) {
+				ta.value = _prCommentDrafts[tlKey] || '';
+				sendBtn.disabled = !ta.value.trim();
+				const syncDraft = () => {
+					_prCommentDrafts[tlKey] = ta.value;
+					sendBtn.disabled =
+						!ta.value.trim() || sendBtn.dataset.busy === '1';
+				};
+				const sendComment = async () => {
+					const text = ta.value.trim();
+					if (!text || sendBtn.dataset.busy === '1') return;
+					sendBtn.dataset.busy = '1';
+					sendBtn.disabled = true;
+					sendBtn.innerHTML =
+						'<span class="spinner pr__spinner--sm"></span> Sending…';
+					errEl.classList.add('is-hidden');
+					try {
+						await postPrComment(repo, prNum, text);
+						_prCommentDrafts[tlKey] = '';
+						ta.value = '';
+						const c = await fetchPrComments(repo, prNum, {
+							force: true,
+						});
+						_tl.dataset.loaded = '1';
+						paintPrTimeline(c);
+						showToast('Comment posted', 2000);
+					} catch (e) {
+						errEl.textContent = e.message;
+						errEl.classList.remove('is-hidden');
+					} finally {
+						sendBtn.dataset.busy = '';
+						sendBtn.textContent = 'Comment';
+						sendBtn.disabled = !ta.value.trim();
+					}
+				};
+				ta.addEventListener('input', syncDraft);
+				ta.addEventListener('keydown', (e) => {
+					if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+						e.preventDefault();
+						sendComment();
+					}
+				});
+				sendBtn.addEventListener('click', sendComment);
 			}
 		}
 		document

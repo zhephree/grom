@@ -23,7 +23,7 @@ describe('mcp protocol', () => {
 
 	it('tools list and call route with validation', async () => {
 		const list = await handleMcpRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
-		assert.equal(list.result.tools.length, 16);
+		assert.equal(list.result.tools.length, 17);
 		assert.equal((await handleMcpRequest({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'nope', arguments: {} } })).error.code, -32601);
 		assert.equal((await handleMcpRequest({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'list_bugs', arguments: {} } })).result.isError, true);
 	});

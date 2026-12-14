@@ -81,6 +81,17 @@ export async function fetchPrComments(repo, prNum, { force = false } = {}) {
 export function peekPrComments(repo, prNum) {
 	return window._prCommentsCache?.[`${repo}:${prNum}`] || null;
 }
+export async function postPrComment(repo, prNum, body, { agent } = {}) {
+	const r = await fetch(`/api/prs/${repo}/${prNum}/comments`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ body, ...(agent ? { agent } : {}) }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || `comment failed (${r.status})`);
+	delete window._prCommentsCache?.[`${repo}:${prNum}`];
+	return j;
+}
 export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 	window._bugCommentsCache = window._bugCommentsCache || {};
 	const key = `${repo || ''}:${bugId}`;
@@ -105,6 +116,18 @@ export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 
 export function peekBugComments(bugId, repo) {
 	return window._bugCommentsCache?.[`${repo || ''}:${bugId}`] || null;
+}
+
+export async function postBugComment(bugId, repo, body, { agent } = {}) {
+	const r = await fetch(`/api/bugs/${encodeURIComponent(bugId)}/comments`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, body, ...(agent ? { agent } : {}) }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || `comment failed (${r.status})`);
+	delete window._bugCommentsCache?.[`${repo || ''}:${bugId}`];
+	return j;
 }
 
 export async function createIssue(repo, data) {

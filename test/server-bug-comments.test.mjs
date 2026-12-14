@@ -34,6 +34,31 @@ describe('server bug comments timeline', () => {
     });
   }
 
+  function post(pathname, body) {
+    return new Promise((resolve, reject) => {
+      const data = JSON.stringify(body || {});
+      const opts = {
+        hostname: '127.0.0.1',
+        port,
+        path: pathname,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) },
+      };
+      const req = http.request(opts, res => {
+        let buf = '';
+        res.on('data', c => buf += c);
+        res.on('end', () => {
+          let json = null;
+          try { json = JSON.parse(buf); } catch {}
+          resolve({ status: res.statusCode, json });
+        });
+      });
+      req.on('error', reject);
+      req.write(data);
+      req.end();
+    });
+  }
+
   before(async () => {
     origConfig = process.env.XDG_CONFIG_HOME;
     origCache = process.env.XDG_CACHE_HOME;
@@ -131,5 +156,60 @@ describe('server bug comments timeline', () => {
   it('bad bug id 400s', async () => {
     const r = await get('/api/bugs/a/b/comments?repo=o/gh');
     assert.equal(r.status, 400);
+  });
+
+  // GROM-GR-114: compose. Human posts go through untouched, agent posts get
+  // the footer (hosted trackers only attribute the logged-in account).
+  it('POST posts a human comment through the provider', async () => {
+    const calls = [];
+    githubProvider.commentBug = async (repo, id, body) => { calls.push({ repo, id, body }); return { id }; };
+    try {
+      const r = await post('/api/bugs/gh-7/comments', { repo: 'o/gh', body: 'looks good' });
+      assert.equal(r.status, 201);
+      assert.equal(r.json.source, 'github');
+      assert.deepEqual(calls, [{ repo: 'o/gh', id: 'gh-7', body: 'looks good' }]);
+    } finally {
+      delete githubProvider.commentBug;
+    }
+  });
+
+  it('POST agent comment appends the footer', async () => {
+    const calls = [];
+    githubProvider.commentBug = async (repo, id, body) => { calls.push(body); return { id }; };
+    try {
+      const r = await post('/api/bugs/gh-8/comments', { repo: 'o/gh', body: 'auto note', agent: 'scan' });
+      assert.equal(r.status, 201);
+      assert.equal(calls[0], 'auto note\n\n---\n*Posted automatically by grom scan*');
+      assert.equal(r.json.agent, 'scan');
+    } finally {
+      delete githubProvider.commentBug;
+    }
+  });
+
+  it('POST rejects scan findings and empty bodies', async () => {
+    const scan = await post('/api/bugs/scan-abc/comments', { repo: 'o/gh', body: 'hi' });
+    assert.equal(scan.status, 400);
+    assert.equal(scan.json.code, 'SCAN_NO_COMPOSE');
+    const empty = await post('/api/bugs/gh-9/comments', { repo: 'o/gh', body: '  ' });
+    assert.equal(empty.status, 400);
+    assert.equal(empty.json.code, 'BAD_ARGS');
+  });
+
+  it('POST /api/prs/:repo/:n/comments composes on the SCM timeline', async () => {
+    const { githubProvider: scm } = await import('../lib/scm/github.mjs');
+    const calls = [];
+    scm.commentPR = async (repo, num, body) => { calls.push({ repo, num, body }); return { commented: true, url: 'https://x/1' }; };
+    try {
+      const human = await post('/api/prs/o/gh/12/comments', { body: 'nice' });
+      assert.equal(human.status, 201);
+      assert.deepEqual(calls[0], { repo: 'o/gh', num: 12, body: 'nice' });
+      const agent = await post('/api/prs/o/gh/12/comments', { body: 'auto', agent: 'pr' });
+      assert.equal(agent.status, 201);
+      assert.equal(calls[1].body, 'auto\n\n---\n*Posted automatically by grom pr*');
+      const empty = await post('/api/prs/o/gh/12/comments', { body: '' });
+      assert.equal(empty.status, 400);
+    } finally {
+      delete scm.commentPR;
+    }
   });
 });

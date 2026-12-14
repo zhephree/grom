@@ -82,3 +82,42 @@ select.config-input:focus-visible {
 .muted {
 	color: var(--text-muted);
 }
+
+/* conversation compose (bug/PR timeline) — one block, both views */
+.timeline-compose {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	border-top: 1px solid var(--border-default);
+	padding: 12px 14px;
+	background: var(--surface-muted-background);
+}
+.timeline-compose__input {
+	width: 100%;
+	min-height: 64px;
+	resize: vertical;
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-input);
+	background: var(--surface-background);
+	color: var(--text-primary);
+	font: inherit;
+	font-size: 12px;
+	line-height: 1.5;
+	padding: 8px 10px;
+}
+.timeline-compose__input:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.timeline-compose__actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.timeline-compose__actions .btn {
+	margin-left: auto;
+}
+.timeline-compose .form-error {
+	margin: 0;
+}
