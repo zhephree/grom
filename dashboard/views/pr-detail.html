@@ -1,6 +1,6 @@
 <template id="pr-detail-view">
   <div class="pr-detail__header"><div class="pr-detail__header-main">
-    <div class="pr-detail__header-meta"><button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label=""><span class="pr-detail__repo-dot"></span><span data-bind="repoName"></span></button><span class="pr-detail__branch-meta" data-bind="branchMeta"></span><span data-bind="linkedBadge"></span></div>
+    <div class="pr-detail__header-meta"><button type="button" class="pr-detail__repo-pill" id="prRepoBtn" aria-label=""><span class="pr-detail__repo-dot"></span><span data-bind="repoName"></span></button><span class="pr-detail__branch-meta" data-bind="branchMeta"></span><span class="pr-detail__linked-bug" data-bind="linkedBadge"></span></div>
     <div class="pr-detail__title" data-bind="title"></div>
   </div></div>
   <div class="pr-detail__toolbar"><div class="toolbar-nav"><button class="btn" id="backBtn" aria-label="Back to PR list">← <span class="btn-label">PRs</span></button><a class="btn pr-detail__toolbar-push" data-bind="pushLink" href="" target="_blank">View<span class="btn-long"> on <span data-bind="hostLabel"></span></span> <svg class="icon icon--external" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 3.5H3.5v9h9V9.5M9 3h4v4M13 3l-5.5 5.5"/></svg></a></div><div class="toolbar-actions" data-bind="toolbarActions"></div></div>
