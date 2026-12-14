@@ -77,17 +77,25 @@
 	background: var(--button-primary-background-color);
 	border: 0;
 	border-radius: var(--radius-pill);
+	box-shadow: var(--pill-chain-shadow);
+	box-sizing: border-box;
 	color: var(--button-primary-text-color);
 	cursor: pointer;
 	display: flex;
-	flex-shrink: 0;
+	flex-shrink: 1;
 	font: inherit;
 	font-family: Space Grotesk;
 	font-size: 11px;
 	font-weight: 600;
 	gap: 6px;
+	height: 24px;
+	line-height: 14px;
+	margin-left: -12px;
 	max-width: 100%;
-	padding: 6px 12px;
+	min-width: 0;
+	padding: 0 10px 0 8px;
+	position: relative;
+	z-index: 3;
 }
 .bug-detail__repo-pill:focus-visible {
 	outline: 2px solid var(--focus-ring-color);
@@ -105,6 +113,151 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+.bug-detail__pill-chain {
+	align-items: center;
+	display: inline-flex;
+	height: 24px;
+	max-width: 100%;
+	min-width: 0;
+}
+.bug-detail__pill-priority {
+	align-items: center;
+	border: 1px solid transparent;
+	border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+	box-sizing: border-box;
+	display: inline-flex;
+	flex-shrink: 0;
+	font-family: Space Grotesk;
+	font-size: 11px;
+	font-weight: 700;
+	height: 24px;
+	letter-spacing: 0.04em;
+	line-height: 14px;
+	min-width: 39px;
+	padding: 4px 14px 4px 7px;
+	position: relative;
+	white-space: nowrap;
+	z-index: 1;
+}
+.bug-detail__pill-priority--p1 {
+	background: var(--badge-p1-background-color);
+	border-color: var(--black-fade-12);
+	color: var(--badge-p1-text-color);
+}
+.bug-detail__pill-priority--p2 {
+	background: var(--badge-p2-background-color);
+	border-color: transparent;
+	color: var(--badge-p2-text-color);
+}
+.bug-detail__pill-priority--p3 {
+	background: var(--badge-p3-background-color);
+	border-color: var(--badge-p3-border-color);
+	color: var(--badge-p3-text-color);
+}
+.bug-detail__pill-priority--none {
+	background: var(--badge-none-background-color);
+	border-color: var(--border-default);
+	color: var(--badge-none-text-color);
+}
+.bug-detail__pill-chain .badge.bug-detail__pill-status {
+	border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+	box-shadow: var(--pill-chain-shadow);
+	box-sizing: border-box;
+	flex-shrink: 0;
+	font-size: 11px;
+	height: 24px;
+	letter-spacing: 0.03em;
+	line-height: 14px;
+	margin-left: -12px;
+	max-width: 100%;
+	padding: 4px 17px 4px 8px;
+	position: relative;
+	white-space: nowrap;
+	z-index: 2;
+}
+.bug-detail__pill-chain .badge.bug-detail__pill-status:first-child {
+	box-shadow: none;
+	margin-left: 0;
+}
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-open,
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-dismissed {
+	background: color-mix(
+		in srgb,
+		var(--gray-500) 22%,
+		var(--surface-background)
+	);
+	border-color: color-mix(
+		in srgb,
+		var(--gray-500) 55%,
+		var(--surface-background)
+	);
+}
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-in_progress {
+	background: color-mix(
+		in srgb,
+		var(--blue-600) 22%,
+		var(--surface-background)
+	);
+	border-color: color-mix(
+		in srgb,
+		var(--blue-600) 55%,
+		var(--surface-background)
+	);
+}
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-in_review {
+	background: color-mix(
+		in srgb,
+		var(--violet-600) 22%,
+		var(--surface-background)
+	);
+	border-color: color-mix(
+		in srgb,
+		var(--violet-600) 55%,
+		var(--surface-background)
+	);
+}
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-resolved {
+	background: color-mix(
+		in srgb,
+		var(--green-600) 22%,
+		var(--surface-background)
+	);
+	border-color: color-mix(
+		in srgb,
+		var(--green-600) 55%,
+		var(--surface-background)
+	);
+}
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-staged,
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-promoted,
+:root[data-theme='dark']
+	.bug-detail__pill-chain
+	.badge.bug-detail__pill-status.st-propen {
+	background: color-mix(
+		in srgb,
+		var(--amber-600) 22%,
+		var(--surface-background)
+	);
+	border-color: color-mix(
+		in srgb,
+		var(--amber-600) 55%,
+		var(--surface-background)
+	);
 }
 .bug-detail__header {
 	align-items: flex-start;

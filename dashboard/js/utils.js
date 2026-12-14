@@ -31,6 +31,24 @@ export function badge(b) {
 	if (p === 'P3') return `<div class="badge p3">P3</div>`;
 	return `<div class="badge none">none${sec ? ' · SEC' : ''}</div>`;
 }
+export function headerPriorityPill(b) {
+	const p = b.priority || 'none';
+	const sec = b.isSecurityVulnerability;
+	if (p === 'P1')
+		return `<span class="bug-detail__pill-priority bug-detail__pill-priority--p1">P1${sec ? ' · SECURITY' : ''}</span>`;
+	if (p === 'P2')
+		return `<span class="bug-detail__pill-priority bug-detail__pill-priority--p2">P2${sec ? ' · SEC' : ''}</span>`;
+	if (p === 'P3')
+		return '<span class="bug-detail__pill-priority bug-detail__pill-priority--p3">P3</span>';
+	if (sec)
+		return '<span class="bug-detail__pill-priority bug-detail__pill-priority--none">none · SEC</span>';
+	return '';
+}
+export function headerSecFlag(b) {
+	if ((b.priority || 'none') === 'P1' && b.isSecurityVulnerability)
+		return '<span class="sec-flag"><span class="dot dot--fail"></span><span class="meta meta--exploitable">exploitable</span></span>';
+	return '';
+}
 // GROM-42 statuses. Client mirror of lib/issues/status.mjs (dashboard can't
 // import node code) — canonical snake_case, tolerant input, open fallback.
 export const STATUSES = [
@@ -100,14 +118,15 @@ const SCAN_STATUS_TIP = {
 	promoted: 'Filed as a tracker issue',
 	'pr-open': 'A pull request is open for this finding',
 };
-export function statusBadge(status, bug) {
+export function statusBadge(status, bug, extraClass) {
+	const extra = extraClass ? ` ${extraClass}` : '';
 	const raw = String(status ?? '')
 		.trim()
 		.toLowerCase();
 	if (SCAN_STATUS_LABEL[raw]) {
 		const label = SCAN_STATUS_LABEL[raw];
 		const tip = SCAN_STATUS_TIP[raw] || label;
-		return `<span class="badge st-${raw.replace(/-/g, '')}" title="${esc(tip)}" aria-label="${esc(`${label}: ${tip}`)}">${label}</span>`;
+		return `<span class="badge st-${raw.replace(/-/g, '')}${extra}" title="${esc(tip)}" aria-label="${esc(`${label}: ${tip}`)}">${label}</span>`;
 	}
 	const n = normStatus(status);
 	const agent =
@@ -121,8 +140,8 @@ export function statusBadge(status, bug) {
 							.toLowerCase() === 'agent',
 				)));
 	if (n === 'in_progress' && agent)
-		return `<span class="badge st-in_progress is-agent" title="Agent working"><grom-rattle preset="breathe" label="Agent working"></grom-rattle>${STATUS_LABEL[n]}</span>`;
-	return `<span class="badge st-${n}">${STATUS_LABEL[n]}</span>`;
+		return `<span class="badge st-in_progress is-agent${extra}" title="Agent working"><grom-rattle preset="breathe" label="Agent working"></grom-rattle>${STATUS_LABEL[n]}</span>`;
+	return `<span class="badge st-${n}${extra}">${STATUS_LABEL[n]}</span>`;
 }
 // GROM-g-91: brief freshness flash on rows patched in place by
 // auto-refresh. Class-only (no inline styles); the animation lives in CSS

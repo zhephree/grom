@@ -8,7 +8,8 @@ import {
 	safeAttachmentUrl,
 	fmtAge,
 	fmtDate,
-	badge,
+	headerPriorityPill,
+	headerSecFlag,
 	mdToHtml,
 	ansiToHtml,
 	closeResultSummaryHtml,
@@ -894,7 +895,8 @@ export async function renderBug() {
 	const age = bug.createdAt
 		? new Date(bug.createdAt).toISOString().slice(0, 10)
 		: '—';
-	const badgeHtml = badge(bug);
+	const badgeHtml = headerPriorityPill(bug);
+	const secFlagHtml = headerSecFlag(bug);
 	const introducedHtml = bug.introducedIn
 		? `<span class="mono">${esc(bug.introducedIn.sha || '').slice(0, 7)}</span> by ${esc(bug.introducedIn.author || '')}`
 		: '';
@@ -927,14 +929,25 @@ export async function renderBug() {
 		return;
 	}
 	const viewFrag = clone('bug-detail-view');
-	viewFrag
-		.querySelector('[data-bind="badge"]')
-		.replaceChildren(fragFromHtml(badgeHtml));
-	viewFrag
-		.querySelector('[data-bind="status"]')
-		.replaceChildren(
-			fragFromHtml(statusBadge(bug.status || bug.state || 'open', bug)),
-		);
+	{
+		const badgeSlot = viewFrag.querySelector('[data-bind="badge"]');
+		if (badgeHtml) badgeSlot.replaceWith(fragFromHtml(badgeHtml));
+		else badgeSlot.remove();
+		viewFrag
+			.querySelector('[data-bind="status"]')
+			.replaceWith(
+				fragFromHtml(
+					statusBadge(
+						bug.status || bug.state || 'open',
+						bug,
+						'bug-detail__pill-status',
+					),
+				),
+			);
+		const secSlot = viewFrag.querySelector('[data-bind="secFlag"]');
+		if (secFlagHtml) secSlot.replaceWith(fragFromHtml(secFlagHtml));
+		else secSlot.remove();
+	}
 	viewFrag
 		.querySelector('#bugRepoBtn')
 		.setAttribute('aria-label', `Open repo ${repoName}`);
