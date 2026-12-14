@@ -26,6 +26,7 @@ import {
 } from './utils.js';
 import {
 	fetchBugComments,
+	peekBugComments,
 	updateIssue,
 	updateBugStatus,
 	stageAttachment,
@@ -56,6 +57,10 @@ import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
 import { attachTagAssist } from './tag-suggest.js';
+
+// survives the full re-render renderBug() does on every update (grom-114) —
+// keyed per bug so navigating to another one doesn't inherit the open state
+let _bugTimelineOpenFor = null;
 
 function loadComboHist(key) {
 	try {
@@ -1557,38 +1562,44 @@ export async function renderBug() {
 	// conversation timeline — lazy, read-only, capped at 100 (mirrors PR timeline)
 	const _tl = document.getElementById('bugTimeline');
 	if (_tl) {
+		const bodyEl = document.getElementById('bugTimelineBody');
+		const countEl = document.getElementById('bugTimelineCount');
+		const tlKey = `${repoName}#${bug.id}`;
+		const paintBugTimeline = (out) => {
+			const n = (out.comments || []).length;
+			if (countEl)
+				countEl.textContent = n
+					? `${n} comment${n === 1 ? '' : 's'}${out.more ? ` · +${out.more} more` : ''}`
+					: 'no comments yet';
+			if (!bodyEl) return;
+			if (!n) {
+				bodyEl.innerHTML = emptyState({
+					title: out.note || 'No conversation yet',
+					compact: true,
+				});
+				return;
+			}
+			bodyEl.innerHTML =
+				(out.comments || [])
+					.map(
+						(c) =>
+							`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(c.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(c.createdAt))}</span>${c.url ? `<a class="pr__more-link" href="${esc(c.url)}" target="_blank">view ${icon('external', { size: 12 })}</a>` : ''}</div><div class="pr-comment-body markdown">${linkifyFileRefs(mdToHtml(c.body || ''), repoName)}</div></div>`,
+					)
+					.join('') +
+				(out.more
+					? `<div class="empty-note">…and ${out.more} more — <a class="pr__more-link" href="${esc(scmIssuesUrl(repoName, _bugScm, _bugHost))}" target="_blank">view all ${icon('external', { size: 12 })}</a></div>`
+					: '');
+		};
 		_tl.addEventListener('toggle', async () => {
 			_tl.classList.toggle('is-open', _tl.open);
+			_bugTimelineOpenFor = _tl.open ? tlKey : null;
 			if (!_tl.open || _tl.dataset.loaded) return;
-			const bodyEl = document.getElementById('bugTimelineBody');
-			const countEl = document.getElementById('bugTimelineCount');
 			try {
 				const out = await fetchBugComments(bug.id, repoName);
 				_tl.dataset.loaded = '1';
-				const n = (out.comments || []).length;
-				if (countEl)
-					countEl.textContent = n
-						? `${n} comment${n === 1 ? '' : 's'}${out.more ? ` · +${out.more} more` : ''}`
-						: 'no comments yet';
-				if (!bodyEl) return;
-				if (!n) {
-					bodyEl.innerHTML = emptyState({
-						title: out.note || 'No conversation yet',
-						compact: true,
-					});
-					return;
-				}
-				bodyEl.innerHTML =
-					(out.comments || [])
-						.map(
-							(c) =>
-								`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(c.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(c.createdAt))}</span>${c.url ? `<a class="pr__more-link" href="${esc(c.url)}" target="_blank">view ${icon('external', { size: 12 })}</a>` : ''}</div><div class="pr-comment-body markdown">${linkifyFileRefs(mdToHtml(c.body || ''), repoName)}</div></div>`,
-						)
-						.join('') +
-					(out.more
-						? `<div class="empty-note">…and ${out.more} more — <a class="pr__more-link" href="${esc(scmIssuesUrl(repoName, _bugScm, _bugHost))}" target="_blank">view all ${icon('external', { size: 12 })}</a></div>`
-						: '');
+				paintBugTimeline(out);
 			} catch (e) {
+				_bugTimelineOpenFor = null;
 				if (countEl) countEl.textContent = 'failed to load';
 				if (bodyEl)
 					bodyEl.innerHTML = errorState({
@@ -1598,6 +1609,15 @@ export async function renderBug() {
 					});
 			}
 		});
+		const known = peekBugComments(bug.id, repoName);
+		if (known) {
+			_tl.dataset.loaded = '1';
+			paintBugTimeline(known);
+			if (_bugTimelineOpenFor === tlKey) {
+				_tl.open = true;
+				_tl.classList.add('is-open');
+			}
+		}
 	}
 	document
 		.getElementById('forcePrBtn')

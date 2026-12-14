@@ -76,6 +76,11 @@ export async function fetchPrComments(repo, prNum, { force = false } = {}) {
 	window._prCommentsCache[key] = out;
 	return out;
 }
+// sync cache read for render paths: a re-render must not re-claim "loading…"
+// for a timeline that already has its answer (grom-114)
+export function peekPrComments(repo, prNum) {
+	return window._prCommentsCache?.[`${repo}:${prNum}`] || null;
+}
 export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 	window._bugCommentsCache = window._bugCommentsCache || {};
 	const key = `${repo || ''}:${bugId}`;
@@ -96,6 +101,10 @@ export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 	};
 	window._bugCommentsCache[key] = out;
 	return out;
+}
+
+export function peekBugComments(bugId, repo) {
+	return window._bugCommentsCache?.[`${repo || ''}:${bugId}`] || null;
 }
 
 export async function createIssue(repo, data) {
