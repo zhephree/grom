@@ -36,7 +36,9 @@ export async function quickDeploy(repo, opts = {}) {
 		S.view === 'pr' && S.selectedRepo === repo && S.selectedPR != null
 			? String(S.selectedPR)
 			: null;
-	const body = pr ? { repo, background: true, pr } : { repo, background: true };
+	const body = pr
+		? { repo, background: true, pr }
+		: { repo, background: true };
 	if (opts.envs) body.envs = opts.envs;
 	else if (opts.env) body.env = opts.env;
 	const j = await postJson('/api/deploy', body);
@@ -75,15 +77,22 @@ export async function quickMerge(repo, pr, { deleteBranch, auto } = {}) {
 		showToast(j.autoQueued ? 'Auto-merge queued ✓' : 'Merged ✓');
 		return j;
 	}
+	const staleBase = String(j.code || '').startsWith('STALE_BASE');
 	try {
 		unmarkPrMergePending(repo, pr);
 		recordPrMergeFailure(repo, pr, {
 			error: j.error,
 			raw: j.raw,
 			retryable: !!j.retryable,
+			code: j.code,
+			staleBase: j.staleBase?.detail,
 		});
 	} catch {}
-	throw new Error(j.error || 'merge failed');
+	throw new Error(
+		staleBase
+			? `Merge blocked — the branch reverts files on the target. Open ${repo}#${pr} to repair it.`
+			: j.error || 'merge failed',
+	);
 }
 
 export async function quickClosePr(repo, pr, opts = {}) {
@@ -140,13 +149,19 @@ function guarded(label, fn) {
 }
 
 /** Attach a hold-to-deploy gesture to `button` (no-op when deploy is unset). */
-export function attachQuickDeploy(button, repo, { enabled = true, getEnvs } = {}) {
+export function attachQuickDeploy(
+	button,
+	repo,
+	{ enabled = true, getEnvs } = {},
+) {
 	if (!button || !enabled) return () => {};
 	return attachHoldConfirm(button, {
 		idleLabel: 'Deploy now',
 		confirmedLabel: 'Deploying…',
 		describe: `Deploys ${repo} in the background`,
-		onConfirm: guarded('Deploy', () => quickDeploy(repo, getEnvs ? { envs: getEnvs() } : {})),
+		onConfirm: guarded('Deploy', () =>
+			quickDeploy(repo, getEnvs ? { envs: getEnvs() } : {}),
+		),
 	});
 }
 

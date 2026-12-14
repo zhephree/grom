@@ -359,13 +359,25 @@ export function persistPrMergeFailures() {
 export function recordPrMergeFailure(
 	repo,
 	prNum,
-	{ error, raw, retryable } = {},
+	{ error, raw, retryable, code, staleBase } = {},
 ) {
 	if (!repo || prNum == null) return;
+	const trimmed = Array.isArray(staleBase)
+		? staleBase.slice(0, 10).map((f) => ({
+				file: String(f?.file || '').slice(0, 200),
+				count: Number(f?.discarded?.count) || 0,
+				commits: (f?.discarded?.commits || []).slice(0, 4).map((c) => ({
+					sha: String(c?.sha || '').slice(0, 12),
+					subject: String(c?.subject || '').slice(0, 120),
+				})),
+			}))
+		: null;
 	S._prMergeFailures.set(`${repo}:${prNum}`, {
 		error: String(error || 'Merge failed').slice(0, 500),
 		raw: String(raw || '').slice(0, 1200),
 		retryable: !!retryable,
+		...(code ? { code: String(code).slice(0, 40) } : {}),
+		...(trimmed && trimmed.length ? { staleBase: trimmed } : {}),
 		at: Date.now(),
 	});
 	persistPrMergeFailures();
@@ -401,6 +413,51 @@ export function clearPrMergeFailure(repo, prNum) {
 	const had = S._prMergeFailures.delete(`${repo}:${prNum}`);
 	if (had) persistPrMergeFailures();
 	return had;
+}
+// Forcing a merge past a stale-base block drops landed commits, so the typed
+// reason is kept with the PR: localStorage here, and the job payload when the
+// merge runs in the background.
+const STALE_OVERRIDE_MS = 7 * 24 * 60 * 60 * 1000;
+export function recordStaleBaseOverride(repo, prNum, { reason, files } = {}) {
+	const text = String(reason || '')
+		.trim()
+		.slice(0, 500);
+	if (!repo || prNum == null || text.length < 10) return null;
+	const rec = {
+		reason: text,
+		at: Date.now(),
+		files: (Array.isArray(files) ? files : [])
+			.slice(0, 10)
+			.map((f) => String(f || '').slice(0, 200)),
+	};
+	S._staleBaseOverrides.set(`${repo}:${prNum}`, rec);
+	persistStaleBaseOverrides();
+	return rec;
+}
+export function getStaleBaseOverride(repo, prNum) {
+	const k = `${repo}:${prNum}`;
+	const v = S._staleBaseOverrides.get(k);
+	if (!v) return null;
+	if (Date.now() - v.at > STALE_OVERRIDE_MS) {
+		S._staleBaseOverrides.delete(k);
+		persistStaleBaseOverrides();
+		return null;
+	}
+	return v;
+}
+export function persistStaleBaseOverrides() {
+	try {
+		const obj = {};
+		for (const [k, v] of S._staleBaseOverrides)
+			if (Date.now() - v.at < STALE_OVERRIDE_MS) obj[k] = v;
+		const keys = Object.keys(obj).slice(-50);
+		const trimmed = {};
+		for (const k of keys) trimmed[k] = obj[k];
+		localStorage.setItem(
+			'grom:staleBaseOverrides',
+			JSON.stringify(trimmed),
+		);
+	} catch {}
 }
 export function pruneStalePrMergeFailures() {
 	// drop flags for PRs that are no longer open (merged/closed since the
@@ -783,6 +840,20 @@ try {
 				Date.now() - v.at < 24 * 60 * 60 * 1000
 			)
 				S._prMergeFailures.set(k, v);
+		}
+	}
+} catch {}
+try {
+	const raw = localStorage.getItem('grom:staleBaseOverrides');
+	if (raw) {
+		const obj = JSON.parse(raw);
+		for (const [k, v] of Object.entries(obj)) {
+			if (
+				v &&
+				typeof v.at === 'number' &&
+				Date.now() - v.at < 7 * 24 * 60 * 60 * 1000
+			)
+				S._staleBaseOverrides.set(k, v);
 		}
 	}
 } catch {}

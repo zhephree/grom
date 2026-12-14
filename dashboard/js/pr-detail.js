@@ -67,10 +67,13 @@ import {
 	recordPrMergeFailure,
 	getPrMergeFailure,
 	clearPrMergeFailure,
+	recordStaleBaseOverride,
+	getStaleBaseOverride,
 	markAutoMergeQueued,
 	unmarkAutoMergeQueued,
 	isAutoMergeQueued,
 	isPrMergePending,
+	markPrMergePending,
 } from './overview-store.js';
 import { trackBackgroundTask, autofixFailureToast, taskLog } from './tasks.js';
 import { ensureFreshView } from './stale-banner.js';
@@ -99,6 +102,8 @@ export function clearPrDetailPolls() {
 		'_prPrPoll',
 		'_prChecksPoll',
 		'_prChecksPrPoll',
+		'_prStaleBasePoll',
+		'_prStaleBasePrPoll',
 		'_prCiPoll',
 	])
 		if (window[k]) {
@@ -131,6 +136,46 @@ function prStartFailCard(repo, prNum, kind) {
 		return '';
 	}
 }
+// stale-base block: the merge is refused because the branch's content is an
+// older version of the target's. Both codes mean the same thing to the UI —
+// the second one just says force was tried without a reason.
+function isStaleBaseCode(code) {
+	return code === 'STALE_BASE' || code === 'STALE_BASE_REASON_REQUIRED';
+}
+
+// one markup path for the file + dropped-commit list, shared by the rail card
+// and the merge-blocked drawer so the two never drift.
+function staleBaseFilesHtml(files) {
+	if (!Array.isArray(files) || !files.length) return '';
+	const shown = files.slice(0, 6);
+	const rows = shown
+		.map((f) => {
+			// accepts both shapes: the server's flagged detail (discarded.*) and
+			// the trimmed record persisted by recordPrMergeFailure (flat)
+			const all = f.commits || f.discarded?.commits || [];
+			const count = f.count ?? f.discarded?.count ?? all.length;
+			const commits = all
+				.slice(0, 3)
+				.map(
+					(c) =>
+						`<span class="mergefail-commit"><code>${esc(c.sha)}</code> ${esc(c.subject)}</span>`,
+				)
+				.join('');
+			const rest = count - Math.min(all.length, 3);
+			const more =
+				rest > 0
+					? `<span class="mergefail-commit">+${rest} more</span>`
+					: '';
+			return `<li class="mergefail-file"><code>${esc(f.file)}</code>${commits || more ? `<div class="mergefail-commits">${commits}${more}</div>` : ''}</li>`;
+		})
+		.join('');
+	const extra =
+		files.length > shown.length
+			? `<li class="mergefail-file">… +${files.length - shown.length} more files</li>`
+			: '';
+	return `<ul class="mergefail-files">${rows}${extra}</ul>`;
+}
+
 // one cure, one voice: the conflict repair and the failing-checks repair are
 // mutually exclusive cards (checks stands down while CONFLICTING, below), so
 // both buttons read `Autofix PR` — the surrounding card names the diagnosis.
@@ -221,9 +266,12 @@ function makePrAutofixRunner(cfg, ctx) {
 			)
 				candidates.push(j);
 		}
+		const mine = cfg.matchesJob
+			? candidates.filter(cfg.matchesJob)
+			: candidates;
 		return (
-			candidates.find((j) => j.status === 'running' || j.running) ||
-			candidates[0] ||
+			mine.find((j) => j.status === 'running' || j.running) ||
+			mine[0] ||
 			null
 		);
 	}
@@ -285,6 +333,9 @@ function makePrAutofixRunner(cfg, ctx) {
 			}
 		} else if (job && PR_AUTOFIX_DONE.includes(job.status)) {
 			paintIdle(btn, 'Autofix PR');
+			try {
+				cfg.onDone?.(job);
+			} catch {}
 			try {
 				const rr = await fetch(`/api/prs/${repo}/${prNum}`);
 				const jj = await rr.json();
@@ -1063,7 +1114,18 @@ export async function renderPR() {
 			h += `<div id="draftWrap" class="draft-wrap"><span class="step-num step-num--warn" role="img" aria-label="Draft, not ready for review">${icon('half')}</span><div class="draft-main"><div class="draft-note">${_scm === 'github' ? 'GitHub blocks merge until this PR is marked <b>Ready for review</b>.' : 'This PR is marked as draft — mark it <b>Ready for review</b> to merge.'}</div><button class="btn primary btn--ready" id="markReadyBtn">Mark ready for review</button>${_scm === 'github' ? `<div class="draft-hint">runs <span class="mono">gh pr ready ${pr.number} --repo ${repo}</span></div>` : ''}</div></div>`;
 		}
 		if (isMerged) {
-			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok" role="img" aria-label="Step 1 of 3: merged">${icon('check')}</span><div class="rail-step-title">Merged</div><div class="rail-step-main"><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div>` : ''}</div></div>`;
+			// a merge that went through over a stale-base block keeps its reason here
+			const _sbo = (() => {
+				try {
+					return getStaleBaseOverride(repo, prNum);
+				} catch {
+					return null;
+				}
+			})();
+			const _sboHtml = _sbo
+				? `<div class="mergefail-err">Merged over a stale-base block: “${esc(_sbo.reason)}”</div>`
+				: '';
+			h += `<div id="railStep1" class="rail-step"><span class="step-num step-num--ok" role="img" aria-label="Step 1 of 3: merged">${icon('check')}</span><div class="rail-step-title">Merged</div><div class="rail-step-main"><div class="mono rail-step-sub">PR #${pr.number} · ${esc(pr.state || 'merged')} · ${esc(pr.headRefName || '')}</div>${_scm === 'github' ? `<div class="mono rail-step-cmd" title="gh pr merge ${pr.number} --squash">squash merge</div>` : ''}${_sboHtml}</div></div>`;
 		} else {
 			// last merge attempt failed (recorded by openMergeModal) — flag it here
 			// so it's still visible after the modal closes
@@ -1077,7 +1139,15 @@ export async function renderPR() {
 							hour: 'numeric',
 							minute: '2-digit',
 						});
-					h += `<div id="mergeFailWrap" class="mergefail-wrap"><span class="step-num step-num--warn" role="img" aria-label="Merge failed">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Merge failed · ${esc(_mfWhen)}${_mf.retryable ? ' · retryable' : ''}</div><div class="mergefail-err">${esc((_mf.error || 'Merge failed').slice(0, 300))}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="mergeFailRetry">Retry merge</button><button class="btn" id="mergeFailDismiss">Dismiss</button></div></div></div>`;
+					if (isStaleBaseCode(_mf.code)) {
+						const _sbFiles = Array.isArray(_mf.staleBase)
+							? _mf.staleBase
+							: [];
+						const _sbBase = pr.baseRefName || 'main';
+						h += `<div id="mergeFailWrap" class="mergefail-wrap"><span class="step-num step-num--warn" role="img" aria-label="Merge blocked">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Merge blocked · stale base · ${esc(_mfWhen)}</div><div class="mergefail-err">This branch keeps an older version of ${_sbFiles.length} file${_sbFiles.length === 1 ? '' : 's'} on ${esc(_sbBase)} — merging would drop commits that are already there.</div>${staleBaseFilesHtml(_sbFiles)}<div class="mergefail-actions"><button class="btn primary btn--conflict" id="staleBaseFixBtn" title="Restore ${esc(_sbBase)}'s version of these files and push">Repair branch</button><button class="btn" id="staleBaseForceBtn" title="Merge despite the revert — needs a written reason">Merge anyway…</button><button class="btn" id="mergeFailDismiss">Dismiss</button></div><div id="staleBaseFixBody">${prStartFailCard(repo, prNum, 'stale-base')}</div></div></div>`;
+					} else {
+						h += `<div id="mergeFailWrap" class="mergefail-wrap"><span class="step-num step-num--warn" role="img" aria-label="Merge failed">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Merge failed · ${esc(_mfWhen)}${_mf.retryable ? ' · retryable' : ''}</div><div class="mergefail-err">${esc((_mf.error || 'Merge failed').slice(0, 300))}</div><div class="mergefail-actions"><button class="btn primary btn--conflict" id="mergeFailRetry">Retry merge</button><button class="btn" id="mergeFailDismiss">Dismiss</button></div></div></div>`;
+					}
 				}
 			} catch {}
 			// unified disabled: same card/bubble/button treatment for 1/2/3
@@ -1458,6 +1528,11 @@ export async function renderPR() {
 				openMergeModal(repo, prNum, _linkedBug),
 			);
 		document
+			.getElementById('staleBaseForceBtn')
+			?.addEventListener('click', () =>
+				openStaleBaseOverrideModal(repo, prNum, _linkedBug),
+			);
+		document
 			.getElementById('mergeFailDismiss')
 			?.addEventListener('click', () => {
 				clearPrMergeFailure(repo, prNum);
@@ -1633,6 +1708,9 @@ export async function renderPR() {
 					pr: c.prNum,
 					bugId: c.linkedBug,
 				}),
+				// one PR can now have three job shapes; each runner claims only
+				// its own so the wrong card never adopts another repair's state
+				matchesJob: (j) => !j?.staleBase && j?.kind !== 'checks',
 				noteHtml: (j, c) =>
 					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}">view bug</a></div>`,
 				isRepaired: (jj) =>
@@ -1661,6 +1739,7 @@ export async function renderPR() {
 				pollKey: '_prChecksPoll',
 				prPollKey: '_prChecksPrPoll',
 				endpoint: '/api/autofix-checks',
+				matchesJob: (j) => !j?.staleBase,
 				postBody: (c) => ({
 					repo: c.repo,
 					pr: c.prNum,
@@ -1706,6 +1785,49 @@ export async function renderPR() {
 		document
 			.getElementById('autofixChecksBtn')
 			?.addEventListener('click', () => checksFix.start());
+		// stale-base repair: same runner, different prompt (the branch merges
+		// cleanly but its content reverts the target). Only rendered while the
+		// block is on record, so the button is usually absent.
+		const staleBaseFix = makePrAutofixRunner(
+			{
+				kind: 'stale-base',
+				btnId: 'staleBaseFixBtn',
+				noteBodyId: 'staleBaseFixBody',
+				startingFlag: '_prStaleBaseStarting',
+				pollKey: '_prStaleBasePoll',
+				prPollKey: '_prStaleBasePrPoll',
+				endpoint: '/api/autofix-conflict',
+				postBody: () => ({
+					repo,
+					pr: prNum,
+					bugId: _linkedBug,
+					staleBase: true,
+				}),
+				noteHtml: () =>
+					'<div class="pr-detail__autofix-note">Repair started — restoring the target’s version of those files, then pushing.</div>',
+				matchesJob: (j) => j?.staleBase === true,
+				// the PR already reads MERGEABLE, so completion is the job, not
+				// the mergeable flag; the next merge attempt is the real proof.
+				isRepaired: () => false,
+				needsReload: () => true,
+				onDone: () => {
+					try {
+						clearPrMergeFailure(repo, prNum);
+					} catch {}
+					showToast('Repair finished — try the merge again');
+				},
+				fail: {
+					bodyId: 'staleBaseFixBody',
+					retryId: 'staleBaseFailRetry',
+					logId: 'staleBaseFailLog',
+				},
+			},
+			{ repo, prNum, linkedBug: _linkedBug, pr },
+		);
+		staleBaseFix.refresh();
+		document
+			.getElementById('staleBaseFixBtn')
+			?.addEventListener('click', () => staleBaseFix.start());
 		// Live CI poll — the 60s global S.overview refresh is too slow when staring at
 		// a PR with running tests. While ci==='pending', hit the cheap single-PR
 		// endpoint every 10s and re-render on any checks/state change. Cleared on
@@ -2911,6 +3033,174 @@ export function bindDiffToggles() {
 	syncExpandAll();
 }
 
+async function postStaleBaseRepair({ repo, pr, bugId }) {
+	const r = await fetch('/api/autofix-conflict', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, pr, bugId, staleBase: true }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || 'could not start the repair');
+	return j;
+}
+
+// Merge refused because the branch reverts the target: name the files and the
+// commits that would be dropped, then offer the two ways forward. The repair is
+// the default — an override has to be typed out.
+export function openStaleBaseReport({ repo, pr, bugId, res }) {
+	const detail = Array.isArray(res?.staleBase?.detail)
+		? res.staleBase.detail
+		: [];
+	const base = res?.staleBase?.base || 'main';
+	const needsReason = res?.code === 'STALE_BASE_REASON_REQUIRED';
+	openDrawer(
+		`<div class="mergefail-wrap"><span class="step-num step-num--warn" role="img" aria-label="Merge blocked">${icon('warning')}</span><div class="conflict-main"><div class="mergefail-title">Merge blocked · stale base</div><div class="mergefail-err">This branch keeps an older version of ${detail.length || res?.staleBase?.files?.length || 'some'} file${detail.length === 1 ? '' : 's'} on ${esc(base)}. Merging would drop commits that are already there:</div>${staleBaseFilesHtml(detail)}${needsReason ? '<div class="mergefail-err">Forcing this merge needs a written reason (10+ characters).</div>' : ''}<div class="mergefail-actions"><button class="btn primary" id="sbRepair">Repair branch</button><button class="btn" id="sbForce">Merge anyway…</button><button class="btn" id="sbClose">Close</button></div></div></div>`,
+		{ log: true },
+	);
+	const closeAll = () => {
+		closeDrawer({ clear: true });
+		const m = document.getElementById('modal');
+		m.classList.remove('is-drawer');
+		m.classList.remove('open');
+	};
+	const repaint = async () => {
+		await load();
+		if (!shouldRenderPr(repo, pr)) return;
+		await renderPR();
+		updateChrome();
+	};
+	document.getElementById('sbClose')?.addEventListener('click', async () => {
+		closeAll();
+		// the rail still shows the "Merging…" state this attempt painted
+		await repaint();
+	});
+	document
+		.getElementById('sbRepair')
+		?.addEventListener('click', async (e) => {
+			const btn = e.currentTarget;
+			btn.disabled = true;
+			btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Starting…`;
+			try {
+				await postStaleBaseRepair({ repo, pr, bugId });
+				showToast(
+					'Repair started — the branch will be restored and pushed',
+				);
+				closeAll();
+				await repaint();
+			} catch (err) {
+				btn.disabled = false;
+				btn.textContent = 'Repair branch';
+				const body = document.querySelector(
+					'#modalDrawerInner .conflict-main',
+				);
+				if (body)
+					body.insertAdjacentHTML(
+						'beforeend',
+						`<div class="mergefail-err">Repair failed to start: ${esc(String(err.message || err))}</div>`,
+					);
+			}
+		});
+	document.getElementById('sbForce')?.addEventListener('click', async () => {
+		closeDrawer({ clear: true });
+		await repaint();
+		openStaleBaseOverrideModal(repo, pr, bugId);
+	});
+}
+
+// The override is a written choice to drop landed commits: the reason is
+// required here, kept on the PR locally, and carried into the merge task when
+// it runs in the background.
+export function openStaleBaseOverrideModal(repo, pr, bugId) {
+	ensureFreshView();
+	let baseName = 'main';
+	let files = [];
+	try {
+		const p = S.overview?.repos
+			.find((x) => x.repo === repo)
+			?.openPRs.find((x) => String(x.number) === String(pr));
+		baseName = p?.baseRefName || 'main';
+		const mf = getPrMergeFailure(repo, pr);
+		if (Array.isArray(mf?.staleBase)) files = mf.staleBase;
+	} catch {}
+	const box = document.getElementById('modalBox');
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr} anyway?`, 'stale-base override')}<div class="meta">This merges a branch that reverts ${files.length || 'target'} file${files.length === 1 ? '' : 's'} on ${esc(baseName)}. Write why that is right — the reason is kept with the merge.</div>${staleBaseFilesHtml(files)}<label class="pr-detail__merge-check" for="sbReason">Reason</label><textarea id="sbReason" class="config-input sb-reason" rows="3" placeholder="e.g. this PR deliberately reverts the old cron path — see #812"></textarea><div class="mergefail-err" id="sbReasonErr" hidden></div><label class="pr-detail__merge-check"><input type="checkbox" id="sbBg"> Run in background</label><div class="pr-detail__merge-actions"><button class="btn" id="sbCancel">Cancel</button><button class="btn primary" id="sbDo">Merge anyway</button></div></div>`;
+	const modalEl = document.getElementById('modal');
+	modalEl.classList.add('is-drawer');
+	modalEl.classList.add('open');
+	document.getElementById('sbCancel').onclick = () => {
+		modalEl.classList.remove('is-drawer');
+		modalEl.classList.remove('open');
+	};
+	document.getElementById('sbDo').onclick = async () => {
+		const btn = document.getElementById('sbDo');
+		const errEl = document.getElementById('sbReasonErr');
+		const reason = String(
+			document.getElementById('sbReason')?.value || '',
+		).trim();
+		if (reason.length < 10) {
+			if (errEl) {
+				errEl.textContent =
+					'Write at least 10 characters so the reason survives the merge.';
+				errEl.hidden = false;
+			}
+			document.getElementById('sbReason')?.focus();
+			return;
+		}
+		const bg = !!document.getElementById('sbBg')?.checked;
+		btn.disabled = true;
+		btn.innerHTML = `<span class="spinner pr__spinner--sm"></span> Merging…`;
+		try {
+			const r = await fetch('/api/merge', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					repo,
+					pr,
+					force: true,
+					staleBaseReason: reason,
+					background: bg,
+				}),
+			});
+			const j = await r.json().catch(() => ({}));
+			if (!r.ok || j.ok === false)
+				throw new Error(j.error || 'merge failed');
+			try {
+				recordStaleBaseOverride(repo, pr, {
+					reason,
+					files: files.map((f) => f.file),
+				});
+				clearPrMergeFailure(repo, pr);
+			} catch {}
+			modalEl.classList.remove('is-drawer');
+			modalEl.classList.remove('open');
+			if (j.background && j.taskId) {
+				try {
+					markPrMergePending(repo, pr);
+				} catch {}
+				trackBackgroundTask(
+					j.taskId,
+					'merge',
+					'Merging ' + repo + '#' + pr,
+				);
+				showToast('Merging with the override on record');
+				return;
+			}
+			showToast('Merged ✓ — override reason kept');
+			await load();
+			if (!shouldRenderPr(repo, pr)) return;
+			await renderPR();
+			updateChrome();
+		} catch (e) {
+			btn.disabled = false;
+			btn.textContent = 'Merge anyway';
+			if (errEl) {
+				errEl.textContent = String(e.message || e).slice(0, 400);
+				errEl.hidden = false;
+			}
+		}
+	};
+}
+
 export function openMergeModal(repo, pr, bugId) {
 	// act on fresh paint: the decision may have formed on a stale view
 	ensureFreshView();
@@ -3099,6 +3389,32 @@ export function openMergeModal(repo, pr, bugId) {
 					updateChrome();
 				}, 600);
 				btn.innerHTML = ansiToHtml('Merged');
+				return;
+			}
+			if (isStaleBaseCode(j.code)) {
+				// the merge is refused because the branch reverts the target —
+				// name the files instead of dumping the response at the user
+				try {
+					recordPrMergeFailure(repo, pr, {
+						error: j.error,
+						code: j.code,
+						staleBase: j.staleBase?.detail,
+						retryable: false,
+					});
+				} catch {}
+				openStaleBaseReport({ repo, pr, bugId, res: j });
+				btn.disabled = false;
+				btn.innerHTML = ansiToHtml('Close');
+				btn.onclick = async () => {
+					closeDrawer({ clear: true });
+					const m = document.getElementById('modal');
+					m.classList.remove('is-drawer');
+					m.classList.remove('open');
+					await load();
+					if (!shouldRenderPr(repo, pr)) return;
+					await renderPR();
+					updateChrome();
+				};
 				return;
 			}
 			let msg = j.error || 'Merge failed';

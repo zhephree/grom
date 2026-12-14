@@ -380,6 +380,8 @@ export function openBulkMergeModal() {
 							error: rr.error,
 							raw: rr.raw,
 							retryable: rr.retryable,
+							code: rr.code,
+							staleBase: rr.staleBase?.detail,
 						});
 				} catch {}
 			}
@@ -796,7 +798,11 @@ export function prStatusPill(pr, f = prRowFlags(pr)) {
 				: f.isConflict
 					? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
 					: f.mergeFail
-						? `<span class="pill pill--warn" title="Merge failed · ${esc(f.mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
+						? String(f.mergeFail.code || '').startsWith(
+								'STALE_BASE',
+							)
+							? `<span class="pill pill--warn" title="Merge blocked · the branch reverts files on the target">${icon('warning')} stale base</span>`
+							: `<span class="pill pill--warn" title="Merge failed · ${esc(f.mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
 						: f.autoQueued
 							? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
 							: pr.ci === 'fail'
@@ -835,7 +841,14 @@ export function prStatusDetail(pr, f = prRowFlags(pr)) {
 	if (f.mergeFail)
 		dRow(
 			'State',
-			`Merge failed — ${f.mergeFail.error || 'Merge failed'}`,
+			String(f.mergeFail.code || '').startsWith('STALE_BASE')
+				? `Merge blocked — stale base${
+						Array.isArray(f.mergeFail.staleBase) &&
+						f.mergeFail.staleBase.length
+							? `: ${f.mergeFail.staleBase.map((x) => x.file).join(', ')}`
+							: ''
+					}`
+				: `Merge failed — ${f.mergeFail.error || 'Merge failed'}`,
 			true,
 		);
 	if (f.autoQueued)
