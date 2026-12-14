@@ -1,5 +1,25 @@
 // router.js — history / deep-linking (?repo=, view paths, PR filters in URL) (GH #115: split from dashboard/index.html).
 import { S } from './state.js';
+import { canonicalBugRef, parseBugRef } from './utils.js';
+import { findBug } from './stale-sig.js';
+
+// URL ref read from a deep link (keyed/qualified) until the overview can
+// map it to a repo key; keeps a copied `/bugs/GROM-GR-119` stable across the
+// first replaceUrl() before S.overview arrives.
+let _pendingBugRef = null;
+
+function selectedBugUrlRef() {
+	const id = S.selectedBugId || '';
+	if (!id) return '';
+	let repo = S.selectedBugRepo || null;
+	if (!repo && S.overview) {
+		const hit = findBug(S.overview, id);
+		repo = hit?.repo || null;
+	}
+	if (repo) return canonicalBugRef(id, repo);
+	if (_pendingBugRef && _pendingBugRef.id === id) return _pendingBugRef.ref;
+	return id;
+}
 
 const QUEUE_SORTS = new Set([
 	'priority',
@@ -176,7 +196,7 @@ export function buildUrl() {
 	} else if (S.view === 'pr' && S.selectedRepo && S.selectedPR)
 		path = '/prs/' + S.selectedRepo + '/' + S.selectedPR;
 	else if (S.view === 'bug' && S.selectedBugId)
-		path = '/bugs/' + S.selectedBugId;
+		path = '/bugs/' + encodeURIComponent(selectedBugUrlRef());
 	else if (S.view === 'file' && S.selectedRepo)
 		path = '/repos/' + S.selectedRepo + '/file';
 	else if (S.view === 'tasks') path = '/tasks';
@@ -211,6 +231,7 @@ export function pushUrl() {
 				selectedRepo: S.selectedRepo,
 				selectedPR: S.selectedPR,
 				selectedBugId: S.selectedBugId,
+				selectedBugRepo: S.selectedBugRepo,
 				filePath: S.filePath,
 				fileLine: S.fileLine,
 				fileReturnTo: S.fileReturnTo,
@@ -229,6 +250,7 @@ export function replaceUrl() {
 				selectedRepo: S.selectedRepo,
 				selectedPR: S.selectedPR,
 				selectedBugId: S.selectedBugId,
+				selectedBugRepo: S.selectedBugRepo,
 				filePath: S.filePath,
 				fileLine: S.fileLine,
 				fileReturnTo: S.fileReturnTo,
@@ -248,6 +270,7 @@ export function parseUrl() {
 		S.selectedRepo = null;
 		S.selectedPR = null;
 		S.selectedBugId = null;
+		S.selectedBugRepo = null;
 		applyQueueSortFromQuery(search);
 		return;
 	}
@@ -263,6 +286,7 @@ export function parseUrl() {
 			S.selectedRepo = fileMatch[1];
 			S.selectedPR = null;
 			S.selectedBugId = null;
+			S.selectedBugRepo = null;
 			const q = new URLSearchParams(search);
 			S.filePath = q.get('path') || null;
 			const ln = q.get('line') || '';
@@ -276,6 +300,7 @@ export function parseUrl() {
 			S.selectedRepo = decodeURIComponent(repo);
 			S.selectedPR = null;
 			S.selectedBugId = null;
+			S.selectedBugRepo = null;
 			if (!S.pendingGlobalRepo) S.pendingGlobalRepo = S.selectedRepo;
 			return;
 		}
@@ -302,19 +327,21 @@ export function parseUrl() {
 			return;
 		}
 	}
-	if (p.startsWith('/bugs/')) {
-		const id = p.slice('/bugs/'.length);
+	if (p.startsWith('/bugs/') || p.startsWith('/bug/')) {
+		const id = p.startsWith('/bugs/')
+			? p.slice('/bugs/'.length)
+			: p.slice('/bug/'.length);
 		if (id) {
+			const raw = decodeURIComponent(id);
+			const parsed = parseBugRef(raw);
 			S.view = 'bug';
-			S.selectedBugId = decodeURIComponent(id);
-			return;
-		}
-	}
-	if (p.startsWith('/bug/')) {
-		const id = p.slice('/bug/'.length);
-		if (id) {
-			S.view = 'bug';
-			S.selectedBugId = decodeURIComponent(id);
+			S.selectedBugId = parsed.bareId || raw;
+			S.selectedBugRepo =
+				parsed.kind === 'qualified' ? parsed.repo : null;
+			_pendingBugRef =
+				parsed.bareId && parsed.bareId !== raw
+					? { id: parsed.bareId, ref: raw }
+					: null;
 			return;
 		}
 	}
@@ -323,6 +350,7 @@ export function parseUrl() {
 		S.selectedRepo = null;
 		S.selectedPR = null;
 		S.selectedBugId = null;
+		S.selectedBugRepo = null;
 		return;
 	}
 	if (p === '/config' || p.startsWith('/config/')) {

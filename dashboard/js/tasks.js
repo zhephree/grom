@@ -398,7 +398,7 @@ export function taskRowHtml(t) {
 	// the failure toast points here ("open the bug or task log") — the bug
 	// rail holds Retry, so the bar row must link it, not just the log.
 	if (t.type === 'autofix' && t.bugId)
-		h += `<button class="btn btn--tiny" data-nav-bug="${esc(t.bugId)}">Open bug</button>`;
+		h += `<button class="btn btn--tiny" data-nav-bug="${esc(t.bugId)}"${t.repo ? ` data-nav-bug-repo="${esc(t.repo)}"` : ''}>Open bug</button>`;
 	if (!active)
 		h += `<button class="btn btn--tiny" data-task="dismiss" data-id="${esc(t.id)}">Dismiss</button>`;
 	h += '</div></div>';
@@ -742,6 +742,7 @@ export function autofixFailureToast(bugId) {
 				label: 'Open bug',
 				onClick: () => {
 					S.selectedBugId = bugId;
+					S.selectedBugRepo = null;
 					S.view = 'bug';
 					pushUrl();
 					render();

@@ -9,55 +9,50 @@ import { buildUrl, parseUrl } from '../dashboard/js/router.js';
 // Cleanup panel landed on discovery.
 describe('dashboard router config round-trip', () => {
 	beforeEach(() => {
-		S.view = 'queue';
-		S.configSection = 'discovery';
-		S.configRepo = null;
-		S.configTab = 'overview';
-		S.selectedRepo = null;
-		S.selectedPR = null;
-		S.selectedBugId = null;
-		S.globalRepo = null;
+		Object.assign(S, {
+			view: 'queue', configSection: 'discovery', configRepo: null, configTab: 'overview',
+			selectedRepo: null, selectedPR: null, selectedBugId: null, selectedBugRepo: null,
+			globalRepo: null, overview: null,
+		});
 	});
 
 	it('each section survives buildUrl -> parseUrl', () => {
-		for (const section of [
-			'discovery',
-			'automation',
-			'scanning',
-			'notifications',
-			'network',
-			'repos',
-			'appearance',
-			'shell',
-			'cleanup',
-		]) {
-			S.view = 'config';
-			S.configSection = section;
-			S.configRepo = null;
+		const sections = ['discovery', 'automation', 'scanning', 'notifications', 'network', 'repos', 'appearance', 'shell', 'cleanup'];
+		for (const section of sections) {
+			S.view = 'config'; S.configSection = section; S.configRepo = null;
 			const url = buildUrl();
 			const q = url.indexOf('?');
-			globalThis.location = {
-				pathname: q === -1 ? url : url.slice(0, q),
-				search: q === -1 ? '' : url.slice(q),
-			};
-			S.view = 'queue';
-			S.configSection = 'discovery';
+			globalThis.location = { pathname: q === -1 ? url : url.slice(0, q), search: q === -1 ? '' : url.slice(q) };
+			S.view = 'queue'; S.configSection = 'discovery';
 			parseUrl();
 			assert.equal(S.view, 'config', `${section}: view lost`);
-			assert.equal(
-				S.configSection,
-				section,
-				`${section}: fell back to ${S.configSection}`,
-			);
+			assert.equal(S.configSection, section, `${section}: fell back to ${S.configSection}`);
 		}
+		globalThis.location = { pathname: '/config/nope', search: '' };
+		parseUrl();
+		assert.equal(S.configSection, 'discovery');
 		delete globalThis.location;
 	});
 
-	it('unknown sections fall back to discovery', () => {
-		globalThis.location = { pathname: '/config/nope', search: '' };
-		parseUrl();
-		assert.equal(S.view, 'config');
-		assert.equal(S.configSection, 'discovery');
+	it('issue URLs emit keyed refs and parse all accepted forms back', () => {
+		Object.assign(S, { view: 'bug', selectedBugId: 'grom-119', selectedBugRepo: 'zhephree/grom' });
+		S.overview = { repos: [{ repo: 'zhephree/grom', key: 'GROM', pendingBugs: [] }], queue: [] };
+		assert.equal(buildUrl(), '/bugs/GROM-GR-119');
+		Object.assign(S, { selectedBugId: 'gh-12', selectedBugRepo: 'o/r' });
+		S.overview = { repos: [{ repo: 'o/r', key: null, pendingBugs: [] }], queue: [] };
+		assert.equal(buildUrl(), '/bugs/o%2Fr%23gh-12');
+		for (const [path, id, repo] of [
+			['/bugs/GROM-GR-119', 'grom-119', null],
+			['/bugs/o%2Fr%23gh-12', 'gh-12', 'o/r'],
+			['/bugs/grom-119', 'grom-119', null],
+			['/bugs/bug_abc', 'bug_abc', null],
+			['/bug/gh-4', 'gh-4', null],
+		]) {
+			globalThis.location = { pathname: path, search: '' };
+			parseUrl();
+			assert.equal(S.selectedBugId, id, path);
+			assert.equal(S.selectedBugRepo, repo, path);
+		}
 		delete globalThis.location;
 	});
 });

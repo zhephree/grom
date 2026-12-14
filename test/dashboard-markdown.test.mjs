@@ -133,13 +133,14 @@ describe('dashboard linkifyIssues single-pass links (GH #142)', () => {
 		);
 		assert.equal(count(out, /<a[\s>]/g), 2, out);
 		assert.equal(count(out, /icon--external/g), 2, out);
-		// caps display text, lowercase id in href + data-nav-bug for SPA nav
+		// caps display text, bare id when no key resolver, data-nav-bug for SPA nav
 		assert.ok(
 			out.includes(
-				'<a href="/bugs/grom-21" data-nav-bug="grom-21">GROM-21 ',
+				'<a href="/bugs/grom-21" data-nav-bug="grom-21" data-nav-bug-repo="o/r">GROM-21 ',
 			),
 			out,
 		);
+		assert.ok(loadLinkify().linkifyIssues('<p>see GROM-21</p>', 'o/r', 'github', null, (id) => `API-GR-${id.split('-')[1]}`).includes('href="/bugs/API-GR-21"'));
 		const closes = linkifyIssues('<p>Closes grom-21</p>', 'o/r', 'github');
 		assert.equal(count(closes, /<a[\s>]/g), 1, closes);
 	});

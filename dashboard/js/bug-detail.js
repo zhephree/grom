@@ -40,7 +40,7 @@ import {
 	attachIssueAutocomplete,
 	detachIssueAutocomplete,
 } from './issue-autocomplete.js';
-import { pushUrl } from './router.js';
+import { pushUrl, replaceUrl } from './router.js';
 import { render } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import { openShortcutOverlay, bugShortcutRows } from './queue.js';
@@ -805,6 +805,7 @@ export async function renderBug() {
 	let bug = null;
 	if (S.overview) {
 		for (const r of S.overview.repos) {
+			if (S.selectedBugRepo && r.repo !== S.selectedBugRepo) continue;
 			const f = (r.pendingBugs || []).find((b) => b.id === bugId);
 			if (f) {
 				bug = { ...f, repo: r.repo };
@@ -852,8 +853,10 @@ export async function renderBug() {
 	}
 	let repoName = bug.repo;
 	if (!repoName || String(repoName).startsWith('repo_')) {
-		const fromOverview = S.overview?.repos.find((r) =>
-			(r.pendingBugs || []).some((b) => b.id === bugId),
+		const fromOverview = S.overview?.repos.find(
+			(r) =>
+				(!S.selectedBugRepo || r.repo === S.selectedBugRepo) &&
+				(r.pendingBugs || []).some((b) => b.id === bugId),
 		)?.repo;
 		if (fromOverview) repoName = fromOverview;
 		else if (bug.repo && !String(bug.repo).startsWith('repo_'))
@@ -861,6 +864,10 @@ export async function renderBug() {
 		else if (bug.repoId && !String(bug.repoId).startsWith('repo_'))
 			repoName = String(bug.repoId);
 		else repoName = '…';
+	}
+	if (repoName && repoName !== '…') {
+		S.selectedBugRepo = repoName;
+		replaceUrl();
 	}
 	const linked = bug.linkedIssues || [];
 	// GH #117: an SCM-imported issue has no linkedIssues — link to itself so
@@ -1330,6 +1337,7 @@ export async function renderBug() {
 				await load();
 				if (j.id) {
 					S.selectedBugId = j.id;
+					S.selectedBugRepo = bug.repo || null;
 					S.view = 'bug';
 					pushUrl();
 					render();

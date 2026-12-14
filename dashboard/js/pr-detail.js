@@ -19,6 +19,7 @@ import {
 	prLinkedBugIdOf,
 	linkifyIssues,
 	linkifyFileRefs,
+	canonicalBugRef,
 	normalizeMergeConfigClient,
 	getMergeCfg,
 	closeResultSummaryHtml,
@@ -769,10 +770,10 @@ export async function renderPR() {
 				if (label)
 					badgeHtml = `<span class="pr-detail__linked-prio pr-detail__linked-prio--${mod}">${esc(label)}</span>`;
 			}
-			const bugHref = `/bugs/${encodeURIComponent(_lb)}`;
+			const bugHref = `/bugs/${encodeURIComponent(canonicalBugRef(_lb, bug?.repo || repo))}`;
 			return (
 				badgeHtml +
-				`<a class="pr-detail__linked-link" href="${esc(bugHref)}" data-nav-bug="${esc(_lb)}" title="Open bug ${esc(_lb)}">${esc(_lb)} ${icon('external', { size: 12 })}</a>`
+				`<a class="pr-detail__linked-link" href="${esc(bugHref)}" data-nav-bug="${esc(_lb)}" data-nav-bug-repo="${esc(bug?.repo || repo)}" title="Open bug ${esc(_lb)}">${esc(_lb)} ${icon('external', { size: 12 })}</a>`
 			);
 		})();
 		viewFrag
@@ -870,7 +871,12 @@ export async function renderPR() {
 				`<a class="pr-detail__raw-link" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ${icon('external', { size: 12 })}</a>` +
 				`</span>` +
 				`</div>` +
-				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyFileRefs(linkifyIssues(mdToHtml(pr.body), repo, _scm, _host), repo)}</div></div>` +
+				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyFileRefs(
+					linkifyIssues(mdToHtml(pr.body), repo, _scm, _host, (id) =>
+						canonicalBugRef(id, repo),
+					),
+					repo,
+				)}</div></div>` +
 				(isLong
 					? `<div class="desc-more"><button class="btn btn--clear" data-pr-body-toggle="${previewId}">Show more</button></div>`
 					: '') +
@@ -1781,7 +1787,7 @@ export async function renderPR() {
 				// its own so the wrong card never adopts another repair's state
 				matchesJob: (j) => !j?.staleBase && j?.kind !== 'checks',
 				noteHtml: (j, c) =>
-					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}">view bug</a></div>`,
+					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}" data-nav-bug-repo="${esc(repo)}">view bug</a></div>`,
 				isRepaired: (jj) =>
 					jj.mergeable && jj.mergeable !== 'CONFLICTING',
 				needsReload: (jj) => jj.mergeable !== 'CONFLICTING',
@@ -1836,7 +1842,7 @@ export async function renderPR() {
 						})),
 				}),
 				noteHtml: (j, c) =>
-					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}">view bug</a></div>`,
+					`<div class="pr-detail__autofix-note">Autofix started for ${esc(j.bugId || c.linkedBug)} — <a href="#" data-nav="queue">view queue</a> · <a href="#" data-nav-bug="${esc(j.bugId || c.linkedBug || '')}" data-nav-bug-repo="${esc(repo)}">view bug</a></div>`,
 				isRepaired: (jj) => jj.ci && jj.ci !== 'fail',
 				needsReload: (jj) => jj.ci !== 'fail',
 				// same rail card as conflict: the two repair sections are

@@ -103,6 +103,7 @@ function goConfig(section) {
 
 function goBug(b) {
 	S.selectedBugId = b.id;
+	S.selectedBugRepo = b.repo || null;
 	S.view = 'bug';
 	pushUrl();
 	render();
@@ -120,6 +121,7 @@ function goRepo(repo) {
 	S.selectedRepo = repo;
 	S.selectedPR = null;
 	S.selectedBugId = null;
+	S.selectedBugRepo = null;
 	S.view = 'repo';
 	pushUrl();
 	render();

@@ -519,6 +519,7 @@ function goToNextBug(r) {
 	const next = r.pendingBugs[0];
 	if (!next) return false;
 	S.selectedBugId = next.id;
+	S.selectedBugRepo = next.repo || r.repo || null;
 	S.view = 'bug';
 	pushUrl();
 	render();
@@ -608,7 +609,7 @@ export function renderRepo() {
 			badgeLabel = 'P3';
 		}
 		const isLast = i === r.pendingBugs.length - 1;
-		bugsHtml += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}"><div class="row-slide"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><div class="row-action"><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div></div></div>`;
+		bugsHtml += `<div class="queue-row${isLast ? ' is-last' : ''}" data-bug-row="${esc(b.id)}" data-bug-repo="${esc(r.repo)}"><div class="row-slide"><span class="${badgeCls}">${badgeLabel}</span><div class="queue-main"><div class="queue-title">${esc(b.title)}</div><div class="mono queue-sub">${esc(b.filePath || 'no file')} · fix/${esc(b.id.slice(0, 8))}</div></div><span class="queue-age">${fmtAge(b.createdAt)}</span><div class="row-action"><button class="btn btn--open-strong" data-bug-open="${esc(b.id)}">Open →</button></div></div></div>`;
 	}
 	viewFrag
 		.querySelector('[data-bind="bugs"]')

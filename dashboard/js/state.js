@@ -20,6 +20,7 @@ export const S = {
 	selectedRepo: null,
 	selectedPR: null,
 	selectedBugId: null,
+	selectedBugRepo: null,
 	filePath: null,
 	fileLine: null,
 	fileReturnTo: null,

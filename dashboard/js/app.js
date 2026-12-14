@@ -317,6 +317,7 @@ window.addEventListener('popstate', (e) => {
 		S.selectedRepo = e.state.selectedRepo || null;
 		S.selectedPR = e.state.selectedPR || null;
 		S.selectedBugId = e.state.selectedBugId || null;
+		S.selectedBugRepo = e.state.selectedBugRepo || null;
 		S.filePath = e.state.filePath || null;
 		S.fileLine = e.state.fileLine ?? null;
 		S.fileReturnTo = e.state.fileReturnTo || null;
@@ -357,6 +358,7 @@ document.getElementById('gromNextBtn').addEventListener('click', async () => {
 	const b = topBug();
 	if (b) {
 		S.selectedBugId = b.id;
+		S.selectedBugRepo = b.repo || null;
 		S.view = 'bug';
 		pushUrl();
 		render();
@@ -398,6 +400,7 @@ document.getElementById('brandLink')?.addEventListener('click', (e) => {
 	S.selectedRepo = null;
 	S.selectedPR = null;
 	S.selectedBugId = null;
+	S.selectedBugRepo = null;
 	pushUrl();
 	render();
 	window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -420,6 +423,7 @@ const openStripNext = () => {
 	const b = topBug();
 	if (b) {
 		S.selectedBugId = b.id;
+		S.selectedBugRepo = b.repo || null;
 		S.view = 'bug';
 	} else {
 		S.view = 'queue';
@@ -593,6 +597,7 @@ document.addEventListener('click', (e) => {
 	if (nb) {
 		e.preventDefault();
 		S.selectedBugId = nb.dataset.navBug;
+		S.selectedBugRepo = nb.dataset.navBugRepo || null;
 		S.view = 'bug';
 		pushUrl();
 		render();
@@ -609,6 +614,7 @@ document.addEventListener('click', (e) => {
 			selectedRepo: S.selectedRepo,
 			selectedPR: S.selectedPR,
 			selectedBugId: S.selectedBugId,
+			selectedBugRepo: S.selectedBugRepo,
 			filePath: S.filePath,
 			fileLine: S.fileLine,
 		};

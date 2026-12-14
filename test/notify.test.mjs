@@ -27,7 +27,7 @@ describe('formatNotification', () => {
     const cases = [
       [
         { repo: 'myco/api', bugId: 'grom-12', title: 'autofix done', message: 'autofix for grom-12 finished — checking for PR' },
-        { title: 'grom: myco/api grom-12 - autofix done', body: 'autofix for grom-12 finished - checking for PR', url: 'http://127.0.0.1:4747/bug/grom-12' },
+        { title: 'grom: myco/api grom-12 - autofix done', body: 'autofix for grom-12 finished - checking for PR', url: 'http://127.0.0.1:4747/bug/API-GR-12' },
       ],
       [
         { repo: 'a/b', pr: '42', outcome: 'CI pending → pass', message: 'CI pending → pass' },
@@ -59,6 +59,8 @@ describe('formatNotification', () => {
   it('uses an explicit url when provided', () => {
     const got = formatNotification({ title: 't', url: 'https://custom.example/1' });
     assert.equal(got.url, 'https://custom.example/1');
+    const keyed = formatNotification({ repo: 'myco/api', bugId: 'gh-12' }, { config: { repos: { 'myco/api': { key: 'MYCO' } } } });
+    assert.equal(keyed.url, 'http://127.0.0.1:4747/bug/MYCO-GH-12');
   });
 });
 
