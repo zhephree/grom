@@ -206,6 +206,11 @@
 		display: inline;
 	}
 }
+.repo-diags {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
 .notice {
 	border: 1px solid var(--border-default);
 	border-radius: var(--card-border-radius);

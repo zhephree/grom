@@ -645,6 +645,7 @@ export async function renderTasksView() {
 								icon: 'stack',
 								title: 'No tasks yet',
 								sub: 'Background bulk merges, deploys and autofix/watch runs show up here.',
+								compact: true,
 							})
 						: '<div class="load-fail">No tasks match filters — try clearing search or pills.</div>',
 				),

@@ -1005,6 +1005,7 @@ export async function renderPR() {
 						(a.name || '').localeCompare(b.name || ''),
 				);
 				const toShow = sorted.slice(0, 8);
+				let checkRowsHtml = '';
 				for (const chk of toShow) {
 					const raw = (
 						chk.conclusion ||
@@ -1050,8 +1051,9 @@ export async function renderPR() {
 					const nameHtml = url
 						? `<a class="pr-detail__check-link" href="${esc(url)}" target="_blank">${name} ${icon('external', { size: 12 })}</a>`
 						: `<span class="pr__mono-text">${name}</span>`;
-					h += `<div class="${rowCls}"><span class="${iconCls}">${stateGlyph}</span>${nameHtml}<span class="pr-check-state${isChkFail ? ' pr-check-state--fail' : isChkPending ? ' pr-check-state--pending' : ' pr-check-state--ok'}">${conclusion}</span></div>`;
+					checkRowsHtml += `<div class="${rowCls}"><span class="${iconCls}">${stateGlyph}</span>${nameHtml}<span class="pr-check-state${isChkFail ? ' pr-check-state--fail' : isChkPending ? ' pr-check-state--pending' : ' pr-check-state--ok'}">${conclusion}</span></div>`;
 				}
+				h += `<div class="pr-check-list">${checkRowsHtml}</div>`;
 				if (sorted.length > 8) {
 					const remaining = sorted.length - 8;
 					const failedRemaining = sorted.slice(8).filter((c) => {

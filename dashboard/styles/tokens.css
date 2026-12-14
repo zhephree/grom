@@ -1048,6 +1048,12 @@ text legible instead of the generic near-black hover. */
 	background: var(--warn-dark-background);
 	border-color: var(--amber-800);
 }
+:root[data-theme='dark'] .conflict-wrap .mergefail-wrap,
+:root[data-theme='dark'] .check-card .mergefail-wrap,
+:root[data-theme='dark'] .mergefail-wrap .mergefail-wrap {
+	background: transparent;
+	border-color: transparent;
+}
 :root[data-theme='dark'] .mergefail-title {
 	color: var(--amber-200);
 }
@@ -1118,6 +1124,9 @@ text legible instead of the generic near-black hover. */
 }
 :root[data-theme='dark'] .pr-detail__conflict-file {
 	border-color: var(--red-800);
+}
+:root[data-theme='dark'] .pr-detail__preview-card {
+	border-top-color: var(--red-800);
 }
 :root[data-theme='dark'] .pr-detail__conflict-mark {
 	color: var(--red-400);

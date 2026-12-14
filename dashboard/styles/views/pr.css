@@ -99,17 +99,20 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+.pr-check-list {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
 .pr-check-row {
 	display: flex;
 	gap: 8px;
 	align-items: center;
-	background: var(--surface-background);
-	border: 1px solid var(--border-default);
-	border-radius: var(--radius-input);
-	padding: 6px 8px;
+	padding: 6px 0;
+	min-width: 0;
 }
-.pr-check-row.is-pass {
-	background: transparent;
+.pr-check-row + .pr-check-row {
+	border-top: 1px solid var(--border-default);
 }
 .pr-check-icon {
 	width: 16px;
@@ -918,6 +921,15 @@
 	min-width: 0;
 	box-sizing: border-box;
 	max-width: 100%;
+}
+/* a failure notice inside an alert card keeps the alert's wash — no second card */
+.conflict-wrap .mergefail-wrap,
+.check-card .mergefail-wrap,
+.mergefail-wrap .mergefail-wrap {
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	padding: 0;
 }
 .mergefail-wrap .conflict-main {
 	min-width: 0;
@@ -1740,8 +1752,8 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-detail__conflict-list {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	margin-bottom: 2px;
+	gap: 0;
+	margin: 4px 0 2px;
 	min-width: 0;
 }
 .pr-detail__conflict-title {
@@ -1754,14 +1766,14 @@ the white-button hover (light bg, dark text) in both themes. */
 }
 .pr-detail__conflict-file {
 	align-items: center;
-	background: var(--surface-background);
-	border-radius: 8px;
-	border: 1px solid var(--red-200);
 	display: flex;
 	gap: 6px;
 	justify-content: space-between;
 	min-width: 0;
-	padding: 6px 8px;
+	padding: 7px 0;
+}
+.pr-detail__conflict-file + .pr-detail__conflict-file {
+	border-top: 1px solid var(--red-200);
 }
 .pr-detail__conflict-file-main {
 	align-items: center;
@@ -1820,30 +1832,29 @@ the white-button hover (light bg, dark text) in both themes. */
 	font-weight: 500;
 }
 .pr-detail__preview-card {
-	border-radius: 8px;
-	border: 1px solid var(--border-default);
+	border-top: 1px solid var(--red-200);
 	box-sizing: border-box;
-	margin-top: 8px;
+	margin-top: 10px;
 	max-width: 100%;
 	min-width: 0;
-	overflow: hidden;
+	padding-top: 10px;
 	width: 100%;
 }
 .pr-detail__preview-head {
-	background: var(--surface-muted-background);
-	border-bottom: 1px solid var(--border-default);
+	background: transparent;
 	color: var(--text-faint);
 	font-family: Space Grotesk;
 	font-size: 10px;
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	overflow-wrap: anywhere;
-	padding: 6px 10px;
+	padding: 0 0 6px;
 	text-transform: uppercase;
 	word-break: normal;
 }
 .pr-detail__preview-body {
 	background: var(--surface-background);
+	border-radius: var(--radius-tag);
 	box-sizing: border-box;
 	max-height: 320px;
 	max-width: 100%;
@@ -1981,16 +1992,14 @@ the white-button hover (light bg, dark text) in both themes. */
 	align-items: center;
 	gap: 12px;
 	flex-wrap: wrap;
-	margin: 16px 20px;
-	padding: 12px 14px;
+	padding: 16px 18px;
 	background: var(--banner-warn-background);
-	border: 1px solid var(--banner-warn-border-color);
-	border-radius: var(--card-border-radius);
+	border: 0;
+	border-radius: 0;
 	color: var(--text-primary);
 }
 .pr-detail__diff-error.is-error {
 	background: var(--banner-error-background);
-	border-color: var(--banner-error-border-color);
 }
 .pr-detail__diff-error-icon {
 	display: inline-flex;

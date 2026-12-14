@@ -289,7 +289,6 @@ button.ctrl-pill--btn:focus-visible {
 .right-rail {
 	width: 320px;
 	flex-shrink: 0;
-	background: var(--rail-background);
 	display: flex;
 	flex-direction: column;
 	gap: 16px;

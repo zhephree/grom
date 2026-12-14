@@ -608,13 +608,13 @@ input.config-input {
 }
 .config__code-note {
 	background: var(--surface-muted-background);
-	border-radius: 8px;
-	border: 1px solid var(--gray-100);
+	border-radius: var(--radius-input);
+	border: 0;
 	color: var(--text-muted);
 	font-size: 11px;
 	margin-bottom: 8px;
 	margin-top: 12px;
-	padding: 12px 16px;
+	padding: 10px 12px;
 }
 /* collapsed Ignore card when SCAN_IGNOREPATTERNS is blank */
 .config-card.is-empty {
@@ -636,8 +636,8 @@ input.config-input {
 }
 .config__notify-current {
 	background: var(--surface-muted-background);
-	border-radius: 8px;
-	border: 1px solid var(--gray-100);
+	border-radius: var(--radius-input);
+	border: 0;
 	color: var(--text-muted);
 	font-size: 11px;
 	padding: 8px 10px;
@@ -1021,7 +1021,10 @@ details.config-card {
 }
 @media (prefers-reduced-motion: reduce) {
 	details.config-card > summary::before,
-	details.config-advanced > summary::before {
+	details.config-advanced > summary::before,
+	.config__advanced > summary::before,
+	.config__per-repo-more > summary::before,
+	.shell-legend__summary::before {
 		transition: none;
 	}
 }
@@ -1244,7 +1247,7 @@ details.config-card > summary:hover {
 	margin-top: 6px;
 	padding: 8px;
 	background: var(--surface-muted-background);
-	border: 1px dashed var(--border-default);
+	border: 0;
 	border-radius: var(--radius-input);
 }
 .palette-preview .badge {
@@ -1440,13 +1443,11 @@ details.config-card > summary:hover {
 	text-align: right;
 }
 .shell-legend {
-	background: var(--surface-muted-background);
-	border: 1px dashed var(--border-default);
-	border-radius: var(--radius-card);
-	margin-top: var(--space-sm);
+	border-top: 1px solid var(--border-default);
+	margin-top: 12px;
 }
 .shell-legend[open] {
-	background: var(--surface-background);
+	background: transparent;
 }
 .shell-legend__summary {
 	display: flex;
@@ -1945,19 +1946,37 @@ details.config-card > summary:hover {
 	margin: -2px 0 8px;
 }
 .config__advanced {
-	margin-top: 12px;
-	border: 1px solid var(--border-default);
-	border-radius: var(--radius-control);
-	background: var(--surface-muted-background);
-	padding: 0 12px 12px;
+	margin-top: 4px;
+	border-top: 1px solid var(--border-default);
+	padding: 0;
 }
 .config__advanced > summary {
-	padding: 10px 0;
+	align-items: center;
 	cursor: pointer;
+	display: flex;
+	gap: 6px;
 	list-style: none;
+	padding: 12px 0 4px;
 }
 .config__advanced > summary::-webkit-details-marker {
 	display: none;
+}
+.config__advanced > summary::before {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236B7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		no-repeat center/contain;
+	content: '';
+	display: inline-block;
+	flex-shrink: 0;
+	height: 12px;
+	transform: rotate(-90deg);
+	transition: transform 150ms ease;
+	width: 12px;
+}
+.config__advanced[open] > summary::before {
+	transform: rotate(0);
+}
+.config__advanced > summary:hover {
+	color: var(--text-primary);
 }
 .config-card__footer {
 	display: flex;
@@ -2019,20 +2038,40 @@ tr[data-scan-cat-row].is-off {
 	border-top: 0;
 }
 .config__per-repo-more {
-	border: 1px dashed var(--border-default);
-	border-radius: var(--radius-input);
-	padding: 0 10px 10px;
+	border: 0;
+	border-radius: 0;
+	padding: 0;
 }
 .config__per-repo-more > summary {
-	padding: 8px 0;
+	align-items: center;
+	color: var(--text-secondary);
 	cursor: pointer;
+	display: flex;
 	font-size: 11px;
 	font-weight: 600;
-	color: var(--text-secondary);
+	gap: 6px;
 	list-style: none;
+	padding: 6px 0;
 }
 .config__per-repo-more > summary::-webkit-details-marker {
 	display: none;
+}
+.config__per-repo-more > summary::before {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236B7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+		no-repeat center/contain;
+	content: '';
+	display: inline-block;
+	flex-shrink: 0;
+	height: 12px;
+	transform: rotate(-90deg);
+	transition: transform 150ms ease;
+	width: 12px;
+}
+.config__per-repo-more[open] > summary::before {
+	transform: rotate(0);
+}
+.config__per-repo-more > summary:hover {
+	color: var(--text-primary);
 }
 .config__per-repo-more-body {
 	display: grid;
@@ -2050,7 +2089,7 @@ tr[data-scan-cat-row].is-off {
 	gap: 8px;
 	margin-top: 8px;
 	padding: 8px 10px;
-	border: 1px dashed var(--border-default);
+	border: 0;
 	border-radius: var(--radius-input);
 	background: var(--surface-muted-background);
 	min-width: 0;
@@ -2228,4 +2267,11 @@ tr[data-scan-cat-row].is-off {
 }
 .config__load-error--with-retry .btn--slim {
 	flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+	.config__advanced > summary::before,
+	.config__per-repo-more > summary::before,
+	.shell-legend__summary::before {
+		transition: none;
+	}
 }
