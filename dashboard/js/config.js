@@ -1135,6 +1135,7 @@ function fillReposListForm(frag) {
 			title: 'No repos yet',
 			sub: 'Add scanRoots or create one below.',
 			actionHtml: `<div class="config__section--spaced"><input id="cfg-add-repo" placeholder="owner/repo" class="config-input config__repo-input"><button class="btn config__repo-add-btn" id="cfg-add-repo-btn">Add repo</button></div>`,
+			compact: true,
 		});
 	} else if (!filtered.length) {
 		rows = emptyState({

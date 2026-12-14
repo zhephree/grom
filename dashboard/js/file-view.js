@@ -545,6 +545,7 @@ export async function renderFile() {
 				icon: code === 'BINARY' ? 'file' : 'warning',
 				title: note,
 				actionHtml: ghLink,
+				compact: true,
 			});
 			document.getElementById('fileGithubWrap').innerHTML = ghMenuLink;
 			updateChrome();
