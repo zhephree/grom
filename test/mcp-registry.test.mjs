@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { TOOLS, listTools, getTool } from '../lib/mcp/registry.mjs';
 
 describe('mcp registry', () => {
-	it('16 unified tools with strict schemas and stripped handlers', () => {
-		assert.equal(TOOLS.length, 16);
+	it('17 unified tools with strict schemas and stripped handlers', () => {
+		assert.equal(TOOLS.length, 17);
 		const names = TOOLS.map((t) => t.name);
 		assert.ok(!names.some((n) => n.startsWith('github_') || n.startsWith('detail_')));
 		const seen = new Set();

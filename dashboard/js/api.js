@@ -76,6 +76,22 @@ export async function fetchPrComments(repo, prNum, { force = false } = {}) {
 	window._prCommentsCache[key] = out;
 	return out;
 }
+// sync cache read for render paths: a re-render must not re-claim "loading…"
+// for a timeline that already has its answer (grom-114)
+export function peekPrComments(repo, prNum) {
+	return window._prCommentsCache?.[`${repo}:${prNum}`] || null;
+}
+export async function postPrComment(repo, prNum, body, { agent } = {}) {
+	const r = await fetch(`/api/prs/${repo}/${prNum}/comments`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ body, ...(agent ? { agent } : {}) }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || `comment failed (${r.status})`);
+	delete window._prCommentsCache?.[`${repo}:${prNum}`];
+	return j;
+}
 export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 	window._bugCommentsCache = window._bugCommentsCache || {};
 	const key = `${repo || ''}:${bugId}`;
@@ -96,6 +112,22 @@ export async function fetchBugComments(bugId, repo, { force = false } = {}) {
 	};
 	window._bugCommentsCache[key] = out;
 	return out;
+}
+
+export function peekBugComments(bugId, repo) {
+	return window._bugCommentsCache?.[`${repo || ''}:${bugId}`] || null;
+}
+
+export async function postBugComment(bugId, repo, body, { agent } = {}) {
+	const r = await fetch(`/api/bugs/${encodeURIComponent(bugId)}/comments`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ repo, body, ...(agent ? { agent } : {}) }),
+	});
+	const j = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(j.error || `comment failed (${r.status})`);
+	delete window._bugCommentsCache?.[`${repo || ''}:${bugId}`];
+	return j;
 }
 
 export async function createIssue(repo, data) {

@@ -26,6 +26,8 @@ import {
 } from './utils.js';
 import {
 	fetchBugComments,
+	peekBugComments,
+	postBugComment,
 	updateIssue,
 	updateBugStatus,
 	stageAttachment,
@@ -56,6 +58,12 @@ import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
 import { attachTagAssist } from './tag-suggest.js';
+
+// survives the full re-render renderBug() does on every update (grom-114) —
+// keyed per bug so navigating to another one doesn't inherit the open state
+let _bugTimelineOpenFor = null;
+// half-typed comments survive a poll-driven re-render, keyed `repo#bugId`
+const _bugCommentDrafts = {};
 
 function loadComboHist(key) {
 	try {
@@ -1557,38 +1565,44 @@ export async function renderBug() {
 	// conversation timeline — lazy, read-only, capped at 100 (mirrors PR timeline)
 	const _tl = document.getElementById('bugTimeline');
 	if (_tl) {
+		const bodyEl = document.getElementById('bugTimelineBody');
+		const countEl = document.getElementById('bugTimelineCount');
+		const tlKey = `${repoName}#${bug.id}`;
+		const paintBugTimeline = (out) => {
+			const n = (out.comments || []).length;
+			if (countEl)
+				countEl.textContent = n
+					? `${n} comment${n === 1 ? '' : 's'}${out.more ? ` · +${out.more} more` : ''}`
+					: 'no comments yet';
+			if (!bodyEl) return;
+			if (!n) {
+				bodyEl.innerHTML = emptyState({
+					title: out.note || 'No conversation yet',
+					compact: true,
+				});
+				return;
+			}
+			bodyEl.innerHTML =
+				(out.comments || [])
+					.map(
+						(c) =>
+							`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(c.author || 'unknown')}${c.agent ? ` (${esc(c.agent)})` : ''}</span><span class="pr-comment-date">${esc(prCommentDate(c.createdAt))}</span>${c.url ? `<a class="pr__more-link" href="${esc(c.url)}" target="_blank">view ${icon('external', { size: 12 })}</a>` : ''}</div><div class="pr-comment-body markdown">${linkifyFileRefs(mdToHtml(c.body || ''), repoName)}</div></div>`,
+					)
+					.join('') +
+				(out.more
+					? `<div class="empty-note">…and ${out.more} more — <a class="pr__more-link" href="${esc(scmIssuesUrl(repoName, _bugScm, _bugHost))}" target="_blank">view all ${icon('external', { size: 12 })}</a></div>`
+					: '');
+		};
 		_tl.addEventListener('toggle', async () => {
 			_tl.classList.toggle('is-open', _tl.open);
+			_bugTimelineOpenFor = _tl.open ? tlKey : null;
 			if (!_tl.open || _tl.dataset.loaded) return;
-			const bodyEl = document.getElementById('bugTimelineBody');
-			const countEl = document.getElementById('bugTimelineCount');
 			try {
 				const out = await fetchBugComments(bug.id, repoName);
 				_tl.dataset.loaded = '1';
-				const n = (out.comments || []).length;
-				if (countEl)
-					countEl.textContent = n
-						? `${n} comment${n === 1 ? '' : 's'}${out.more ? ` · +${out.more} more` : ''}`
-						: 'no comments yet';
-				if (!bodyEl) return;
-				if (!n) {
-					bodyEl.innerHTML = emptyState({
-						title: out.note || 'No conversation yet',
-						compact: true,
-					});
-					return;
-				}
-				bodyEl.innerHTML =
-					(out.comments || [])
-						.map(
-							(c) =>
-								`<div class="pr-comment"><div class="pr-comment-head"><span class="pr-comment-author">${esc(c.author || 'unknown')}</span><span class="pr-comment-date">${esc(prCommentDate(c.createdAt))}</span>${c.url ? `<a class="pr__more-link" href="${esc(c.url)}" target="_blank">view ${icon('external', { size: 12 })}</a>` : ''}</div><div class="pr-comment-body markdown">${linkifyFileRefs(mdToHtml(c.body || ''), repoName)}</div></div>`,
-						)
-						.join('') +
-					(out.more
-						? `<div class="empty-note">…and ${out.more} more — <a class="pr__more-link" href="${esc(scmIssuesUrl(repoName, _bugScm, _bugHost))}" target="_blank">view all ${icon('external', { size: 12 })}</a></div>`
-						: '');
+				paintBugTimeline(out);
 			} catch (e) {
+				_bugTimelineOpenFor = null;
 				if (countEl) countEl.textContent = 'failed to load';
 				if (bodyEl)
 					bodyEl.innerHTML = errorState({
@@ -1598,6 +1612,66 @@ export async function renderBug() {
 					});
 			}
 		});
+		const known = peekBugComments(bug.id, repoName);
+		if (known) {
+			_tl.dataset.loaded = '1';
+			paintBugTimeline(known);
+			if (_bugTimelineOpenFor === tlKey) {
+				_tl.open = true;
+				_tl.classList.add('is-open');
+			}
+		}
+		// compose — hidden for scan findings (no conversation to join)
+		const ta = document.getElementById('bugCommentBody');
+		const sendBtn = document.getElementById('bugCommentSubmit');
+		const errEl = document.getElementById('bugCommentError');
+		const composeEl = _tl.querySelector('.timeline-compose');
+		if (String(bug.id).startsWith('scan-'))
+			composeEl?.classList.add('is-hidden');
+		if (ta && sendBtn && errEl) {
+			ta.value = _bugCommentDrafts[tlKey] || '';
+			sendBtn.disabled = !ta.value.trim();
+			const syncDraft = () => {
+				_bugCommentDrafts[tlKey] = ta.value;
+				sendBtn.disabled =
+					!ta.value.trim() || sendBtn.dataset.busy === '1';
+			};
+			const sendComment = async () => {
+				const text = ta.value.trim();
+				if (!text || sendBtn.dataset.busy === '1') return;
+				sendBtn.dataset.busy = '1';
+				sendBtn.disabled = true;
+				sendBtn.innerHTML =
+					'<span class="spinner pr__spinner--sm"></span> Sending…';
+				errEl.classList.add('is-hidden');
+				try {
+					await postBugComment(bug.id, repoName, text);
+					_bugCommentDrafts[tlKey] = '';
+					ta.value = '';
+					const out = await fetchBugComments(bug.id, repoName, {
+						force: true,
+					});
+					_tl.dataset.loaded = '1';
+					paintBugTimeline(out);
+					showToast('Comment posted', 2000);
+				} catch (e) {
+					errEl.textContent = e.message;
+					errEl.classList.remove('is-hidden');
+				} finally {
+					sendBtn.dataset.busy = '';
+					sendBtn.textContent = 'Comment';
+					sendBtn.disabled = !ta.value.trim();
+				}
+			};
+			ta.addEventListener('input', syncDraft);
+			ta.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+					e.preventDefault();
+					sendComment();
+				}
+			});
+			sendBtn.addEventListener('click', sendComment);
+		}
 	}
 	document
 		.getElementById('forcePrBtn')

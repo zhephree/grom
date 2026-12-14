@@ -181,7 +181,7 @@ describe('server static routes', () => {
     for (const slot of ['title', 'toolbarActions', 'description', 'propStatus', 'nextSteps', 'autofixBar']) {
       assert.ok(html.includes(`data-bind="${slot}"`), `${slot} slot present`);
     }
-    for (const id of ['bugTimeline', 'bugTimelineBody', 'nextStepsCard', 'autoFix-out', 'bugCopyBtn', 'wt-out', 'autoFix-toggle']) {
+    for (const id of ['bugTimeline', 'bugTimelineBody', 'bugCommentBody', 'bugCommentSubmit', 'nextStepsCard', 'autoFix-out', 'bugCopyBtn', 'wt-out', 'autoFix-toggle']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
@@ -206,7 +206,7 @@ describe('server static routes', () => {
     }
     // rail steps stay JS islands (provider-gated variants) — only the rail
     // shell is template; the diff chrome is all template-owned
-    for (const id of ['diffWrap', 'diffFileCount', 'diffWrapToggle', 'prTimeline', 'prTimelineBody']) {
+    for (const id of ['diffWrap', 'diffFileCount', 'diffWrapToggle', 'prTimeline', 'prTimelineBody', 'prCommentBody', 'prCommentSubmit']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
