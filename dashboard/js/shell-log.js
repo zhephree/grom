@@ -4,6 +4,7 @@ import { esc } from './utils.js';
 import { icon } from './icons.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
+import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
 
 let _pollTimer = null;
 let _debounceTimer = null;
@@ -101,6 +102,10 @@ function rowHtml(e, isNew) {
 	const failLabel = isFail ? 'failed' : 'succeeded';
 	const rel = timeAgo(e.ts);
 	return `<div class="${classes}" role="listitem" aria-label="${esc(e.cmd)} ${failLabel} exit ${esc(exitVal)}" data-cmd="${esc(e.cmd)}" data-repo="${esc(e.repo || '')}"><div class="shell-row__top"><span class="pill ${exitClass} shell-exit" title="exit code">${isFail ? icon('x', { size: 12 }) : ''}exit=${esc(exitVal)}${sig}</span>${detachedChip}${truncatedChip}<div class="mono shell-cmd" title="${esc(rawCmdLine)}">${esc(e.cmd)} ${args}</div><button class="btn btn--slim btn--tiny shell-copy" type="button" data-copy-row="${esc(rawCmdLine)}" aria-label="Copy ${esc(shortLabel)}" title="Copy ${esc(rawCmdLine)}">${icon('copy')}</button></div><div class="shell-meta"><span class="shell-meta__primary"><span class="pill pill--muted shell-trigger">${esc(e.trigger)}</span>${repoBtn}${task}</span><span class="shell-meta__secondary"><span class="mono shell-ts" title="${esc(e.ts)}">${esc(rel)}</span><span class="mono shell-duration" title="pid ${esc(String(e.pid))} · ${esc(e.ts)}">${e.durationMs}ms</span></span></div><div class="mono shell-cwd" title="${esc(e.cwd || '')}">${esc(e.cwd || '')}</div></div>`;
+}
+
+function armRowCopyButtons(root) {
+	root?.querySelectorAll('.shell-copy').forEach((b) => armCopyFeedback(b));
 }
 
 export async function refreshShellLog() {
@@ -246,12 +251,14 @@ export async function refreshShellLog() {
 			_prevSig = sig;
 			_prevTopKey = newTopKey;
 			box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
+			armRowCopyButtons(box);
 			rebuilt = true;
 		} else if (newTopKey !== _prevTopKey) {
 			const idx = sliced.findIndex((e) => topKey(e) === _prevTopKey);
 			if (idx < 0) {
 				_prevTopKey = newTopKey;
 				box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
+				armRowCopyButtons(box);
 				rebuilt = true;
 			} else {
 				const fresh = sliced.slice(0, idx);
@@ -262,6 +269,7 @@ export async function refreshShellLog() {
 						'afterbegin',
 						fresh.map((e, i) => rowHtml(e, i === 0)).join(''),
 					);
+					armRowCopyButtons(box);
 					while (box.children.length > 500)
 						box.lastElementChild?.remove();
 					if (prevScroll > 0) {
@@ -275,6 +283,7 @@ export async function refreshShellLog() {
 		} else if (sliced.length !== box.children.length) {
 			_prevTopKey = newTopKey;
 			box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
+			armRowCopyButtons(box);
 			rebuilt = true;
 		}
 		if (rebuilt && focusKey) {
@@ -398,33 +407,22 @@ export function wireShellLog() {
 	document
 		.getElementById('shell-refresh')
 		?.addEventListener('click', refreshShellLog);
-	document
-		.getElementById('shell-copy-failed')
-		?.addEventListener('click', async () => {
-			const box = document.getElementById('shell-rows');
-			if (!box) return;
-			const rows = box.querySelectorAll('.shell-row.is-fail .shell-cmd');
-			const lines = [...rows]
-				.map((n) => n.textContent.trim())
-				.filter(Boolean);
-			if (!lines.length) {
-				showToast('No failed rows');
-				return;
-			}
-			const text = lines.join('\n');
-			try {
-				await navigator.clipboard.writeText(text);
-			} catch {}
-			showToast(`Copied ${lines.length} failed`);
-			const btn = document.getElementById('shell-copy-failed');
-			if (btn) {
-				const prev = btn.textContent;
-				btn.textContent = 'Copied';
-				setTimeout(() => {
-					btn.textContent = prev;
-				}, 1200);
-			}
-		});
+	const copyFailedBtn = document.getElementById('shell-copy-failed');
+	armCopyFeedback(copyFailedBtn);
+	copyFailedBtn?.addEventListener('click', async () => {
+		const box = document.getElementById('shell-rows');
+		if (!box) return;
+		const rows = box.querySelectorAll('.shell-row.is-fail .shell-cmd');
+		const lines = [...rows]
+			.map((n) => n.textContent.trim())
+			.filter(Boolean);
+		if (!lines.length) {
+			showToast('No failed rows');
+			return;
+		}
+		const ok = await copyWithFeedback(copyFailedBtn, lines.join('\n'));
+		showToast(ok ? `Copied ${lines.length} failed` : 'Copy failed');
+	});
 	// live pause toggle
 	document.getElementById('shell-live')?.addEventListener('click', () => {
 		_paused = !_paused;
@@ -462,26 +460,9 @@ export function wireShellLog() {
 			const copyBtn = e.target.closest('[data-copy-row]');
 			if (copyBtn) {
 				const v = copyBtn.getAttribute('data-copy-row') || '';
-				try {
-					await navigator.clipboard.writeText(v);
-				} catch {}
-				showToast('Copied');
-				if (!copyBtn.querySelector('svg')) {
-					const prev = copyBtn.textContent;
-					copyBtn.textContent = 'Copied';
-					setTimeout(() => {
-						copyBtn.textContent = prev;
-					}, 1200);
-				} else {
-					const prevLabel = copyBtn.getAttribute('aria-label') || '';
-					const prevTitle = copyBtn.getAttribute('title') || '';
-					copyBtn.setAttribute('aria-label', 'Copied');
-					copyBtn.setAttribute('title', 'Copied');
-					setTimeout(() => {
-						copyBtn.setAttribute('aria-label', prevLabel);
-						copyBtn.setAttribute('title', prevTitle);
-					}, 1200);
-				}
+				const ok = await copyWithFeedback(copyBtn, v);
+				showToast(ok ? 'Copied' : 'Copy failed');
+				return;
 			}
 		});
 	// debounce text inputs, immediate on change/select

@@ -1,0 +1,52 @@
+/* copy-feedback — click-triggered text swap on copy buttons
+   (copy-feedback.js). Idle and done labels sit in one grid cell so the
+   button always fits the wider label and never changes width; clicking
+   slides the old label down while the new one lands from above. */
+.copy-swap {
+	--copy-ease: cubic-bezier(0.23, 1, 0.32, 1);
+	--copy-state: 0;
+	display: inline-grid;
+	align-items: center;
+	justify-items: center;
+	overflow: hidden;
+}
+
+.is-copied .copy-swap {
+	--copy-state: 1;
+}
+
+.copy-swap__layer {
+	grid-area: 1 / 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	white-space: nowrap;
+	text-align: center;
+	transition-property: opacity, transform, filter;
+	/* 220ms toward "Copied!", 160ms back */
+	transition-duration: calc(160ms + var(--copy-state) * 60ms);
+	transition-timing-function: var(--copy-ease);
+}
+
+.copy-swap__layer--idle {
+	opacity: calc(1 - var(--copy-state));
+	filter: blur(calc(var(--copy-state) * 5px));
+	transform: translateY(calc(var(--copy-state) * 120%));
+}
+
+.copy-swap__layer--done {
+	color: var(--copy-done-color);
+	opacity: var(--copy-state);
+	filter: blur(calc((1 - var(--copy-state)) * 5px));
+	transform: translateY(calc((var(--copy-state) - 1) * 120%));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.copy-swap__layer--idle,
+	.copy-swap__layer--done {
+		transform: none;
+		filter: none;
+		transition: opacity 150ms var(--copy-ease);
+	}
+}

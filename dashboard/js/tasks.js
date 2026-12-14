@@ -23,6 +23,7 @@ import { renderConfigRail } from './config.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
 
 export function taskTypeLabel(t) {
 	const m = {
@@ -814,6 +815,7 @@ export async function taskLog(id) {
 	const box = document.getElementById('modalBox');
 	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Task log</h3><div class="mono modal-sub">${esc(id)}</div><div class="modal-row"><button class="btn btn--slim" data-task="copy-log">Copy</button><button class="btn btn--slim" data-task="close-modal">Close</button></div><div class="stream modal-output is-visible" id="taskLogOut" role="log" aria-live="polite">Loading…</div></div>`;
 	document.getElementById('modal').classList.add('open');
+	armCopyFeedback(box.querySelector('[data-task="copy-log"]'));
 	const fetchLog = async () => {
 		try {
 			const r = await fetch(
@@ -963,14 +965,10 @@ document.addEventListener('click', (e) => {
 		document.getElementById('modal').classList.remove('open');
 	} else if (a === 'copy-log') {
 		const o = document.getElementById('taskLogOut');
-		if (o) {
-			try {
-				navigator.clipboard.writeText(o.textContent || '');
-				showToast('Log copied');
-			} catch {
-				showToast('Copy failed');
-			}
-		}
+		if (o)
+			copyWithFeedback(el, o.textContent || '').then((ok) =>
+				showToast(ok ? 'Log copied' : 'Copy failed'),
+			);
 	} else if (a === 'kill' && el.dataset.id) {
 		taskKill(el.dataset.id);
 	} else if (a === 'dismiss' && el.dataset.id) {

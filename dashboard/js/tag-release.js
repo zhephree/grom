@@ -9,6 +9,7 @@ import { load } from './overview-store.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
 import { S } from './state.js';
+import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
 const tagInfoCache = new Map();
 
 export function prefetchTags(repo, { ttlMs = 60000 } = {}) {
@@ -290,13 +291,12 @@ export async function mountTagForm(container, { repo, targetNoun, invoker }) {
 			copy.className = 'btn btn--slim';
 			copy.textContent = 'Copy cleanup';
 			const cleanupCmd = e.cleanup || `git tag -d ${v}`;
+			armCopyFeedback(copy);
 			copy.addEventListener('click', async () => {
-				try {
-					await navigator.clipboard.writeText(cleanupCmd);
-					showToast('Copied');
-				} catch {
-					showToast('Copy failed — select the command manually');
-				}
+				const ok = await copyWithFeedback(copy, cleanupCmd);
+				showToast(
+					ok ? 'Copied' : 'Copy failed — select the command manually',
+				);
 			});
 			const cmdLine = document.createElement('div');
 			cmdLine.className = 'mono';
