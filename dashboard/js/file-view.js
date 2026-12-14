@@ -160,6 +160,7 @@ function goFileBack() {
 		S.selectedRepo = rt.selectedRepo || null;
 		S.selectedPR = rt.selectedPR || null;
 		S.selectedBugId = rt.selectedBugId || null;
+		S.selectedBugRepo = rt.selectedBugRepo || null;
 		S.filePath = rt.filePath || null;
 		S.fileLine = rt.fileLine ?? null;
 		pushUrl();

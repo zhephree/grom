@@ -402,7 +402,7 @@ export function prLinkedBugIdOf(pr, scm) {
 function externalIcon() {
 	return `<svg class="icon icon--external" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 3.5H3.5v9h9V9.5M9 3h4v4M13 3l-5.5 5.5"/></svg>`;
 }
-export function linkifyIssues(html, repo, scm, host) {
+export function linkifyIssues(html, repo, scm, host, bugRefFor) {
 	if (!html || !repo) return html;
 	const tags = [];
 	let s = String(html).replace(
@@ -439,7 +439,9 @@ export function linkifyIssues(html, repo, scm, host) {
 	s = s.replace(/\b(grom-\d+)\b/gi, (_, id) => {
 		const bug = String(id).toLowerCase();
 		const label = String(id).toUpperCase();
-		return `<a href="/bugs/${bug}" data-nav-bug="${bug}">${label} ${externalIcon()}</a>`;
+		const ref =
+			typeof bugRefFor === 'function' ? bugRefFor(bug) || bug : bug;
+		return `<a href="/bugs/${encodeURIComponent(ref)}" data-nav-bug="${bug}" data-nav-bug-repo="${repo}">${label} ${externalIcon()}</a>`;
 	});
 	s = s.replace(/\u0000LINKTAG(\d+)\u0000/g, (_, n) => tags[Number(n)] || '');
 	return s;
@@ -986,6 +988,49 @@ export function canonicalBugRef(bugId, repo) {
 	const s = String(bugId || '');
 	if (s.startsWith('bug_') || /^scan-/i.test(s) || !repo) return s;
 	return `${repo}#${s}`;
+}
+
+// Client mirror of lib/repo-keys.mjs#parseKeyedId for URL decoding: keyed
+// (`GROM-GR-119`), qualified (`owner/repo#gh-12`), detail (`bug_*`) and
+// legacy bare (`gh-12`) forms all resolve back to their bare id + repo pin.
+export function parseBugRef(input) {
+	const s = String(input || '').trim();
+	const raw = s;
+	if (!s) return { kind: 'unknown', raw, bareId: s };
+	if (s.startsWith('bug_')) return { kind: 'detail', raw, bareId: s };
+	const q = s.match(/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(.+)$/);
+	if (q) {
+		const rest = parseBugRef(q[2]);
+		if (rest.kind === 'bare' || rest.kind === 'detail')
+			return { ...rest, kind: 'qualified', repo: q[1], raw };
+		return { kind: 'unknown', raw, bareId: s };
+	}
+	const k = s.match(
+		/^([A-Za-z0-9]{2,5})-(gh|gr|g|fj|gl|scan)-([A-Za-z0-9_.-]+)$/i,
+	);
+	if (k) {
+		const tag = k[2].toLowerCase() === 'g' ? 'gr' : k[2].toLowerCase();
+		const bareId =
+			tag === 'gh'
+				? `gh-${k[3]}`
+				: tag === 'gr'
+					? `grom-${k[3]}`
+					: tag === 'fj'
+						? `forgejo-${k[3]}`
+						: tag === 'gl'
+							? `gl-${k[3]}`
+							: `scan-${k[3]}`;
+		return {
+			kind: 'keyed',
+			raw,
+			key: k[1].toUpperCase(),
+			sourceTag: tag,
+			bareId,
+		};
+	}
+	if (/^(?:gh|forgejo|gl|grom|scan)-/i.test(s))
+		return { kind: 'bare', raw, bareId: s };
+	return { kind: 'unknown', raw, bareId: s };
 }
 
 // Shared list-head pattern (queue + PRs): title, sort control,

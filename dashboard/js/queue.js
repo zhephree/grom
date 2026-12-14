@@ -228,6 +228,7 @@ export function isRowOpenClick(e, el) {
 }
 function openRowBug(el) {
 	S.selectedBugId = el.dataset.bugRow;
+	S.selectedBugRepo = el.dataset.bugRepo || null;
 	S.view = 'bug';
 	pushUrl();
 	render();
@@ -1466,6 +1467,7 @@ function bugRowFrag(b, hit) {
 	const rowFrag = clone('bug-row');
 	const row = rowFrag.querySelector('[data-bug-row]');
 	row.dataset.bugRow = b.id;
+	row.dataset.bugRepo = b.repo;
 	row.setAttribute(
 		'aria-label',
 		`${prio} ${keyRef}: ${b.title} — activate to open`,
@@ -1802,6 +1804,7 @@ export function bindBugRow(row) {
 			e.preventDefault();
 			e.stopPropagation();
 			S.selectedBugId = el.dataset.bug;
+			S.selectedBugRepo = row.dataset.bugRepo || null;
 			S.view = 'bug';
 			pushUrl();
 			render();
@@ -1811,6 +1814,7 @@ export function bindBugRow(row) {
 		el.addEventListener('click', (e) => {
 			e.stopPropagation();
 			S.selectedBugId = el.dataset.bugOpen;
+			S.selectedBugRepo = row.dataset.bugRepo || null;
 			S.view = 'bug';
 			pushUrl();
 			render();
@@ -1838,6 +1842,7 @@ export function bindBugRow(row) {
 		if (e.target !== row) return;
 		if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
 			S.selectedBugId = row.dataset.bugRow;
+			S.selectedBugRepo = row.dataset.bugRepo || null;
 			S.view = 'bug';
 			pushUrl();
 			render();
@@ -2098,11 +2103,14 @@ export function bindQueueEvents() {
 	);
 }
 export function bindRepoBugEvents() {
+	const rowRepo = (el) =>
+		el.closest?.('[data-bug-row]')?.dataset.bugRepo || null;
 	$app.querySelectorAll('[data-bug]').forEach((el) =>
 		el.addEventListener('click', (e) => {
 			e.preventDefault();
 			e.stopPropagation();
 			S.selectedBugId = el.dataset.bug;
+			S.selectedBugRepo = rowRepo(el);
 			S.view = 'bug';
 			pushUrl();
 			render();
@@ -2112,6 +2120,7 @@ export function bindRepoBugEvents() {
 		el.addEventListener('click', (e) => {
 			e.stopPropagation();
 			S.selectedBugId = el.dataset.bugOpen;
+			S.selectedBugRepo = rowRepo(el);
 			S.view = 'bug';
 			pushUrl();
 			render();
@@ -2129,6 +2138,7 @@ export function bindRepoBugEvents() {
 			if (e.target !== el) return;
 			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
 				S.selectedBugId = el.dataset.bugRow;
+				S.selectedBugRepo = el.dataset.bugRepo || null;
 				S.view = 'bug';
 				pushUrl();
 				render();

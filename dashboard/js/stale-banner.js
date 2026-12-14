@@ -315,6 +315,7 @@ export async function staleRefresh() {
 			const id = S.selectedBugId;
 			S.view = 'queue';
 			S.selectedBugId = null;
+			S.selectedBugRepo = null;
 			pushUrl();
 			render();
 			noteRendered();
