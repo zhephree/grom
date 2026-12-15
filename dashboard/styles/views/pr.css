@@ -2376,12 +2376,16 @@ the white-button hover (light bg, dark text) in both themes. */
 	margin-left: auto;
 }
 
-/* status detail — tap-pinned dialog, not a hover card: one centered
-   card, pure CSS positioning (no JS geometry, no inline styles), so
-   touch, keyboard and SR share the on-demand path. */
+/* status detail — tap-pinned dialog, not a hover card: anchored to the
+   open cell with CSS anchor positioning (no JS geometry, no inline
+   styles), so touch, keyboard and SR share the on-demand path.
+   Unsupported browsers fall back to the centered card. */
 .pr-status[data-di] {
 	cursor: pointer;
 	position: relative;
+}
+.pr-status[data-di].is-open {
+	anchor-name: --pr-status-pop;
 }
 .pr-status[data-di]:focus-visible {
 	outline: 2px solid var(--focus-ring-color);
@@ -2408,21 +2412,56 @@ the white-button hover (light bg, dark text) in both themes. */
 .status-pop.is-open {
 	display: block;
 }
+/* anchored next to the open status cell — below it, growing left so a
+   right-column anchor never pushes the card past the viewport edge.
+   flip-block/left handles last rows and narrow screens; anchors-visible
+   hides the card once its row scrolls out. Phone keeps the centered
+   sheet (see the 640px gate below). */
+@supports (position-anchor: --pr-status-pop) {
+	.status-pop.is-open {
+		left: auto;
+		top: auto;
+		right: auto;
+		bottom: auto;
+		transform: none;
+		position-anchor: --pr-status-pop;
+		position-area: bottom span-left;
+		position-try-fallbacks: flip-block, flip-inline;
+		position-visibility: anchors-visible;
+		margin: 8px 0 0;
+	}
+}
 .status-pop-head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px;
-	margin-bottom: 6px;
+	gap: 12px;
+	margin-bottom: 4px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var(--border-default);
 }
 .status-pop-title {
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 700;
-	color: var(--text-secondary);
+	color: var(--text-primary);
 }
 .status-pop-close {
 	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
 	min-height: 44px;
+	padding: 6px;
+	border: 0;
+	border-radius: var(--radius-small);
+	background: transparent;
+	color: var(--text-faint);
+	cursor: pointer;
+}
+.status-pop-close:hover {
+	background: var(--surface-muted-background);
+	color: var(--text-primary);
 }
 .status-pop-close:focus-visible {
 	outline: 2px solid var(--focus-ring-color);
@@ -2430,13 +2469,14 @@ the white-button hover (light bg, dark text) in both themes. */
 }
 .status-pop-row {
 	display: flex;
-	gap: 8px;
-	font-size: 11px;
-	line-height: 16px;
+	gap: 10px;
+	font-size: 12px;
+	line-height: 20px;
 	color: var(--text-primary);
+	padding: 8px 0;
 }
 .status-pop-row + .status-pop-row {
-	margin-top: 4px;
+	border-top: 1px solid var(--border-default);
 }
 /* visible tap affordance on pinnable pills — CSS triangle, not a
    glyph, so it never reads as text to AT (aria-hidden in markup). */
@@ -2451,11 +2491,49 @@ the white-button hover (light bg, dark text) in both themes. */
 }
 .status-pop-label {
 	flex: none;
-	width: 44px;
+	width: 48px;
 	font-size: 10px;
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
 	color: var(--text-faint);
-	padding-top: 2px;
+	padding-top: 4px;
+}
+.status-pop-value {
+	min-width: 0;
+}
+/* scannable value lines: CI dot + verdict and risk pill read at a
+   glance, the explanation drops to a muted second line. */
+.status-pop-lead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: 600;
+}
+.status-pop-lead .ci-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: var(--radius-pill);
+	flex: none;
+}
+.status-pop-note {
+	display: block;
+	color: var(--text-muted);
+	font-size: 11px;
+	line-height: 16px;
+	margin-top: 2px;
+}
+/* phone: the status column sits at the viewport edge, so an anchored
+   card would be a sliver — fall back to the centered sheet. */
+@media (max-width: 640px) {
+	.status-pop.is-open {
+		position-anchor: none;
+		position-area: none;
+		position-try-fallbacks: none;
+		position-visibility: visible;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		margin: 0;
+	}
 }

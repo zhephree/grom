@@ -119,8 +119,10 @@ function hideStatusPop(returnFocus) {
 	statusPopReturnFocus = null;
 }
 
-// Tap-pinned status detail — one dialog, no hover-only path, no JS
-// geometry (positioning is pure CSS so no inline styles). Click,
+// Tap-pinned status detail — one dialog, no hover-only path. Anchor
+// positioning (anchor-name on the open cell, position-anchor on the
+// dialog) keeps it next to the initiating pill with no JS geometry, so
+// touch, keyboard and SR share the on-demand path. Click,
 // Enter or Space pins it; Esc, Close, or outside click dismisses.
 // Keyboard opens move focus into the dialog (APG menu-button gating:
 // e.detail === 0); mouse opens leave focus on the cell.
@@ -170,7 +172,7 @@ function toggleStatusPop(cell, moveFocus) {
 	statusPopReturnFocus = cell;
 	const label = cell.dataset.prLabel || 'PR';
 	pop.innerHTML =
-		`<div class="status-pop-head"><span class="mono status-pop-title">${esc(label)}</span><button type="button" class="btn btn--mini status-pop-close" id="statusPopClose">Close</button></div>` +
+		`<div class="status-pop-head"><span class="mono status-pop-title">${esc(label)}</span><button type="button" class="status-pop-close" id="statusPopClose" aria-label="Close status details">${icon('x')}</button></div>` +
 		html;
 	pop.classList.add('is-open');
 	cell.classList.add('is-open');
@@ -877,7 +879,14 @@ export function prStatusDetail(pr, f = prRowFlags(pr)) {
 	let count = 0;
 	let rich = false;
 	const dRow = (label, text, isRich) => {
-		html += `<div class="status-pop-row"><span class="status-pop-label">${esc(label)}</span><span>${esc(text)}</span></div>`;
+		html += `<div class="status-pop-row"><span class="status-pop-label">${esc(label)}</span><span class="status-pop-value">${esc(text)}</span></div>`;
+		count += 1;
+		if (isRich) rich = true;
+	};
+	// rich row: caller passes already-escaped safeHtml (static markup +
+	// esc()'d data), so verdict pills/dots never re-escape.
+	const dRowHtml = (label, safeHtml, isRich) => {
+		html += `<div class="status-pop-row"><span class="status-pop-label">${esc(label)}</span><span class="status-pop-value">${safeHtml}</span></div>`;
 		count += 1;
 		if (isRich) rich = true;
 	};
@@ -906,11 +915,31 @@ export function prStatusDetail(pr, f = prRowFlags(pr)) {
 		);
 	if (f.autoQueued)
 		dRow('State', 'Auto-merge queued — merges when checks go green');
-	if (pr.ci === 'fail') dRow('CI', 'Checks failing');
-	else if (pr.ci === 'pass' || pr.ci === 'pending')
-		dRow('CI', `Checks ${pr.ci}`);
-	if (isScanPr && riskVal)
-		dRow('Risk', `${riskVal}${riskTip ? ` — ${riskTip}` : ''}`, !!riskTip);
+	if (pr.ci === 'fail' || pr.ci === 'pass' || pr.ci === 'pending') {
+		const dot =
+			pr.ci === 'pass'
+				? 'ci-dot--pass'
+				: pr.ci === 'fail'
+					? 'ci-dot--fail'
+					: 'ci-dot--pending';
+		const verdict = pr.ci === 'fail' ? 'Checks failing' : `Checks ${pr.ci}`;
+		dRowHtml(
+			'CI',
+			`<span class="status-pop-lead"><span class="ci-dot ${dot}" aria-hidden="true"></span><span>${esc(verdict)}</span></span>`,
+		);
+	}
+	if (isScanPr && riskVal) {
+		const pill = ['low', 'medium', 'high'].includes(riskVal)
+			? `<span class="pill pill--risk pill--risk-${riskVal}">risk:${esc(riskVal)}</span>`
+			: `<span>${esc(riskVal)}</span>`;
+		dRowHtml(
+			'Risk',
+			riskTip
+				? `<span class="status-pop-lead">${pill}</span><span class="status-pop-note">${esc(riskTip)}</span>`
+				: `<span class="status-pop-lead">${pill}</span>`,
+			!!riskTip,
+		);
+	}
 	return { html, count, rich };
 }
 // GROM-g-91 / GROM-GR-111: patch status pills in place on auto-refresh, and
