@@ -968,6 +968,7 @@ export function patchPrRows(diff) {
 				if (anchor) break;
 			}
 			table.insertBefore(node, anchor);
+			bindPrRow(node);
 			animateRowIn(node);
 		}
 		for (const row of stale) {
@@ -1061,6 +1062,130 @@ function patchPrCells(all, rows) {
 		if (changed) flashFresh(row);
 	}
 	return true;
+}
+
+// per-row wiring, shared by a full render and the auto-refresh insert patch
+// (a patched-in row must behave exactly like a painted one) — Queue parity
+// via bindBugRow in queue.js.
+export function bindPrRow(row) {
+	row.querySelectorAll('[data-pr]').forEach((btn) =>
+		btn.addEventListener('click', () => {
+			S.selectedRepo = btn.dataset.repo;
+			S.selectedPR = btn.dataset.pr;
+			S.view = 'pr';
+			pushUrl();
+			render();
+		}),
+	);
+	row.querySelectorAll('.pr-status[data-di]').forEach((cell) => {
+		cell.addEventListener('click', (e) => {
+			e.stopPropagation();
+			// APG menu-button gating: keyboard opens (detail 0) move
+			// focus into the dialog; mouse opens leave focus alone.
+			toggleStatusPop(cell, e.detail === 0);
+		});
+		cell.addEventListener('keydown', (e) => {
+			if (e.target !== cell) return;
+			if (
+				(e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				!e.altKey
+			) {
+				e.preventDefault();
+				e.stopPropagation();
+				toggleStatusPop(cell, true);
+			}
+		});
+	});
+	trackRowPress(row);
+	row.addEventListener('click', (e) => {
+		if (!isRowOpenClick(e, row)) return;
+		const [repo, num] = row.dataset.prRow.split(':');
+		S.selectedRepo = repo;
+		S.selectedPR = num;
+		S.view = 'pr';
+		pushUrl();
+		render();
+	});
+	row.addEventListener('keydown', (e) => {
+		if (e.target !== row) return;
+		if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			const [repo, num] = row.dataset.prRow.split(':');
+			S.selectedRepo = repo;
+			S.selectedPR = num;
+			S.view = 'pr';
+			pushUrl();
+			render();
+			return;
+		}
+		// Space toggles bulk on the focused row — the mouse-free
+		// equivalent of clicking its checkbox (Queue parity).
+		if (
+			(e.key === ' ' || e.key === 'Spacebar') &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.altKey
+		) {
+			e.preventDefault();
+			const key = row.dataset.prRow;
+			if (S.bulkSelected.has(key)) S.bulkSelected.delete(key);
+			else {
+				S.bulkSelected.add(key);
+				prAnchorKey = key;
+			}
+			const label = row.getAttribute('aria-label');
+			renderBarMorph();
+			updateChrome();
+			if (label) {
+				try {
+					document
+						.querySelector(`[aria-label="${CSS.escape(label)}"]`)
+						?.focus({ preventScroll: true });
+				} catch {}
+			}
+			return;
+		}
+		const dir =
+			e.key === 'ArrowDown' || e.key === 'j'
+				? 1
+				: e.key === 'ArrowUp' || e.key === 'k'
+					? -1
+					: 0;
+		// Shift+arrows extends the bulk range from the anchor —
+		// the keyboard equivalent of drag-select (Queue parity).
+		if (dir && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			e.preventDefault();
+			const rows = [...$app.querySelectorAll('[data-pr-row]')];
+			const curIdx = rows.indexOf(row);
+			const nextIdx = curIdx + dir;
+			if (nextIdx < 0 || nextIdx >= rows.length) return;
+			const anchorId = prAnchorKey ?? row.dataset.prRow;
+			const anchorIdx = rows.findIndex(
+				(r) => r.dataset.prRow === anchorId,
+			);
+			const lo = Math.min(anchorIdx < 0 ? curIdx : anchorIdx, nextIdx);
+			const hi = Math.max(anchorIdx < 0 ? curIdx : anchorIdx, nextIdx);
+			for (let i = lo; i <= hi; i++)
+				S.bulkSelected.add(rows[i].dataset.prRow);
+			prAnchorKey = anchorId;
+			const label = rows[nextIdx].getAttribute('aria-label');
+			renderBarMorph();
+			updateChrome();
+			if (label) {
+				try {
+					document
+						.querySelector(`[aria-label="${CSS.escape(label)}"]`)
+						?.focus({ preventScroll: true });
+				} catch {}
+			}
+			return;
+		}
+		if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		e.preventDefault();
+		const rows = [...$app.querySelectorAll('[data-pr-row]')];
+		focusPrRowAt(rows, rows.indexOf(row) + dir);
+	});
 }
 
 // one row definition shared by renderPRsList and the auto-refresh insert
@@ -1677,139 +1802,7 @@ export function renderPRsList() {
 	// also preserve the repo list's own scrollTop if it was scrolled
 	const repoList2 = document.getElementById('prFilterRepoList');
 	if (repoList2) repoList2.scrollTop = prevRepoScroll;
-	$app.querySelectorAll('[data-pr]').forEach((btn) =>
-		btn.addEventListener('click', () => {
-			S.selectedRepo = btn.dataset.repo;
-			S.selectedPR = btn.dataset.pr;
-			S.view = 'pr';
-			pushUrl();
-			render();
-		}),
-	);
-	$app.querySelectorAll('.pr-status[data-di]').forEach((cell) => {
-		cell.addEventListener('click', (e) => {
-			e.stopPropagation();
-			// APG menu-button gating: keyboard opens (detail 0) move
-			// focus into the dialog; mouse opens leave focus alone.
-			toggleStatusPop(cell, e.detail === 0);
-		});
-		cell.addEventListener('keydown', (e) => {
-			if (e.target !== cell) return;
-			if (
-				(e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') &&
-				!e.ctrlKey &&
-				!e.metaKey &&
-				!e.altKey
-			) {
-				e.preventDefault();
-				e.stopPropagation();
-				toggleStatusPop(cell, true);
-			}
-		});
-	});
-	$app.querySelectorAll('[data-pr-row]').forEach((row) => {
-		trackRowPress(row);
-		row.addEventListener('click', (e) => {
-			if (!isRowOpenClick(e, row)) return;
-			const [repo, num] = row.dataset.prRow.split(':');
-			S.selectedRepo = repo;
-			S.selectedPR = num;
-			S.view = 'pr';
-			pushUrl();
-			render();
-		});
-	});
-	$app.querySelectorAll('[data-pr-row]').forEach((row) =>
-		row.addEventListener('keydown', (e) => {
-			if (e.target !== row) return;
-			if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-				const [repo, num] = row.dataset.prRow.split(':');
-				S.selectedRepo = repo;
-				S.selectedPR = num;
-				S.view = 'pr';
-				pushUrl();
-				render();
-				return;
-			}
-			// Space toggles bulk on the focused row — the mouse-free
-			// equivalent of clicking its checkbox (Queue parity).
-			if (
-				(e.key === ' ' || e.key === 'Spacebar') &&
-				!e.ctrlKey &&
-				!e.metaKey &&
-				!e.altKey
-			) {
-				e.preventDefault();
-				const key = row.dataset.prRow;
-				if (S.bulkSelected.has(key)) S.bulkSelected.delete(key);
-				else {
-					S.bulkSelected.add(key);
-					prAnchorKey = key;
-				}
-				const label = row.getAttribute('aria-label');
-				renderBarMorph();
-				updateChrome();
-				if (label) {
-					try {
-						document
-							.querySelector(
-								`[aria-label="${CSS.escape(label)}"]`,
-							)
-							?.focus({ preventScroll: true });
-					} catch {}
-				}
-				return;
-			}
-			const dir =
-				e.key === 'ArrowDown' || e.key === 'j'
-					? 1
-					: e.key === 'ArrowUp' || e.key === 'k'
-						? -1
-						: 0;
-			// Shift+arrows extends the bulk range from the anchor —
-			// the keyboard equivalent of drag-select (Queue parity).
-			if (dir && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-				e.preventDefault();
-				const rows = [...$app.querySelectorAll('[data-pr-row]')];
-				const curIdx = rows.indexOf(row);
-				const nextIdx = curIdx + dir;
-				if (nextIdx < 0 || nextIdx >= rows.length) return;
-				const anchorId = prAnchorKey ?? row.dataset.prRow;
-				const anchorIdx = rows.findIndex(
-					(r) => r.dataset.prRow === anchorId,
-				);
-				const lo = Math.min(
-					anchorIdx < 0 ? curIdx : anchorIdx,
-					nextIdx,
-				);
-				const hi = Math.max(
-					anchorIdx < 0 ? curIdx : anchorIdx,
-					nextIdx,
-				);
-				for (let i = lo; i <= hi; i++)
-					S.bulkSelected.add(rows[i].dataset.prRow);
-				prAnchorKey = anchorId;
-				const label = rows[nextIdx].getAttribute('aria-label');
-				renderBarMorph();
-				updateChrome();
-				if (label) {
-					try {
-						document
-							.querySelector(
-								`[aria-label="${CSS.escape(label)}"]`,
-							)
-							?.focus({ preventScroll: true });
-					} catch {}
-				}
-				return;
-			}
-			if (!dir || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
-				return;
-			e.preventDefault();
-			const rows = [...$app.querySelectorAll('[data-pr-row]')];
-			focusPrRowAt(rows, rows.indexOf(row) + dir);
-		}),
-	);
+	$app.querySelectorAll('[data-pr-row]').forEach(bindPrRow);
 	bindPrRowKeys();
 	if (S.globalRepo != null) mountCreatePrSlot(S.globalRepo, 'createPrSlot');
 	prDrag = attachDragSelect($app.querySelector('.list-card'), {

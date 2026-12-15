@@ -2015,6 +2015,102 @@ export function bindBugRow(row) {
 			render();
 		}),
 	);
+	row.querySelectorAll('[data-scan-promote]').forEach((el) =>
+		el.addEventListener('click', async (e) => {
+			e.stopPropagation();
+			const id = el.dataset.scanPromote,
+				repo = el.dataset.scanRepo;
+			if (S.acceptRunning.has(id)) return;
+			S.acceptRunning.add(id);
+			el.disabled = true;
+			el.setAttribute('aria-busy', 'true');
+			el.classList.add('is-busy');
+			el.replaceChildren(
+				fragFromHtml('<span class="spinner spinner--sm"></span>'),
+			);
+			el.append('Accepting…');
+			try {
+				const r = await fetch('/api/scan/promote', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ repo, findingId: id }),
+				});
+				const j = await r.json();
+				if (!r.ok) throw new Error(j.error || 'failed');
+				S.acceptRunning.delete(id);
+				showToast('Accepted ' + id + ' → ' + (j.url || 'issue'));
+				await load();
+				render();
+			} catch (err) {
+				S.acceptRunning.delete(id);
+				showToast('Accept failed: ' + err.message);
+				if (el.isConnected) {
+					el.removeAttribute('aria-busy');
+					el.classList.remove('is-busy');
+					el.textContent = 'Retry accept';
+					el.disabled = false;
+				} else {
+					render();
+				}
+			}
+		}),
+	);
+	row.querySelectorAll('[data-scan-dismiss]').forEach((el) =>
+		el.addEventListener('click', async (e) => {
+			e.stopPropagation();
+			const id = el.dataset.scanDismiss,
+				repo = el.dataset.scanRepo;
+			// drawer confirm (same modal-as-drawer as bulk close) —
+			// no native dialog, focus returns to the row on cancel.
+			const box = document.getElementById('modalBox');
+			const _m = document.getElementById('modal');
+			const returnFocus = () => {
+				try {
+					el.focus({ preventScroll: true });
+				} catch {}
+			};
+			box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Dismiss ${esc(id)}?</h3><div class="mono modal-sub">The finding stays in scan history — it just leaves the queue.</div><div class="modal-row modal-row--spaced"><button class="btn" id="scanDismissCancel">Cancel</button><button class="btn btn--destructive" id="scanDismissDo">Dismiss</button></div></div>`;
+			_m.classList.add('is-drawer');
+			_m.classList.add('open');
+			document.getElementById('scanDismissCancel').onclick = () => {
+				closeDrawer({ clear: true });
+				_m.classList.remove('is-drawer');
+				_m.classList.remove('open');
+				returnFocus();
+			};
+			document.getElementById('scanDismissDo').onclick = async () => {
+				document.getElementById('scanDismissDo').disabled = true;
+				document.getElementById('scanDismissDo').textContent =
+					'Dismissing…';
+				try {
+					const r = await fetch('/api/scan/dismiss', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ repo, findingId: id }),
+					});
+					const j = await r.json();
+					if (!r.ok) throw new Error(j.error || 'failed');
+					closeDrawer({ clear: true });
+					_m.classList.remove('is-drawer');
+					_m.classList.remove('open');
+					if (pruneBugFromOverview(id)) {
+						render();
+						updateChrome();
+					}
+					showToast('Dismissed ' + id);
+					load().then(() => {
+						render();
+					});
+				} catch (err) {
+					closeDrawer({ clear: true });
+					_m.classList.remove('is-drawer');
+					_m.classList.remove('open');
+					showToast('Dismiss failed: ' + err.message);
+					returnFocus();
+				}
+			};
+		}),
+	);
 	row.querySelectorAll('.bulk-check-hit').forEach((hit) =>
 		hit.addEventListener('click', (e) => e.stopPropagation()),
 	);
@@ -2190,102 +2286,6 @@ export function bindQueueEvents() {
 		showAllChips = !showAllChips;
 		render();
 	});
-	$app.querySelectorAll('[data-scan-promote]').forEach((el) =>
-		el.addEventListener('click', async (e) => {
-			e.stopPropagation();
-			const id = el.dataset.scanPromote,
-				repo = el.dataset.scanRepo;
-			if (S.acceptRunning.has(id)) return;
-			S.acceptRunning.add(id);
-			el.disabled = true;
-			el.setAttribute('aria-busy', 'true');
-			el.classList.add('is-busy');
-			el.replaceChildren(
-				fragFromHtml('<span class="spinner spinner--sm"></span>'),
-			);
-			el.append('Accepting…');
-			try {
-				const r = await fetch('/api/scan/promote', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ repo, findingId: id }),
-				});
-				const j = await r.json();
-				if (!r.ok) throw new Error(j.error || 'failed');
-				S.acceptRunning.delete(id);
-				showToast('Accepted ' + id + ' → ' + (j.url || 'issue'));
-				await load();
-				render();
-			} catch (err) {
-				S.acceptRunning.delete(id);
-				showToast('Accept failed: ' + err.message);
-				if (el.isConnected) {
-					el.removeAttribute('aria-busy');
-					el.classList.remove('is-busy');
-					el.textContent = 'Retry accept';
-					el.disabled = false;
-				} else {
-					render();
-				}
-			}
-		}),
-	);
-	$app.querySelectorAll('[data-scan-dismiss]').forEach((el) =>
-		el.addEventListener('click', async (e) => {
-			e.stopPropagation();
-			const id = el.dataset.scanDismiss,
-				repo = el.dataset.scanRepo;
-			// drawer confirm (same modal-as-drawer as bulk close) —
-			// no native dialog, focus returns to the row on cancel.
-			const box = document.getElementById('modalBox');
-			const _m = document.getElementById('modal');
-			const returnFocus = () => {
-				try {
-					el.focus({ preventScroll: true });
-				} catch {}
-			};
-			box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Dismiss ${esc(id)}?</h3><div class="mono modal-sub">The finding stays in scan history — it just leaves the queue.</div><div class="modal-row modal-row--spaced"><button class="btn" id="scanDismissCancel">Cancel</button><button class="btn btn--destructive" id="scanDismissDo">Dismiss</button></div></div>`;
-			_m.classList.add('is-drawer');
-			_m.classList.add('open');
-			document.getElementById('scanDismissCancel').onclick = () => {
-				closeDrawer({ clear: true });
-				_m.classList.remove('is-drawer');
-				_m.classList.remove('open');
-				returnFocus();
-			};
-			document.getElementById('scanDismissDo').onclick = async () => {
-				document.getElementById('scanDismissDo').disabled = true;
-				document.getElementById('scanDismissDo').textContent =
-					'Dismissing…';
-				try {
-					const r = await fetch('/api/scan/dismiss', {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ repo, findingId: id }),
-					});
-					const j = await r.json();
-					if (!r.ok) throw new Error(j.error || 'failed');
-					closeDrawer({ clear: true });
-					_m.classList.remove('is-drawer');
-					_m.classList.remove('open');
-					if (pruneBugFromOverview(id)) {
-						render();
-						updateChrome();
-					}
-					showToast('Dismissed ' + id);
-					load().then(() => {
-						render();
-					});
-				} catch (err) {
-					closeDrawer({ clear: true });
-					_m.classList.remove('is-drawer');
-					_m.classList.remove('open');
-					showToast('Dismiss failed: ' + err.message);
-					returnFocus();
-				}
-			};
-		}),
-	);
 }
 export function bindRepoBugEvents() {
 	const rowRepo = (el) =>
