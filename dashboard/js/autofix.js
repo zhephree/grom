@@ -64,6 +64,9 @@ export function isAutofixKilledOutcome(j) {
 	return /^killed\b/i.test(r);
 }
 let _lastApiJobs = [];
+// 'starting' is the pid-less pre-work window of an async autofix claim —
+// active everywhere 'running' is, just earlier.
+export const isAutofixActiveStatus = (s) => s === 'running' || s === 'starting';
 export function reconcileAutofixView(apiJobs) {
 	if (Array.isArray(apiJobs)) _lastApiJobs = apiJobs;
 	const jobs = Array.isArray(apiJobs) ? apiJobs : _lastApiJobs;
@@ -78,7 +81,9 @@ export function reconcileAutofixView(apiJobs) {
 			if (
 				t &&
 				t.type === 'autofix' &&
-				(t.status === 'running' || t.status === 'queued') &&
+				(t.status === 'running' ||
+					t.status === 'queued' ||
+					t.status === 'starting') &&
 				t.bugId &&
 				!byBug.has(t.bugId)
 			)
@@ -86,7 +91,7 @@ export function reconcileAutofixView(apiJobs) {
 					bugId: t.bugId,
 					repo: t.repo || null,
 					pr: t.pr != null ? String(t.pr) : null,
-					status: 'running',
+					status: t.status === 'starting' ? 'starting' : 'running',
 				});
 		}
 	} catch {}
@@ -95,14 +100,14 @@ export function reconcileAutofixView(apiJobs) {
 	const nextPrKeys = new Set();
 	for (const j of byBug.values()) {
 		// server's listJobs doesn't currently send `running` — status is the source
-		if (j.status === 'running') {
+		if (isAutofixActiveStatus(j.status)) {
 			next.add(j.bugId);
 			nextJobs.push(j);
 			if (j.pr && j.repo) nextPrKeys.add(`${j.repo}:${j.pr}`);
 		}
 	}
-	const serverRunning = [...byBug.values()].filter(
-		(j) => j.status === 'running',
+	const serverRunning = [...byBug.values()].filter((j) =>
+		isAutofixActiveStatus(j.status),
 	);
 	// Keep optimistic entries that haven't yet appeared in server list (grace 30s) so queue doesn't flicker and allows immediate double-click prevention
 	const now = Date.now();
@@ -138,7 +143,8 @@ export function reconcileAutofixView(apiJobs) {
 				nextPrKeys.has(key) &&
 				nextJobs.some(
 					(j) =>
-						`${j.repo}:${j.pr}` === key && j.status === 'running',
+						`${j.repo}:${j.pr}` === key &&
+						isAutofixActiveStatus(j.status),
 				)
 			) {
 				// check if server actually has it (not just optimistic, either door) - if server has it, remove optimistic

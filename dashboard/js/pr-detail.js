@@ -288,9 +288,9 @@ function makePrAutofixRunner(cfg, ctx) {
 		const btn = document.getElementById(cfg.btnId);
 		if (!btn) return;
 		if (isStale()) return;
-		// POST takes seconds (gh view + fetch + merge-tree + worktree before
-		// the job exists). While our own start is in flight, hold the button
-		// in "starting…" instead of flashing back to idle.
+		// POST answers 202 at once now, but the first poll may still land
+		// before the record exists. While our own start is in flight, hold
+		// the button in "starting…" instead of flashing back to idle.
 		try {
 			if (!job && window[cfg.startingFlag] === key) {
 				paintBusy(btn, 'starting…');
@@ -303,8 +303,16 @@ function makePrAutofixRunner(cfg, ctx) {
 				return;
 			}
 		} catch {}
-		if (job && (job.status === 'running' || job.running)) {
-			paintBusy(btn, 'Autofixing…');
+		if (
+			job &&
+			(job.status === 'running' ||
+				job.status === 'starting' ||
+				job.running)
+		) {
+			paintBusy(
+				btn,
+				job.status === 'starting' ? 'starting…' : 'Autofixing…',
+			);
 			if (!poll) {
 				poll = setInterval(refresh, 5000);
 				try {
@@ -503,7 +511,7 @@ function makePrAutofixRunner(cfg, ctx) {
 	async function start() {
 		// Pending-start flag: render() below replaces the button DOM (detaching
 		// any direct reference), and refresh() would otherwise flash back to
-		// idle since the server job doesn't exist until POST returns.
+		// idle on the first poll before the server record appears.
 		const _optBId =
 			ctx.linkedBug || `${repo.replaceAll('/', '__')}__${prNum}`;
 		try {
@@ -530,7 +538,11 @@ function makePrAutofixRunner(cfg, ctx) {
 					window[cfg.startingFlag] = null;
 			} catch {}
 			const btnLive = document.getElementById(cfg.btnId);
-			if (btnLive) paintBusy(btnLive, 'Autofixing…');
+			if (btnLive)
+				paintBusy(
+					btnLive,
+					j.status === 'starting' ? 'starting…' : 'Autofixing…',
+				);
 			const el = document.getElementById(cfg.noteBodyId);
 			if (el) el.innerHTML += cfg.noteHtml(j, ctx);
 			try {
