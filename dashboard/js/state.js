@@ -59,6 +59,8 @@ export const S = {
 	bulkClosing: false,
 	bulkSelectedBugs: new Set(),
 	bulkBugging: false,
+	bulkAutofixing: false,
+	deployPending: [],
 	_settledPrs: new Map(),
 	_closedBugs: new Map(),
 	_deployedPrs: new Map(),

@@ -30,6 +30,7 @@
     "issueGenerateModel": null,
     "autofixTimeout": "15m",
     "merge": {"blockOnChangesRequested": false, "autoMergeRisk": "off"},
+    "autonomy": "assist",
     "includeScmIssues": false,
     "includeGromIssues": true,
     "environments": null,
@@ -38,6 +39,7 @@
   "_comment_environments": "defaults.environments (e.g. [\"staging\",\"production\"]) is the global env list — repos[repo].environments overrides it. deploy targets come from repos[repo].deploy (default for all envs) plus repos[repo].deployByEnv[env] overrides. `grom deploy <repo> --env staging` limits a run, otherwise all envs deploy.",
   "_comment_includeScmIssues": "defaults.includeScmIssues (default false) also pulls orphan SCM-host issues (github/gitlab/forgejo) when bugs != scm — e.g. bugs=detail + scm=github surfaces user-filed GitHub issues; mirrors already linked from detail are suppressed",
   "_comment_merge": "defaults.merge.blockOnChangesRequested (default false) optionally blocks merges on CHANGES_REQUESTED reviews; force/--force still overrides. defaults.merge.autoMergeRisk (default off) auto-merges scan PRs at/below threshold (low = low only, medium = low+medium, high = all; pending queues until green, bitbucket unsupported). repos[].merge accepts a strategy string (squash|merge|rebase) or {strategy, blockOnChangesRequested, autoMergeRisk}",
+  "_comment_autonomy": "defaults.autonomy (default assist) is the chain ceiling: observe = never auto-merge (explicit hold), assist = merge + close + clean, autopilot = also batch-deploys when the repo is quiet. per-issue override lives on the autofix job. deploy targets opt into batch deploys with \"auto\": true (deploy.auto or deployByEnv[env].auto)",
   "repos": {
     "myco/forgejo-app": {
       "path": "~/code/forgejo-app",
@@ -65,7 +67,7 @@
       },
       "environments": ["staging", "production"],
       "deployByEnv": {
-        "staging": {"type": "ssh-pull", "host": "deploy@staging.example.com", "dir": "/srv/app"}
+        "staging": {"type": "ssh-pull", "host": "deploy@staging.example.com", "dir": "/srv/app", "auto": true}
       },
       "scan": {
         "enabled": true,

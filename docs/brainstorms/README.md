@@ -15,3 +15,4 @@ design notes and specs. each file opens with a date and a status line — that h
 | [config-left-nav-2026-11-01.md](config-left-nav-2026-11-01.md) | config left-nav redesign spec |
 | [queue-cleanup-2026-11-01.md](queue-cleanup-2026-11-01.md) | queue page mono/sans + spacing cleanup (approach B) |
 | [self-host-hardening-2026-11-02.md](self-host-hardening-2026-11-02.md) | self-host hardening |
+| [2026-12-14-autonomy-profiles.md](2026-12-14-autonomy-profiles.md) | autonomy profiles (observe/assist/autopilot), deploy batching, per-issue ship override |

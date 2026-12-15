@@ -3313,7 +3313,13 @@ export function openMergeModal(repo, pr, bugId) {
 		_scmForHeader,
 	);
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div>${_scmForHeader === 'github' ? `<pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre>` : ''}<label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${_supportsAuto ? `<label class="pr-detail__merge-check"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="pr-detail__merge-actions"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div>${_scmForHeader === 'github' ? `<pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre>` : ''}<label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${(() => {
+		const ri = (S.overview?.repos || []).find((x) => x.repo === repo);
+		const envs = Object.keys(ri?.deployInfos || {});
+		return envs.length
+			? `<label class="pr-detail__merge-check"><input type="checkbox" id="mergeDeploy"> Deploy after merge (${esc(envs.join(', '))})</label>`
+			: '';
+	})()}${_supportsAuto ? `<label class="pr-detail__merge-check"><input type="checkbox" id="mergeAutoCheck"${railAuto || _ciPending ? ' checked' : ''}> Merge when checks pass (queue auto-merge)</label>` : `<div class="meta">Auto-merge isn't supported on ${_scmForHeader}.</div>`}<div class="pr-detail__merge-actions"><button class="btn" id="mCancel">Cancel</button><button class="btn primary" id="mDo">Merge now</button></div></div>`;
 	const _modalEl = document.getElementById('modal');
 	_modalEl.classList.add('is-drawer');
 	_modalEl.classList.add('open');
@@ -3367,6 +3373,9 @@ export function openMergeModal(repo, pr, bugId) {
 					deleteBranch,
 					background: bg,
 					auto,
+					...(document.getElementById('mergeDeploy')?.checked
+						? { deploy: true }
+						: {}),
 				}),
 			});
 			const j = await r.json();
@@ -3433,6 +3442,25 @@ export function openMergeModal(repo, pr, bugId) {
 						ansiToHtml(
 							'Merged ✓\n' +
 								(j.result?.stdout || '') +
+								(j.deploy
+									? '\n' +
+										(j.deploy.ok
+											? 'Deployed: ' +
+												(j.deploy.results || [])
+													.map(
+														(d) =>
+															(d.env ||
+																'default') +
+															(d.ok
+																? ' ✓'
+																: ' ✗'),
+													)
+													.join(', ')
+											: 'Deploy failed: ' +
+												((j.deploy.results || []).find(
+													(d) => !d.ok,
+												)?.error || 'unknown'))
+									: '') +
 								'\n' +
 								JSON.stringify(j, null, 2),
 						),

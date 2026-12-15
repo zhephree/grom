@@ -104,7 +104,7 @@ async function main() {
           else console.log(`Killed ${positionals[2]} — ${r.killed ? 'was running' : 'was not running'}${r.killedPids?.length ? ' (' + r.killedPids.join(', ') + ')' : ''}`);
           break;
         }
-        await cmdAutofix(positionals[1], flags); break;
+        await cmdAutofix(positionals[1], flags, repoFilter); break;
       }
       case 'ship': await cmdShip(positionals[1], positionals[2], flags, strategy); break;
       case 'clean': await cmdClean(flags); break;

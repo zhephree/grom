@@ -56,13 +56,14 @@ grom bug promote <repo> <id> [--close-local] [--json] [--dry-run]               
 grom issue list|create|show ... [--where grom]                                     # alias for bug --where grom
 grom next [--json]
 grom worktree <bug_id> [--json] [--dry-run]
-grom merge <repo> <pr[,pr2...]> [--yes] [--dry-run] [--strategy squash|merge|rebase] [--force] [--delete-branch]
-grom deploy <repo> [--yes] [--dry-run] [--env staging] [--env production]
+grom merge <repo> <pr[,pr2...]> [--yes] [--dry-run] [--strategy squash|merge|rebase] [--force] [--delete-branch] [--deploy]
+grom deploy [<repo>] [--yes] [--dry-run] [--env staging] [--env production] [--pending]
 grom close <bug_id> [--yes] [--dry-run] [--state resolved|dismissed]               # alias for bug close
 grom watch <repo> <pr> [--foreground] [--timeout 60m]
 grom jobs [--json]
 grom logs <id> [--tail] [--json]
-grom autofix <bug_id> [--dry-run] [--json]
+grom autofix <bug_id> [--autonomy observe|assist|autopilot] [--dry-run] [--json]
+grom autofix --next [N] [--repo <owner/repo>] [--autonomy <p>] [--concurrency 1-5] [--dry-run] [--json]
 grom ship <repo> <pr> [--yes] [--dry-run] [--force] [--deploy] [--env staging] [--strategy squash|merge|rebase] [--delete-branch]
 grom clean [--yes] [--dry-run] [--force]
 grom repos [--json]
@@ -76,6 +77,16 @@ grom scan history --repo <owner/repo> [--json]
 ```
 
 `ship` is the happy path — green gate, merge, close detail + linked issues, deploy hint, clean the worktree. add `--deploy` if you actually want it to deploy.
+
+## autonomy
+
+`defaults.autonomy` (or per-repo `repos[repo].autonomy`) decides how far an autofixed PR goes on its own:
+
+- `observe` — never auto-merge (explicit hold)
+- `assist` (default) — auto-merge when green and within `merge.autoMergeRisk`, close the bug, clean the worktree
+- `autopilot` — same, plus coalesce merges into one batch deploy when the repo is quiet (each deploy target opts in with `"auto": true`; `grom deploy --pending` flushes manually)
+
+per-issue override lives on the autofix job (`--autonomy` / queue row Fix menu). `grom autofix --next [N]` drains the queue (filters respected, 2 per repo at a time, `--concurrency` overrides). a bulk merge can deploy once when the whole batch finishes — checkbox in the bulk merge modal, or `grom merge <repo> <prs> --deploy`; each merged repo deploys once, to its configured environments.
 
 `serve` binds `127.0.0.1:4747` by default; `--host`/`--port` flags win, then `GROM_HOST`/`GROM_PORT` env, then `serve.host`/`serve.port` in config. `restart|stop|status` manage the background server (pidfile + log under `~/.cache/grom/`).
 

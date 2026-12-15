@@ -1,0 +1,13 @@
+/* autofix-menu.css — queue row Fix trigger + its portaled per-issue menu.
+   The menu lives on <body> (docs: bug rows clip overflow), so it positions
+   against the viewport with geometry written by queue.js. */
+.fix-menu-btn {
+	gap: 3px;
+}
+.dropdown.autofix-menu {
+	position: fixed;
+	top: var(--autofix-menu-top, 0);
+	right: var(--autofix-menu-right, 0);
+	z-index: 60;
+	min-width: 184px;
+}
