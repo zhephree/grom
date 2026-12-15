@@ -23,9 +23,6 @@ const SPEC_BY_FENCE = {
 	html: 'html',
 	htm: 'html',
 	xml: 'html',
-	php: 'html',
-	phtml: 'html',
-	inc: 'html',
 	css: 'css',
 	scss: 'css',
 	less: 'css',
@@ -35,6 +32,24 @@ const SPEC_BY_FENCE = {
 };
 // everything else (sh, bash, yaml, go, rust, sql, diff, plaintext, …)
 // has no vendored grammar — those blocks stay unhighlighted by design.
+
+// @twinkleplop/php does not exist on npm, so php-family fences are routed
+// by content: pure PHP (the ```php fence norm) highlights well under the
+// javascript grammar (C-like keywords, $vars, strings, comments, numbers),
+// while mixed HTML+PHP templates stay on the html grammar — it leaves the
+// <?php ?> spans plain but tags highlight, and `<` comparisons don't
+// mis-tokenize the way they do under the javascript grammar (grom-122).
+const PHP_FENCES = new Set(['php', 'phtml', 'inc']);
+export function specForPhp(text) {
+	const stripped = String(text || '').replace(/<\?(php|=)?[\s\S]*?\?>/g, ' ');
+	return /<[a-zA-Z][^<>\n]*>/.test(stripped) ? 'html' : 'javascript';
+}
+
+function specForFence(fence, text) {
+	if (PHP_FENCES.has(fence)) return specForPhp(text);
+	return SPEC_BY_FENCE[fence] || null;
+}
+
 const modCache = new Map();
 const warnedSpecs = new Set();
 
@@ -67,7 +82,9 @@ export async function highlightCodeBlocks(root) {
 				code.className.match(/language-([\w-]+)/)?.[1] || ''
 			).toLowerCase();
 			// empty fence (bare ```) is plaintext, not an error.
-			const spec = fence ? SPEC_BY_FENCE[fence] : null;
+			const spec = fence
+				? specForFence(fence, code.textContent || '')
+				: null;
 			if (!spec) continue;
 			if (!bySpec.has(spec)) bySpec.set(spec, []);
 			bySpec.get(spec).push(code);
