@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDefaultBranch, listLocalBranches, gitFetch, pushBranch, assertPushableBranch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
+import { getDefaultBranch, listLocalBranches, listWorktrees, gitFetch, pushBranch, assertPushableBranch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
 
 describe('git branches helper', () => {
 	it('getDefaultBranch parses symref, falls back, never throws', async () => {
@@ -29,6 +29,11 @@ describe('git branches helper', () => {
 		assert.equal(out[0].pushed, false);
 		const many = Array.from({ length: 60 }, (_, i) => `b${i}|${1700000000 - i}|sha${i}|refs/heads/b${i}`);
 		assert.equal((await listLocalBranches('/tmp/x', { execFn: async () => ({ stdout: many.join('\n') }) })).length, 50);
+		const p = 'worktree /r\nHEAD a\nbranch refs/heads/main\n\nworktree /w\nHEAD b\nbranch refs/heads/f\nlocked\n\nworktree /d\nHEAD a\ndetached\n';
+		const o = await listWorktrees('/r', { execFn: async () => ({ stdout: p }) });
+		assert.equal(o.length, 3);
+		assert.equal(o[1].branch, 'f');
+		assert.deepEqual(await listWorktrees('/r', { execFn: async () => { throw new Error('x'); } }), []);
 	});
 
 	it('gitFetch swallows failure, push validates and surfaces stderr', async () => {

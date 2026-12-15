@@ -3,6 +3,7 @@
   <div class="repo-detail-layout repo-detail-body"><div class="detail-main">
     <div data-bind="createSlot"></div>
     <div class="panel-card"><div class="panel-head"><span class="filter-label" data-bind="bugsHead"></span></div><div data-bind="bugs"></div></div>
+    <div class="panel-card"><div class="panel-head"><span class="filter-label" data-bind="missingHead">Missing</span></div><div data-bind="missing"></div></div>
     <div class="panel-card"><div class="panel-head"><span class="filter-label" data-bind="prsHead"></span><span class="panel-note">Sort: Newest</span></div><div data-bind="prs"></div></div>
   </div><div class="repo-detail-rail repo-rail">
     <div class="panel-card"><div class="panel-head"><span class="filter-label">Repo</span></div><div class="panel-body"><div class="repo-title" data-bind="repoTitle"></div><div class="path-row"><span class="mono path-chip" id="copyPathChip" data-bind="repoPath"></span><button class="btn btn--copy" id="copyPathBtn">Copy</button></div><div class="enabled-row"><span class="repo-meta">Enabled</span><label class="switch switch--push"><input type="checkbox" data-bind="enabledToggle" aria-label=""><span class="switch-slider"></span></label></div></div></div>

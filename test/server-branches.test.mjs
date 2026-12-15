@@ -69,6 +69,10 @@ describe('server branches + create', () => {
     assert.equal(r.json.source, 'local');
     assert.equal(r.json.path, repoPath);
     assert.equal(typeof r.json.timings.totalMs, 'number');
+    assert.ok(Array.isArray(r.json.worktrees), 'worktrees array');
+    const byName = new Map(r.json.branches.map((b) => [b.name, b]));
+    assert.equal(byName.get('feat-local').missingReason, 'not pushed'); assert.equal(byName.get('feat-b').missingReason, 'no PR');
+    assert.equal(byName.get('main').missingReason, undefined); assert.equal(byName.get('feat-a').missingReason, undefined);
   });
 
   it('POST validation rejects bad shape and unknown heads with a push hint', async () => {

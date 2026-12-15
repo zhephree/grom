@@ -838,3 +838,36 @@ which is near-black in dark mode. Keep this white button's hover black-on-light.
 	justify-content: center;
 	width: 14px;
 }
+.mini-pill--warn {
+	background: var(--banner-warn-background);
+	border: 1px solid var(--banner-warn-border-color);
+	color: var(--banner-warn-text-color);
+}
+.missing-branch {
+	font-weight: 600;
+}
+.missing-worktree {
+	color: var(--text-faint);
+}
+.missing-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+.missing-hidden {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 14px;
+	background: var(--surface-muted-background);
+	border-top: 1px solid var(--border-default);
+}
+.missing-hidden-list.is-hidden {
+	display: none;
+}
+@media (max-width: 640px) {
+	.missing-actions {
+		flex-wrap: wrap;
+	}
+}
