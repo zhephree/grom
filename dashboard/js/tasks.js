@@ -42,7 +42,11 @@ export function taskTypeLabel(t) {
 	return m[t.type] || t.type || 'Task';
 }
 export function isTaskActive(t) {
-	return t.status === 'running' || t.status === 'queued';
+	return (
+		t.status === 'running' ||
+		t.status === 'queued' ||
+		t.status === 'starting'
+	);
 }
 export function taskProgress(t) {
 	const p = t.progress || {};

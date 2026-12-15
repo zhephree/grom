@@ -143,6 +143,16 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
     );
   });
 
+  it('async claim starts at once, dedupes a duplicate, surfaces bg failure', async () => {
+    const { startConflictAutofixAsync, getJob } = await import('../lib/autofix.mjs');
+    const p = { repo: 'testorg/missing', pr: '99', headRef: 'f', conflictedFiles: [] };
+    const a = startConflictAutofixAsync(p, {}), b = startConflictAutofixAsync(p, {});
+    assert.ok(a.started && a.status === 'starting' && b.alreadyRunning && b.bugId === a.bugId);
+    assert.throws(() => startConflictAutofixAsync({ repo: 'x', pr: '1', conflictedFiles: [] }, {}), /missing head ref/);
+    let j; for (let i = 0; i < 100 && (j = getJob(a.bugId))?.status !== 'failed'; i++) await new Promise(r => setTimeout(r, 100));
+    assert.match(j?.error || '', /no local checkout/);
+  });
+
   it('buildConflictContext reads sides from refs on a clean worktree, skips unknown files', async () => {
     const { buildConflictContext } = await import('../lib/autofix/context.mjs');
     // repoPath is clean (no unmerged stages) — stage reads fail, ref fallback must kick in
