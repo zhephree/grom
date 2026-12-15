@@ -12,6 +12,7 @@ import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
+import { specForPhp } from './highlight.js';
 
 let fileGen = 0;
 let fileTargetLine = null;
@@ -39,8 +40,9 @@ const EDITORS = [
 const EDITOR_KEY = 'grom:editor';
 const WRAP_KEY = 'grom:fileWrap';
 
-// @twinkleplop/php does not exist on npm — php sources render with the html
-// highlighter as a best-effort fallback.
+// @twinkleplop/php does not exist on npm — php-family sources are routed
+// by content (see specForPhp in highlight.js): pure PHP highlights under
+// the javascript grammar, mixed HTML+PHP templates under html.
 const LANG_BY_EXT = {
 	js: 'javascript',
 	mjs: 'javascript',
@@ -49,9 +51,6 @@ const LANG_BY_EXT = {
 	tsx: 'typescript',
 	html: 'html',
 	htm: 'html',
-	php: 'html',
-	phtml: 'html',
-	inc: 'html',
 	css: 'css',
 	scss: 'css',
 	less: 'css',
@@ -60,12 +59,14 @@ const LANG_BY_EXT = {
 	markdown: 'markdown',
 	py: 'python',
 };
+const PHP_EXTS = new Set(['php', 'phtml', 'inc']);
 
-function langSpecFor(file) {
+function langSpecFor(file, content) {
 	const ext = String(file || '')
 		.split('.')
 		.pop()
 		.toLowerCase();
+	if (PHP_EXTS.has(ext)) return `@twinkleplop/${specForPhp(content)}`;
 	const lang = LANG_BY_EXT[ext];
 	return lang ? `@twinkleplop/${lang}` : null;
 }
@@ -104,7 +105,7 @@ function wrapCodeRows(container) {
 async function highlight(content, file, line) {
 	const plain = () =>
 		`<pre class="twinkleplop is-plain"><code>${plainRows(content, line)}</code></pre>`;
-	const spec = langSpecFor(file);
+	const spec = langSpecFor(file, content);
 	// unknown extension: plain text by design, not an error
 	if (!spec) return { html: plain(), error: null };
 	try {
