@@ -221,9 +221,15 @@ export function openBulkMergeModal() {
 		showToast('No PRs selected');
 		return;
 	}
-	const mergeable = selected.filter(
+	const ready = selected.filter(
+		(pr) =>
+			String(pr.mergeable || '').toUpperCase() === 'MERGEABLE' &&
+			String(pr.state || 'OPEN').toUpperCase() === 'OPEN',
+	);
+	const checking = selected.filter(
 		(pr) =>
 			String(pr.mergeable || '').toUpperCase() !== 'CONFLICTING' &&
+			String(pr.mergeable || '').toUpperCase() !== 'MERGEABLE' &&
 			String(pr.state || 'OPEN').toUpperCase() === 'OPEN',
 	);
 	const conflicting = selected.filter(
@@ -233,13 +239,16 @@ export function openBulkMergeModal() {
 	const offFilterCount = selected.filter(
 		(pr) => !getFilteredPRs().some((p) => bulkKey(p) === bulkKey(pr)),
 	).length;
-	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">Merge ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${mergeable.length} ready to merge · ${conflicting.length} has conflicts${conflicting.length ? ' (needs Force to merge)' : ''}${offFilterCount ? ` · ${offFilterCount} outside current filter` : ''}</div>`;
+	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">Merge ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${ready.length} ready to merge${checking.length ? ` · ${checking.length} checking` : ''} · ${conflicting.length} has conflicts${conflicting.length ? ' (needs Force to merge)' : ''}${checking.length ? ' — checking usually means GitHub is still recomputing after merges land' : ''}${offFilterCount ? ` · ${offFilterCount} outside current filter` : ''}</div>`;
 	h += `<div class="pr__bulk-list">`;
 	for (const pr of selected) {
 		const isConflict =
 			String(pr.mergeable || '').toUpperCase() === 'CONFLICTING';
+		const isChecking =
+			String(pr.mergeable || '').toUpperCase() !== 'CONFLICTING' &&
+			String(pr.mergeable || '').toUpperCase() !== 'MERGEABLE';
 		const ciColor = ciDot(pr.ci);
-		h += `<div class="pr-inline-head${isConflict ? ' is-conflict' : ''}"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span>${isConflict ? `<span class="mini-flag mini-flag--err">conflicts</span>` : `<span class="ci-dot ci-dot--${pr.ci || 'unknown'}"></span><span class="mono bulk-ci">${esc(pr.ci || 'unknown')}</span>`}</div>`;
+		h += `<div class="pr-inline-head${isConflict ? ' is-conflict' : ''}"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span>${isConflict ? `<span class="mini-flag mini-flag--err">conflicts</span>` : isChecking ? `<span class="mini-flag">checking…</span>` : `<span class="ci-dot ci-dot--${pr.ci || 'unknown'}"></span><span class="mono bulk-ci">${esc(pr.ci || 'unknown')}</span>`}</div>`;
 	}
 	h += `</div>`;
 	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (merge even if checks fail or branches conflict)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
@@ -451,7 +460,9 @@ export function openBulkMergeModal() {
 					// render already reflects removal; re-render to sync counts
 					render();
 					updateChrome();
-					showToast(`Merged ${j.summary.succeeded} PRs ✓`);
+					showToast(
+						`Merged ${j.summary.succeeded} PRs ✓ — rest rechecking conflict status`,
+					);
 					// background revalidation to reconcile with GitHub (in case GH hasn't indexed yet)
 					load().then(() => {
 						render();
@@ -477,7 +488,7 @@ export function openBulkMergeModal() {
 				btn.textContent = `Retry ${j.summary.failed} PRs`;
 				if (j.summary)
 					showToast(
-						`${j.summary.succeeded} merged, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`,
+						`${j.summary.succeeded} merged, ${j.summary.failed} failed — retry covers the ${j.summary.failed} failed · rest rechecking`,
 					);
 				S.bulkMerging = false;
 				// revalidate in background so CI/conflict state is fresh even when nothing succeeded
@@ -751,6 +762,11 @@ export function openBulkCloseModal() {
 function prRowFlags(pr) {
 	const isConflict =
 		String(pr.mergeable || '').toUpperCase() === 'CONFLICTING';
+	// GitHub reports UNKNOWN while it recomputes mergeability after a base
+	// moves — render that as checking, never as clean, so a bulk merge can't
+	// flip conflicted rows back to looking mergeable.
+	const mUp = String(pr.mergeable || '').toUpperCase();
+	const isChecking = mUp === 'UNKNOWN' || mUp === '';
 	const isAutofix = isPrAutofixing(pr);
 	const isDraft = !!pr.isDraft;
 	const mergeFail = getPrMergeFailure(pr.repo, pr.number);
@@ -758,7 +774,15 @@ function prRowFlags(pr) {
 	// a hold-to-confirm merge is in flight for this PR (GROM-g-89) — the
 	// mark self-prunes when the PR leaves OPEN, so no state guard needed
 	const isMerging = isPrMergePending(pr.repo, pr.number);
-	return { isConflict, isAutofix, isDraft, mergeFail, autoQueued, isMerging };
+	return {
+		isConflict,
+		isChecking,
+		isAutofix,
+		isDraft,
+		mergeFail,
+		autoQueued,
+		isMerging,
+	};
 }
 function prWashClass(f) {
 	if (f.isMerging) return 'is-merging';
@@ -803,19 +827,22 @@ export function prStatusPill(pr, f = prRowFlags(pr)) {
 							)
 							? `<span class="pill pill--warn" title="Merge blocked · the branch reverts files on the target">${icon('warning')} stale base</span>`
 							: `<span class="pill pill--warn" title="Merge failed · ${esc(f.mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
-						: f.autoQueued
-							? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
-							: pr.ci === 'fail'
-								? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
-								: (riskVal === 'medium' ||
-											riskVal === 'high') &&
-									  isScanPr
-									? riskPill
-									: pr.ci === 'pass' || pr.ci === 'pending'
-										? ciPill
-										: riskVal === 'low' && isScanPr
-											? riskPill
-											: `<span class="pr-empty" title="No failing signals">—</span>`;
+						: f.isChecking
+							? `<span class="pill pill--ci" title="GitHub is still computing mergeability (usually right after merges land) — refreshes automatically"><span class="ci-dot ci-dot--pending"></span>checking</span>`
+							: f.autoQueued
+								? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
+								: pr.ci === 'fail'
+									? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
+									: (riskVal === 'medium' ||
+												riskVal === 'high') &&
+										  isScanPr
+										? riskPill
+										: pr.ci === 'pass' ||
+											  pr.ci === 'pending'
+											? ciPill
+											: riskVal === 'low' && isScanPr
+												? riskPill
+												: `<span class="pr-empty" title="No failing signals">—</span>`;
 }
 export function prStatusDetail(pr, f = prRowFlags(pr)) {
 	const headName = pr.headRefName || pr.branch || '';
@@ -838,6 +865,11 @@ export function prStatusDetail(pr, f = prRowFlags(pr)) {
 	if (f.isDraft) dRow('State', 'Draft — not mergeable');
 	if (f.isConflict)
 		dRow('State', `Conflicting with ${pr.baseRefName || 'main'}`);
+	if (f.isChecking && !f.isConflict)
+		dRow(
+			'State',
+			'Merge status checking — GitHub recomputes after merges land',
+		);
 	if (f.mergeFail)
 		dRow(
 			'State',

@@ -175,6 +175,7 @@ export async function refreshTasks() {
 			if (!ids.has(k)) server = [e.job, ...server];
 		}
 		let tasksSettled = false;
+		let settledMerge = false;
 		for (const t of server) {
 			const prev = S._taskPrevStatus.get(t.id);
 			if (
@@ -216,7 +217,7 @@ export async function refreshTasks() {
 			if (
 				prev &&
 				prev !== t.status &&
-				t.status === 'done' &&
+				(t.status === 'done' || t.status === 'failed') &&
 				(t.type === 'merge' ||
 					t.type === 'bulk-merge' ||
 					t.type === 'bulk-close' ||
@@ -260,6 +261,63 @@ export async function refreshTasks() {
 						} catch {}
 					}
 					tasksSettled = true;
+				}
+				// merge tasks settle with per-item results: stamp failed items'
+				// mergeable straight into the overview so a conflict failure
+				// flips the row at once instead of waiting for GitHub to
+				// recompute (and for the next overview to arrive).
+				if (
+					(t.type === 'merge' || t.type === 'bulk-merge') &&
+					(t.status === 'done' || t.status === 'failed')
+				) {
+					settledMerge = true;
+					for (const item of t.items || []) {
+						if (
+							item.status !== 'failed' ||
+							!item.repo ||
+							item.pr == null ||
+							!item.mergeable
+						)
+							continue;
+						try {
+							const repo = (S.overview?.repos || []).find(
+								(r) => r.repo === item.repo,
+							);
+							const pr = (repo?.openPRs || []).find(
+								(p) => String(p.number) === String(item.pr),
+							);
+							if (pr && pr.mergeable !== item.mergeable) {
+								pr.mergeable = item.mergeable;
+								tasksSettled = true;
+							}
+						} catch {}
+					}
+					// a failed single merge carries top-level repo/pr plus the
+					// stamped mergeable (runSingleMerge) — same patch.
+					if (
+						t.type === 'merge' &&
+						t.repo &&
+						t.pr != null &&
+						t.status === 'failed'
+					) {
+						const failed = (t.items || []).find(
+							(i) => i.status === 'failed',
+						);
+						if (failed?.mergeable) {
+							try {
+								const repo = (S.overview?.repos || []).find(
+									(r) => r.repo === t.repo,
+								);
+								const pr = (repo?.openPRs || []).find(
+									(p) => String(p.number) === String(t.pr),
+								);
+								if (pr && pr.mergeable !== failed.mergeable) {
+									pr.mergeable = failed.mergeable;
+									tasksSettled = true;
+								}
+							} catch {}
+						}
+					}
 				}
 			}
 			if (
@@ -307,7 +365,11 @@ export async function refreshTasks() {
 				)
 					render();
 			} catch {}
-			load({ isAuto: true }).then(() => {
+			// merge settles move the base: the server's in-memory overview
+			// (which a background runner can't invalidate) and GitHub's
+			// mergeable are both stale, so bypass the memory cache. The
+			// checking pill covers rows GitHub hasn't recomputed yet.
+			load({ isAuto: true, fresh: settledMerge }).then(() => {
 				try {
 					updateChrome();
 					if (S.view === 'prs' || S.view === 'queue') render();
