@@ -1000,15 +1000,21 @@ export async function renderBug() {
 	const _splitHtml = _isClosedBug
 		? ''
 		: `<div class="btn-group btn-group--split" id="bugCloseGroup"><button class="btn" id="bugClosePrimary" ${_isAutofixing ? 'disabled title="Autofix is running — wait for it to finish"' : 'title="Close this bug (shortcut: c)"'}>Close</button><button class="btn btn--split-arrow" id="bugCloseArrow" aria-haspopup="menu" aria-expanded="false" aria-label="Close options" ${_isAutofixing ? 'disabled' : ''}></button><div class="dropdown is-hidden" id="bugCloseMenu" role="menu"><button role="menuitem" data-state="resolved">${icon('check')} Resolved — fixed</button><button role="menuitem" data-state="dismissed">${icon('circle-x')} Dismissed — won't fix</button></div></div>`;
-	const _scanCta = _isAutofixing
-		? isScanBug
+	const _scanStatus = String(
+		bug.raw?.status || bug.status || '',
+	).toLowerCase();
+	const _isStagedScanBug =
+		isScanBug &&
+		(_scanStatus === 'staged' ||
+			_scanStatus === 'open' ||
+			_scanStatus === '');
+	const _scanCta = !_isStagedScanBug
+		? ''
+		: _isAutofixing
 			? `<button class="btn is-off" id="scanPromoteBtn" aria-label="Accept finding" disabled>Accept<span class="btn-long"> finding</span></button>`
-			: ''
-		: isScanBug
-			? S.acceptRunning.has(bug.id)
+			: S.acceptRunning.has(bug.id)
 				? `<button class="btn is-busy" id="scanPromoteBtn" aria-label="Accept finding" aria-busy="true" disabled title="Accept is running"><span class="spinner"></span> Accepting…</button>`
-				: `<button class="btn" id="scanPromoteBtn" aria-label="Accept finding">Accept<span class="btn-long"> finding</span></button>`
-			: '';
+				: `<button class="btn" id="scanPromoteBtn" aria-label="Accept finding">Accept<span class="btn-long"> finding</span></button>`;
 	const _gromRaw = bug.raw || {};
 	const _gromPromoted = _gromRaw.promotedTo || bug.promotedTo;
 	const _isGromToolbar =
