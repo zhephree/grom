@@ -74,6 +74,7 @@ function deployEnvUiFor(repo, v, dflts) {
 		cmd: '',
 		statusProbe: '',
 		statusProbeGit: false,
+		auto: false,
 		...globalDeploy,
 		...(v.deploy || {}),
 	};
@@ -125,6 +126,7 @@ function deployEnvReadFields(pane) {
 		statusProbe: g('deploy.statusProbe').trim(),
 		statusProbeGit: !!pane.querySelector('[data-f="deploy.statusProbeGit"]')
 			?.checked,
+		auto: !!pane.querySelector('[data-f="deploy.auto"]')?.checked,
 	};
 }
 
@@ -158,6 +160,8 @@ function deployEnvWriteFields(pane, vals) {
 	set('deploy.statusProbe', vals.statusProbe || '');
 	const gitBox = pane.querySelector('[data-f="deploy.statusProbeGit"]');
 	if (gitBox) gitBox.checked = !!vals.statusProbeGit;
+	const autoBox = pane.querySelector('[data-f="deploy.auto"]');
+	if (autoBox) autoBox.checked = !!vals.auto;
 	deployProbeMode(pane);
 	pane.querySelector('[data-f="deploy.type"]')?.dispatchEvent(
 		new Event('change'),
@@ -268,6 +272,7 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-defaults-autofixTimeout': 'defaults.autofixTimeout',
 	'cfg-defaults-mergeBlock': 'defaults.merge.blockOnChangesRequested',
 	'cfg-defaults-autoMergeRisk': 'defaults.merge.autoMergeRisk',
+	'cfg-defaults-autonomy': 'defaults.autonomy',
 	'cfg-defaults-includeScmIssues': 'defaults.includeScmIssues',
 	'cfg-defaults-includeGromIssues': 'defaults.includeGromIssues',
 	'cfg-defaults-issueSyncMode': 'defaults.issueSync.mode',
@@ -697,6 +702,7 @@ function fillDiscoveryForm(frag) {
 	).blockOnChangesRequested;
 	q('#cfg-defaults-autoMergeRisk').value =
 		normalizeMergeConfigClient(d.merge).autoMergeRisk || 'off';
+	q('#cfg-defaults-autonomy').value = d.autonomy || 'assist';
 	q('#cfg-defaults-includeScmIssues').checked = d.includeScmIssues === true;
 	q('#cfg-defaults-includeGromIssues').checked =
 		d.includeGromIssues !== false;
@@ -1319,6 +1325,11 @@ function fillRepoDetailForm(frag, repo) {
 	q('[data-f="merge"]').value = _mStrat;
 	q('[data-f="mergeBlock"]').checked = _mCfg.blockOnChangesRequested;
 	q('[data-f="mergeRisk"]').value = _mCfg.autoMergeRisk || 'off';
+	setSelectText(
+		q('[data-f="autonomy"]'),
+		v.autonomy || '',
+		`inherit (${dflts.autonomy || 'assist'})`,
+	);
 	const dBugs = dflts.bugs || 'github';
 	const dScm = dflts.scm || 'github';
 	const bugsVal = v.bugs || '';
@@ -3904,6 +3915,8 @@ export async function saveConfigGlobal(opts = {}) {
 				if (Object.keys(next).length) defaults.merge = next;
 			}
 		}
+		const dAutonomyEl = document.getElementById('cfg-defaults-autonomy');
+		if (dAutonomyEl) defaults.autonomy = dAutonomyEl.value || 'assist';
 		const dIncludeEl = document.getElementById(
 			'cfg-defaults-includeScmIssues',
 		);
@@ -4012,6 +4025,10 @@ export async function saveConfigGlobal(opts = {}) {
 						: {}),
 				};
 			else if (merge) e.merge = merge;
+			const autonomyVal = card
+				.querySelector('[data-f="autonomy"]')
+				?.value.trim();
+			if (autonomyVal) e.autonomy = autonomyVal;
 			if (bugs) e.bugs = bugs;
 			if (scm) e.scm = scm;
 			const scmIssues = card.querySelector(
@@ -4083,6 +4100,7 @@ export async function saveConfigGlobal(opts = {}) {
 				for (const k of ['host', 'dir', 'post', 'cmd', 'statusProbe'])
 					if (o[k]) p[k] = o[k];
 				if (o.statusProbeGit) p.statusProbeGit = true;
+				if (o.auto) p.auto = true;
 				return p;
 			};
 			const defPruned = pruneDeploy(dui.vals.default || {});

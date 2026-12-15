@@ -242,7 +242,16 @@ export function openBulkMergeModal() {
 		h += `<div class="pr-inline-head${isConflict ? ' is-conflict' : ''}"><span class="mono bulk-num">#${pr.number}</span><span class="bulk-title">${esc(pr.title)}</span><span class="mono bulk-repo">${esc(pr.repo)}</span>${isConflict ? `<span class="mini-flag mini-flag--err">conflicts</span>` : `<span class="ci-dot ci-dot--${pr.ci || 'unknown'}"></span><span class="mono bulk-ci">${esc(pr.ci || 'unknown')}</span>`}</div>`;
 	}
 	h += `</div>`;
-	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (merge even if checks fail or branches conflict)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
+	const deployEnvText = [...new Set(selected.map((pr) => pr.repo))]
+		.map((repo) => {
+			const r = (S.overview?.repos || []).find((x) => x.repo === repo);
+			const envs = Object.keys(r?.deployInfos || {});
+			return envs.length
+				? `${repo} → ${envs.join(', ')}`
+				: `${repo} → no deploy`;
+		})
+		.join(' · ');
+	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (merge even if checks fail or branches conflict)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeploy"> Deploy each repo once after all merges finish</label><div class="mono pr__bulk-meta">${esc(deployEnvText)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
 	h += `<div class="modal-row"><button class="btn" id="bulkCancel">Cancel</button><button class="btn primary" id="bulkDo">Merge ${selected.length} PRs</button></div></div>`;
 	box.innerHTML = h;
 	const _modalBulk = document.getElementById('modal');
@@ -262,6 +271,7 @@ export function openBulkMergeModal() {
 		const deleteBranch =
 			document.getElementById('bulkDeleteBranch').checked;
 		const bg = !!document.getElementById('bulkBg')?.checked;
+		const deploy = !!document.getElementById('bulkDeploy')?.checked;
 		const btn = document.getElementById('bulkDo');
 		S.bulkMerging = true;
 		btn.disabled = true;
@@ -343,6 +353,7 @@ export function openBulkMergeModal() {
 					force,
 					deleteBranch,
 					background: bg,
+					...(deploy ? { deploy: true } : {}),
 				}),
 			});
 			const j = await r.json();
@@ -395,6 +406,16 @@ export function openBulkMergeModal() {
 					html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(rr.error || 'failed')}</span></div>`;
 			}
 			html += `</div><div class="pr__bulk-summary">${j.summary ? `${j.summary.succeeded} succeeded · ${j.summary.failed} failed of ${j.summary.total}` : ''}</div>`;
+			if (j.deploy?.results?.length) {
+				html += `<div class="pr__bulk-summary">Deploy</div>`;
+				for (const d of j.deploy.results) {
+					const label = `${esc(d.repo)}${d.env ? ` [${esc(d.env)}]` : ''}`;
+					if (d.ok)
+						html += `<div class="pr__bulk-result--ok"><span>${icon('check')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">deployed</span></div>`;
+					else
+						html += `<div class="pr__bulk-result--err"><span>${icon('x')}</span><span class="mono pr__small-text">${label}</span><span class="pr__small-text">${esc(d.error || d.skipped || 'failed')}</span></div>`;
+				}
+			}
 			openDrawer(html, { log: true });
 			// optimistic list update — remove merged PRs immediately and patch failed PRs' conflict/CI status so the list reflects reality before the next autorefresh
 			const succeededKeys = new Set(

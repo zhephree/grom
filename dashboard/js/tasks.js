@@ -159,9 +159,18 @@ try {
 if (!S._dismissedTasks) S._dismissedTasks = new Set();
 export async function refreshTasks() {
 	try {
-		const r = await fetch('/api/tasks');
+		const [r, pendingRes] = await Promise.all([
+			fetch('/api/tasks'),
+			fetch('/api/deploy/pending').catch(() => null),
+		]);
 		if (!r.ok) return;
 		const data = await r.json();
+		if (pendingRes && pendingRes.ok) {
+			try {
+				const d = await pendingRes.json();
+				S.deployPending = Array.isArray(d.pending) ? d.pending : [];
+			} catch {}
+		}
 		let server = (data.tasks || []).filter((t) => !isTaskDismissed(t.id));
 		const now = Date.now();
 		for (const [k, e] of S._optimisticTasks.entries()) {
@@ -424,8 +433,9 @@ export function renderTaskBar() {
 			S._taskSettledAt.has(t.id),
 	);
 	const visible = [...active, ...recent];
+	const pending = Array.isArray(S.deployPending) ? S.deployPending : [];
 	const hasFailure = visible.some((t) => t.status === 'failed');
-	if (!visible.length) {
+	if (!visible.length && !pending.length) {
 		if (_taskBarSettleTimer) {
 			clearTimeout(_taskBarSettleTimer);
 			_taskBarSettleTimer = null;
@@ -479,13 +489,23 @@ export function renderTaskBar() {
 		_prog.toLowerCase() === `${taskTypeLabel(f)} running…`.toLowerCase();
 	const headText = active.length
 		? `${active.length} running · ${esc(taskTypeLabel(f))}${_progBare ? '' : ` ${esc(_prog)}`}${active.length > 1 ? ` (+${active.length - 1} more)` : ''}`
-		: hasFailure
-			? `completed with failures · ${recent.length} finished`
-			: `${recent.length} finished`;
+		: pending.length
+			? `Deploy pending · ${pending.length} repo${pending.length === 1 ? '' : 's'}`
+			: hasFailure
+				? `completed with failures · ${recent.length} finished`
+				: `${recent.length} finished`;
 	const head = `${headIcon}<span class="task-bar__title">${headText}</span>`;
 	let h = `<div class="task-bar__head">${head}<button class="task-bar__toggle" data-task="toggle" aria-expanded="${S.taskBarExpanded ? 'true' : 'false'}">${S.taskBarExpanded ? 'Collapse' : 'Expand'}</button></div>`;
 	h += '<div class="task-bar__drawer">';
 	for (const t of visible) h += taskRowHtml(t);
+	for (const p of pending) {
+		const envsLabel = (p.envs || []).map((e) => e || 'default').join(', ');
+		h += `<div class="task-bar__row" data-task-row="deploy-pending-${esc(p.repo)}">`;
+		h += `<div class="task-bar__row-top"><span class="dot dot--live"></span><span class="task-bar__type">Deploy pending</span><span class="task-bar__subject mono" title="${esc(p.repo)}">${esc(p.repo)}</span><span class="task-bar__prog">${esc(String(p.merges || 1))} merge${p.merges === 1 ? '' : 's'}</span></div>`;
+		if (envsLabel)
+			h += `<div class="task-bar__current">envs: ${esc(envsLabel)}</div>`;
+		h += `<div class="task-bar__actions"><button class="btn btn--tiny" data-task="deploy-pending" data-repo="${esc(p.repo)}">Deploy now</button></div></div>`;
+	}
 	h += `<div class="task-bar__foot"><button class="task-bar__toggle" data-task="dismiss-all">Dismiss all</button><button class="task-bar__toggle" data-task="all">View all →</button></div></div>`;
 	bar.innerHTML = h;
 	scheduleDockUpdate();
@@ -985,8 +1005,44 @@ document.addEventListener('click', (e) => {
 		S.view = 'pr';
 		pushUrl();
 		render();
+	} else if (a === 'deploy-pending' && el.dataset.repo) {
+		taskDeployPending(el.dataset.repo);
 	}
 });
+
+async function taskDeployPending(repo) {
+	try {
+		showToast(`Deploying ${repo}…`);
+		const r = await fetch('/api/deploy', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ repo, pending: true }),
+		});
+		const j = await r.json();
+		const results = j.results || [];
+		const failed = results.filter((x) => x.ran && x.ok === false);
+		if (failed.length)
+			showToast(
+				`Deploy failed for ${repo}: ${failed[0].error || 'error'}`,
+			);
+		else if (results.some((x) => x.ran && x.ok))
+			showToast(
+				`Deployed ${repo}${results[0]?.envs?.length ? ` [${results[0].envs.map((e) => e || 'default').join(', ')}]` : ''}`,
+			);
+		else showToast(`${repo}: ${results[0]?.reason || 'nothing pending'}`);
+		refreshTasks();
+		load({ isAuto: true })
+			.then(() => {
+				try {
+					updateChrome();
+					render();
+				} catch {}
+			})
+			.catch(() => {});
+	} catch (e) {
+		showToast('Deploy failed: ' + e.message);
+	}
+}
 
 // tasks filters — delegated so re-renders keep working
 document.addEventListener('input', (e) => {

@@ -822,6 +822,7 @@ export function bugBulkBarHtml() {
 	h += '<button class="btn btn--bulk-clear" id="bugBulkClear">Clear</button>';
 	if (stagedSelected.length)
 		h += `<button class="btn primary" id="bugBulkAccept" title="Accept files the staged findings as tracker issues (skips the rest)">Accept ${stagedSelected.length} staged</button>`;
+	h += `<button class="btn" id="bugBulkAutofix" title="Start autofix for the selected bugs (queue order, 2 per repo at a time)" ${S.bulkAutofixing || !selectedCount ? 'disabled' : ''}>${S.bulkAutofixing ? '<span class="spinner spinner--sm"></span> Fixing…' : 'Autofix selected'}</button>`;
 	h += `<button class="btn primary" id="bugBulkClose" ${S.bulkBugging ? 'disabled' : ''}>${S.bulkBugging ? '<span class="spinner"></span> Closing…' : 'Close selected →'}</button>`;
 	h += '<button class="btn" id="bugBulkReopen">Reopen selected</button>';
 	h += '</div>';
@@ -883,6 +884,49 @@ export function bindBugBulkBar() {
 	document
 		.getElementById('bugBulkReopen')
 		?.addEventListener('click', () => openBulkBugModal('reopen'));
+	document
+		.getElementById('bugBulkAutofix')
+		?.addEventListener('click', async (e) => {
+			if (S.bulkAutofixing) return;
+			const ids = [...S.bulkSelectedBugs];
+			if (!ids.length) {
+				showToast('No bugs selected');
+				return;
+			}
+			const btn = e.currentTarget;
+			S.bulkAutofixing = true;
+			btn.disabled = true;
+			// immediate feedback: mark the selection as running and repaint the
+			// bar + rows before the (sequential) batch call returns.
+			for (const id of ids) S.autofixRunning.add(id);
+			renderBarMorph();
+			try {
+				const r = await fetch('/api/autofix/batch', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ bugIds: ids }),
+				});
+				const j = await r.json();
+				if (!r.ok) throw new Error(j.error || 'failed');
+				const started = (j.started || []).filter((s) => s.ok);
+				const startedIds = new Set(started.map((s) => s.bugId));
+				// drop the optimistic marks for anything that did not actually start
+				for (const id of ids)
+					if (!startedIds.has(id)) S.autofixRunning.delete(id);
+				const failed = (j.started || []).filter((s) => !s.ok);
+				const skipped = j.skipped || [];
+				showToast(
+					`Autofix: ${started.length} started${failed.length ? `, ${failed.length} failed` : ''}${skipped.length ? `, ${skipped.length} skipped` : ''}`,
+				);
+				S.bulkSelectedBugs.clear();
+			} catch (err) {
+				for (const id of ids) S.autofixRunning.delete(id);
+				showToast('Autofix failed: ' + err.message);
+			} finally {
+				S.bulkAutofixing = false;
+				render();
+			}
+		});
 	document
 		.getElementById('bugBulkAccept')
 		?.addEventListener('click', async (e) => {
@@ -1444,11 +1488,138 @@ function buildRowActions(rowActionEl, b, hit, hasPR, scanSlot) {
 			rowActionEl.appendChild(o);
 		}
 	} else {
+		if (!isScan || isPromoted) buildFixButton(b, rowActionEl);
 		const o = document.createElement('button');
 		o.className = 'btn-review';
 		o.dataset.bugOpen = b.id;
 		o.textContent = 'Open →';
 		rowActionEl.appendChild(o);
+	}
+}
+
+// Row Fix control: one button that opens a portaled menu for the per-issue
+// autonomy profile. The menu lives on <body> with fixed geometry because bug
+// rows clip overflow (`.bug-row { overflow: clip }`) — an in-row dropdown
+// gets cut off the moment it opens.
+let autofixMenuEl = null;
+function closeAutofixMenu() {
+	const menu = autofixMenuEl;
+	if (!menu) return;
+	menu.classList.add('is-hidden');
+	const trigger = menu._trigger;
+	if (trigger) {
+		trigger.setAttribute('aria-expanded', 'false');
+		menu._trigger = null;
+	}
+}
+function ensureAutofixMenu() {
+	if (autofixMenuEl?.isConnected) return autofixMenuEl;
+	const menu = document.createElement('div');
+	menu.className = 'dropdown is-hidden autofix-menu';
+	menu.setAttribute('role', 'menu');
+	const items = [
+		[null, 'Fix — repo profile', 'Use the repo/issue autonomy profile'],
+		['observe', 'Fix only', 'Open a PR and stop — no auto-merge'],
+		[
+			'assist',
+			'Fix & ship',
+			'Open a PR, auto-merge when green, close + clean',
+		],
+		[
+			'autopilot',
+			'Fix & deploy',
+			'Also batch-deploy opt-in envs when the repo is quiet',
+		],
+	];
+	for (const [autonomy, label, title] of items) {
+		const item = document.createElement('button');
+		item.type = 'button';
+		item.setAttribute('role', 'menuitem');
+		item.title = title;
+		item.textContent = label;
+		if (autonomy) item.dataset.autonomy = autonomy;
+		item.addEventListener('click', (e) => {
+			e.stopPropagation();
+			const bugId = menu.dataset.bugId;
+			const repo = menu.dataset.bugRepo;
+			closeAutofixMenu();
+			if (bugId) startRowAutofix(bugId, repo, autonomy);
+		});
+		menu.appendChild(item);
+	}
+	document.body.appendChild(menu);
+	document.addEventListener('click', (e) => {
+		if (menu.classList.contains('is-hidden')) return;
+		if (e.target.closest?.('.autofix-menu, [data-autofix-toggle]')) return;
+		closeAutofixMenu();
+	});
+	document.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape') closeAutofixMenu();
+	});
+	window.addEventListener('scroll', closeAutofixMenu, true);
+	window.addEventListener('resize', closeAutofixMenu);
+	autofixMenuEl = menu;
+	return menu;
+}
+function openAutofixMenu(trigger, bugId, repo) {
+	const menu = ensureAutofixMenu();
+	menu.dataset.bugId = bugId;
+	menu.dataset.bugRepo = repo || '';
+	menu._trigger = trigger;
+	trigger.setAttribute('aria-expanded', 'true');
+	menu.classList.remove('is-hidden');
+	// geometry is measured, not styled per row: pin under the trigger, flip
+	// above when the menu would run off the bottom, and clamp the right edge.
+	const r = trigger.getBoundingClientRect();
+	const mh = menu.offsetHeight;
+	const gap = 4;
+	const top =
+		r.bottom + gap + mh > window.innerHeight - 8
+			? Math.max(8, r.top - mh - gap)
+			: r.bottom + gap;
+	const right = Math.max(8, window.innerWidth - r.right);
+	menu.style.setProperty('--autofix-menu-top', `${Math.round(top)}px`);
+	menu.style.setProperty('--autofix-menu-right', `${Math.round(right)}px`);
+	menu.querySelector('[role="menuitem"]')?.focus();
+}
+
+function buildFixButton(b, rowActionEl) {
+	const btn = document.createElement('button');
+	btn.type = 'button';
+	btn.className = 'btn btn--mini fix-menu-btn';
+	btn.dataset.autofixToggle = b.id;
+	btn.dataset.autofixRepo = b.repo;
+	btn.setAttribute('aria-haspopup', 'menu');
+	btn.setAttribute('aria-expanded', 'false');
+	btn.title = 'Autofix — pick how far it should go';
+	btn.append('Fix');
+	btn.appendChild(fragFromHtml(icon('chevron-down', { size: 12 })));
+	rowActionEl.appendChild(btn);
+}
+
+// Per-issue override + plain fix all go through one API call.
+async function startRowAutofix(bugId, repo, autonomy) {
+	if (!bugId) return;
+	try {
+		const r = await fetch('/api/autofix', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				bugId,
+				...(autonomy ? { autonomy } : {}),
+			}),
+		});
+		const j = await r.json();
+		if (!r.ok) throw new Error(j.error || 'failed');
+		S.autofixRunning.add(bugId);
+		showToast(
+			j.alreadyRunning
+				? `Autofix already running for ${bugId}`
+				: `Autofix started for ${bugId}${autonomy ? ` · ${autonomy}` : ''}`,
+		);
+		render();
+	} catch (e) {
+		showToast('Autofix failed: ' + e.message);
 	}
 }
 
@@ -1799,6 +1970,20 @@ export function bindBugBulkEvents() {
 // per-row wiring, shared by a full render and the auto-refresh insert patch
 // (a patched-in row must behave exactly like a painted one).
 export function bindBugRow(row) {
+	row.querySelectorAll('[data-autofix-toggle]').forEach((el) =>
+		el.addEventListener('click', (e) => {
+			e.stopPropagation();
+			if (el.getAttribute('aria-expanded') === 'true') {
+				closeAutofixMenu();
+				return;
+			}
+			openAutofixMenu(
+				el,
+				el.dataset.autofixToggle,
+				el.dataset.autofixRepo || row.dataset.bugRepo,
+			);
+		}),
+	);
 	row.querySelectorAll('[data-bug]').forEach((el) =>
 		el.addEventListener('click', (e) => {
 			e.preventDefault();

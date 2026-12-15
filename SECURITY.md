@@ -18,6 +18,10 @@ grom is a single-user dashboard for your own repos. By default it binds to `127.
 
 On a shared host / VPS, keep `127.0.0.1` behind a reverse proxy, or bind `0.0.0.0` with `GROM_TOKEN`.
 
+## Autonomy / autopilot deploys
+
+Autonomy profiles can chain autofix → merge → close → batch deploy without a human in the middle. Deploy is double opt-in: the repo (or defaults) must be `autonomy: "autopilot"` **and** each deploy target needs `"auto": true` (`deploy.auto` or `deployByEnv[env].auto`). Everything else stays manual; `observe` is the explicit hold and `assist` (default) stops after close + worktree cleanup. Batch deploys only run when the repo is quiet and cool down 5 min after a failure. `POST /api/deploy {repo, pending:true}` and `grom deploy --pending` flush pending batches by hand.
+
 ## Token auth (C)
 
 Single shared token. Suitable for a personal VPS / homelab behind one TLS proxy.
