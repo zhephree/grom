@@ -255,9 +255,14 @@ export async function renderFile() {
 		if (myGen !== fileGen || S.view !== 'file') return;
 	}
 	const viewFrag = clone('file-view');
-	viewFrag
-		.querySelector('#backBtn')
-		.replaceChildren(fragFromHtml(fileBackLabel()));
+	{
+		const backBtn = viewFrag.querySelector('#backBtn');
+		backBtn.replaceChildren(fragFromHtml(fileBackLabel()));
+		backBtn.setAttribute(
+			'aria-label',
+			'Back to ' + backBtn.textContent.replace(/^←\s*/, ''),
+		);
+	}
 	viewFrag.querySelector('[data-bind="repoName"]').textContent = repo;
 	viewFrag.querySelector('[data-bind="filePath"]').textContent = file;
 	{
