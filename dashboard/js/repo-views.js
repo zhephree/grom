@@ -8,6 +8,7 @@ import { setGlobalRepo } from './repo-focus.js';
 import { icon } from './icons.js';
 import { load } from './overview-store.js';
 import { mountCreatePrSlot } from './branches.js';
+import { mountMissingCard } from './missing.js';
 import { bindRepoBugEvents } from './queue.js';
 import { openAddRepoModal, diagCheckedAgo } from './diagnostics.js';
 import { openDeployModal } from './pr-detail.js';
@@ -835,4 +836,5 @@ export function renderRepo() {
 	// enabled toggle (same path as the repos list)
 	bindEnabledToggles($app);
 	mountCreatePrSlot(S.selectedRepo, 'createPrSlot');
+	mountMissingCard(S.selectedRepo);
 }

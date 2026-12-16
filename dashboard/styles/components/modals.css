@@ -102,6 +102,72 @@
 	pointer-events: auto;
 }
 
+/* side variant — docks to the right edge instead of dropping from the top.
+   opt-in via openDrawer(html, { side: true }); the shared open/close flow
+   (backdrop, Escape, dismissModal) is untouched, only placement changes. */
+.modal-drawer--side {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: min(520px, calc(100% - 48px));
+	height: 100vh;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	border: none;
+	border-left: 1px solid var(--border-default);
+	border-radius: var(--radius-modal) 0 0 var(--radius-modal);
+	padding: 0;
+	box-shadow: -12px 0 28px rgba(0, 0, 0, 0.14);
+	transform: translateX(100%);
+}
+@keyframes drawer-side-in {
+	from {
+		transform: translateX(100%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+.modal-drawer--side.is-open {
+	max-height: none;
+	transform: translateX(0);
+	/* the modal flips display:none -> flex in the same tick as .is-open, so a
+	   transform transition never fires — a keyframe animation runs on the
+	   display change and gives the slide-in from the right edge. */
+	animation: drawer-side-in 300ms var(--drawer-easing) both;
+}
+@media (prefers-reduced-motion: reduce) {
+	.modal-drawer--side.is-open {
+		animation: none;
+	}
+}
+/* the inner carries the shared drawer's stream look (mono, dark bg) for the
+   top drop-down; the side panel is a plain surface with its own typography.
+   #id outranks tokens.css's dark .stream rule. */
+.modal-drawer--side #modalDrawerInner {
+	display: block;
+	margin: 0;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+	background: var(--surface-background);
+	color: var(--text-primary);
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 12px;
+	line-height: 16px;
+	height: 100%;
+	max-height: none;
+	overflow-y: auto;
+}
+/* the side drawer is its own dialog: any create form left in the modal box
+   from an earlier opening (closeCreatePrModal doesn't clear its DOM) must
+   not paint behind it. */
+.modal:has(.modal-drawer--side.is-open) .modal-box {
+	display: none;
+}
+
 .modal-drawer__inner {
 	margin-top: 12px;
 	background: var(--stream-background);
@@ -156,6 +222,9 @@
 
 :root[data-theme='dark'] .modal-drawer {
 	box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme='dark'] .modal-drawer--side {
+	box-shadow: -12px 0 28px rgba(0, 0, 0, 0.5);
 }
 
 .modal-pad {
