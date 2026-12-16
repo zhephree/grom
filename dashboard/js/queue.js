@@ -1277,6 +1277,23 @@ function bugPrioClassName(prio) {
 				? 'is-p3'
 				: 'is-none';
 }
+// one status cell definition shared by renderQueue and the auto-refresh
+// patch. A promoted finding's status is its filed issue: the compact green
+// → #N link replaces the "Accepted" badge so the row doesn't say it twice.
+function queueStatusHtml(b) {
+	const promoted = b.status === 'promoted' || b.raw?.status === 'promoted';
+	const raw = String(b.raw?.promotedUrl || '').trim();
+	const url = raw.replace(/^[\s\u0000-\u001F]+/, '');
+	if (promoted && /^https?:\/\//i.test(url)) {
+		const num =
+			url.match(/\/(?:issues|pull|merge_requests)\/(\d+)/i)?.[1] ||
+			url.split('/').pop();
+		const label = `Accepted → #${num}`;
+		return `<a class="badge st-promoted is-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(`${label} · filed as a tracker issue`)}" aria-label="${esc(`${label} · open the filed issue`)}">→ #${esc(num)}</a>`;
+	}
+	return statusBadge(b.status || b.state || 'open', b);
+}
+
 // cell-only patch: status/priority/title text on rows that already exist.
 // Never touches selection, action cells, labels, or age.
 function patchQueueCells(q, rows) {
@@ -1290,7 +1307,7 @@ function patchQueueCells(q, rows) {
 		if (!cell) return false;
 		if (cell.contains(document.activeElement)) return false;
 		let changed = false;
-		const want = statusBadge(b.status || b.state || 'open', b);
+		const want = queueStatusHtml(b);
 		if (cell.innerHTML !== want) {
 			cell.innerHTML = want;
 			changed = true;
@@ -1416,56 +1433,33 @@ function buildRowActions(rowActionEl, b, hit, hasPR, scanSlot) {
 	const isPromoted =
 		isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
 	const isStaged = isStagedScan(b);
-	if (isScan && !hasPR) {
-		if (isPromoted) {
-			const url = b.raw?.promotedUrl || '';
-			const num = url ? String(url).split('/').pop() : '';
-			if (url) {
-				const a = document.createElement('a');
-				a.className = 'btn btn--promoted';
-				a.href = url;
-				a.target = '_blank';
-				a.textContent = `Accepted → #${num} `;
-				a.appendChild(fragFromHtml(icon('external', { size: 12 })));
-				rowActionEl.appendChild(a);
-			} else {
-				const s = document.createElement('span');
-				s.className = 'mini-pill mini-pill--done';
-				s.textContent = 'Accepted';
-				rowActionEl.appendChild(s);
-			}
-			const d = document.createElement('button');
-			d.className = 'btn btn--mini';
-			d.dataset.scanDismiss = b.id;
-			d.dataset.scanRepo = b.repo;
-			d.textContent = 'Dismiss';
-			rowActionEl.appendChild(d);
-		} else if (isStaged) {
-			const p = document.createElement('button');
-			p.className = 'btn btn--promote';
-			p.dataset.scanPromote = b.id;
-			p.dataset.scanRepo = b.repo;
-			p.title = 'Accept files this as a tracker issue';
-			p.setAttribute('aria-label', 'Accept as tracker issue');
-			if (S.acceptRunning.has(b.id)) {
-				p.disabled = true;
-				p.setAttribute('aria-busy', 'true');
-				p.classList.add('is-busy');
-				p.appendChild(
-					fragFromHtml('<span class="spinner spinner--sm"></span>'),
-				);
-				p.append('Accepting…');
-			} else {
-				p.textContent = 'Accept';
-			}
-			rowActionEl.appendChild(p);
-			const d = document.createElement('button');
-			d.className = 'btn btn--mini';
-			d.dataset.scanDismiss = b.id;
-			d.dataset.scanRepo = b.repo;
-			d.textContent = 'Dismiss';
-			rowActionEl.appendChild(d);
+	// only staged findings get Accept/Dismiss — once promoted, the filed
+	// issue owns the lifecycle and the status column carries its link.
+	if (isScan && !hasPR && isStaged) {
+		const p = document.createElement('button');
+		p.className = 'btn btn--promote';
+		p.dataset.scanPromote = b.id;
+		p.dataset.scanRepo = b.repo;
+		p.title = 'Accept files this as a tracker issue';
+		p.setAttribute('aria-label', 'Accept as tracker issue');
+		if (S.acceptRunning.has(b.id)) {
+			p.disabled = true;
+			p.setAttribute('aria-busy', 'true');
+			p.classList.add('is-busy');
+			p.appendChild(
+				fragFromHtml('<span class="spinner spinner--sm"></span>'),
+			);
+			p.append('Accepting…');
+		} else {
+			p.textContent = 'Accept';
 		}
+		rowActionEl.appendChild(p);
+		const d = document.createElement('button');
+		d.className = 'btn btn--mini';
+		d.dataset.scanDismiss = b.id;
+		d.dataset.scanRepo = b.repo;
+		d.textContent = 'Dismiss';
+		rowActionEl.appendChild(d);
 	}
 	if (isAutofix) {
 		const v = document.createElement('button');
@@ -1647,11 +1641,6 @@ function bugRowFrag(b, hit) {
 	if (b.isSecurityVulnerability) row.classList.add('sec');
 	if (isAutofix) row.classList.add('is-autofix');
 	if (isScan) row.classList.add('is-scan');
-	// promoted scan rows carry the wide Accepted → #N link — the row
-	// hook lets the action cell widen for them instead of painting
-	// over the age cell (see .bug-row.is-promoted .row-action).
-	if (isScan && (b.status === 'promoted' || b.raw?.status === 'promoted'))
-		row.classList.add('is-promoted');
 	row.classList.add(
 		prio === 'P1'
 			? 'is-p1'
@@ -1708,7 +1697,7 @@ function bugRowFrag(b, hit) {
 	if (labelPills) labelsSlot.replaceChildren(fragFromHtml(labelPills));
 	else labelsSlot.remove();
 	row.querySelector('[data-bind="status"]').replaceChildren(
-		fragFromHtml(statusBadge(b.status || b.state || 'open', b)),
+		fragFromHtml(queueStatusHtml(b)),
 	);
 	row.querySelector('[data-bind="age"]').textContent = fmtAge(b.createdAt);
 	row.querySelector('[data-bind="date"]').textContent = fmtDate(b.createdAt);
