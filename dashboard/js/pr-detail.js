@@ -1802,6 +1802,8 @@ export async function renderPR() {
 					repo: c.repo,
 					pr: c.prNum,
 					bugId: c.linkedBug,
+					baseRef: c.pr.baseRefName,
+					headRef: c.pr.headRefName,
 				}),
 				// one PR can now have three job shapes; each runner claims only
 				// its own so the wrong card never adopts another repair's state
@@ -1892,10 +1894,12 @@ export async function renderPR() {
 				pollKey: '_prStaleBasePoll',
 				prPollKey: '_prStaleBasePrPoll',
 				endpoint: '/api/autofix-conflict',
-				postBody: () => ({
+				postBody: (c) => ({
 					repo,
 					pr: prNum,
 					bugId: _linkedBug,
+					baseRef: c.pr.baseRefName,
+					headRef: c.pr.headRefName,
 					staleBase: true,
 				}),
 				noteHtml: () =>
