@@ -896,31 +896,35 @@ export function bindBugBulkBar() {
 			const btn = e.currentTarget;
 			S.bulkAutofixing = true;
 			btn.disabled = true;
-			// immediate feedback: mark the selection as running and repaint the
-			// bar + rows before the (sequential) batch call returns.
-			for (const id of ids) S.autofixRunning.add(id);
-			renderBarMorph();
 			try {
 				const r = await fetch('/api/autofix/batch', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ bugIds: ids }),
+					body: JSON.stringify({ bugIds: ids, background: true }),
 				});
 				const j = await r.json();
 				if (!r.ok) throw new Error(j.error || 'failed');
-				const started = (j.started || []).filter((s) => s.ok);
-				const startedIds = new Set(started.map((s) => s.bugId));
-				// drop the optimistic marks for anything that did not actually start
-				for (const id of ids)
-					if (!startedIds.has(id)) S.autofixRunning.delete(id);
-				const failed = (j.started || []).filter((s) => !s.ok);
-				const skipped = j.skipped || [];
-				showToast(
-					`Autofix: ${started.length} started${failed.length ? `, ${failed.length} failed` : ''}${skipped.length ? `, ${skipped.length} skipped` : ''}`,
-				);
-				S.bulkSelectedBugs.clear();
+				if (j.background && j.taskId) {
+					// the drain lives on the server now, so the selection can
+					// stay put even while the tab is closed or reloaded.
+					if (j.alreadyRunning)
+						showToast('Autofix batch already running');
+					else
+						trackBackgroundTask(
+							j.taskId,
+							'batch-autofix',
+							`Autofix ${j.total || ids.length} selected`,
+							{ total: j.total || ids.length },
+						);
+				} else {
+					const started = (j.started || []).filter((s) => s.ok);
+					const failed = (j.started || []).filter((s) => !s.ok);
+					const skipped = j.skipped || [];
+					showToast(
+						`Autofix: ${started.length} started${failed.length ? `, ${failed.length} failed` : ''}${skipped.length ? `, ${skipped.length} skipped` : ''}`,
+					);
+				}
 			} catch (err) {
-				for (const id of ids) S.autofixRunning.delete(id);
 				showToast('Autofix failed: ' + err.message);
 			} finally {
 				S.bulkAutofixing = false;

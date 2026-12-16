@@ -37,6 +37,7 @@ export function taskTypeLabel(t) {
 		deploy: 'Deploy',
 		scan: 'Scan',
 		autofix: 'Autofix',
+		'batch-autofix': 'Batch autofix',
 		watch: 'Watch',
 	};
 	return m[t.type] || t.type || 'Task';
