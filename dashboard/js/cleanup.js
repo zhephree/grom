@@ -101,17 +101,30 @@ function sessionKey(s) {
 	return `${s.agent || 'opencode'}:${s.id}`;
 }
 
-function worktreeStatus(w) {
+function worktreeStatusParts(w) {
 	switch (w.decision) {
 		case 'remove':
-			return '<span class="pill pill--ok">Safe to delete</span>';
+			return ['pill pill--ok', 'Safe to delete'];
 		case 'keep:dirty':
-			return '<span class="pill pill--warn">Uncommitted changes — kept</span>';
+			return ['pill pill--warn', 'Uncommitted changes — kept'];
 		case 'keep:pr-open':
-			return '<span class="pill pill--muted">PR open — kept</span>';
+			return ['pill pill--muted', 'PR open — kept'];
 		default:
-			return '<span class="pill pill--muted">No linked PR — kept</span>';
+			return ['pill pill--muted', 'No linked PR — kept'];
 	}
+}
+
+function worktreeStatus(w) {
+	const [cls, label] = worktreeStatusParts(w);
+	return `<span class="${cls}">${label}</span>`;
+}
+
+function worktreeStatusEl(w) {
+	const [cls, label] = worktreeStatusParts(w);
+	const span = document.createElement('span');
+	span.className = cls;
+	span.textContent = label;
+	return span;
 }
 
 function timeAgo(ts) {
@@ -126,6 +139,102 @@ function timeAgo(ts) {
 	} catch {
 		return '';
 	}
+}
+
+function buildWorktreeTable(worktrees, allChecked) {
+	const wrap = document.createElement('div');
+	wrap.className = 'config__table-wrap';
+	const table = document.createElement('table');
+	table.className = 'config__table';
+
+	const thead = document.createElement('thead');
+	const headRow = document.createElement('tr');
+	headRow.className = 'config__table-head-row';
+	const th = (label) => {
+		const cell = document.createElement('th');
+		cell.className = 'config__table-head';
+		cell.scope = 'col';
+		if (label) cell.textContent = label;
+		return cell;
+	};
+	const toggleTh = th();
+	const toggle = document.createElement('input');
+	toggle.type = 'checkbox';
+	toggle.id = 'cleanup-worktrees-toggle';
+	toggle.checked = allChecked;
+	toggle.setAttribute('aria-label', 'Select all safe worktrees');
+	toggleTh.append(toggle);
+	headRow.append(toggleTh);
+	for (const label of ['Worktree', 'Status', 'Reason']) {
+		headRow.append(th(label));
+	}
+	const countTh = th();
+	const count = document.createElement('span');
+	count.className = 'meta';
+	count.id = 'cleanup-worktrees-count';
+	countTh.append(count);
+	headRow.append(countTh);
+	thead.append(headRow);
+	table.append(thead);
+
+	const tbody = document.createElement('tbody');
+	for (const w of worktrees) {
+		const wpath = w.wpath || '';
+		const safe = w.decision === 'remove';
+		const tr = document.createElement('tr');
+		tr.className = 'config__table-row';
+
+		const tdCheck = document.createElement('td');
+		tdCheck.className = 'config__table-cell';
+		const checkLabel = document.createElement('label');
+		checkLabel.className = 'bulk-check-hit';
+		const checkbox = document.createElement('input');
+		checkbox.type = 'checkbox';
+		checkbox.dataset.worktreeCheck = wpath;
+		checkbox.checked = _selectedWorktrees.has(w.wpath);
+		checkbox.disabled = !safe;
+		checkbox.setAttribute('aria-label', `Select ${wpath}`);
+		checkLabel.append(checkbox);
+		tdCheck.append(checkLabel);
+
+		const tdPath = document.createElement('td');
+		tdPath.className = 'config__table-cell';
+		tdPath.dataset.label = 'Worktree';
+		const pathEl = document.createElement('span');
+		pathEl.className = 'mono config__cleanup-path';
+		pathEl.textContent = wpath;
+		tdPath.append(pathEl);
+
+		const tdStatus = document.createElement('td');
+		tdStatus.className = 'config__table-cell';
+		tdStatus.dataset.label = 'Status';
+		tdStatus.append(worktreeStatusEl(w));
+
+		const tdReason = document.createElement('td');
+		tdReason.className = 'config__table-cell';
+		tdReason.dataset.label = 'Reason';
+		const reasonEl = document.createElement('span');
+		reasonEl.className = 'config__cleanup-detail';
+		reasonEl.textContent = w.reason || w.decision || '';
+		tdReason.append(reasonEl);
+
+		const tdAction = document.createElement('td');
+		tdAction.className = 'config__table-cell';
+		const deleteBtn = document.createElement('button');
+		deleteBtn.className = 'btn btn--slim btn--danger-secondary';
+		deleteBtn.type = 'button';
+		deleteBtn.dataset.cleanupWpath = wpath;
+		deleteBtn.dataset.cleanupBug = w.bugId || '';
+		deleteBtn.disabled = !safe;
+		deleteBtn.textContent = 'Delete';
+		tdAction.append(deleteBtn);
+
+		tr.append(tdCheck, tdPath, tdStatus, tdReason, tdAction);
+		tbody.append(tr);
+	}
+	table.append(tbody);
+	wrap.append(table);
+	return wrap;
 }
 
 function renderWorktrees(box, worktrees) {
@@ -156,18 +265,7 @@ function renderWorktrees(box, worktrees) {
 	const allChecked =
 		removable.length > 0 &&
 		removable.every((w) => _selectedWorktrees.has(w.wpath));
-	box.innerHTML =
-		`<div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col"><input type="checkbox" id="cleanup-worktrees-toggle" ${allChecked ? 'checked' : ''} aria-label="Select all safe worktrees"></th><th class="config__table-head" scope="col">Worktree</th><th class="config__table-head" scope="col">Status</th><th class="config__table-head" scope="col">Reason</th><th class="config__table-head" scope="col"><span class="meta" id="cleanup-worktrees-count"></span></th></tr></thead><tbody>` +
-		worktrees
-			.map((w) => {
-				const safe = w.decision === 'remove';
-				const checked = _selectedWorktrees.has(w.wpath)
-					? 'checked'
-					: '';
-				return `<tr class="config__table-row"><td class="config__table-cell"><label class="bulk-check-hit"><input type="checkbox" data-worktree-check="${esc(w.wpath || '')}" ${checked} ${safe ? '' : 'disabled'} aria-label="Select ${esc(w.wpath || '')}"></label></td><td class="config__table-cell" data-label="Worktree"><span class="mono config__cleanup-path">${esc(w.wpath || '')}</span></td><td class="config__table-cell" data-label="Status">${worktreeStatus(w)}</td><td class="config__table-cell" data-label="Reason"><span class="config__cleanup-detail">${esc(w.reason || w.decision || '')}</span></td><td class="config__table-cell"><button class="btn btn--slim btn--danger-secondary" type="button" data-cleanup-wpath="${esc(w.wpath || '')}" data-cleanup-bug="${esc(w.bugId || '')}" ${safe ? '' : 'disabled'}>Delete</button></td></tr>`;
-			})
-			.join('') +
-		'</tbody></table></div>';
+	box.replaceChildren(buildWorktreeTable(worktrees, allChecked));
 	updateWorktreesButton();
 	// press-and-drag range selection over the checkbox column (queue/PR
 	// parity) — disabled rows are untouchable: boxOf/cellOf return null
