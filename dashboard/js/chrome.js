@@ -96,10 +96,22 @@ export function updateChrome() {
 	const prioLabel = `P1×${pCounts.P1} P2×${pCounts.P2} P3×${pCounts.P3}`;
 	document.getElementById('stripPrioText').textContent = prioLabel;
 	document.getElementById('stripPrioText').title = prioLabel;
-	document.getElementById('stripCi').innerHTML =
-		`<span class="strip-ci-item strip-ci-item--pass" aria-hidden="true"><span class="ci-dot ci-dot--pass"></span>${ciCounts.pass}</span>` +
-		`<span class="strip-ci-item strip-ci-item--pending" aria-hidden="true"><span class="ci-dot ci-dot--pending"></span>${ciCounts.pending}</span>` +
-		`<span class="strip-ci-item strip-ci-item--fail" aria-hidden="true"><span class="ci-dot ci-dot--fail"></span>${ciCounts.fail}</span>`;
+	const ciItem = (state, n) => {
+		const span = document.createElement('span');
+		span.className = `strip-ci-item strip-ci-item--${state}`;
+		span.setAttribute('aria-hidden', 'true');
+		const dot = document.createElement('span');
+		dot.className = `ci-dot ci-dot--${state}`;
+		span.append(dot, String(n));
+		return span;
+	};
+	document
+		.getElementById('stripCi')
+		.replaceChildren(
+			ciItem('pass', ciCounts.pass),
+			ciItem('pending', ciCounts.pending),
+			ciItem('fail', ciCounts.fail),
+		);
 	const ciSr = document.getElementById('stripCiSr');
 	if (ciSr)
 		ciSr.textContent = `CI: ${ciCounts.pass} passing, ${ciCounts.pending} pending, ${ciCounts.fail} failing`;
