@@ -35,7 +35,8 @@
 	background: var(--amber-50);
 	--row-stripe: var(--amber-500);
 }
-.pr-row.is-automerge {
+.pr-row.is-automerge,
+.pr-row.is-queued {
 	background: var(--blue-50);
 	--row-stripe: var(--blue-400);
 }
