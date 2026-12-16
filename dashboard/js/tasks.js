@@ -131,6 +131,9 @@ export function trackBackgroundTask(taskId, type, label, opts = {}) {
 	refreshTasks();
 }
 export const TASK_BAR_RECENT_MS = 30000;
+// active bulk-merge progress changed (current PR or done count) — the PR
+// list reads Merging/Queued off S.tasksCache, so it has to repaint.
+let _lastBulkMergeSig = '';
 function taskEndedRecently(t) {
 	if (!t || !t.endedAt) return false;
 	const ms = Date.now() - new Date(t.endedAt).getTime();
@@ -390,6 +393,17 @@ export async function refreshTasks() {
 			});
 		}
 		S.tasksCache = server;
+		const bulkSig = server
+			.filter((t) => t.type === 'bulk-merge' && isTaskActive(t))
+			.map(
+				(t) =>
+					`${t.id}:${t.progress?.done || 0}:${t.progress?.current ? `${t.progress.current.repo}#${t.progress.current.pr}` : ''}`,
+			)
+			.join('|');
+		if (bulkSig !== _lastBulkMergeSig) {
+			_lastBulkMergeSig = bulkSig;
+			if (S.view === 'prs' || S.view === 'pr') render();
+		}
 		syncAutofixFromTasks();
 		renderTaskBar();
 		// GROM-98: patch rows + flash on the 5s tick — full render only

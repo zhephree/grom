@@ -790,6 +790,7 @@
 :root[data-theme='dark'] .queue-row.is-selected,
 :root[data-theme='dark'] .pr-row.is-selected,
 :root[data-theme='dark'] .pr-row.is-automerge,
+:root[data-theme='dark'] .pr-row.is-queued,
 :root[data-theme='dark'] .bug-row.is-selected {
 	background: var(--selected-dark-background);
 }
