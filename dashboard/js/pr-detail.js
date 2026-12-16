@@ -669,14 +669,22 @@ export async function renderPR() {
 		let pr = repoState?.openPRs.find(
 			(p) => String(p.number) === String(prNum),
 		);
-		if (!pr) {
+		// A PR we just settled (merged/closed) can still read OPEN in a stale
+		// overview copy — trust the single-PR endpoint then instead of painting
+		// "Ready to merge" after a successful merge.
+		const _settledRead = isPrSettled(repo, prNum);
+		if (
+			!pr ||
+			(_settledRead &&
+				String(pr.state || 'OPEN').toUpperCase() === 'OPEN')
+		) {
 			// PR may be merged and no longer in open list — fetch directly
 			try {
 				const r = await fetch(`/api/prs/${repo}/${prNum}`);
 				if (r.ok) {
 					const fresh = await r.json();
 					// normalize already done server-side, but ensure fields
-					pr = fresh;
+					if (fresh && typeof fresh === 'object') pr = fresh;
 					// create a synthetic repoState if missing (for merged PRs)
 					if (!repoState)
 						repoState = { repo, deployedSha: null, lastRun: null };
