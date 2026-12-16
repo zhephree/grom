@@ -1,11 +1,11 @@
 /* Secondary dimensional v2 — neutral/white family (softer than primary) */
 /* .btn chain excludes: CTA (primary/promote/af/autofix-next/merge), black pills
    (review/tab-active), dark-card whites (deploy/bulk-clear/bulk-merge/clear-focus/rail),
-   green pill (promoted), and warn/conflict carriers (review-pr/open-strong) whose
-   colored borders live in views and must win — those are covered by guarded aliases. */
-.btn:not(.primary):not(.btn--promote):not(.btn--promoted):not(.af-btn):not(
-		.btn--autofix-next
-	):not(.merge-btn):not(.btn--review):not(.btn-review):not(.btn--tab):not(
+   and warn/conflict carriers (review-pr/open-strong) whose colored borders live
+   in views and must win — those are covered by guarded aliases. */
+.btn:not(.primary):not(.btn--promote):not(.af-btn):not(.btn--autofix-next):not(
+		.merge-btn
+	):not(.btn--review):not(.btn-review):not(.btn--tab):not(
 		.btn--bulk-clear
 	):not(.btn--bulk-merge):not(.btn--deploy):not(.btn--clear-focus):not(
 		.btn--rail
@@ -47,9 +47,9 @@
 		background 120ms ease;
 }
 
-.btn:not(.primary):not(.btn--promote):not(.btn--promoted):not(.af-btn):not(
-		.btn--autofix-next
-	):not(.merge-btn):not(.btn--review):not(.btn-review):not(.btn--tab):not(
+.btn:not(.primary):not(.btn--promote):not(.af-btn):not(.btn--autofix-next):not(
+		.merge-btn
+	):not(.btn--review):not(.btn-review):not(.btn--tab):not(
 		.btn--bulk-clear
 	):not(.btn--bulk-merge):not(.btn--deploy):not(.btn--clear-focus):not(
 		.btn--rail
@@ -90,9 +90,9 @@
 		var(--button-background-hover-color);
 }
 
-.btn:not(.primary):not(.btn--promote):not(.btn--promoted):not(.af-btn):not(
-		.btn--autofix-next
-	):not(.merge-btn):not(.btn--review):not(.btn-review):not(.btn--tab):not(
+.btn:not(.primary):not(.btn--promote):not(.af-btn):not(.btn--autofix-next):not(
+		.merge-btn
+	):not(.btn--review):not(.btn-review):not(.btn--tab):not(
 		.btn--bulk-clear
 	):not(.btn--bulk-merge):not(.btn--deploy):not(.btn--clear-focus):not(
 		.btn--rail
@@ -155,7 +155,7 @@
    these survivors were excluded from the secondary family above (dark-card
    whites, warn/conflict carriers) so they inherited the .btn pill — bring
    them into the same 12px machined geometry, keeping their own colors.
-   tabs (.btn--tab) and status (.btn--promoted) stay pill on purpose. */
+   tabs (.btn--tab) stay pill on purpose. */
 .btn--bulk-clear,
 .btn--deploy,
 .btn--clear-focus,

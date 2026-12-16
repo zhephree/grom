@@ -215,22 +215,15 @@
 	color: var(--text-secondary);
 }
 .row-action {
-	/* promoted trios (Accepted → #N + Dismiss + Open) need ~275px on one
-	   line — narrower paints over the age cell. Only promoted scan rows
-	   pay it (see .bug-row.is-promoted below); everything else keeps the
-	   compact cell so the title keeps its width. */
+	/* three-button scan rows (Accept/Dismiss + Fix + Open) need ~200px on
+	   one line — narrower paints over the age cell. Promoted rows show
+	   their filed issue as the status pill, so no row needs a wider cell. */
 	width: 232px;
 	display: flex;
 	justify-content: flex-end;
 	flex-shrink: 0;
 	gap: 6px;
 	flex-wrap: nowrap;
-}
-/* desktop table only: below the 1023 card gate the cell sizes itself. */
-@media (min-width: 1024px) {
-	.bug-row.is-promoted .row-action {
-		width: 288px;
-	}
 }
 .sec-flag {
 	display: flex;
@@ -403,24 +396,9 @@
 	padding: 6px 10px;
 	font-size: 11px;
 }
-.btn--promoted {
-	padding: 6px 10px;
-	font-size: 11px;
-	background: var(--green-50);
-	border-color: var(--green-200);
-	color: var(--green-600);
-}
 .btn--promote {
 	padding: 6px 10px;
 	font-size: 11px;
-}
-.mini-pill--done {
-	padding: 6px 10px;
-	font-size: 11px;
-	background: var(--surface-raised-background);
-	border: 1px solid var(--border-default);
-	border-radius: var(--radius-pill);
-	color: var(--text-muted);
 }
 .row-action--queue {
 	gap: 6px;

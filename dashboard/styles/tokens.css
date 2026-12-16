@@ -1230,11 +1230,6 @@ text legible instead of the generic near-black hover. */
 :root[data-theme='dark'] .btn--deploy .spinner {
 	--spinner-track-color: var(--gray-200);
 }
-:root[data-theme='dark'] .btn--promoted {
-	background: var(--diff-add-dark);
-	border-color: var(--green-800);
-	color: var(--green-400);
-}
 /* dark repo-detail pills, cards, and focus accents */
 :root[data-theme='dark'] .deploy-card {
 	background: var(--surface-background);
