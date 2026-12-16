@@ -1029,7 +1029,7 @@ button.ctrl-pill--btn:focus-visible {
 	}
 	body .toast {
 		bottom: calc(
-			84px + env(safe-area-inset-bottom) + var(--toast-lift, 0px)
+			80px + env(safe-area-inset-bottom) + var(--toast-lift, 0px)
 		);
 	}
 }

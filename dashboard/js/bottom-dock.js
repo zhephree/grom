@@ -14,6 +14,7 @@ function _els() {
 		bar: document.getElementById('taskBar'),
 		save: document.getElementById('config-global-save'),
 		bug: document.querySelector('.bug-detail__autofix-bar'),
+		stack: document.getElementById('notifStack'),
 	};
 }
 
@@ -24,7 +25,7 @@ function _isIntersecting(el) {
 }
 
 export function updateDock() {
-	const { bar, save, bug } = _els();
+	const { bar, save, bug, stack } = _els();
 	const barH =
 		bar && bar.classList.contains('is-visible') ? bar.offsetHeight : 0;
 	const saveH = save ? save.offsetHeight : 0;
@@ -42,19 +43,12 @@ export function updateDock() {
 		const inter = _io ? _bugIntersect : _isIntersecting(bug);
 		if (inter) taskLift = Math.max(taskLift, bugH + 16);
 	}
-	const toastLift = barH ? barH + 12 : 0;
-	let notifLift = 0;
-	if (bar && bar.classList.contains('is-visible')) {
+	const notifLift = barH ? barH + 12 : 0;
+	let toastLift = notifLift;
+	if (stack && stack.classList.contains('is-visible')) {
 		try {
-			const rect = bar.getBoundingClientRect();
-			if (rect && rect.height > 0) {
-				// CSS bottom base is 16px — sit the stack 12px above the bar's
-				// real top edge (covers mobile/safe-area taskbar offsets too).
-				notifLift = Math.max(
-					0,
-					Math.round(window.innerHeight - rect.top + 12 - 16),
-				);
-			}
+			const sh = stack.offsetHeight;
+			if (sh > 0) toastLift = notifLift + sh + 12;
 		} catch {}
 	}
 	const bottomPad = taskLift ? taskLift + 32 : 32;
@@ -104,8 +98,8 @@ export function scheduleDockUpdate() {
 
 function _reobserve() {
 	if (!_io && !_ro) return;
-	const { save, bug, bar } = _els();
-	for (const el of [save, bug, bar]) {
+	const { save, bug, bar, stack } = _els();
+	for (const el of [save, bug, bar, stack]) {
 		if (!el) continue;
 		if (_observed.has(el)) continue;
 		try {

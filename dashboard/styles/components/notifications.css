@@ -215,9 +215,12 @@
 		right: 12px;
 		width: auto;
 		max-width: none;
-		bottom: calc(12px + var(--notif-lift, 0px));
+		bottom: calc(
+			80px + env(safe-area-inset-bottom) + var(--notif-lift, 0px)
+		);
 		max-height: calc(
-			100vh - var(--header-height, 64px) - 24px - var(--notif-lift, 0px)
+			100vh - var(--header-height, 64px) - 92px -
+				env(safe-area-inset-bottom) - var(--notif-lift, 0px)
 		);
 	}
 }
