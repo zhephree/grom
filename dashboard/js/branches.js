@@ -186,40 +186,57 @@ export function createPrBannerHtml(repo, data) {
 		return `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__meta mono">${esc(data.defaultBranch)} · ${esc(String((data.branches || []).length))} branches</span>${data.warning ? `<span class="create-pr-banner__warn">${esc(data.warning.slice(0, 160))}</span>` : ''}<button class="btn" data-create-pr-all="${esc(repo)}">${icon('plus', { size: 12 })} New PR</button></div>`;
 	return `<div class="create-pr-banner"><span class="create-pr-banner__dot"></span><span class="create-pr-banner__text">Recent push to <strong class="mono">${esc(cand.name)}</strong> · Create PR → <strong class="mono">${esc(data.defaultBranch)}</strong></span><button class="btn primary btn--create-pr" data-create-pr="${esc(repo)}" data-preselect="${esc(cand.name)}">Create PR</button><button class="btn" data-create-pr-all="${esc(repo)}">All branches…</button></div>`;
 }
+function createPrSlotHtml(repo, data) {
+	if (data._error && !(data.branches || []).length)
+		return `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__warn">${esc((data.warning || 'branch list unavailable').slice(0, 160))}</span><button class="btn" data-create-pr-all="${esc(repo)}">${icon('plus', { size: 12 })} New PR</button></div>`;
+	return createPrBannerHtml(repo, data);
+}
+
+function bindCreatePrButtons(slot, repo) {
+	slot.querySelector('[data-create-pr]')?.addEventListener(
+		'click',
+		async (e) => {
+			const pre = e.currentTarget.dataset.preselect || null;
+			const fresh = await ensureBranches(repo);
+			openCreatePrModal(repo, fresh, pre);
+		},
+	);
+	slot.querySelector('[data-create-pr-all]')?.addEventListener(
+		'click',
+		async () => {
+			const fresh = await ensureBranches(repo);
+			openCreatePrModal(repo, fresh, null);
+		},
+	);
+}
+
+function paintCreatePrSlot(slot, repo, data) {
+	slot.innerHTML = createPrSlotHtml(repo, data);
+	bindCreatePrButtons(slot, repo);
+}
+
 export function mountCreatePrSlot(repo, slotId) {
 	const slot = document.getElementById(slotId);
 	if (!slot) return;
 	slot.innerHTML = `<div class="create-pr-banner is-loading"><span class="spinner spinner--sm"></span><span class="meta">Checking branches…</span><button class="btn" data-create-pr-all="${esc(repo)}">${icon('plus', { size: 12 })} New PR</button></div>`;
-	slot.querySelector('[data-create-pr-all]')?.addEventListener(
-		'click',
-		async () => {
-			const data = await ensureBranches(repo);
-			openCreatePrModal(repo, data, null);
-		},
-	);
+	bindCreatePrButtons(slot, repo);
 	ensureBranches(repo).then((data) => {
-		if (!document.getElementById(slotId)) return;
-		if (data._error && !(data.branches || []).length) {
-			slot.innerHTML = `<div class="create-pr-banner create-pr-banner--plain"><span class="create-pr-banner__warn">${esc((data.warning || 'branch list unavailable').slice(0, 160))}</span><button class="btn" data-create-pr-all="${esc(repo)}">${icon('plus', { size: 12 })} New PR</button></div>`;
-		} else {
-			slot.innerHTML = createPrBannerHtml(repo, data);
-		}
-		slot.querySelector('[data-create-pr]')?.addEventListener(
-			'click',
-			async (e) => {
-				const pre = e.currentTarget.dataset.preselect || null;
-				const fresh = await ensureBranches(repo);
-				openCreatePrModal(repo, fresh, pre);
-			},
-		);
-		slot.querySelector('[data-create-pr-all]')?.addEventListener(
-			'click',
-			async () => {
-				const fresh = await ensureBranches(repo);
-				openCreatePrModal(repo, fresh, null);
-			},
-		);
+		if (document.getElementById(slotId) !== slot) return;
+		paintCreatePrSlot(slot, repo, data);
 	});
+}
+
+// The 60s branch cache plus a patch-only auto tick meant a push made while Grom
+// was unfocused never reached the nudge. Force one fetch and repaint only the
+// slot — a full render would drop scroll position and the row drag anchor.
+export async function refreshCreatePrBanner(repo, slotId = 'createPrSlot') {
+	const slot = document.getElementById(slotId);
+	if (!slot || !repo) return;
+	const before = slot.innerHTML;
+	const data = await ensureBranches(repo, { force: true });
+	if (document.getElementById(slotId) !== slot) return;
+	if (createPrSlotHtml(repo, data) === before) return;
+	paintCreatePrSlot(slot, repo, data);
 }
 // The Create PR modal is opened by toggling classes on the shared #modal
 // shell, so keyboard / screen-reader focus stays behind on the trigger
