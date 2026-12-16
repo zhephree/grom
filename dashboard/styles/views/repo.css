@@ -845,6 +845,326 @@ which is near-black in dark mode. Keep this white button's hover black-on-light.
 }
 .missing-branch {
 	font-weight: 600;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* branch names open the context drawer — a bare button (not .btn) so it
+   reads as the row title until hover. font:inherit would lose JetBrains
+   Mono to the title's Space Grotesk, so family is re-pinned after. */
+button.missing-branch {
+	background: none;
+	border: none;
+	padding: 0;
+	cursor: pointer;
+	color: inherit;
+	text-align: left;
+	font: inherit;
+	font-family: 'JetBrains Mono', monospace;
+}
+button.missing-branch:hover {
+	text-decoration: underline;
+}
+.branch-drawer {
+	display: flex;
+	flex-direction: column;
+	min-height: 100%;
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--text-primary);
+}
+.branch-drawer__head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 14px;
+	border-bottom: 1px solid var(--border-default);
+	flex-shrink: 0;
+}
+.branch-drawer__name {
+	flex: 1 1 0%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 16px;
+	color: var(--text-primary);
+}
+.branch-drawer__head .mini-pill {
+	flex-shrink: 0;
+	white-space: nowrap;
+	padding: 2px 8px;
+	font-weight: 600;
+	line-height: 14px;
+}
+.branch-drawer__age {
+	font-size: 11px;
+	line-height: 14px;
+	color: var(--text-faint);
+	flex-shrink: 0;
+}
+.branch-drawer__close {
+	background: none;
+	border: none;
+	padding: 0 4px;
+	cursor: pointer;
+	color: var(--text-faint);
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 16px;
+	line-height: 16px;
+	flex-shrink: 0;
+}
+.branch-drawer__close:hover {
+	color: var(--text-primary);
+}
+.branch-drawer__label {
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	line-height: 14px;
+	text-transform: uppercase;
+	color: var(--text-faint);
+}
+.branch-drawer__commits {
+	display: flex;
+	flex-direction: column;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--border-default);
+}
+.branch-drawer__commits .branch-drawer__label {
+	padding: 4px 0;
+}
+.branch-commit-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+.branch-commit {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 5px 0;
+}
+.branch-commit__sha {
+	flex-shrink: 0;
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 11px;
+	line-height: 14px;
+	color: var(--text-faint);
+}
+.branch-commit__subject {
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 13px;
+	line-height: 16px;
+	color: var(--text-secondary);
+}
+.branch-drawer__files {
+	display: flex;
+	flex-direction: column;
+	padding: 6px 14px 12px;
+}
+.branch-drawer__files .branch-drawer__label {
+	padding: 8px 0;
+}
+.branch-drawer__adds {
+	color: var(--diff-add-marker);
+}
+.branch-drawer__dels {
+	color: var(--diff-del-marker);
+}
+.branch-file {
+	padding: 8px 0;
+}
+.branch-file.is-open {
+	border-bottom: 1px solid var(--border-default);
+}
+.branch-file__head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 0;
+	background: none;
+	border: none;
+	cursor: pointer;
+	text-align: left;
+	font: inherit;
+	color: inherit;
+}
+.branch-file__chev {
+	flex-shrink: 0;
+	width: 10px;
+	color: var(--text-faint);
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 11px;
+	line-height: 14px;
+	transition: transform 160ms ease-out;
+}
+.branch-file__head[aria-expanded='true'] .branch-file__chev {
+	transform: rotate(90deg);
+}
+.branch-file__name {
+	flex: 1 1 0%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--text-secondary);
+}
+.branch-file__head[aria-expanded='true'] .branch-file__name {
+	color: var(--text-primary);
+}
+.branch-file__counts {
+	flex-shrink: 0;
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 11px;
+	line-height: 14px;
+}
+.branch-file__adds {
+	color: var(--diff-add-marker);
+}
+.branch-file__dels {
+	color: var(--diff-del-marker);
+}
+.branch-file__sep {
+	color: var(--text-faint);
+}
+.branch-file__body {
+	margin-top: 6px;
+}
+.branch-file__body.is-hidden {
+	display: none;
+}
+.branch-file__note {
+	font-size: 11px;
+	line-height: 14px;
+	color: var(--text-faint);
+}
+.branch-drawer__more {
+	padding: 4px 0;
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 11px;
+	line-height: 14px;
+	color: var(--text-faint);
+}
+.branch-hunk {
+	display: flex;
+	flex-direction: column;
+	border-radius: 6px;
+	overflow: clip;
+	background: var(--surface-muted-background);
+}
+.branch-hunk__line {
+	display: flex;
+	gap: 10px;
+	padding: 2px 10px;
+	font-family: 'JetBrains Mono', monospace;
+	font-size: 11px;
+	line-height: 16px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.branch-hunk__gutter {
+	flex-shrink: 0;
+	width: 28px;
+	text-align: right;
+	color: var(--text-faint);
+}
+.branch-hunk__text {
+	flex: 1;
+	min-width: 0;
+}
+.branch-hunk__line--hunk {
+	background: var(--diff-hunk-background);
+	color: var(--diff-hunk-text);
+}
+.branch-hunk__line--hunk .branch-hunk__gutter {
+	color: var(--text-muted);
+}
+.branch-hunk__line--add {
+	background: var(--green-50);
+}
+.branch-hunk__line--add .branch-hunk__text {
+	color: var(--green-800);
+}
+.branch-hunk__line--del {
+	background: var(--red-50);
+}
+.branch-hunk__line--del .branch-hunk__text {
+	color: var(--red-800);
+}
+.branch-hunk__line--ctx .branch-hunk__text {
+	color: var(--text-muted);
+}
+:root[data-theme='dark'] .branch-hunk__line--add {
+	background: var(--diff-add-dark);
+}
+:root[data-theme='dark'] .branch-hunk__line--add .branch-hunk__text {
+	color: var(--green-200);
+}
+:root[data-theme='dark'] .branch-hunk__line--del {
+	background: var(--diff-del-dark);
+}
+:root[data-theme='dark'] .branch-hunk__line--del .branch-hunk__text {
+	color: var(--red-200);
+}
+.branch-drawer__foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 12px 14px;
+	border-top: 1px solid var(--border-default);
+	margin-top: auto;
+	flex-shrink: 0;
+}
+.branch-drawer__btn {
+	padding-block: 8px;
+	padding-inline: 18px;
+	border-radius: 999px;
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 16px;
+}
+.branch-drawer__hide {
+	background: none;
+	border: none;
+	padding: 8px 6px;
+	color: var(--text-faint);
+	font-family: 'Space Grotesk', system-ui;
+	font-size: 12px;
+	line-height: 16px;
+	cursor: pointer;
+}
+.branch-drawer__hide:hover {
+	color: var(--text-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+	.branch-file__chev {
+		transition: none;
+	}
+}
+/* branch + pill ride one flex line (same 8px rhythm as the row gap) so
+   the pill clears the name and nothing paints outside the title's line
+   box — inline pills inside .queue-title's overflow:hidden got their
+   bottoms clipped. ellipsis moves onto the branch span so long names
+   still truncate. Later in the file than .queue-title, same specificity,
+   so display/overflow win. */
+.missing-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	overflow: visible;
 }
 .missing-worktree {
 	color: var(--text-faint);
@@ -869,5 +1189,12 @@ which is near-black in dark mode. Keep this white button's hover black-on-light.
 @media (max-width: 640px) {
 	.missing-actions {
 		flex-wrap: wrap;
+	}
+	/* Missing rows have no swipe underlay, so the phone rule that parks
+	   .row-action beneath the swipe would strand Push/PR/Hide with no way
+	   to reach them — keep them inline. Higher specificity than the
+	   .row-slide > .row-action rule, so it wins at any order. */
+	.queue-row[data-missing-row] > .row-slide > .row-action {
+		display: flex;
 	}
 }

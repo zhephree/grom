@@ -75,6 +75,16 @@ describe('server branches + create', () => {
     assert.equal(byName.get('main').missingReason, undefined); assert.equal(byName.get('feat-a').missingReason, undefined);
   });
 
+  it('GET branch returns commits, stat and diff for the drawer', async () => {
+    const ok = await req('GET', '/api/repos/o/r/branch?head=feat-b&base=main');
+    assert.equal(ok.status, 200);
+    assert.ok(ok.json.commits.length >= 1);
+    assert.ok(ok.json.files.some((f) => String(f.name).includes('feat-b') && f.adds >= 1));
+    assert.ok(ok.json.insertions >= 1 && String(ok.json.diff).includes('diff --git'));
+    assert.equal((await req('GET', '/api/repos/o/r/branch?head=main&base=main')).status, 400);
+    assert.equal((await req('GET', '/api/repos/nope/nope/branch?head=a&base=main')).json.code, 'NO_CHECKOUT');
+  });
+
   it('POST validation rejects bad shape and unknown heads with a push hint', async () => {
     const badHead = await req('POST', '/api/prs/create', { repo: 'o/r', head: 'feat-b', base: 'feat-b', title: 'x' });
     assert.equal(badHead.status, 400);
@@ -169,12 +179,14 @@ describe('server branches + create', () => {
     assert.equal(r.status, 400);
   });
 
-  it('runs ahead-of-base for recent candidates (24h filter)', async () => {
+  it('ahead-of-base spans every branch (one for-each-ref, no per-branch rev-list)', async () => {
     const { fetchBranchesForRepo } = await import('../lib/server.mjs');
-    // 15 branches, newest first — first 10 are recent (<24h), last 5 are old (>24h).
-    // Only recent non-default, no-PR branches should be checked.
+    // 15 branches, newest first — ahead comes from one --no-merged listing,
+    // so old branches (previously undefined via the 24h shortlist) get a real
+    // answer instead of reading as Missing.
     const now = Math.floor(Date.now() / 1000);
     const dayAgo = now - 24 * 3600;
+    const names = [...Array.from({ length: 10 }, (_, i) => `b${i}`), ...Array.from({ length: 5 }, (_, i) => `old${i}`)];
     const lines = [
       ...Array.from({ length: 10 }, (_, i) => `b${i}|${now - i * 60}|sha${i}|refs/heads/b${i}`),
       ...Array.from({ length: 5 }, (_, i) => `old${i}|${dayAgo - 3600 - i * 60}|sha${i}|refs/heads/old${i}`),
@@ -183,6 +195,7 @@ describe('server branches + create', () => {
     const execFn = async (args) => {
       const cmd = args.join(' ');
       if (cmd.includes('symbolic-ref')) return { stdout: 'refs/remotes/origin/main\n' };
+      if (cmd.includes('for-each-ref') && cmd.includes('--no-merged')) return { stdout: names.join('\n') };
       if (cmd.includes('for-each-ref')) return { stdout: lines.join('\n') };
       if (cmd.includes('rev-parse') && cmd.includes('origin/')) {
         aheadCalls++;
@@ -196,13 +209,12 @@ describe('server branches + create', () => {
     };
     const data = await fetchBranchesForRepo('o/r', { git: { execFn } });
     assert.equal(data.branches.length, 15);
-    // 10 recent × (rev-parse + rev-list) = 20 calls; old ones skipped
-    assert.ok(aheadCalls <= 22, `expected <= 22 git calls, got ${aheadCalls}`);
+    assert.equal(aheadCalls, 0, `expected no per-branch rev-list in the ahead pass, got ${aheadCalls}`);
     const byName = new Map(data.branches.map((b) => [b.name, b]));
     assert.equal(byName.get('b0').aheadOfBase, true);
     assert.equal(byName.get('b9').aheadOfBase, true);
-    assert.equal(byName.get('old0').aheadOfBase, undefined);
-    assert.equal(byName.get('old4').aheadOfBase, undefined);
+    assert.equal(byName.get('old0').aheadOfBase, true);
+    assert.equal(byName.get('old4').aheadOfBase, true);
   });
 
   it('awaitFetch waits for the fetch (create-path strictness)', async () => {

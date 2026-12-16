@@ -8,7 +8,14 @@ import { showToast } from './chrome.js';
 export function dismissModal() {
 	const modal = document.getElementById('modal');
 	if (!modal || !modal.classList.contains('open')) return true;
-	if (isCreateFormDirty()) {
+	// The branch-drawer side panel is its own dialog: a stale create form
+	// left in the hidden #modalBox must not block dismissing the drawer.
+	const drawer = document.getElementById('modalDrawer');
+	const sideOpen =
+		!!drawer &&
+		drawer.classList.contains('is-open') &&
+		drawer.classList.contains('modal-drawer--side');
+	if (!sideOpen && isCreateFormDirty()) {
 		showToast('Draft kept — use Cancel to discard it', 2500);
 		return false;
 	}
@@ -75,6 +82,10 @@ export function openDrawer(html, opts = {}) {
 	if (!ctx) return null;
 	const { modal, drawer, inner } = ctx;
 	inner.classList.toggle('is-log', !!opts.log);
+	// side variant docks to the right edge (branch context) instead of
+	// dropping from the top (logs). Explicit per open so a log drawer
+	// never inherits the side class or vice versa.
+	drawer.classList.toggle('modal-drawer--side', !!opts.side);
 	inner.innerHTML = html || '';
 	drawer.classList.add('is-open');
 	modal.classList.add('is-drawer');

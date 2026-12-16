@@ -34,8 +34,13 @@
          "date": "2026-12-15",
          "limit": 15650,
          "why": "bulk-merge deploy-after-batch: one deploy per merged repo, all configured envs, failure isolation — 16 lines, real temp-home script deploys; needs reviewer sign-off"
+      },
+      {
+         "date": "2026-12-16",
+         "limit": 15680,
+         "why": "missing-card branch drawer: GET /repos/:repo/branch context endpoint (commits+stat+diff) + drawer integration test, 8 lines real-fixture; needs reviewer sign-off"
       }
    ],
-   "limit": 15650,
+   "limit": 15680,
    "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }

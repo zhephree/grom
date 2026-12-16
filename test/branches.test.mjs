@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDefaultBranch, listLocalBranches, listWorktrees, gitFetch, pushBranch, assertPushableBranch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
+import { getDefaultBranch, listLocalBranches, listWorktrees, listBranchesNotMerged, branchNetEmpty, branchPatchMerged, gitFetch, pushBranch, assertPushableBranch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
 
 describe('git branches helper', () => {
 	it('getDefaultBranch parses symref, falls back, never throws', async () => {
@@ -34,6 +34,15 @@ describe('git branches helper', () => {
 		assert.equal(o.length, 3);
 		assert.equal(o[1].branch, 'f');
 		assert.deepEqual(await listWorktrees('/r', { execFn: async () => { throw new Error('x'); } }), []);
+	});
+
+	it('merged-check helpers: notMerged set, empty diff, all-minus cherry', async () => {
+		assert.deepEqual([...await listBranchesNotMerged('/r', 'main', { execFn: async () => ({ stdout: 'a\nb\n' }) })], ['a', 'b']);
+		assert.equal(await listBranchesNotMerged('/r', 'main', { execFn: async () => { throw new Error('x'); } }), null);
+		assert.equal(await branchNetEmpty('/r', 'main', 'feat', { execFn: async () => ({ stdout: '' }) }), true);
+		assert.equal(await branchNetEmpty('/r', 'main', 'feat', { execFn: async () => ({ stdout: 'a.js\n' }) }), false);
+		assert.equal(await branchPatchMerged('/r', 'main', 'feat', { execFn: async () => ({ stdout: '- abc\n- def\n' }) }), true);
+		assert.equal(await branchPatchMerged('/r', 'main', 'feat', { execFn: async () => ({ stdout: '- abc\n+ ghi\n' }) }), false);
 	});
 
 	it('gitFetch swallows failure, push validates and surfaces stderr', async () => {

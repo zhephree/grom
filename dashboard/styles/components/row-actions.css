@@ -14,7 +14,8 @@
 .bug-row > .row-slide,
 .pr-row > .row-slide,
 .repo-row[data-repo-row] > .row-slide,
-.queue-row[data-bug-row] > .row-slide {
+.queue-row[data-bug-row] > .row-slide,
+.queue-row[data-missing-row] > .row-slide {
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -30,7 +31,8 @@
 	.bug-row > .row-slide,
 	.pr-row > .row-slide,
 	.repo-row[data-repo-row] > .row-slide,
-	.queue-row[data-bug-row] > .row-slide {
+	.queue-row[data-bug-row] > .row-slide,
+	.queue-row[data-missing-row] > .row-slide {
 		flex-wrap: wrap;
 		row-gap: 8px;
 	}
