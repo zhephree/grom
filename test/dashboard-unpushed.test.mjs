@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 // user leave and run it by hand.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/branches.js'), 'utf8');
+const APP = fs.readFileSync(path.join(__dirname, '..', 'dashboard/js/app.js'), 'utf8');
 
 function extractFn(name) {
   const m = SRC.match(new RegExp(`function ${name}\\(([^)]*)\\)\\s*\\{([\\s\\S]*?)\\n\\}`));
@@ -60,5 +61,15 @@ describe('create-PR modal warns on select and pushes from there', () => {
 	it('only links server-supplied existingUrl for http(s) schemes', () => {
 		assert.match(SRC, /\^https\?:\\\/\\\//);
 		assert.match(SRC, /safeExistingUrl \? `<a href="\$\{esc\(safeExistingUrl\)\}"/);
+	});
+});
+
+describe('branch bar refreshes when the window comes back', () => {
+	it('force-fetches on focus/visibility/tick and repaints only the slot', () => {
+		assert.match(SRC, /export async function refreshCreatePrBanner/);
+		assert.match(SRC, /ensureBranches\(repo, \{ force: true \}\)/);
+		assert.match(APP, /window\.addEventListener\('focus', refreshBranchBarOnReturn\)/);
+		assert.match(APP, /refreshBranchBarOnReturn\(\)/);
+		assert.match(APP, /visibilitychange/);
 	});
 });

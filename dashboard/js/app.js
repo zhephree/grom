@@ -29,6 +29,7 @@ import { renderPR, clearPrDetailPolls } from './pr-detail.js';
 import { renderBug } from './bug-detail.js';
 import { renderFile } from './file-view.js';
 import { renderReposList, renderRepo } from './repo-views.js';
+import { refreshCreatePrBanner } from './branches.js';
 import { renderConfig } from './config.js';
 import { stopCleanupPoll } from './cleanup.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
@@ -522,12 +523,32 @@ const AUTO_INTERVAL_MS = 60000;
 const AUTO_BACKOFF_MAX = 3;
 let autoBackoff = 0;
 let autoMissed = false;
+let lastBranchBarRefreshAt = 0;
+
+// Switching to an IDE or terminal doesn't always hide the document, so the
+// window focus event is the reliable "back in view" signal alongside a tab
+// switch. Focus + visibilitychange + the catch-up tick can arrive together —
+// one throttle keeps that to a single branch fetch.
+function refreshBranchBarOnReturn() {
+	const repo =
+		S.view === 'prs'
+			? S.globalRepo
+			: S.view === 'repo'
+				? S.selectedRepo
+				: null;
+	if (!repo || !document.getElementById('createPrSlot')) return;
+	const now = Date.now();
+	if (now - lastBranchBarRefreshAt < 2000) return;
+	lastBranchBarRefreshAt = now;
+	void refreshCreatePrBanner(repo);
+}
 
 async function autoTick() {
 	if (document.hidden) {
 		autoMissed = true;
 		return;
 	}
+	refreshBranchBarOnReturn();
 	if (autoBackoff > 0) {
 		autoBackoff--;
 		return;
@@ -556,6 +577,7 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => {
 	if (!document.hidden) {
 		updateRefreshRing();
+		refreshBranchBarOnReturn();
 		// catch up after a paused spell rather than waiting out the next tick
 		if (
 			autoMissed ||
@@ -564,6 +586,7 @@ document.addEventListener('visibilitychange', () => {
 			void autoTick();
 	}
 });
+window.addEventListener('focus', refreshBranchBarOnReturn);
 
 // delegated nav for data-nav / data-nav-bug links (replaces inline onclick=, GH #115)
 document.addEventListener('click', (e) => {
