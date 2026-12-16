@@ -3,6 +3,7 @@
 import { S } from './state.js';
 import { icon } from './icons.js';
 import { fragFromHtml } from './template.js';
+import { scheduleDockUpdate } from './bottom-dock.js';
 
 function el(tag, className, text) {
 	const node = document.createElement(tag);
@@ -187,6 +188,9 @@ export function renderNotifications() {
 		} catch {}
 	}
 	host.classList.toggle('is-visible', items.length > 0);
+	try {
+		scheduleDockUpdate();
+	} catch {}
 	if (prefersReducedMotion() || !prev.size) return;
 	// The stack is bottom-anchored: removing a card reflows the ones above it
 	// downward. FLIP from each surviving card's old top so the slide reads as
