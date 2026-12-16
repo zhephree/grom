@@ -3,13 +3,16 @@
 ## Origin
 
 Classic outline set, measured from the project's own `dashboard/js/icons.js`
-(32 icons: the original 19 plus `clock`, `half`, and the 10-icon config-rail
-pass in grom-95) plus 4 inline SVGs in `dashboard/index.html`. No icon library
-is used anywhere. Weight and corners follow the UI: 13px semibold button labels
-want ~1.6-unit lines; pill-radius controls want fully round caps/joins. The
-refresh button previously used a `↻` text glyph; it now uses the set's
-`refresh` entry. The gear was the only 24-grid outlier and was rebuilt on the
-16-grid by scaling the product's own 24px gear teeth ×16/24.
+(35 icons: the original 19 plus `clock`, `half`, the 10-icon config-rail pass
+in grom-95, and 6 notification-type icons) plus 4 inline SVGs in
+`dashboard/index.html`. No icon library is used anywhere. Weight and corners
+follow the UI: 13px semibold button labels want ~1.6-unit lines; pill-radius
+controls want fully round caps/joins. The refresh button previously used a `↻`
+text glyph; it now uses the set's `refresh` entry. The gear was the only
+24-grid outlier and was rebuilt on the 16-grid by scaling the product's own
+24px gear teeth ×16/24. Notification icons (`pull-request`, `autofix`,
+`deploy`, `bug`, `model`, `provider`) join the existing `scan` / `check` /
+`warning` / `circle-x` entries for toast and persistent-notification badges.
 
 ## Rules
 
@@ -110,3 +113,9 @@ relatively heavier as size drops, which is intended.
 Render newcomers beside: `check` + `clock` (stroke reference at both
 weights), and `refresh` + `search` for anything joining the topbar. Rail
 newcomers render beside `check` + `search` at 16px on light and `--dark`.
+Notification newcomers render beside `warning` + `scan` (16px on light and
+`--dark`); `pull-request` reuses `git-branch`'s node-and-line construction
+with a merge arrow, `autofix` pairs a wand with the existing sparkle shape,
+`deploy` is an upload arrow over a baseline, `bug` is a stubby rounded body
+with antennae and side legs, `model` is a chip with two nested squares and
+four center pins, and `provider` is a two-prong plug with a short cord.

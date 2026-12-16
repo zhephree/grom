@@ -98,4 +98,10 @@ describe('auth middleware', () => {
     assert.equal(api.status, 401);
     assert.equal(JSON.parse(api.body).error, 'unauthorized');
   });
+
+  it('notifications list and actions require auth when proxied', async () => {
+    assert.equal((await request('/api/notifications', { 'X-Forwarded-For': '1.2.3.4' })).status, 401);
+    const act = await request('/api/notifications/ntf_00000000-0000-4000-8000-000000000000/resolve', { 'X-Forwarded-For': '1.2.3.4' }, 'POST', '{}');
+    assert.equal(act.status, 401);
+  });
 });

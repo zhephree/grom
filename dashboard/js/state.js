@@ -69,6 +69,8 @@ export const S = {
 	_autoMergeQueued: new Map(),
 	_prMergePending: new Map(),
 	_prsAutofixFetching: false,
+	notifications: [],
+	_notificationsSig: '',
 	tasksCache: [],
 	_optimisticTasks: new Map(),
 	_taskPrevStatus: new Map(),

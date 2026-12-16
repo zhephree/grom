@@ -47,6 +47,7 @@ import {
 	teardownDockForViewSwitch,
 } from './bottom-dock.js';
 import { clearTaskBarExit } from './tasks.js';
+import { initNotifications, refreshNotifications } from './notifications.js';
 import { initGlobalNew } from './global-new.js';
 import './palette.js';
 import './sound.js';
@@ -494,6 +495,7 @@ initGestures();
 load();
 refreshAutofixRunning();
 refreshTasks();
+initNotifications();
 window.addEventListener('beforeunload', (e) => {
 	if (S.configDirty) {
 		e.preventDefault();
@@ -544,6 +546,9 @@ setInterval(() => {
 setInterval(() => {
 	refreshAutofixRunning();
 	refreshTasks();
+}, 5000);
+setInterval(() => {
+	refreshNotifications();
 }, 5000);
 setInterval(() => {
 	updateRefreshRing();
