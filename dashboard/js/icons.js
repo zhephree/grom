@@ -177,6 +177,31 @@ export const ICON_SET = {
 		inner: '<path d="M4 2.5h5.5L12.5 5.5V13.5H4z"/><path d="M9.5 2.5v3h3"/>',
 		strokeWidth: 1.6,
 	},
+	// notification-type icons (16-grid, ICONS.md)
+	'pull-request': {
+		inner: '<circle cx="3.8" cy="3.4" r="1.4"/><circle cx="3.8" cy="12.6" r="1.4"/><path d="M3.8 4.8v6.4"/><path d="M12.2 3.2v5a3 3 0 0 1-3 3H8.4"/><path d="M9.8 9.4 8.2 11.2l1.6 1.8"/>',
+		strokeWidth: 1.6,
+	},
+	autofix: {
+		inner: '<path d="M2.6 13.4 7.4 8.6"/><path d="M10.9 1.9 11.75 3.75 13.6 4.6 11.75 5.45 10.9 7.3 10.05 5.45 8.2 4.6 10.05 3.75z"/>',
+		strokeWidth: 1.6,
+	},
+	deploy: {
+		inner: '<path d="M8 10.5V4M4.9 7.1 8 4l3.1 3.1"/><path d="M3 13h10"/>',
+		strokeWidth: 1.6,
+	},
+	bug: {
+		inner: '<rect x="5.2" y="4.8" width="5.6" height="8.4" rx="2.8"/><path d="M6.3 4.8 5.2 2.8M9.7 4.8l1.1-2M5 7.8H3M11 7.8h2M5 11h-2M11 11h2"/>',
+		strokeWidth: 1.6,
+	},
+	model: {
+		inner: '<rect x="4" y="4" width="8" height="8" rx="1.5"/><rect x="6.5" y="6.5" width="3" height="3" rx=".7"/><path d="M8 2.3V4M8 12v1.7M2.3 8H4M12 8h1.7"/>',
+		strokeWidth: 1.6,
+	},
+	provider: {
+		inner: '<path d="M6 2.5v3M10 2.5v3M4.8 5.5h6.4v2.2a3.2 3.2 0 0 1-6.4 0z"/><path d="M8 10.9v2.6"/>',
+		strokeWidth: 1.6,
+	},
 };
 
 const DEFAULT_VIEWBOX = '0 0 16 16';

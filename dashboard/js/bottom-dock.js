@@ -7,7 +7,7 @@ let _bugIntersect = false;
 let _observed = new Set();
 // last written lift values — updateDock runs every scroll frame, so skip
 // redundant writes (see updateDock).
-let _lastDock = { task: -1, toast: -1, pad: -1 };
+let _lastDock = { task: -1, toast: -1, pad: -1, notif: -1 };
 
 function _els() {
 	return {
@@ -43,16 +43,36 @@ export function updateDock() {
 		if (inter) taskLift = Math.max(taskLift, bugH + 16);
 	}
 	const toastLift = barH ? barH + 12 : 0;
+	let notifLift = 0;
+	if (bar && bar.classList.contains('is-visible')) {
+		try {
+			const rect = bar.getBoundingClientRect();
+			if (rect && rect.height > 0) {
+				// CSS bottom base is 16px — sit the stack 12px above the bar's
+				// real top edge (covers mobile/safe-area taskbar offsets too).
+				notifLift = Math.max(
+					0,
+					Math.round(window.innerHeight - rect.top + 12 - 16),
+				);
+			}
+		} catch {}
+	}
 	const bottomPad = taskLift ? taskLift + 32 : 32;
 	// same values every scroll frame — skip the writes so no style
 	// invalidation (and no padding transition) runs while scrolling.
 	if (
 		taskLift === _lastDock.task &&
 		toastLift === _lastDock.toast &&
-		bottomPad === _lastDock.pad
+		bottomPad === _lastDock.pad &&
+		notifLift === _lastDock.notif
 	)
 		return;
-	_lastDock = { task: taskLift, toast: toastLift, pad: bottomPad };
+	_lastDock = {
+		task: taskLift,
+		toast: toastLift,
+		pad: bottomPad,
+		notif: notifLift,
+	};
 	try {
 		document.documentElement.style.setProperty(
 			'--task-lift',
@@ -65,6 +85,10 @@ export function updateDock() {
 		document.documentElement.style.setProperty(
 			'--bottom-pad',
 			bottomPad + 'px',
+		);
+		document.documentElement.style.setProperty(
+			'--notif-lift',
+			notifLift + 'px',
 		);
 	} catch {}
 }

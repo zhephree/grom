@@ -10,6 +10,12 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	text-decoration: none;
+}
+
+.btn:hover,
+.btn:focus-visible {
+	text-decoration: none;
 }
 
 .btn:hover:not(:where(:disabled)):not(:where(.is-off)):not(:where(.is-busy)) {
