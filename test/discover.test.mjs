@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseOrigin, matchRepos, getTrackedRepos, findLocalRepos, filterFalseGaps, applyGapFilter } from '../lib/discover.mjs';
+import { parseOrigin, matchRepos, getTrackedRepos, findLocalRepos, filterFalseGaps, applyGapFilter, detailScopeRepos } from '../lib/discover.mjs';
 
 describe('parseOrigin', () => {
   it('parses https/ssh/scp forms to owner/repo regardless of dirname', () => {
@@ -39,6 +39,21 @@ describe('matchRepos', () => {
     assert.equal(matchRepos(detailRepos, localFindings.slice(0,1), {}).gaps.length, 2);
     const withExtra = [...localFindings, { path: '/a/buzzers', fullName: 'zhephree/ripoff-buttons' }];
     assert.equal(matchRepos(detailRepos, withExtra, {}).ignored.length, 1);
+  });
+  it('detail mode keeps explicit non-detail config repos in scope', () => {
+    const config = {
+      defaults: { bugs: 'detail', scm: 'github' },
+      repos: { 'zhephree/extra-bug': { path: '/x/extra', bugs: 'github', scm: 'github' }, 'zhephree/no-checkout': { bugs: 'grom' }, 'zhephree/wait-what': { path: '/custom/wait_what' } },
+    };
+    const locals = [...localFindings, { path: '/x/extra', fullName: 'zhephree/extra-bug' }, { path: '/x/stray', fullName: 'zhephree/stray' }];
+    const { matched, gaps, ignored } = matchRepos(detailRepos, locals, config);
+    assert.deepEqual(matched.map(m => m.fullName).sort(), ['zhephree/extra-bug', 'zhephree/no-checkout', 'zhephree/sideboard', 'zhephree/splash', 'zhephree/wait-what']);
+    const extra = matched.find(m => m.fullName === 'zhephree/extra-bug');
+    assert.deepEqual([extra.source, extra.path, extra.bugs, extra.scm], ['config', '/x/extra', 'github', 'github']);
+    assert.equal(matched.find(m => m.fullName === 'zhephree/no-checkout').bugs, 'grom');
+    assert.deepEqual(gaps.map(g => g.fullName), ['zhephree/no-checkout']);
+    assert.deepEqual(ignored.map(f => f.fullName), ['zhephree/stray']);
+    assert.deepEqual(detailScopeRepos(detailRepos, config).sort(), ['zhephree/extra-bug', 'zhephree/no-checkout', 'zhephree/sideboard', 'zhephree/splash', 'zhephree/wait-what']);
   });
 });
 
@@ -87,7 +102,7 @@ describe('findLocalRepos cache', () => {
 });
 
 describe('filterFalseGaps', () => {
-  it('drops gap claims for repos the overview carries with a path', () => {
+  it('drops gap claims for matched repos with a path, keeps genuine gaps', () => {
     const gaps = [
       { fullName: 'zhephree/vinyl-thing', reason: 'no local checkout found' },
       { fullName: 'zhephree/gone', reason: 'no local checkout found' },
@@ -96,39 +111,21 @@ describe('filterFalseGaps', () => {
       { fullName: 'zhephree/vinyl-thing', path: '/Users/g/Documents/projects/vinyl_thing' },
       { fullName: 'zhephree/remote-only', path: null },
     ];
-    const out = filterFalseGaps(gaps, matched);
-    assert.equal(out.length, 1);
-    assert.equal(out[0].fullName, 'zhephree/gone');
-  });
-
-  it('keeps genuine gaps: empty matched, pathless entries, empty input', () => {
-    const gaps = [{ fullName: 'zhephree/gone', reason: 'no local checkout found' }];
+    assert.deepEqual(filterFalseGaps(gaps, matched), [gaps[1]]);
     assert.deepEqual(filterFalseGaps(gaps, []), gaps);
-    assert.deepEqual(
-      filterFalseGaps(gaps, [{ fullName: 'zhephree/gone', path: null }]),
-      gaps,
-    );
+    assert.deepEqual(filterFalseGaps(gaps, [{ fullName: 'zhephree/gone', path: null }]), gaps);
     assert.deepEqual(filterFalseGaps([], [{ fullName: 'x/y', path: '/x' }]), []);
   });
 });
 
 describe('applyGapFilter', () => {
-  it('reports how many gap claims were suppressed', () => {
+  it('reports suppressed gap claims', () => {
     const gaps = [
       { fullName: 'zhephree/vinyl-thing', reason: 'no local checkout found' },
       { fullName: 'zhephree/gone', reason: 'no local checkout found' },
     ];
-    const matched = [
-      { fullName: 'zhephree/vinyl-thing', path: '/Users/g/Documents/projects/vinyl_thing' },
-    ];
-    const { gaps: kept, suppressed } = applyGapFilter(gaps, matched);
-    assert.equal(kept.length, 1);
-    assert.equal(kept[0].fullName, 'zhephree/gone');
-    assert.equal(suppressed, 1);
-  });
-
-  it('reports zero when nothing is suppressed', () => {
-    const gaps = [{ fullName: 'zhephree/gone', reason: 'no local checkout found' }];
+    const r = applyGapFilter(gaps, [{ fullName: 'zhephree/vinyl-thing', path: '/Users/g/Documents/projects/vinyl_thing' }]);
+    assert.deepEqual([r.gaps.length, r.gaps[0].fullName, r.suppressed], [1, 'zhephree/gone', 1]);
     assert.equal(applyGapFilter(gaps, []).suppressed, 0);
     assert.equal(applyGapFilter([], []).suppressed, 0);
     assert.deepEqual(applyGapFilter(null, []).gaps, []);
