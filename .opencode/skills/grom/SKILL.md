@@ -253,6 +253,6 @@ grom bug close grom-3 -m "promoted to gh-51" --yes
 ## Other commands
 
 Beyond triage: `grom status`, `grom repos`, `grom worktree <bug_id>`,
-`grom pr close/reopen/review`, `grom merge`, `grom ship`, `grom deploy`,
+`grom pr create/close/reopen/review`, `grom merge`, `grom ship`, `grom deploy`,
 `grom watch`, `grom autofix`, `grom jobs`/`logs`, `grom serve`. Run
 `grom --help` for the full usage sheet — don't guess flags.
