@@ -163,4 +163,15 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
     const hollow = await buildConflictContext({ worktreePath: repoPath, baseRef: 'main', headRef: 'my-feature', conflictedFiles: ['nope-missing.txt'] });
     assert.equal(hollow.sides.length, 0);
   });
+
+  it('reads .grom/ship.md and injects it into conflict/checks prompts', async () => {
+    const [{ readRepoConventions }, { buildConflictPrompt, buildChecksPrompt, buildStaleBasePrompt }] = await Promise.all([import('../lib/autofix/context.mjs'), import('../lib/autofix.mjs')]);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-conv-'));
+    assert.equal(readRepoConventions(dir), '');
+    fs.mkdirSync(path.join(dir, '.grom'), { recursive: true }); fs.writeFileSync(path.join(dir, '.grom/ship.md'), '  leave reviewer comments to the author\n');
+    const conv = readRepoConventions(dir); assert.equal(conv, 'leave reviewer comments to the author');
+    const p = { pr: '1', repoFullName: 'o/r', baseRef: 'main', headRef: 'feat', resolvedBugId: 'bug_x', worktreePath: '/tmp/wt', filesList: 'lib/a.mjs', hunkSection: '', proseOnly: false, conventions: conv };
+    assert.match(buildConflictPrompt(p), /leave reviewer comments to the author/); assert.match(buildChecksPrompt({ ...p, fails: [] }), /leave reviewer comments to the author/); assert.match(buildStaleBasePrompt({ ...p, files: ['a.php'], detail: [] }), /leave reviewer comments to the author/);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 });
