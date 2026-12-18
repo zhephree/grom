@@ -31,6 +31,7 @@
     "autofixTimeout": "15m",
     "merge": {"blockOnChangesRequested": false, "autoMergeRisk": "off"},
     "autonomy": "assist",
+    "chaperone": {"enabled": false, "maxRounds": 3},
     "includeScmIssues": false,
     "includeGromIssues": true,
     "environments": null,
@@ -40,6 +41,7 @@
   "_comment_includeScmIssues": "defaults.includeScmIssues (default false) also pulls orphan SCM-host issues (github/gitlab/forgejo) when bugs != scm — e.g. bugs=detail + scm=github surfaces user-filed GitHub issues; mirrors already linked from detail are suppressed",
   "_comment_merge": "defaults.merge.blockOnChangesRequested (default false) optionally blocks merges on CHANGES_REQUESTED reviews; force/--force still overrides. defaults.merge.autoMergeRisk (default off) auto-merges scan PRs at/below threshold (low = low only, medium = low+medium, high = all; pending queues until green, bitbucket unsupported). repos[].merge accepts a strategy string (squash|merge|rebase) or {strategy, blockOnChangesRequested, autoMergeRisk}",
   "_comment_autonomy": "defaults.autonomy (default assist) is the chain ceiling: observe = never auto-merge (explicit hold), assist = merge + close + clean, autopilot = also batch-deploys when the repo is quiet. per-issue override lives on the autofix job. deploy targets opt into batch deploys with \"auto\": true (deploy.auto or deployByEnv[env].auto)",
+  "_comment_chaperone": "defaults.chaperone / repos[repo].chaperone = {enabled (default false), maxRounds (1-10, default 3)} — opt-in PR chaperone loop: watches open PRs, fixes conflicts/checks/review feedback up to maxRounds, then stops with needs-human",
   "repos": {
     "myco/forgejo-app": {
       "path": "~/code/forgejo-app",

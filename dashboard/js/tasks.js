@@ -39,6 +39,7 @@ export function taskTypeLabel(t) {
 		autofix: 'Autofix',
 		'batch-autofix': 'Batch autofix',
 		watch: 'Watch',
+		chaperone: 'Chaperone',
 	};
 	return m[t.type] || t.type || 'Task';
 }
@@ -48,6 +49,23 @@ export function isTaskActive(t) {
 		t.status === 'queued' ||
 		t.status === 'starting'
 	);
+}
+// Chaperone runs come as a pair per PR (the chaperone loop + the autofix job it
+// drives). Keep both out of the floating task bar so that pair can't pop it
+// open on its own; they stay in Config → Tasks, the rail count and toasts.
+export function isChaperoneQuietTask(t, allTasks = []) {
+	if (!t) return false;
+	if (t.type === 'chaperone') return true;
+	if (t.type === 'autofix' && t.repo && t.pr != null) {
+		return allTasks.some(
+			(s) =>
+				s &&
+				s.type === 'chaperone' &&
+				s.repo === t.repo &&
+				String(s.pr) === String(t.pr),
+		);
+	}
+	return false;
 }
 export function taskProgress(t) {
 	const p = t.progress || {};
@@ -80,6 +98,7 @@ export function taskProgressText(t) {
 	if (p.total > 1)
 		return `${p.done}/${p.total}${p.failed ? ` · ${p.failed} failed` : ''}${now ? ` · now: ${now}` : ''}`;
 	if (t.status === 'queued') return 'queued';
+	if (t.status === 'needs-human') return 'needs human';
 	if (isTaskActive(t)) return now ? `now: ${now}` : 'running…';
 	if (t.status === 'failed' && p.failed)
 		return `failed${p.total > 1 ? ` ${p.failed}/${p.total}` : ''}`;
@@ -200,7 +219,8 @@ export async function refreshTasks() {
 				prev !== t.status &&
 				(t.status === 'done' ||
 					t.status === 'failed' ||
-					t.status === 'cancelled')
+					t.status === 'cancelled' ||
+					t.status === 'needs-human')
 			) {
 				const p = taskProgress(t);
 				const frac = p.total > 1 ? ` (${p.succeeded}/${p.total})` : '';
@@ -211,18 +231,25 @@ export async function refreshTasks() {
 					t.status === 'done' &&
 					isAutofixFailureOutcome(t);
 				showToast(
-					autofixNoPr
-						? `${taskTypeLabel(t)} failed — no PR was opened${frac}`
-						: `${taskTypeLabel(t)} ${t.status}${frac}`,
+					t.status === 'needs-human'
+						? `${taskTypeLabel(t)} needs human — ${t.reason || 'check the task log'}`
+						: autofixNoPr
+							? `${taskTypeLabel(t)} failed — no PR was opened${frac}`
+							: `${taskTypeLabel(t)} ${t.status}${frac}`,
 				);
 				try {
-					if (t.status === 'failed' || autofixNoPr)
+					if (
+						t.status === 'failed' ||
+						t.status === 'needs-human' ||
+						autofixNoPr
+					)
 						dispatchSound('error', t.repo);
 					else if (
 						t.status === 'done' &&
 						(t.type === 'scan' ||
 							t.type === 'autofix' ||
-							t.type === 'watch')
+							t.type === 'watch' ||
+							t.type === 'chaperone')
 					)
 						dispatchSound('task', t.repo);
 				} catch {}
@@ -341,7 +368,8 @@ export async function refreshTasks() {
 				t.status === 'done' ||
 				t.status === 'failed' ||
 				t.status === 'cancelled' ||
-				t.status === 'dead'
+				t.status === 'dead' ||
+				t.status === 'needs-human'
 			) {
 				// Only surface recently-settled tasks in the floating bar.
 				// Ancient terminal tasks (first seen long after endedAt) must
@@ -417,7 +445,7 @@ export function taskRowHtml(t) {
 	const active = isTaskActive(t);
 	const pct = taskProgressBucket(t);
 	const dot =
-		t.status === 'failed'
+		t.status === 'failed' || t.status === 'needs-human'
 			? 'dot dot--fail'
 			: active
 				? 'dot dot--live'
@@ -429,9 +457,17 @@ export function taskRowHtml(t) {
 	const killLabel = t.type === 'autofix' ? 'Stop' : 'Kill';
 	const p = taskProgress(t);
 	const rowState =
-		t.status === 'failed' ? 'is-failed' : active ? 'is-running' : 'is-done';
+		t.status === 'failed' || t.status === 'needs-human'
+			? 'is-failed'
+			: active
+				? 'is-running'
+				: 'is-done';
 	const fillClass =
-		t.status === 'failed' ? 'is-failed' : active ? 'is-running' : 'is-done';
+		t.status === 'failed' || t.status === 'needs-human'
+			? 'is-failed'
+			: active
+				? 'is-running'
+				: 'is-done';
 	let h = `<div class="task-bar__row ${rowState}" data-task-row="${esc(t.id)}">`;
 	h += `<div class="task-bar__row-top"><span class="${dot}"></span><span class="task-bar__type">${esc(taskTypeLabel(t))}</span><span class="task-bar__subject" title="${esc(taskSubject(t))}">${esc(taskSubject(t))}</span><span class="task-bar__prog">${esc(taskProgressText(t))}</span></div>`;
 	h += `<div class="task-bar__track"><div class="task-bar__fill ${fillClass}" style="width:${pct}%"></div></div>`;
@@ -504,18 +540,25 @@ export function renderTaskBar() {
 	for (const [id, ts] of [...S._taskSettledAt.entries()]) {
 		if (now - ts > TASK_BAR_RECENT_MS) S._taskSettledAt.delete(id);
 	}
-	const active = S.tasksCache.filter(
-		(t) => isTaskActive(t) && !isTaskDismissed(t.id),
+	const allTasks = S.tasksCache || [];
+	const active = allTasks.filter(
+		(t) =>
+			isTaskActive(t) &&
+			!isTaskDismissed(t.id) &&
+			!isChaperoneQuietTask(t, allTasks),
 	);
-	const recent = S.tasksCache.filter(
+	const recent = allTasks.filter(
 		(t) =>
 			!isTaskActive(t) &&
 			!isTaskDismissed(t.id) &&
-			S._taskSettledAt.has(t.id),
+			S._taskSettledAt.has(t.id) &&
+			!isChaperoneQuietTask(t, allTasks),
 	);
 	const visible = [...active, ...recent];
 	const pending = Array.isArray(S.deployPending) ? S.deployPending : [];
-	const hasFailure = visible.some((t) => t.status === 'failed');
+	const hasFailure = visible.some(
+		(t) => t.status === 'failed' || t.status === 'needs-human',
+	);
 	if (!visible.length && !pending.length) {
 		if (_taskBarSettleTimer) {
 			clearTimeout(_taskBarSettleTimer);
@@ -607,7 +650,9 @@ let _tasksCfgFetch = null;
 function visibleTasks() {
 	const active = S.tasksCache.filter(isTaskActive);
 	const done = S.tasksCache.filter((t) => !isTaskActive(t));
-	const failed = S.tasksCache.filter((t) => t.status === 'failed').length;
+	const failed = S.tasksCache.filter(
+		(t) => t.status === 'failed' || t.status === 'needs-human',
+	).length;
 	const f = S.tasksFilter || { q: '', status: 'all', type: 'all' };
 	const q = (f.q || '').toLowerCase();
 	const filtered = [...active, ...done].filter((t) => {
@@ -618,7 +663,12 @@ function visibleTasks() {
 		}
 		if (f.status !== 'all') {
 			if (f.status === 'running' && !isTaskActive(t)) return false;
-			if (f.status === 'failed' && t.status !== 'failed') return false;
+			if (
+				f.status === 'failed' &&
+				t.status !== 'failed' &&
+				t.status !== 'needs-human'
+			)
+				return false;
 			if (f.status === 'done' && t.status !== 'done') return false;
 		}
 		if (f.type !== 'all' && t.type !== f.type) return false;

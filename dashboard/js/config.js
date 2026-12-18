@@ -703,6 +703,13 @@ function fillDiscoveryForm(frag) {
 	q('#cfg-defaults-autoMergeRisk').value =
 		normalizeMergeConfigClient(d.merge).autoMergeRisk || 'off';
 	q('#cfg-defaults-autonomy').value = d.autonomy || 'assist';
+	const dChaperone = d.chaperone || {};
+	q('#cfg-defaults-chaperoneEnabled').checked = dChaperone.enabled === true;
+	q('#cfg-defaults-chaperoneMaxRounds').value = Number.isInteger(
+		dChaperone.maxRounds,
+	)
+		? String(dChaperone.maxRounds)
+		: '3';
 	q('#cfg-defaults-includeScmIssues').checked = d.includeScmIssues === true;
 	q('#cfg-defaults-includeGromIssues').checked =
 		d.includeGromIssues !== false;
@@ -1330,6 +1337,19 @@ function fillRepoDetailForm(frag, repo) {
 		v.autonomy || '',
 		`inherit (${dflts.autonomy || 'assist'})`,
 	);
+	const stewV =
+		v.chaperone && typeof v.chaperone === 'object' ? v.chaperone : {};
+	const dChaperone =
+		dflts.chaperone && typeof dflts.chaperone === 'object'
+			? dflts.chaperone
+			: {};
+	setSelectText(
+		q('[data-f="chaperoneEnabled"]'),
+		stewV.enabled == null ? '' : String(stewV.enabled),
+		`inherit (${dChaperone.enabled ? 'on' : 'off'})`,
+	);
+	q('[data-f="chaperoneMaxRounds"]').value =
+		stewV.maxRounds != null ? String(stewV.maxRounds) : '';
 	const dBugs = dflts.bugs || 'github';
 	const dScm = dflts.scm || 'github';
 	const bugsVal = v.bugs || '';
@@ -3917,6 +3937,20 @@ export async function saveConfigGlobal(opts = {}) {
 		}
 		const dAutonomyEl = document.getElementById('cfg-defaults-autonomy');
 		if (dAutonomyEl) defaults.autonomy = dAutonomyEl.value || 'assist';
+		const dChaperoneEl = document.getElementById(
+			'cfg-defaults-chaperoneEnabled',
+		);
+		if (dChaperoneEl) {
+			const mr = parseInt(
+				document.getElementById('cfg-defaults-chaperoneMaxRounds')
+					?.value,
+				10,
+			);
+			const st = { enabled: !!dChaperoneEl.checked };
+			if (Number.isInteger(mr) && mr >= 1)
+				st.maxRounds = Math.min(10, mr);
+			defaults.chaperone = st;
+		}
 		const dIncludeEl = document.getElementById(
 			'cfg-defaults-includeScmIssues',
 		);
@@ -4029,6 +4063,21 @@ export async function saveConfigGlobal(opts = {}) {
 				.querySelector('[data-f="autonomy"]')
 				?.value.trim();
 			if (autonomyVal) e.autonomy = autonomyVal;
+			const stewEnabled = card
+				.querySelector('[data-f="chaperoneEnabled"]')
+				?.value.trim();
+			const stewMax = card
+				.querySelector('[data-f="chaperoneMaxRounds"]')
+				?.value.trim();
+			if (stewEnabled === 'true' || stewEnabled === 'false' || stewMax) {
+				const st = {};
+				if (stewEnabled === 'true') st.enabled = true;
+				else if (stewEnabled === 'false') st.enabled = false;
+				const n = parseInt(stewMax, 10);
+				if (Number.isInteger(n) && n >= 1)
+					st.maxRounds = Math.min(10, n);
+				if (Object.keys(st).length) e.chaperone = st;
+			}
 			if (bugs) e.bugs = bugs;
 			if (scm) e.scm = scm;
 			const scmIssues = card.querySelector(
