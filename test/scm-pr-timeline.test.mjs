@@ -1,18 +1,22 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { getScmProvider } from '../lib/scm/base.mjs';
-import { normalizeGhComments } from '../lib/scm/github.mjs';
-import { normalizeGlabNotes } from '../lib/scm/gitlab.mjs';
-import { normalizeBktComments } from '../lib/scm/bitbucket.mjs';
-import { normalizeForgejoComments } from '../lib/scm/forgejo.mjs';
+import { normalizeGhComments, normalizeGhReviews, normalizeGhFiles } from '../lib/scm/github.mjs';
+import { normalizeGlabNotes, normalizeGlabApprovals, normalizeGlabChanges } from '../lib/scm/gitlab.mjs';
+import { normalizeBktComments, normalizeBktReviews, normalizeBktFiles } from '../lib/scm/bitbucket.mjs';
+import { normalizeForgejoComments, normalizeForgejoReviews, normalizeForgejoFiles } from '../lib/scm/forgejo.mjs';
 
 // Timeline is read-only: listComments returns normalized comment[],
 // the server caps at 100 and degrades to [] + note. Providers stay
 // dry-runnable (no exec/fetch) so this suite needs no CLIs or network.
 describe('timeline provider contract', () => {
-  it('all providers expose listComments with per-forge dry-run shapes', async () => {
+  it('all providers expose comments/reviews/files with per-forge dry-run shapes', async () => {
     for (const name of ['github', 'gitlab', 'bitbucket', 'forgejo']) {
-      assert.equal(typeof getScmProvider(name).listComments, 'function', `${name}.listComments must be a function`);
+      const p = getScmProvider(name);
+      for (const fn of ['listComments', 'listReviews', 'listChangedFiles']) {
+        assert.equal(typeof p[fn], 'function', `${name}.${fn} must be a function`);
+        assert.ok((await p[fn]('o/r', 5, { dryRun: true })).cmd, `${name}.${fn} dry-run should print a command`);
+      }
     }
     const gh = await getScmProvider('github').listComments('o/r', 5, { dryRun: true });
     assert.ok(gh.cmd.includes('--json') && gh.cmd.includes('comments'), gh.cmd);
@@ -37,9 +41,18 @@ describe('timeline normalization (fixtures)', () => {
     assert.equal(bb[0].body, 'hi');
     const fj = normalizeForgejoComments([{ id: 4, user: { login: 'dan' }, body: 'ok', created_at: '2026-04-04T00:00:00Z' }], 'https://codeberg.org', 'o/r', 5);
     assert.ok(fj[0].url.includes('/o/r/pulls/5'), fj[0].url);
-    assert.deepEqual(normalizeGhComments(null), []);
-    assert.deepEqual(normalizeGlabNotes(null), []);
-    assert.deepEqual(normalizeBktComments(null), []);
-    assert.deepEqual(normalizeForgejoComments(null, 'https://codeberg.org', 'o/r', 5), []);
+    assert.deepEqual([normalizeGhComments(null), normalizeGlabNotes(null), normalizeBktComments(null), normalizeForgejoComments(null, 'https://codeberg.org', 'o/r', 5)], [[], [], [], []]);
+  });
+
+  it('normalizes reviews and changed files per forge', () => {
+    const rv = (x) => x[0];
+    const ghR = rv(normalizeGhReviews([{ author: { login: 'amy' }, state: 'approved' }])); assert.deepEqual([ghR.author, ghR.state], ['amy', 'APPROVED']);
+    const ghF = rv(normalizeGhFiles([{ filename: 'a.js', additions: 2 }])); assert.deepEqual([ghF.path, ghF.additions], ['a.js', 2]);
+    assert.equal(rv(normalizeGlabApprovals({ approved_by: [{ user: { username: 'bob' } }] })).author, 'bob');
+    const gl = rv(normalizeGlabChanges({ changes: [{ new_path: 'b.js', diff: '@@\n+x\n-y' }] })); assert.deepEqual([gl.path, gl.additions, gl.deletions], ['b.js', 1, 1]);
+    const br = rv(normalizeBktReviews({ values: [{ user: { display_name: 'cara' } }] })); assert.deepEqual([br.author, br.state], ['cara', 'APPROVED']);
+    assert.equal(rv(normalizeBktFiles({ values: [{ new: { path: 'c.js' }, lines_added: 3 }] })).path, 'c.js');
+    const fj = rv(normalizeForgejoReviews([{ user: { login: 'dan' }, state: 'REQUEST_CHANGES' }])); assert.deepEqual([fj.author, fj.state], ['dan', 'CHANGES_REQUESTED']);
+    assert.equal(rv(normalizeForgejoFiles([{ filename: 'd.js' }])).path, 'd.js');
   });
 });

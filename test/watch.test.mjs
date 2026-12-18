@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkTransitions, parseTimeout, getWatchDir, getWatchJobPath } from '../lib/watch.mjs';
+import { checkTransitions, parseTimeout, getWatchDir, getWatchJobPath, pollOnce } from '../lib/watch.mjs';
 import { deriveCi } from '../lib/github.mjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -67,5 +67,13 @@ describe('watch exit paths notify', () => {
     assert.ok(ghIdx !== -1);
     const ghSlice = src.slice(ghIdx, ghIdx + 500);
     assert.ok(ghSlice.includes('await notifySync'), 'gh-failures path must await notifySync');
+  });
+});
+
+describe('pollOnce provider seam', () => {
+  it('reads state/ci from the provider view, not gh directly', async () => {
+    const p = { getPR: async () => ({ state: 'opened', statusCheckRollup: [{ conclusion: 'SUCCESS' }] }), deriveCi: () => 'pass' };
+    const r = await pollOnce('o/r', 5, { provider: p });
+    assert.deepEqual([r.state, r.ci], ['OPEN', 'pass']);
   });
 });

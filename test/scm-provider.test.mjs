@@ -9,7 +9,7 @@ import { GitlabScm } from '../lib/scm/gitlab.mjs';
 import { BitbucketScm } from '../lib/scm/bitbucket.mjs';
 import { ForgejoScm } from '../lib/scm/forgejo.mjs';
 
-const CONTRACT = ['listPRs', 'getPR', 'mergePR', 'closePR', 'reopenPR', 'reviewPR', 'listComments', 'deleteBranch', 'createPR', 'listBranches', 'getDefaultBranch'];
+const CONTRACT = ['listPRs', 'getPR', 'mergePR', 'closePR', 'reopenPR', 'reviewPR', 'listComments', 'listReviews', 'listChangedFiles', 'deleteBranch', 'createPR', 'listBranches', 'getDefaultBranch'];
 
 describe('scm plugin architecture', () => {
 	it('lists four providers implementing the full contract with matching names', () => {
