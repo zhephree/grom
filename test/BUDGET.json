@@ -44,8 +44,13 @@
          "date": "2026-12-16",
          "limit": 15860,
          "why": "persistent action-required notifications: classifier + store lifecycle + API + dead-autofix integration + dashboard XSS/boot contract + auth guard, 169-line suite with real webhook/autofix fixtures; needs reviewer sign-off"
+      },
+      {
+         "date": "2026-12-17",
+         "limit": 15885,
+         "why": "worktree branch-collision repair (504comedy #661): one real-git test in worktree.test.mjs covering both resume-at-existing-worktree and checkout-existing-free-branch, 25 lines; no suite exercised createWorktree with a pre-existing fix/<id> branch. needs reviewer sign-off"
       }
    ],
-   "limit": 15860,
-   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
+   "limit": 15885,
+   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }

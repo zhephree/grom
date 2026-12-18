@@ -154,3 +154,28 @@ describe('createWorktree names the real cause when ref is missing', () => {
     }
   });
 });
+
+describe('createWorktree reuses an existing fix branch', () => {
+  it('resumes its worktree, then checks out the free branch', async () => {
+    const { tmp, local } = await makeInitFetchLocal('main');
+    const prevCache = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CACHE_HOME = tmp;
+    const other = path.join(tmp, 'other-wt');
+    try {
+      await git(local, 'branch', 'fix/collide', 'origin/main');
+      await git(local, 'worktree', 'add', other, 'fix/collide');
+      const opts = { branch: 'fix/collide', startPoint: 'fix/collide', skipFetch: true };
+      const hit = await createWorktree(local, 'o/r', 'collide', opts);
+      assert.equal(fs.realpathSync(hit.path), fs.realpathSync(other));
+      assert.equal(hit.resumed, true);
+      assert.equal(hit.branch, 'fix/collide');
+      await git(local, 'worktree', 'remove', other);
+      const free = await createWorktree(local, 'o/r', 'collide', opts);
+      assert.equal(free.reusedBranch, 'fix/collide');
+      assert.equal((await execFileAsync('git', ['-C', free.path, 'rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim(), 'fix/collide');
+    } finally {
+      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prevCache;
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
