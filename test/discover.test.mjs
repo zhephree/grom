@@ -41,18 +41,20 @@ describe('matchRepos', () => {
     assert.equal(matchRepos(detailRepos, withExtra, {}).ignored.length, 1);
   });
   it('detail mode keeps explicit non-detail config repos in scope', () => {
-    const config = {
-      defaults: { bugs: 'detail', scm: 'github' },
-      repos: { 'zhephree/extra-bug': { path: '/x/extra', bugs: 'github', scm: 'github' }, 'zhephree/no-checkout': { bugs: 'grom' }, 'zhephree/wait-what': { path: '/custom/wait_what' } },
-    };
-    const locals = [...localFindings, { path: '/x/extra', fullName: 'zhephree/extra-bug' }, { path: '/x/stray', fullName: 'zhephree/stray' }];
+    const config = { defaults: { bugs: 'detail', scm: 'github' }, repos: {
+      'zhephree/extra-bug': { path: '/x/extra', bugs: 'github', scm: 'github' },
+      'zhephree/no-checkout': { bugs: 'grom' },
+      'zhephree/wait-what': { path: '/custom/wait_what' },
+      'ARMmbed/mbedtls': { bugs: 'detail', scm: 'github' },
+    } };
+    const locals = [...localFindings, { path: '/x/extra', fullName: 'zhephree/extra-bug' }, { path: '/x/stray', fullName: 'zhephree/stray' }, { path: '/a/mbedtls', fullName: 'ARMmbed/mbedtls' }];
     const { matched, gaps, ignored } = matchRepos(detailRepos, locals, config);
     assert.deepEqual(matched.map(m => m.fullName).sort(), ['zhephree/extra-bug', 'zhephree/no-checkout', 'zhephree/sideboard', 'zhephree/splash', 'zhephree/wait-what']);
     const extra = matched.find(m => m.fullName === 'zhephree/extra-bug');
     assert.deepEqual([extra.source, extra.path, extra.bugs, extra.scm], ['config', '/x/extra', 'github', 'github']);
     assert.equal(matched.find(m => m.fullName === 'zhephree/no-checkout').bugs, 'grom');
     assert.deepEqual(gaps.map(g => g.fullName), ['zhephree/no-checkout']);
-    assert.deepEqual(ignored.map(f => f.fullName), ['zhephree/stray']);
+    assert.deepEqual(ignored.map(f => f.fullName), ['zhephree/stray', 'ARMmbed/mbedtls']);
     assert.deepEqual(detailScopeRepos(detailRepos, config).sort(), ['zhephree/extra-bug', 'zhephree/no-checkout', 'zhephree/sideboard', 'zhephree/splash', 'zhephree/wait-what']);
   });
 });
