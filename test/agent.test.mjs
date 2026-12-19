@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { AGENT_PRESETS, getAgentConfig, buildAgentInvocation, getDefaultAgentArgs } from '../lib/agent/index.mjs';
 import { validateConfig } from '../lib/config.mjs';
+import { isAppleFmModel, configUsesAppleFm } from '../lib/apple-fm/index.mjs';
 
 describe('agent presets', () => {
   it('every preset has command/args and opencode reproduces legacy invocation', () => {
@@ -82,5 +83,15 @@ describe('config validation for repo reference keys (grom-54)', () => {
     const errs = validateConfig({ scanRoots: [], repos: { 'o/one': { key: 'DUP' }, 'o/two': { key: 'DUP' } } });
     assert.ok(errs.length > 0);
     assert.match(errs[0], /already used by o\/one/);
+  });
+});
+
+describe('apple-fm model alias', () => {
+  it('recognizes aliases and detects configured usage', () => {
+    for (const v of ['apple-fm', ' Apple-FM ', 'apple', 'apple-local']) assert.equal(isAppleFmModel(v), true);
+    for (const v of [null, '', 'claude', 'apple/other', 'opencode/apple']) assert.equal(isAppleFmModel(v), false);
+    assert.equal(configUsesAppleFm({ defaults: { prGenerateModel: 'apple-fm' } }), true);
+    assert.equal(configUsesAppleFm({ repos: { 'o/r': { scan: { verifierModel: 'apple-fm' } } } }), true);
+    assert.equal(configUsesAppleFm({ defaults: { prGenerateModel: 'claude' }, scan: { model: null } }), false);
   });
 });

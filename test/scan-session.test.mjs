@@ -107,6 +107,23 @@ describe('runScan session cleanup', () => {
     assert.ok(!res.sessionId); assert.equal(deleteCalled, false);
   });
 
+  it('apple-fm inlines file contents with no agent session', async () => {
+    const { runScan, buildAppleScanPrompt } = await import('../lib/scan/runner.mjs');
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-apple-scan-'));
+    fs.writeFileSync(path.join(tmp, 'a.js'), 'export const unused = 1;\n');
+    let seen = '';
+    const res = await runScan(scanOpts('opencode', {
+      repoPath: tmp, files: ['a.js'],
+      config: { defaults: { agent: 'opencode' }, repos: { 'o/r': { path: tmp } }, scan: { agent: 'opencode', model: 'apple-fm', categories: {} } },
+      probeAppleFm: async () => ({ available: true, contextSize: 4096 }),
+      runAppleFm: async (p) => { seen = p; return JSON.stringify({ findings: [] }); },
+    }));
+    assert.equal(res.sessionId, null); assert.match(seen, /export const unused = 1/); assert.equal(res.invocation.command, 'apple-fm');
+    assert.match(buildAppleScanPrompt({ prompt: 'P', files: ['../escape.js'], repoPath: tmp }), /no file contents could be read/);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
   it('claude runs get a session id and cleanup', async () => {
     const { runScan } = await import('../lib/scan/runner.mjs');
     let deleted = null;

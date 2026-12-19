@@ -26,6 +26,9 @@ describe('approver agent', () => {
       writePolicy('enforce');
       const enforced = await runApprover(baseOpts);
       assert.equal(enforced.approved, true); assert.equal(writes, 1); assert.equal(seenReview.env.GH_TOKEN, 'tok'); assert.ok(seenSessionArgs?.args?.some((a) => String(a).includes('--title')));
+      const applePrompts = [];
+      const apple = await runApprover({ ...baseOpts, config: { repos: {}, defaults: { approverModel: 'apple-fm' } }, deps: { ...deps, runAppleFm: async (p) => { applePrompts.push(p); return '{"verdict":"comment","summary":"ok","findings":[]}'; } } });
+      assert.equal(apple.verdict.verdict, 'comment'); assert.equal(applePrompts.length, 1); assert.equal(spawned, 2); assert.match(applePrompts[0], /independent code reviewer/);
     } finally {
       if (prevCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prevCache;
       if (prevTok === undefined) delete process.env.GROM_APPROVER_TOKEN; else process.env.GROM_APPROVER_TOKEN = prevTok;

@@ -58,6 +58,7 @@ describe('server templates', () => {
 		const pr = await req('GET', '/api/templates/pr');
 		assert.equal(pr.status, 200);
 		assert.equal(pr.json.content, null);
+		assert.equal(pr.json.instructions, null);
 		assert.match(pr.json.defaultContent, /## Summary/);
 		const is = await req('GET', '/api/templates/issues');
 		assert.equal(is.json.content, null);
@@ -74,6 +75,11 @@ describe('server templates', () => {
 		assert.equal(del.status, 200);
 		const get2 = await req('GET', '/api/templates/pr');
 		assert.equal(get2.json.content, null);
+		const putI = await req('PUT', '/api/templates/pr', { instructions: 'Use sentence case' });
+		assert.equal(putI.status, 200);
+		assert.equal((await req('GET', '/api/templates/pr')).json.instructions, 'Use sentence case');
+		await req('PUT', '/api/templates/pr', { instructions: '   ' });
+		assert.equal((await req('GET', '/api/templates/pr')).json.instructions, null);
 	});
 
 	it('PUT rejects non-string and oversized', async () => {
@@ -82,5 +88,23 @@ describe('server templates', () => {
 		const big = await req('PUT', '/api/templates/issues', { content: 'x'.repeat(50001) });
 		assert.equal(big.status, 400);
 		assert.equal(big.json.code, 'CONTENT_TOO_LARGE');
+		const badI = await req('PUT', '/api/templates/issues', { instructions: 42 });
+		assert.equal(badI.status, 400);
+		const bigI = await req('PUT', '/api/templates/issues', { instructions: 'x'.repeat(4001) });
+		assert.equal(bigI.status, 400);
+		assert.equal(bigI.json.code, 'CONTENT_TOO_LARGE');
+	});
+
+	it('repo instructions layer reads .grom/instructions and injects override rules', async () => {
+		const { getRepoInstructions, getPromptInstructions, instructionsBlock } = await import('../lib/instructions.mjs');
+		const repo = path.join(tmpDir, 'repo');
+		fs.mkdirSync(path.join(repo, '.grom/instructions'), { recursive: true });
+		fs.writeFileSync(path.join(repo, '.grom/instructions/pr.md'), 'REPO RULE');
+		assert.equal(getRepoInstructions(repo, 'pr'), 'REPO RULE');
+		assert.match(getPromptInstructions(repo, 'pr'), /REPO RULE/);
+		assert.equal(getRepoInstructions(path.join(tmpDir, 'missing'), 'pr'), '');
+		const block = instructionsBlock('Use tables');
+		assert.match(block, /never override: output only the JSON object/);
+		assert.match(block, /<instructions>\nUse tables\n<\/instructions>/);
 	});
 });

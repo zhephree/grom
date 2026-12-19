@@ -22,6 +22,7 @@ describe('dashboard config field keys (grom-63)', () => {
 	it('template editors map to their files', () => {
 		assert.ok(JS.includes("'cfg-tpl-pr': 'templates/pr.md'"));
 		assert.ok(JS.includes("'cfg-tpl-issues': 'templates/issues.md'"));
+		assert.ok(JS.includes("'cfg-inst-pr': 'instructions/pr.md'"));
 	});
 
 	it('sounds hub fields map to ui.sounds.*', () => {
