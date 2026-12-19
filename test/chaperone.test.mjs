@@ -40,13 +40,9 @@ describe('chaperone', () => {
     });
   });
   it('reruns matched flaky checks once before spawning checks autofix', async () => {
-    await withCache('grom-chaperone-flaky-', async () => {
-      const { createTask } = await import('../lib/tasks/store.mjs'); const { runChaperoneTask } = await import('../lib/chaperone.mjs');
-      const { id, job } = createTask('chaperone', { repo: 'o/r', pr: '5', maxRounds: 1, intervalMs: 1 });
-      const checkView = { state: 'OPEN', ci: 'fail', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [{ name: 'ci / flaky tests', conclusion: 'FAILURE' }] };
-      let reruns = 0; let starts = 0; let polls = 0;
-      const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => { polls++; const pass = polls > 1; return { state: 'OPEN', ci: pass ? 'pass' : 'fail', raw: { ...checkView, ci: pass ? 'pass' : 'fail', statusCheckRollup: pass ? [] : checkView.statusCheckRollup } }; }, notify: async () => {}, config: { repos: { 'o/r': { chaperone: { flakyChecks: ['*flaky*'] } } } }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, recheck: async () => { reruns++; return { ok: true }; }, startChecks: async () => { starts++; return { ok: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) });
-      assert.equal(reruns, 1); assert.equal(starts, 0); assert.equal(res.status, 'done'); assert.equal(res.reason, 'ready');
+    await withCache('grom-chaperone-flaky-', async () => { const { createTask } = await import('../lib/tasks/store.mjs'); const { runChaperoneTask } = await import('../lib/chaperone.mjs'); const { id, job } = createTask('chaperone', { repo: 'o/r', pr: '5', maxRounds: 1, intervalMs: 1 });
+      const checkView = { state: 'OPEN', ci: 'fail', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [{ name: 'ci / flaky tests', conclusion: 'FAILURE' }] }; let reruns = 0; let starts = 0; let polls = 0;
+      const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => { polls++; const pass = polls > 1; return { state: 'OPEN', ci: pass ? 'pass' : 'fail', raw: { ...checkView, ci: pass ? 'pass' : 'fail', statusCheckRollup: pass ? [] : checkView.statusCheckRollup } }; }, notify: async () => {}, config: { repos: { 'o/r': { chaperone: { flakyChecks: ['*flaky*'] } } } }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, recheck: async () => { reruns++; return { ok: true }; }, startChecks: async () => { starts++; return { ok: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) }); assert.equal(reruns, 1); assert.equal(starts, 0); assert.equal(res.status, 'done'); assert.equal(res.reason, 'ready');
     });
   });
   it('sweepChaperones starts only enabled repos with blockers and dedupes by PR signature', async () => {
