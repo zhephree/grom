@@ -1338,6 +1338,8 @@ function fillRepoDetailForm(frag, repo) {
 	frag.querySelectorAll('[data-config-tabpane]').forEach((el) => {
 		el.classList.toggle('is-hidden', el.dataset.configTabpane !== t);
 	});
+	const openRepoBtn = q('[data-bind="openRepoBtn"]');
+	if (openRepoBtn) openRepoBtn.dataset.repo = repo;
 	q('[data-f="path"]').value = v.path || '';
 	q('[data-f="key"]').value = v.key || '';
 	const _mCfg = normalizeMergeConfigClient(v.merge);
@@ -2388,6 +2390,24 @@ export function wireConfigSection() {
 	);
 	document.getElementById('cfg-back-repos')?.addEventListener('click', () => {
 		configNavigate('repos', null);
+	});
+	document.getElementById('cfg-open-repo')?.addEventListener('click', (e) => {
+		const repo = e.currentTarget.dataset.repo || S.configRepo;
+		if (!repo) return;
+		const go = () => {
+			S.selectedRepo = repo;
+			S.view = 'repo';
+			pushUrl();
+			render();
+		};
+		if (S.configDirty) {
+			showDirtyModal(() => {
+				S.configDirty = false;
+				go();
+			});
+			return;
+		}
+		go();
 	});
 	document
 		.getElementById('cfg-apply-all')
