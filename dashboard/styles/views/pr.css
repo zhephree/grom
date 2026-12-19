@@ -1178,6 +1178,14 @@ the white-button hover (light bg, dark text) in both themes. */
 	padding-bottom: var(--bottom-pad, 32px);
 	transition: padding-bottom 180ms ease;
 }
+/* when the split stacks the rail lands below the diff; move it above the
+   diff so merge/deploy/close stay near the top instead of after a long
+   scroll. */
+@media (max-width: 980px) {
+	.split--padded > .right-rail {
+		order: -1;
+	}
+}
 
 .pr-detail-layout {
 	padding-bottom: var(--bottom-pad, 32px);
@@ -1205,6 +1213,7 @@ the white-button hover (light bg, dark text) in both themes. */
 	position: sticky;
 	top: var(--header-height, 0px);
 	z-index: 10;
+	cursor: pointer;
 }
 /* the left action group wraps internally too — without this the counts
    and buttons squeeze the Wrap switch off the card on narrow screens
@@ -1654,6 +1663,50 @@ the white-button hover (light bg, dark text) in both themes. */
 	display: flex;
 	gap: 10px;
 	padding: 10px 14px;
+	cursor: pointer;
+}
+.pr-detail__desc-head .pr-detail__desc-actions,
+.diff-head .diff-wrap-toggle {
+	cursor: default;
+}
+.pr-detail__desc-card.is-collapsed .pr-detail__desc-head,
+.diff-card.is-collapsed .diff-head {
+	border-bottom-color: transparent;
+}
+.pr-detail__card-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 24px;
+	background: none;
+	border: 0;
+	padding: 0;
+	margin: 0;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+	text-align: left;
+}
+.pr-detail__card-toggle:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+	border-radius: var(--radius-small);
+}
+.pr-detail__card-chevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--text-muted);
+	transition: transform 150ms ease;
+}
+.pr-detail__card-toggle[aria-expanded='true'] .pr-detail__card-chevron,
+.pr-timeline[open] .pr-detail__card-chevron {
+	transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+	.pr-detail__card-chevron {
+		transition: none;
+	}
 }
 .pr__muted-text {
 	color: var(--text-muted);
@@ -2176,14 +2229,25 @@ the white-button hover (light bg, dark text) in both themes. */
 	align-items: center;
 	gap: 10px;
 	padding: 10px 14px;
+	background: var(--surface-muted-background);
+	border-bottom: 1px solid transparent;
 	cursor: pointer;
 	list-style: none;
+}
+.pr-timeline-head:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: -2px;
 }
 .pr-timeline-head::-webkit-details-marker {
 	display: none;
 }
-.pr-timeline.is-open .pr-timeline-head {
-	border-bottom: 1px solid var(--border-default);
+.pr-timeline-head__title {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.pr-timeline[open] .pr-timeline-head {
+	border-bottom-color: var(--border-default);
 }
 .risk-card {
 	background: var(--surface-background);
@@ -2289,10 +2353,9 @@ the white-button hover (light bg, dark text) in both themes. */
 	border-color: transparent;
 }
 
-/* secondary labels whisper: Description stays uppercase, rail + timeline drop to sentence case */
+/* secondary labels whisper: rail labels drop to sentence case */
 .risk-card-head .filter-label,
-.mini-card .filter-label,
-.pr-timeline-head .filter-label {
+.mini-card .filter-label {
 	text-transform: none;
 	letter-spacing: 0;
 	font-weight: 500;
