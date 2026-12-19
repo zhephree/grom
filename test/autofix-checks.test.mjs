@@ -72,17 +72,11 @@ describe('checks autofix isolation', () => {
   });
 
   it('creates an isolated worktree, never the main checkout', async () => {
-    const { startChecksAutofix } = await import('../lib/autofix.mjs');
-    const res = await startChecksAutofix(
-      { repo: 'testorg/testrepo', pr: '42', baseRef: 'main', headRef: 'my-feature', failingChecks: [{ name: 'ci / tests', conclusion: 'FAILURE' }] },
-      { dryRun: true },
-    );
-    assert.ok(res.worktreePath);
-    assert.notEqual(path.resolve(res.worktreePath), path.resolve(repoPath));
-    assert.ok(res.worktreePath.includes('pr-42'));
-    assert.ok(fs.existsSync(res.worktreePath));
-    const wtBranch = git(res.worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-    assert.equal(wtBranch, 'my-feature');
-    assert.equal(res.failingChecks.length, 1);
+    const { startChecksAutofix } = await import('../lib/autofix.mjs'); git(repoPath, ['checkout', '-q', 'my-feature']);
+    try {
+      const res = await startChecksAutofix({ repo: 'testorg/testrepo', pr: '42', baseRef: 'main', headRef: 'my-feature', failingChecks: [{ name: 'ci / tests', conclusion: 'FAILURE' }] }, { dryRun: true });
+      assert.ok(res.worktreePath); assert.notEqual(path.resolve(res.worktreePath), path.resolve(repoPath)); assert.ok(res.worktreePath.includes('pr-42')); assert.ok(fs.existsSync(res.worktreePath));
+      assert.equal(git(res.worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'HEAD'); assert.equal(git(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'my-feature'); assert.equal(res.failingChecks.length, 1);
+    } finally { git(repoPath, ['checkout', '-q', 'main']); }
   });
 });
