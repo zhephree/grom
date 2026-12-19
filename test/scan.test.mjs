@@ -7,21 +7,19 @@ import { tick } from '../lib/scan/daemon.mjs';
 import { getScanConfig } from '../lib/config.mjs';
 import { SCAN_CATEGORY_KEYS } from '../dashboard/js/scan-categories.js';
 
+function tempCacheHooks(prefix, onSet) {
+  let savedXdg;
+  let tmpCache;
+  return {
+    before() { savedXdg = process.env.XDG_CACHE_HOME; tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); process.env.XDG_CACHE_HOME = tmpCache; onSet?.(tmpCache); },
+    after() { if (savedXdg === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = savedXdg; try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {} },
+  };
+}
+
 describe('daemon tick advances cursor', () => {
   let tmpCache;
-  let savedXdg;
-
-  before(() => {
-    savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-test-'));
-    process.env.XDG_CACHE_HOME = tmpCache;
-  });
-
-  after(() => {
-    if (savedXdg === undefined) delete process.env.XDG_CACHE_HOME;
-    else process.env.XDG_CACHE_HOME = savedXdg;
-    try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
-  });
+  const hooks = tempCacheHooks('grom-scan-test-', (p) => { tmpCache = p; });
+  before(hooks.before); after(hooks.after);
 
   it('writes advanced cursor to history.json after a full tick', async () => {
     const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-repo-'));
@@ -56,19 +54,8 @@ describe('daemon tick advances cursor', () => {
 
 describe('daemon tick reentrancy guard', () => {
   let tmpCache;
-  let savedXdg;
-
-  before(() => {
-    savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-guard-test-'));
-    process.env.XDG_CACHE_HOME = tmpCache;
-  });
-
-  after(() => {
-    if (savedXdg === undefined) delete process.env.XDG_CACHE_HOME;
-    else process.env.XDG_CACHE_HOME = savedXdg;
-    try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
-  });
+  const hooks = tempCacheHooks('grom-scan-guard-test-', (p) => { tmpCache = p; });
+  before(hooks.before); after(hooks.after);
 
   it('skips an overlapping tick instead of running a duplicate scan', async () => {
     const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-repo-'));
@@ -125,19 +112,8 @@ describe('daemon tick reentrancy guard', () => {
 
 describe('daemon tick empty chunk', () => {
   let tmpCache;
-  let savedXdg;
-
-  before(() => {
-    savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-test-'));
-    process.env.XDG_CACHE_HOME = tmpCache;
-  });
-
-  after(() => {
-    if (savedXdg === undefined) delete process.env.XDG_CACHE_HOME;
-    else process.env.XDG_CACHE_HOME = savedXdg;
-    try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
-  });
+  const hooks = tempCacheHooks('grom-scan-test-', (p) => { tmpCache = p; });
+  before(hooks.before); after(hooks.after);
 
   it('advances cursor on empty file list too', async () => {
     const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-repo-'));
@@ -241,19 +217,8 @@ describe('scan per-repo category overrides', () => {
 
 describe('minSeverity gate', () => {
   let tmpCache;
-  let savedXdg;
-
-  before(() => {
-    savedXdg = process.env.XDG_CACHE_HOME;
-    tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-sevfloor-'));
-    process.env.XDG_CACHE_HOME = tmpCache;
-  });
-
-  after(() => {
-    if (savedXdg === undefined) delete process.env.XDG_CACHE_HOME;
-    else process.env.XDG_CACHE_HOME = savedXdg;
-    try { fs.rmSync(tmpCache, { recursive: true, force: true }); } catch {}
-  });
+  const hooks = tempCacheHooks('grom-scan-sevfloor-', (p) => { tmpCache = p; });
+  before(hooks.before); after(hooks.after);
 
   it('drops sub-floor findings before staging', async () => {
     const repoPath = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-scan-sevrepo-'));

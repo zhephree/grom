@@ -21,30 +21,22 @@ async function initParentRepo(tmp, name) {
   return parent;
 }
 
-describe('classifyWorktree', () => {
-  it('stale dirs and clean merged/closed worktrees → remove', () => {
-    assert.equal(classifyWorktree({ isWorktree: false, dirty: false, prState: null }), 'remove');
-    assert.equal(classifyWorktree({ isWorktree: false, dirty: true, prState: 'OPEN' }), 'remove');
-    assert.equal(classifyWorktree({ isWorktree: true, dirty: false, prState: 'MERGED' }), 'remove');
-    assert.equal(classifyWorktree({ isWorktree: true, dirty: false, prState: 'CLOSED' }), 'remove');
-  });
-  it('dirty/open/unlinked worktrees → keep with reason', () => {
-    assert.equal(classifyWorktree({ isWorktree: true, dirty: true, prState: 'MERGED' }), 'keep:dirty');
-    assert.equal(classifyWorktree({ isWorktree: true, dirty: true, prState: null }), 'keep:dirty');
-    assert.equal(classifyWorktree({ isWorktree: true, dirty: false, prState: 'OPEN' }), 'keep:pr-open');
-    assert.equal(classifyWorktree({ isWorktree: true, dirty: false, prState: null }), 'keep:no-pr');
-  });
-});
-
-describe('classifyJob', () => {
-  it('running/done route on pid liveness', () => {
-    assert.equal(isAlive(process.pid), true);
-    assert.equal(isAlive(999999), false);
+describe('classifyWorktree + classifyJob', () => {
+  it('worktree keep/remove rules and job pid routing', () => {
+    for (const [o, want] of [
+      [{ isWorktree: false, dirty: false, prState: null }, 'remove'],
+      [{ isWorktree: false, dirty: true, prState: 'OPEN' }, 'remove'],
+      [{ isWorktree: true, dirty: false, prState: 'MERGED' }, 'remove'],
+      [{ isWorktree: true, dirty: false, prState: 'CLOSED' }, 'remove'],
+      [{ isWorktree: true, dirty: true, prState: 'MERGED' }, 'keep:dirty'],
+      [{ isWorktree: true, dirty: true, prState: null }, 'keep:dirty'],
+      [{ isWorktree: true, dirty: false, prState: 'OPEN' }, 'keep:pr-open'],
+      [{ isWorktree: true, dirty: false, prState: null }, 'keep:no-pr'],
+    ]) assert.equal(classifyWorktree(o), want);
+    assert.equal(isAlive(process.pid), true); assert.equal(isAlive(999999), false);
     assert.equal(classifyJob({ status: 'running', pid: process.pid }), 'keep:running');
     assert.equal(classifyJob({ status: 'running', pid: 999999 }), 'remove');
     assert.equal(classifyJob({ status: 'done', pid: null }), 'remove');
-  });
-  it('error keeps unless forced', () => {
     assert.equal(classifyJob({ status: 'error', pid: 999999 }), 'keep:error');
     assert.equal(classifyJob({ status: 'error', pid: process.pid }), 'keep:error');
     assert.equal(classifyJob({ status: 'error', pid: 999999 }, { force: true }), 'remove');

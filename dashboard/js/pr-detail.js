@@ -620,12 +620,15 @@ export function patchPrRail(diff) {
 			getMergeCfg(repo).blockOnChangesRequested &&
 			String(pr.reviewDecision || '').toUpperCase() ===
 				'CHANGES_REQUESTED';
+		const approvalBlocked =
+			pr.approvalDecision?.mode === 'enforce' &&
+			pr.approvalDecision?.ok === false;
 		let changed = false;
 		const titleEl = step.querySelector('.rail-step-title');
-		const wantTitle = `${blocked ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}`;
+		const wantTitle = `${blocked ? 'Blocked: changes requested' : approvalBlocked ? `Blocked: approvals — ${pr.approvalDecision.reason || pr.approvalDecision.code || ''}` : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}`;
 		if (titleEl && titleEl.textContent !== wantTitle) {
 			titleEl.textContent = wantTitle;
-			titleEl.classList.toggle('is-muted', blocked);
+			titleEl.classList.toggle('is-muted', blocked || approvalBlocked);
 			changed = true;
 		}
 		const card = $app.querySelector('[data-bind="rail"] .check-card');
@@ -657,6 +660,41 @@ export function patchPrRail(diff) {
 	} catch {
 		return false;
 	}
+}
+
+function approvalsRailHtml(decision) {
+	const d = decision && typeof decision === 'object' ? decision : null;
+	const ap = d?.approver || null;
+	const findings = (ap?.findings || [])
+		.slice(0, 5)
+		.map(
+			(f) =>
+				`<div class="meta">[${esc(f.severity)}] ${esc(f.file)}: ${esc(f.issue)}</div>`,
+		)
+		.join('');
+	const warnings = (d?.warnings || [])
+		.map((w) => `<div class="mergefail-err">${esc(w)}</div>`)
+		.join('');
+	let body = '';
+	if (d) {
+		const code = String(d.code || 'UNKNOWN');
+		const mode = String(d.mode || 'shadow');
+		const label =
+			mode === 'shadow'
+				? `shadow · ${code === 'APPROVED' ? 'would pass' : `would ${code.toLowerCase().replaceAll('_', ' ')}`}`
+				: code;
+		const signers =
+			Array.isArray(d.signers) && d.signers.length
+				? ` · ${esc(d.signers.join(', '))}`
+				: '';
+		const apLine = ap
+			? `<div class="meta">approver: ${esc(ap.verdict)}${ap.summary ? ` — ${esc(String(ap.summary).slice(0, 180))}` : ''}${ap.shadow ? ' (shadow)' : ap.approved ? ' (written)' : ap.writeError ? ' (write failed)' : ''}</div>${ap.writeError ? `<div class="mergefail-err">approval write failed: ${esc(ap.writeError)}</div>` : ''}`
+			: '';
+		body += `<div class="rail-step-ci">${esc(label)}${d.reason ? ` — ${esc(d.reason)}` : ''}</div><div class="mono rail-step-sub">${esc(String(d.seats ?? 0))}/${esc(String(d.requiredSeats ?? 0))} seats${signers}</div>${apLine}${findings}${warnings}`;
+	} else {
+		body += `<div class="meta">No approval check recorded yet.</div>`;
+	}
+	return `<div class="rail-step rail-step--col"><div class="field-grid"><span class="step-num step-num--light step-num--bordered" role="img" aria-label="Approvals">${icon('check')}</span><div class="rail-step-title">Approvals${d ? ` · ${esc(d.mode || 'shadow')}` : ''}</div></div><div class="rail-step-main">${body}<div class="rail-btn-row"><button class="btn btn--tiny" id="runApprovalsBtn" title="Run the separate approver agent for this PR">Run approval check</button></div></div></div>`;
 }
 
 export async function renderPR() {
@@ -825,6 +863,13 @@ export async function renderPR() {
 			_mergeCfg.blockOnChangesRequested &&
 			String(pr.reviewDecision || '').toUpperCase() ===
 				'CHANGES_REQUESTED';
+		const _approvalBlock =
+			pr.approvalDecision?.mode === 'enforce' &&
+			pr.approvalDecision?.ok === false
+				? pr.approvalDecision.reason ||
+					pr.approvalDecision.code ||
+					'blocked'
+				: null;
 		const canMerge =
 			!isMerged &&
 			!isDraft &&
@@ -1213,10 +1258,10 @@ export async function renderPR() {
 						!isDraft &&
 						pr.mergeable !== 'CONFLICTING' &&
 						!_blockedByReview;
-					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${_railAutoScm && !ciOk && _railAutoSlot ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}${!_railAutoScm && _railAutoSlot ? `<div class="meta">Auto-merge isn't supported on ${_scm}.</div>` : ''}</div>`;
+					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : _approvalBlock ? `Blocked: approvals — ${_approvalBlock}` : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${_railAutoScm && !ciOk && _railAutoSlot ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}${!_railAutoScm && _railAutoSlot ? `<div class="meta">Auto-merge isn't supported on ${_scm}.</div>` : ''}</div>`;
 				}
 			} catch {
-				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button></div>`;
+				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : _approvalBlock ? `Blocked: approvals — ${_approvalBlock}` : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button></div>`;
 			}
 		}
 		const deployEnabled = isMerged;
@@ -1343,6 +1388,7 @@ export async function renderPR() {
 				h += `<div class="rail-step${closeEnabled ? '' : ' is-disabled'}"><div class="field-grid"><span class="step-num${closeEnabled ? ' step-num--dark' : ' step-num--off step-num--bordered'}" role="img" aria-label="Step 3 of 3">3</span><div class="rail-step-title${closeEnabled ? '' : ' is-muted'}">Close bug</div></div><div class="rail-step-main"><div class="mono rail-step-sub" title="close ${_linkedBug || ''} --state resolved">${esc(_linkedBug ? _linkedBug : 'Closes ' + _linkedIssues.map((n) => '#' + n).join(' '))}</div><button class="btn merge-btn${closeEnabled ? ' is-ready' : ' is-blocked'}" id="railClose" ${closeEnabled ? '' : 'disabled'}>${closeEnabled ? 'Close now' : 'Close — disabled until deploy'}</button></div></div>`;
 			}
 		}
+		if (!isMerged) h += approvalsRailHtml(pr.approvalDecision);
 		viewFrag
 			.querySelector('[data-bind="rail"]')
 			.replaceChildren(fragFromHtml(h));
@@ -1381,6 +1427,54 @@ export async function renderPR() {
 			await renderPR();
 			updateChrome();
 		};
+		document
+			.getElementById('runApprovalsBtn')
+			?.addEventListener('click', async () => {
+				const btn = document.getElementById('runApprovalsBtn');
+				if (btn) {
+					btn.disabled = true;
+					btn.textContent = 'Checking…';
+				}
+				try {
+					const r = await fetch('/api/approvals/run', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ repo, pr: prNum }),
+					});
+					const j = await r.json();
+					if (!r.ok)
+						throw new Error(j.error || 'approval check failed');
+					if (j.skipped && !j.verdict)
+						showToast(`Approvals skipped — ${j.skipped}`);
+					else if (!j.ok && j.error)
+						showToast(`Approvals failed — ${j.error}`, 5000);
+					else if (j.shadow)
+						showToast(
+							`Approvals shadow — would ${j.verdict?.verdict === 'approve' ? 'approve' : j.verdict?.verdict || 'review'}`,
+						);
+					else if (j.approved) showToast('Approved');
+					else
+						showToast(
+							`Approvals: ${j.verdict?.verdict || 'no write'}`,
+						);
+					if (j.decision) {
+						const rs = S.overview?.repos.find(
+							(r) => r.repo === repo,
+						);
+						const p = rs?.openPRs?.find(
+							(x) => String(x.number) === String(prNum),
+						);
+						if (p) p.approvalDecision = j.decision;
+					}
+					await renderPR();
+				} catch (e) {
+					showToast('Approvals failed: ' + (e.message || e));
+					if (btn) {
+						btn.disabled = false;
+						btn.textContent = 'Run approval check';
+					}
+				}
+			});
 		document.getElementById('backBtn')?.addEventListener('click', () => {
 			S.view = 'prs';
 			pushUrl();
@@ -3308,6 +3402,7 @@ export function openMergeModal(repo, pr, bugId) {
 	const railAuto = document.getElementById('autoMergeRail')?.checked || false;
 	let branchName = '';
 	let _blocked = false;
+	let _approvalReason = '';
 	let _ciPending = false;
 	try {
 		const r = S.overview?.repos.find((x) => x.repo === repo);
@@ -3319,6 +3414,14 @@ export function openMergeModal(repo, pr, bugId) {
 			_mc.blockOnChangesRequested &&
 			String(p?.reviewDecision || '').toUpperCase() ===
 				'CHANGES_REQUESTED';
+		if (
+			p?.approvalDecision?.mode === 'enforce' &&
+			p?.approvalDecision?.ok === false
+		)
+			_approvalReason =
+				p.approvalDecision.reason ||
+				p.approvalDecision.code ||
+				'blocked';
 	} catch {}
 	if (!branchName && bugId) branchName = 'fix/' + bugId;
 	const _scmForHeader = (() => {
@@ -3337,7 +3440,7 @@ export function openMergeModal(repo, pr, bugId) {
 		_scmForHeader,
 	);
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div>${_scmForHeader === 'github' ? `<pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre>` : ''}<label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${(() => {
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}${_approvalReason ? `<div class="meta">Approvals: ${esc(_approvalReason)} — merge is refused until approved (force overrides)</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div>${_scmForHeader === 'github' ? `<pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre>` : ''}<label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${(() => {
 		const ri = (S.overview?.repos || []).find((x) => x.repo === repo);
 		const envs = Object.keys(ri?.deployInfos || {});
 		return envs.length

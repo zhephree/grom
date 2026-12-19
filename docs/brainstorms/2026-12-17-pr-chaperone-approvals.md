@@ -1,4 +1,4 @@
-# pr steward, path-scoped approvals, and a /ship any agent can call
+# pr chaperone, path-scoped approvals, and a /ship any agent can call
 
 **Date:** 2026-12-17
 **Status:** idea. nothing agreed, nothing built.
@@ -72,7 +72,7 @@ button is useless to codex. Reuse `assertBranchUsable` and
 cancel line in the CLI output where every agent can see it. Also the natural
 home for the conventions file in idea 3.
 
-### 2. turn the watcher into a steward
+### 2. turn the watcher into a chaperone
 
 `lib/watch.mjs` is the honest gap. `pollOnce` (`:55`) hardcodes
 `gh pr view --json state,statusCheckRollup` with `deriveCi` from the github
@@ -93,7 +93,7 @@ Grow it instead of adding a parallel daemon:
   That chain is why this works with every agent: grom builds the invocation
   from the repo's configured preset, no Claude-specific flags.
 - Keep the lifetime. Bounded watchers spawned when a PR appears.
-- `kickStewardSweep` next to `kickDeploySweep` (`lib/server.mjs:63-73`),
+- `kickChaperoneSweep` next to `kickDeploySweep` (`lib/server.mjs:63-73`),
   same singleflight + 30s throttle, driven by the `/api/overview` and
   `/api/tasks` polls. The precedent for per-repo reconcile is
   `reconcileRepoScans` (`lib/overview.mjs:103`) and
@@ -104,12 +104,12 @@ Grow it instead of adding a parallel daemon:
   contain that. Reuse, don't invent.
 - A `needs-human` outcome with a reason string, stopping the rounds and
   surfacing in the PR rail/taskbar. Their PR 40 died on a fork with no
-  runners; the steward explained and handed the decision back. That's the
+  runners; the chaperone explained and handed the decision back. That's the
   behavior I want, and it belongs in the job flow, not in persistent
   notifications (see corrections below).
 
-Explicit `POST /api/steward` + `POST /api/steward/stop`, or CLI
-`grom steward <repo> <pr>`. Don't call it `ship`: `grom ship` is already
+Explicit `POST /api/chaperone` + `POST /api/chaperone/stop`, or CLI
+`grom chaperone <repo> <pr>`. Don't call it `ship`: `grom ship` is already
 `greenGate → ghPrMerge → closeBugAndIssues → runDeploy →
 cleanupWorktreeAfterShip` (`lib/cmd/ship.mjs`). Reusing that name would break
 the CLI and the skill docs.
@@ -117,7 +117,7 @@ the CLI and the skill docs.
 One wiring detail: `'watch'` is in `TASK_TYPES` but `lib/tasks/run.mjs` has
 no `watch` case (`run.mjs:384-393`). Watch jobs are read-only file adapters
 via `adaptWatchJob` (`lib/tasks/store.mjs:157`), and nothing calls
-`createTask('watch')`. So a steward owned task means adding a real dispatch
+`createTask('watch')`. So a chaperone owned task means adding a real dispatch
 case. Extending the detached watcher's job-file pattern is cheaper though —
 `spawnWatcher` (`lib/autofix.mjs:201`) already hands off from `runMonitor`, so
 a newly-opened PR arrives there with no new wiring.
@@ -136,7 +136,7 @@ is the user-level precedent; a `.grom/ship.md` (or a `## grom ship` section of
 with the `path.relative` check from `readSourceContext`
 (`lib/scan/verifier.mjs:93-108`) and cap it.
 
-The flaky-test rule should be structured, not prose: `steward.flakyChecks`
+The flaky-test rule should be structured, not prose: `chaperone.flakyChecks`
 → rerun once before spawning an agent. Prose rules that need an LLM to notice
 a config claim are where loops come from.
 
@@ -200,10 +200,10 @@ Two prerequisites, both parity work:
   `provider.diffPR` exists only on github/forgejo. Local alternatives exist
   (`git diff --name-only <ref>...<head>` in `lib/git/branches.mjs:272`,
   `getChangedFiles` in `lib/scan/diff.mjs:45`) but need a checkout. So a
-  forge-agnostic steward that reads findings needs three parity fixes, not
+  forge-agnostic chaperone that reads findings needs three parity fixes, not
   one.
 
-New config keys for the steward (`defaults.steward` / `repos[repo].steward`:
+New config keys for the chaperone (`defaults.chaperone` / `repos[repo].chaperone`:
 `enabled`, `agent`, `model`, `maxRounds`, `on`, default off) have to show up
 in `dashboard/js/config.js`, `config.example.json` and AGENTS.md per the
 standing rule.
@@ -246,7 +246,7 @@ standing rule.
 2. Make `pollOnce` provider-aware; plus `listReviews` and changed-files as the
    parity groundwork.
 3. Conventions file fed into the existing conflict/checks prompts.
-4. Steward loop with round cap, `needs-human` outcome and `kickStewardSweep`.
+4. Chaperone loop with round cap, `needs-human` outcome and `kickChaperoneSweep`.
 5. Path-scoped approvals last: `evaluateApprovals()`, separate approver
    session, `.grom/approvals.json`, shadow mode.
 

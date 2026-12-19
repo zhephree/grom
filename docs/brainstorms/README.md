@@ -16,4 +16,4 @@ design notes and specs. each file opens with a date and a status line — that h
 | [queue-cleanup-2026-11-01.md](queue-cleanup-2026-11-01.md) | queue page mono/sans + spacing cleanup (approach B) |
 | [self-host-hardening-2026-11-02.md](self-host-hardening-2026-11-02.md) | self-host hardening |
 | [2026-12-14-autonomy-profiles.md](2026-12-14-autonomy-profiles.md) | autonomy profiles (observe/assist/autopilot), deploy batching, per-issue ship override |
-| [2026-12-17-pr-steward-approvals.md](2026-12-17-pr-steward-approvals.md) | PR steward watch loop, checked-in conventions, path-scoped approvals, agent-agnostic CLI /ship |
+| [2026-12-17-pr-chaperone-approvals.md](2026-12-17-pr-chaperone-approvals.md) | PR chaperone watch loop, checked-in conventions, path-scoped approvals, agent-agnostic CLI /ship |

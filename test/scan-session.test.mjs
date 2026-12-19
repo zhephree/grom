@@ -69,100 +69,55 @@ describe('withScanModel flag placement', () => {
   });
 });
 
+const scanOpts = (agent, extra = {}) => ({
+  repo: 'o/r', files: ['a.js'], category: 'doc-drift', repoPath: '/tmp',
+  config: { defaults: { agent }, repos: agent === 'opencode' ? { 'o/r': { path: '/tmp' } } : {}, scan: { agent, model: null, categories: {} } },
+  ...extra,
+});
+
 describe('runScan session cleanup', () => {
   it('dryRun exposes sessionId and --session without spawning', async () => {
     const { runScan } = await import('../lib/scan/runner.mjs');
     let spawned = false;
-    const res = await runScan({
-      repo: 'o/r',
-      files: ['a.js'],
-      category: 'doc-drift',
-      config: { defaults: { agent: 'opencode' }, repos: { 'o/r': { path: '/tmp' } }, scan: { agent: 'opencode', model: null, categories: {} } },
-      dryRun: true,
-      spawnFn: async () => { spawned = true; return ''; },
-    });
-    assert.equal(res.dryRun, true);
-    assert.match(res.sessionId, /^ses_[0-9a-f]{24}$/);
-    assert.ok(res.invocation.args.includes('--session'));
-    assert.equal(spawned, false);
+    const res = await runScan(scanOpts('opencode', { dryRun: true, spawnFn: async () => { spawned = true; return ''; } }));
+    assert.equal(res.dryRun, true); assert.match(res.sessionId, /^ses_[0-9a-f]{24}$/); assert.ok(res.invocation.args.includes('--session')); assert.equal(spawned, false);
   });
 
   it('deletes the session after a successful spawn', async () => {
     const { runScan } = await import('../lib/scan/runner.mjs');
     const seen = {};
-    const res = await runScan({
-      repo: 'o/r',
-      files: ['a.js'],
-      category: 'doc-drift',
-      config: { defaults: { agent: 'opencode' }, repos: { 'o/r': { path: '/tmp' } }, scan: { agent: 'opencode', model: null, categories: {} } },
-      spawnFn: async (inv) => {
-        seen.invocation = inv;
-        return JSON.stringify({ findings: [{ file: 'a.js', line: 1, summary: 's', evidence: 'e', confidence: 'high' }] });
-      },
+    const res = await runScan(scanOpts('opencode', {
+      spawnFn: async (inv) => { seen.invocation = inv; return JSON.stringify({ findings: [{ file: 'a.js', line: 1, summary: 's', evidence: 'e', confidence: 'high' }] }); },
       deleteSessionFn: async (id) => { seen.deleted = id; return { ok: true }; },
-    });
-    assert.equal(res.findings.length, 1);
-    assert.ok(seen.invocation.args.includes('--session'));
-    assert.equal(seen.deleted, res.sessionId);
+    }));
+    assert.equal(res.findings.length, 1); assert.ok(seen.invocation.args.includes('--session')); assert.equal(seen.deleted, res.sessionId);
   });
 
   it('deletes the session even when the spawn fails', async () => {
     const { runScan } = await import('../lib/scan/runner.mjs');
     let deleted = null;
-    await assert.rejects(() => runScan({
-      repo: 'o/r',
-      files: ['a.js'],
-      category: 'doc-drift',
-      config: { defaults: { agent: 'opencode' }, repos: { 'o/r': { path: '/tmp' } }, scan: { agent: 'opencode', model: null, categories: {} } },
-      spawnFn: async () => { throw new Error('boom'); },
-      deleteSessionFn: async (id) => { deleted = id; return { ok: true }; },
-    }), /boom/);
+    await assert.rejects(() => runScan(scanOpts('opencode', { spawnFn: async () => { throw new Error('boom'); }, deleteSessionFn: async (id) => { deleted = id; return { ok: true }; } })), /boom/);
     assert.match(deleted, /^ses_[0-9a-f]{24}$/);
   });
 
   it('skips cleanup for agents without a set-id flag', async () => {
     const { runScan } = await import('../lib/scan/runner.mjs');
     let deleteCalled = false;
-    const res = await runScan({
-      repo: 'o/r',
-      files: ['a.js'],
-      category: 'doc-drift',
-      config: { defaults: { agent: 'aider' }, repos: {}, scan: { agent: 'aider', model: null, categories: {} } },
-      repoPath: '/tmp',
-      spawnFn: async () => JSON.stringify({ findings: [] }),
-      deleteSessionFn: async () => { deleteCalled = true; return { ok: true }; },
-    });
-    assert.ok(!res.sessionId);
-    assert.equal(deleteCalled, false);
+    const res = await runScan(scanOpts('aider', { spawnFn: async () => JSON.stringify({ findings: [] }), deleteSessionFn: async () => { deleteCalled = true; return { ok: true }; } }));
+    assert.ok(!res.sessionId); assert.equal(deleteCalled, false);
   });
 
   it('claude runs get a session id and cleanup', async () => {
     const { runScan } = await import('../lib/scan/runner.mjs');
     let deleted = null;
-    const res = await runScan({
-      repo: 'o/r',
-      files: ['a.js'],
-      category: 'doc-drift',
-      config: { defaults: { agent: 'claude' }, repos: {}, scan: { agent: 'claude', model: null, categories: {} } },
-      repoPath: '/tmp',
-      spawnFn: async () => JSON.stringify({ findings: [] }),
-      deleteSessionFn: async (id) => { deleted = id; return { ok: true }; },
-    });
-    assert.match(res.sessionId, /^[0-9a-f-]{36}$/);
-    assert.equal(deleted, res.sessionId);
+    const res = await runScan(scanOpts('claude', { spawnFn: async () => JSON.stringify({ findings: [] }), deleteSessionFn: async (id) => { deleted = id; return { ok: true }; } }));
+    assert.match(res.sessionId, /^[0-9a-f-]{36}$/); assert.equal(deleted, res.sessionId);
   });
 });
 
 describe('isFreeModelId', () => {
   it('matches -free suffix, case-insensitive, trims', () => {
-    assert.equal(isFreeModelId('opencode/nemotron-3.5-super-vl-free'), true);
-    assert.equal(isFreeModelId('opencode-go/beam-free'), true);
-    assert.equal(isFreeModelId('opencode-go/beam-FREE '), true);
-    assert.equal(isFreeModelId('opencode-go/muse-spark-1.3-contributor'), false);
-    assert.equal(isFreeModelId('haiku'), false);
-    assert.equal(isFreeModelId(null), false);
-    assert.equal(isFreeModelId(undefined), false);
-    assert.equal(isFreeModelId(''), false);
+    for (const [v, want] of [['opencode/nemotron-3.5-super-vl-free', true], ['opencode-go/beam-free', true], ['opencode-go/beam-FREE ', true], ['opencode-go/muse-spark-1.3-contributor', false], ['haiku', false], [null, false], [undefined, false], ['', false]]) assert.equal(isFreeModelId(v), want);
   });
 });
 

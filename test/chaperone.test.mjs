@@ -1,0 +1,50 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+async function withCache(prefix, fn) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); const prev = process.env.XDG_CACHE_HOME; process.env.XDG_CACHE_HOME = tmp;
+  try { return await fn(); }
+  finally { if (prev === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = prev; fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+describe('chaperone', () => {
+  it('classifies blockers and caps rounds', async () => {
+    const { decideChaperoneStep, classifyBlockers } = await import('../lib/chaperone.mjs');
+    const { getChaperoneConfig, validateConfig } = await import('../lib/config.mjs');
+    assert.deepEqual(getChaperoneConfig('o/r', { defaults: { chaperone: { enabled: true, maxRounds: 2 } }, repos: { 'o/r': { chaperone: { maxRounds: 5 } } } }), { enabled: true, maxRounds: 5 });
+    assert.ok(validateConfig({ scanRoots: [], defaults: {}, repos: { 'o/r': { chaperone: { maxRounds: 99 } } } }).some(e => e.includes('chaperone.maxRounds')));
+    const view = { state: 'OPEN', ci: 'fail', mergeable: 'CONFLICTING', statusCheckRollup: [{ name: 'ci', conclusion: 'FAILURE', detailsUrl: 'http://x' }] };
+    const c0 = { ...view, mergeable: 'MERGEABLE' };
+    assert.equal(decideChaperoneStep({ view, rounds: 0, maxRounds: 3 }).action, 'conflict'); const checks = decideChaperoneStep({ view: c0, rounds: 0, maxRounds: 3 }); assert.equal(checks.action, 'checks'); assert.equal(checks.failingChecks[0].name, 'ci');
+    assert.equal(decideChaperoneStep({ view: c0, rounds: 3, maxRounds: 3 }).action, 'needs-human');
+    assert.equal(decideChaperoneStep({ view: { state: 'OPEN', ci: 'pending', mergeable: 'MERGEABLE' }, rounds: 0, maxRounds: 3 }).action, 'wait'); assert.equal(decideChaperoneStep({ view: { state: 'OPEN', ci: 'pass', mergeable: 'MERGEABLE' }, rounds: 0, maxRounds: 3 }).action, 'done'); assert.equal(decideChaperoneStep({ view: { state: 'MERGED' }, rounds: 0, maxRounds: 3 }).reason, 'merged');
+    const base = { state: 'OPEN', ci: 'pass', mergeable: 'MERGEABLE' };
+    assert.equal(classifyBlockers({ ...base, reviewDecision: 'CHANGES_REQUESTED' }, { reviews: [{ id: 1, state: 'CHANGES_REQUESTED', body: 'fix', author: 'amy' }] }).blockers[0].type, 'review');
+    assert.equal(classifyBlockers(base, { comments: [{ id: 7, body: 'please fix', author: 'amy' }, { id: 8, body: 'Posted automatically by grom opencode' }] }).blockers[0].type, 'comments'); assert.deepEqual(classifyBlockers(base, { comments: [{ id: 7, body: 'please fix' }], handledCommentIds: ['7'] }).blockers, []);
+  });
+  it('prompt includes review feedback, comments and repo conventions', async () => {
+    const { buildChaperonePrompt } = await import('../lib/chaperone.mjs');
+    const p = buildChaperonePrompt({ repoFullName: 'o/r', pr: 4, baseRef: 'main', headRef: 'feat', worktreePath: '/tmp/wt', kind: 'review', reviews: [{ author: 'amy', state: 'CHANGES_REQUESTED', body: 'rename foo' }], comments: [{ author: 'bob', body: 'please answer' }], conventions: 'leave bot comments alone' });
+    assert.match(p, /rename foo/); assert.match(p, /please answer/); assert.match(p, /leave bot comments alone/); assert.match(p, /git push origin HEAD:feat/);
+  });
+  it('runChaperoneTask routes fixes, caps rounds, and stops needs-human', async () => {
+    await withCache('grom-chaperone-', async () => {
+      const { createTask, getTask } = await import('../lib/tasks/store.mjs'); const { runChaperoneTask } = await import('../lib/chaperone.mjs');
+      const { id, job } = createTask('chaperone', { repo: 'o/r', pr: '4', maxRounds: 2, intervalMs: 50 }); let started = 0;
+      const conflict = { state: 'OPEN', ci: 'fail', mergeable: 'CONFLICTING', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [] };
+      const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => ({ state: 'OPEN', ci: 'fail', raw: conflict }), notify: async () => {}, config: { repos: {} }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, startConflict: async () => { started++; return { ok: true, started: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) });
+      assert.equal(started, 2); assert.equal(res.status, 'needs-human'); assert.match(res.reason, /max rounds \(2\)/); assert.equal(getTask(id).status, 'needs-human');
+    });
+  });
+  it('sweepChaperones starts only enabled repos with blockers and dedupes by PR signature', async () => {
+    await withCache('grom-chaperone-sweep-', async () => {
+      const { sweepChaperones } = await import('../lib/chaperone.mjs');
+      const config = { defaults: { chaperone: { enabled: false } }, repos: { 'o/r': { chaperone: { enabled: true } }, 'o/off': {} } }; const pr = { number: 9, state: 'OPEN', ci: 'fail', mergeable: 'CONFLICTING', updatedAt: 't1' };
+      const overview = { repos: [{ repo: 'o/r', openPRs: [pr, { number: 10, state: 'OPEN', ci: 'pass', mergeable: 'MERGEABLE' }] }, { repo: 'o/off', openPRs: [pr] }] }; const spawnRunner = async () => {};
+      assert.equal((await sweepChaperones({ config, loadOverview: async () => overview, spawnRunner })).started.length, 1); assert.equal((await sweepChaperones({ config, loadOverview: async () => overview, spawnRunner })).started.length, 0);
+    });
+  });
+});
