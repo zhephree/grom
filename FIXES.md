@@ -2,6 +2,14 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-12-19 — queue Fix menu gave no feedback until autofix launched (GROM-GR-133)
+
+Picking a row's Fix ▾ action (`Fix & ship`, `Fix only`, `Fix — repo profile`, `Fix & deploy`) closed the menu and then awaited `POST /api/autofix`, which takes a second or two on the server. Nothing changed on the row until the response landed and `S.autofixRunning.add(bugId)` triggered a render, so the click read as a no-op.
+
+Fix: `startRowAutofix` now marks the row optimistically before the request — the same `_optimisticAutofix` + `autofixRunning` + `autofixJobs` shape bug detail and PR detail already use (`markAutofixStarting`), renders immediately so the row flips to the amber autofix state with the spinner/`Autofix` mini caption and `View log →` replaces `Fix`, and rolls the mark back with a render if the POST fails (`rollbackAutofixStarting`, error toast unchanged). Reconcile's 30s optimistic grace keeps a 5s poll from clearing the spinner before the server job shows in `/api/autofix`, and the `S.autofixRunning.has(bugId)` guard stops a double dispatch.
+
+Verified with mocked `/api/overview` + a delayed `POST /api/autofix` in headless Chromium: spinner/amber row/View log all paint within ~120ms of clicking `Fix & ship` (before the 1.2s response), the success toast lands after, and a 500 response restores the Fix button/plain row and leaves `autofixRunning`, `_optimisticAutofix` and `autofixJobs` empty. No test added: DOM-only feedback on an existing flow and dashboard has no DOM test harness; `format:check` clean, `npm test` 833 pass (with `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` unset).
+
 ## 2026-12-14 — copy buttons had no click feedback besides the toast (GROM-GR-121)
 
 `#bugCopyBtn` was a bare pill with no `:hover`, `:active` or `:focus-visible` styling and its click handler only wrote to the clipboard and toasted `Copied ✓`. Repo path copy hand-swapped `textContent` to `Copied!` with a timer; the eight other copy-ish buttons had four different ad-hoc feedback approaches (or none — two file-view menu items didn't even await `writeText`, so a denied clipboard still toasted success).
