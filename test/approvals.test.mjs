@@ -16,7 +16,7 @@ describe('approvals policy', () => {
     const ev = (files, reviews = [], extra = {}) => evaluateApprovals({ policy, files, reviews, author: 'amy', ...extra });
     assert.equal(ev(['docs/a.md']).code, 'APPROVED'); assert.equal(ev(['docs/a.md', 'payments/x.js']).code, 'NEED_SEATS');
     assert.equal(ev(['docs/a.md', 'payments/x.js'], [{ state: 'APPROVED', author: 'bob' }]).ok, true); assert.equal(ev(['payments/x.js'], [], { reviewClean: true }).ok, true);
-    assert.equal(ev(['secrets/k.txt']).code, 'BLOCKED'); assert.equal(ev(['other.txt']).code, 'UNCOVERED'); assert.equal(ev([]).code, 'NO_FILES'); assert.equal(evaluateApprovals({}).code, 'NO_POLICY');
+    assert.equal(ev(['secrets/k.txt']).code, 'BLOCKED'); const blk = ev(['secrets/k.txt'], [{ state: 'APPROVED', author: 'bob' }]); assert.equal(blk.ok, false); assert.equal(blk.canApprove, false); assert.match(blk.reason, /force required/); assert.equal(ev(['other.txt']).code, 'UNCOVERED'); assert.equal(ev([]).code, 'NO_FILES'); assert.equal(evaluateApprovals({}).code, 'NO_POLICY');
   });
   it('flags stale approval decisions when the PR updatedAt moved', () => {
     assert.equal(isApprovalDecisionStale({ prUpdatedAt: 't1' }, { updatedAt: 't2' }), true); assert.equal(isApprovalDecisionStale({ prUpdatedAt: 't1' }, { updatedAt: 't1' }), false); assert.equal(isApprovalDecisionStale({}, { updatedAt: '2026-01-01T00:00:00Z' }), false); assert.equal(isApprovalDecisionStale({ at: '2026-01-01T00:00:00Z' }, { updatedAt: '2026-01-02T00:00:00Z' }), true);
