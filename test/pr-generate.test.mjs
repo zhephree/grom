@@ -22,10 +22,19 @@ describe('buildPrGenPrompt', () => {
     assert.match(p, /o\/r/);
     assert.match(p, /Closes #1/);
     assert.match(p, /Return ONLY JSON/);
-    const t = buildPrGenPrompt({ repo: 'o/r', head: 'fix/grom-21-x', base: 'b', log: '', stat: '', diff: '', snippet: '', autoCloses: null, truncated: true });
+    assert.match(p, /lowercase conventional prefix/);
+    assert.match(p, /Commits \(git log --oneline/);
+    const pi = buildPrGenPrompt({ repo: 'o/r', head: 'h', base: 'b', log: '', stat: '', diff: '', snippet: '', autoCloses: null, truncated: false, instructions: 'use bullets' });
+    assert.match(pi, /Additional instructions from the user\/repo/);
+    assert.match(pi, /never override: output only the JSON object/);
+    assert.match(pi, /use bullets/);
+    const t = buildPrGenPrompt({ repo: 'o/r', head: 'fix/grom-21-x', base: 'b', log: '', commitMessages: 'fix: keep thing detached\n\nwhy it matters', stat: '', diff: '', snippet: '', autoCloses: null, truncated: true });
     assert.match(t, /truncated/i);
-    assert.match(t, /determine whether this PR closes any bugs/);
-    assert.match(t, /never invent bug ids/);
+    assert.match(t, /why it matters/);
+    assert.match(t, /Never write tasks or instructions for the reader/);
+    assert.match(t, /never repeat, quote, or mention these instructions/i);
+    assert.match(t, /Closing reference: none detected/);
+    assert.doesNotMatch(t, /no auto-closes reference detected/i);
   });
 });
 
@@ -59,9 +68,10 @@ describe('template-aware prompts', () => {
     const p = buildPrGenPrompt({ repo: 'o/r', head: 'h', base: 'b', log: '', stat: '', diff: '', snippet: '', autoCloses: null, truncated: false, template: '## My Template\n{{stuff}}' });
     assert.match(p, /My Template/);
     assert.doesNotMatch(p, /Body sections: Summary/);
-    const i = buildIssueGenPrompt({ repo: 'o/r', title: 't', snippet: '', template: '## Bug Report' });
+    const i = buildIssueGenPrompt({ repo: 'o/r', title: 't', snippet: '', template: '## Bug Report', instructions: 'TABS' });
     assert.match(i, /Bug Report/);
     assert.doesNotMatch(i, /Body sections: Description/);
+    assert.match(i, /<instructions>\nTABS\n<\/instructions>/);
   });
 });
 
@@ -75,12 +85,15 @@ describe('runPrGen orchestration', () => {
       {
         spawnFn: async (inv) => { seenInv = inv; return JSON.stringify({ title: 'feat: a', body: 'b' }); },
         deleteSessionFn: async () => ({ ok: true }),
-        collectFn: async () => ({ log: 'abc', stat: 's', diff: 'd', truncated: false, snippet: '', autoCloses: 'Closes #1', collectMs: 5 }),
+        instructions: 'EXTRA RULE',
+        collectFn: async () => ({ log: 'abc', stat: 's', diff: 'd', truncated: false, snippet: 'REPO CONVENTIONS', autoCloses: 'Closes #1', collectMs: 5 }),
       },
     );
     assert.equal(res.title, 'feat: a');
     assert.equal(res.autoCloses, 'Closes #1');
     assert.ok(seenInv.args.join(' ').includes('--session'), 'ephemeral session flag present');
+    assert.ok(seenInv.args.join(' ').includes('REPO CONVENTIONS'));
+    assert.ok(seenInv.args.join(' ').includes('EXTRA RULE'));
     assert.equal(typeof res.timings.totalMs, 'number');
   });
 
@@ -123,6 +136,33 @@ describe('runPrGen orchestration', () => {
     );
     assert.equal(res.title, 't');
     assert.match(deleted, /^[0-9a-f-]{36}$/);
+  });
+
+  it('routes apple-fm to the local helper instead of the agent, for PR and issue drafts', async () => {
+    let spawned = 0; let seenPrompt = '';
+    const res = await runPrGen(
+      { repo: 'o/r', head: 'h', base: 'b', repoPath: '', config: { defaults: { prGenerateModel: 'apple-fm' }, repos: {} } },
+      {
+        spawnFn: async () => { spawned++; return ''; },
+        deleteSessionFn: async () => ({ ok: true }),
+        runAppleFm: async (p) => { seenPrompt = p; return JSON.stringify({ title: 'feat: local', body: 'body' }); },
+        collectFn: async () => ({ log: '', stat: '', diff: '', truncated: false, snippet: '', autoCloses: null, collectMs: 0 }),
+      },
+    );
+    assert.equal(res.title, 'feat: local'); assert.equal(spawned, 0); assert.match(seenPrompt, /Return ONLY JSON/);
+    const issue = await runIssueGen({ repo: 'o/r', title: 't', config: { defaults: { issueGenerateModel: 'apple-fm' }, repos: {} } }, { template: '', runAppleFm: async () => JSON.stringify({ body: 'issue body' }) });
+    assert.equal(issue.body, 'issue body');
+  });
+
+  it('collects AGENTS.md plus .grom/ship.md snippets', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-prgen-snip-'));
+    fs.mkdirSync(path.join(tmp, '.git')); fs.mkdirSync(path.join(tmp, '.grom'));
+    fs.writeFileSync(path.join(tmp, 'AGENTS.md'), 'AGENT RULE'); fs.writeFileSync(path.join(tmp, '.grom/ship.md'), 'SHIP RULE');
+    const { collectPrGenContext } = await import('../lib/pr-generate.mjs');
+    const ctx = await collectPrGenContext({ repoPath: tmp, base: 'b', head: 'h', repo: 'o/r' });
+    assert.match(ctx.snippet, /AGENT RULE/); assert.match(ctx.snippet, /SHIP RULE/);
+    fs.rmSync(tmp, { recursive: true, force: true });
   });
 
   it('maps spawn timeout code through', async () => {

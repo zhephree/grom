@@ -27,6 +27,10 @@ per-repo overrides in `~/.config/grom/config.json` (see `config.example.json`) l
 
 the AI CLI autofix runs is also yours to pick: `defaults.agent` (or `repos[repo].agent`) accepts a preset name (`opencode`, `claude`, `codex`, `aider`, `gemini`, `cursor`), a bare command, or a full `{command, args, cwd}` object. args is a template with `{prompt}`, `{title}`, `{worktree}`, `{bugId}`, `{repo}`, `{issueId}`, `{model}` placeholders. the dashboard config page autofills the fields from a preset so you can edit them. `scan.model` (global or per-repo `repos[repo].scan.model`) expands as `{model}` — preset scan agents auto-append `--model {model}`, custom agents need `{model}` in `args` to use it.
 
+PR and issue drafts can take extra instructions for formatting and project conventions on top of the built-in prompt: a global `~/.config/grom/instructions/{pr,issues}.md` (editable in Config → Automation → Templates) plus repo-local `.grom/instructions/{pr,issues}.md` checked into the checkout. They override the style rules but never the JSON output contract, and `AGENTS.md` / `CLAUDE.md` / `.grom/ship.md` conventions are still included automatically. The body headings stay in the separate template files.
+
+want to skip an agent CLI for text work? on macOS 26+ with Apple Intelligence turned on, set `defaults.prGenerateModel`, `defaults.issueGenerateModel`, an `approverModel`, `scan.model`, or `scan.verifierModel` (global or per-repo) to `apple-fm` (aliases: `apple`, `apple-local`) and grom answers through Apple's on-device Foundation Model — no agent, no network — using a Swift helper compiled once into `~/.cache/grom/bin`. autofix and the chaperone still need your own agent because they edit files and run commands. `grom doctor` tells you whether the model is usable and why not (macOS version, Apple Intelligence off, model not ready, missing swiftc).
+
 ## deploy
 
 deploy is per-repo in `repos["owner/repo"].deploy` — four types:

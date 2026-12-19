@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDefaultBranch, listLocalBranches, listWorktrees, listBranchesNotMerged, branchNetEmpty, branchPatchMerged, gitFetch, pushBranch, assertPushableBranch, isAheadOfBase, getBranchCommits, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
+import { getDefaultBranch, listLocalBranches, listWorktrees, listBranchesNotMerged, branchNetEmpty, branchPatchMerged, gitFetch, pushBranch, assertPushableBranch, isAheadOfBase, getBranchCommits, getBranchCommitMessages, getBranchStat, getBranchDiff } from '../lib/git/branches.mjs';
 
 describe('git branches helper', () => {
 	it('getDefaultBranch parses symref, falls back, never throws', async () => {
@@ -91,6 +91,8 @@ describe('git branches helper', () => {
 		};
 		assert.equal(await getBranchCommits('/tmp/x', 'main', 'feat', { execFn }), 'abc feat');
 		assert.equal(await getBranchCommits('/tmp/x', 'main', 'main', {}), '');
+		assert.equal(await getBranchCommitMessages('/tmp/x', 'main', 'feat', { execFn: async () => ({ stdout: 'fix: a\n\nbody a\x1efix: b\x1e' }) }), 'fix: a\n\nbody a\n---\nfix: b');
+		assert.equal(await getBranchCommitMessages('/tmp/x', 'main', 'main', {}), '');
 		assert.equal(await getBranchStat('/tmp/x', 'main', 'feat', { execFn: async () => ({ stdout: ' a.txt | 2 ++\n' }) }), 'a.txt | 2 ++');
 		const big = Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n');
 		const out = await getBranchDiff('/tmp/x', 'main', 'feat', { execFn: async () => ({ stdout: big }) });

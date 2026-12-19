@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildJevQuestionsAndState } from '../lib/scan/verifier.mjs';
+import { buildJevQuestionsAndState, verifyCandidates } from '../lib/scan/verifier.mjs';
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-verifier-'));
@@ -109,5 +109,23 @@ describe('buildJevQuestionsAndState', () => {
       category: 'dead-code',
     });
     assert.equal(JSON.parse(state)[0].source, 'MISSING_EV');
+  });
+});
+
+describe('verifyCandidates apple-fm', () => {
+  it('uses the local helper and falls back to scan.model on failure', async () => {
+    const batch = [candidate({ category: 'dead-code' })];
+    let prompt = '';
+    const ok = await verifyCandidates(batch, { model: 'apple-fm' }, null, {
+      repo: 'o/r', category: 'dead-code',
+      runAppleFm: async (p) => { prompt = p; return JSON.stringify({ results: [{ id: 'c0', isReal: true, confidence: 'high' }] }); },
+    });
+    assert.equal(ok.yes.length, 1); assert.equal(ok.stats.appleCalls, 1); assert.match(prompt, /verifying scan findings/);
+    const fb = await verifyCandidates(batch, { model: 'apple-fm' }, { model: 'haiku', agent: 'opencode' }, {
+      repo: 'o/r', category: 'dead-code', deleteSessionFn: async () => ({ ok: true }),
+      runAppleFm: async () => { const e = new Error('unavailable'); e.code = 'APPLE_FM_UNAVAILABLE'; throw e; },
+      spawnFn: async () => JSON.stringify({ results: [{ id: 'c0', isReal: false, confidence: 'high' }] }),
+    });
+    assert.equal(fb.no.length, 1); assert.equal(fb.fallbackUsed, true);
   });
 });

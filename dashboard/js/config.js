@@ -309,6 +309,8 @@ export const FIELD_KEY_BY_ID = {
 	// template editors save outside config.json — the handle is the file
 	'cfg-tpl-pr': 'templates/pr.md',
 	'cfg-tpl-issues': 'templates/issues.md',
+	'cfg-inst-pr': 'instructions/pr.md',
+	'cfg-inst-issues': 'instructions/issues.md',
 	// sounds hub (appearance tab) — all switch-wrapped, no labels
 	'cfg-sounds-enabled': 'ui.sounds.enabled',
 	'cfg-sounds-success': 'ui.sounds.success',
@@ -2265,7 +2267,9 @@ export function wireConfigSection() {
 			el.id === 'config-repos-search' ||
 			el.id === 'cfg-add-repo' ||
 			el.id === 'cfg-tpl-pr' ||
-			el.id === 'cfg-tpl-issues'
+			el.id === 'cfg-tpl-issues' ||
+			el.id === 'cfg-inst-pr' ||
+			el.id === 'cfg-inst-issues'
 		)
 			return;
 		el.addEventListener('input', markConfigDirty);
@@ -2698,10 +2702,13 @@ export function wireConfigSection() {
 				problems.push('key env looks like ENV_NAME (A-Z, 0-9, _)');
 			if (modelV && /\s/.test(modelV))
 				problems.push('model should have no spaces');
+			const appleModel = /^(apple-fm|apple|apple-local)$/i.test(modelV);
 			const custom = epV || keyV;
-			const base = custom
-				? `Custom gateway → ${epV || 'endpoint from key'} · ${modelV || 'verifier model not set'}`
-				: `Auto backend → TYPESAFE_API_KEY ? api.typesafe.ai : OPENCODE_API_KEY ? openai inference : off · ${modelV || 'verifier off until model set'}`;
+			const base = appleModel
+				? 'Apple Foundation Model (local, on-device) — no gateway key needed'
+				: custom
+					? `Custom gateway → ${epV || 'endpoint from key'} · ${modelV || 'verifier model not set'}`
+					: `Auto backend → TYPESAFE_API_KEY ? api.typesafe.ai : OPENCODE_API_KEY ? openai inference : off · ${modelV || 'verifier off until model set'}`;
 			hint.textContent = problems.length
 				? `${base} — ${problems.join('; ')}`
 				: base;
@@ -2745,6 +2752,8 @@ export function wireConfigSection() {
 	}
 	const tplPr = document.getElementById('cfg-tpl-pr');
 	const tplIssues = document.getElementById('cfg-tpl-issues');
+	const instPr = document.getElementById('cfg-inst-pr');
+	const instIssues = document.getElementById('cfg-inst-issues');
 	const renderTplPreview = () => {
 		const prPrev = document.getElementById('cfg-tpl-pr-preview');
 		if (prPrev && tplPr) {
@@ -2782,6 +2791,20 @@ export function wireConfigSection() {
 						tplIssues.value = isR.defaultContent;
 					tplIssues.dataset.tplFilled = '1';
 				}
+				if (instPr && !instPr.dataset.instFilled) {
+					instPr.value =
+						typeof prR.instructions === 'string'
+							? prR.instructions
+							: '';
+					instPr.dataset.instFilled = '1';
+				}
+				if (instIssues && !instIssues.dataset.instFilled) {
+					instIssues.value =
+						typeof isR.instructions === 'string'
+							? isR.instructions
+							: '';
+					instIssues.dataset.instFilled = '1';
+				}
 				renderTplPreview();
 			} catch {}
 		})();
@@ -2805,6 +2828,7 @@ export function wireConfigSection() {
 							headers: { 'Content-Type': 'application/json' },
 							body: JSON.stringify({
 								content: tplPr ? tplPr.value : '',
+								instructions: instPr ? instPr.value : '',
 							}),
 						}),
 						fetch('/api/templates/issues', {
@@ -2812,6 +2836,9 @@ export function wireConfigSection() {
 							headers: { 'Content-Type': 'application/json' },
 							body: JSON.stringify({
 								content: tplIssues ? tplIssues.value : '',
+								instructions: instIssues
+									? instIssues.value
+									: '',
 							}),
 						}),
 					];
