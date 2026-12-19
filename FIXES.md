@@ -10,6 +10,14 @@ Fix: `startRowAutofix` now marks the row optimistically before the request — t
 
 Verified with mocked `/api/overview` + a delayed `POST /api/autofix` in headless Chromium: spinner/amber row/View log all paint within ~120ms of clicking `Fix & ship` (before the 1.2s response), the success toast lands after, and a 500 response restores the Fix button/plain row and leaves `autofixRunning`, `_optimisticAutofix` and `autofixJobs` empty. No test added: DOM-only feedback on an existing flow and dashboard has no DOM test harness; `format:check` clean, `npm test` 833 pass (with `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` unset).
 
+## 2026-12-19 — repo focus selector shaved descenders (GROM-GR-129)
+
+Every visible repo-focus label sits in an `overflow: hidden; text-overflow: ellipsis` flex item with no explicit `line-height`, so its height came from the browser's `line-height: normal`. Space Grotesk's descenders (`g`, `y`, `p`, `q`, `j`) ink past the em box; when an engine's `normal` leading lands tight, the clip cuts the bottom of those glyphs. The same shape appeared in the dropdown rows: `.repo-select-menu__name` (1.35), `.repo-select-menu__detail` (1.4), and the `#repoMenu` / `#ctxRepoList` menuitems (`overflow: hidden`, no line-height).
+
+Fix: explicit `line-height: 1.5` on the clipped text boxes — `.repo-select-btn__label` (desktop trigger), `.repo-menu-btn__label`, `.context-menu-btn__label` (phone trigger), `.repo-select-menu__name`, `.repo-select-menu__detail`, `#repoMenu [role='menuitem']`, `#ctxRepoList [role='menuitem']`. Buttons keep their 32px / 44px min-heights (content stays under the floor); the desktop dropdown grows ~2px per row.
+
+Verified against the dashboard with a mocked overview in headless Chromium at 1100px and 390px: ink-row scans show descenders inside the label box with room below (space-grotesk 12px label box 16px → 18px), button heights unchanged, dropdown name box 17.55px → 19.5px, and `format:check` clean. `npm test` 833 pass. No test added: CSS-only visual fix and the repo policy rules out static CSS pins. (`npm test` needs `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` unset in this shell — the exported `GIT_EDITOR=false` breaks stale-base's `git rebase --continue`.)
+
 ## 2026-12-14 — copy buttons had no click feedback besides the toast (GROM-GR-121)
 
 `#bugCopyBtn` was a bare pill with no `:hover`, `:active` or `:focus-visible` styling and its click handler only wrote to the clipboard and toasted `Copied ✓`. Repo path copy hand-swapped `textContent` to `Copied!` with a timer; the eight other copy-ish buttons had four different ad-hoc feedback approaches (or none — two file-view menu items didn't even await `writeText`, so a denied clipboard still toasted success).
