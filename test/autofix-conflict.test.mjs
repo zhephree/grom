@@ -74,18 +74,14 @@ describe('conflict autofix isolation (bug_9f871119)', () => {
     );
   });
 
-  it('creates an isolated worktree, never the main checkout', async () => {    const { startConflictAutofix } = await import('../lib/autofix.mjs');
-    const res = await startConflictAutofix(
-      { repo: 'testorg/testrepo', pr: '42', baseRef: 'main', headRef: 'my-feature', conflictedFiles: [] },
-      { dryRun: true },
-    );
-    assert.ok(res.worktreePath);
-    assert.notEqual(path.resolve(res.worktreePath), path.resolve(repoPath));
-    assert.ok(res.worktreePath.includes('pr-42'));
-    assert.ok(fs.existsSync(res.worktreePath));
-    // isolated worktree is a real git worktree on the feature branch
-    const wtBranch = git(res.worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-    assert.equal(wtBranch, 'my-feature');
+  it('creates an isolated worktree, never the main checkout', async () => {
+    const { startConflictAutofix } = await import('../lib/autofix.mjs'); git(repoPath, ['checkout', '-q', 'my-feature']);
+    try {
+      const res = await startConflictAutofix({ repo: 'testorg/testrepo', pr: '42', baseRef: 'main', headRef: 'my-feature', conflictedFiles: [] }, { dryRun: true });
+      assert.ok(res.worktreePath); assert.notEqual(path.resolve(res.worktreePath), path.resolve(repoPath)); assert.ok(res.worktreePath.includes('pr-42')); assert.ok(fs.existsSync(res.worktreePath));
+      // detached at origin/<headRef> so a branch checked out in the main checkout isn't reset/duplicated
+      assert.equal(git(res.worktreePath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'HEAD'); assert.equal(git(res.worktreePath, ['rev-parse', 'HEAD']).trim(), git(repoPath, ['rev-parse', 'origin/my-feature']).trim()); assert.equal(git(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'my-feature');
+    } finally { git(repoPath, ['checkout', '-q', 'main']); }
   });
 
   it('prose-only conflicts skip the test suite', async () => {
