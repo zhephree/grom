@@ -743,6 +743,14 @@ export function renderRepo() {
 		pushUrl();
 		render();
 	});
+	document.getElementById('repoConfigBtn')?.addEventListener('click', () => {
+		S.view = 'config';
+		S.configSection = 'repos';
+		S.configRepo = r.repo;
+		S.configTab = 'overview';
+		pushUrl();
+		render();
+	});
 	const copyPathBtn = document.getElementById('copyPathBtn');
 	armCopyFeedback(copyPathBtn, { ariaLabel: 'Copy repo path' });
 	copyPathBtn?.addEventListener('click', async () => {

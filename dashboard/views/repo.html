@@ -1,5 +1,5 @@
 <template id="repo-view">
-  <div class="detail-head"><button class="btn" id="backBtn" aria-label="Back to repos">← <span class="btn-label">Repos</span></button><span class="detail-title" data-bind="title"></span><span class="detail-sub" data-bind="sub"></span></div>
+  <div class="detail-head"><button class="btn" id="backBtn" aria-label="Back to repos">← <span class="btn-label">Repos</span></button><span class="detail-title" data-bind="title"></span><span class="detail-sub" data-bind="sub"></span><button class="btn detail-head__push" id="repoConfigBtn" title="Open this repo's settings in Config">Repo config →</button></div>
   <div class="repo-detail-layout repo-detail-body"><div class="detail-main">
     <div data-bind="createSlot"></div>
     <div class="panel-card"><div class="panel-head"><span class="filter-label" data-bind="bugsHead"></span></div><div data-bind="bugs"></div></div>
