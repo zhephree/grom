@@ -353,7 +353,7 @@ function toastNode(tag, className, text) {
 	return node;
 }
 
-export function showToast(msg, ms = 2500, actions = null, opts = null) {
+export function showToast(msg, ms = 4500, actions = null, opts = null) {
 	const el = document.getElementById('toast');
 	if (!el) return;
 	const copy = splitToastCopy(msg);
@@ -397,6 +397,14 @@ export function showToast(msg, ms = 2500, actions = null, opts = null) {
 		clearTimeout(el._t);
 		el._t = setTimeout(hide, delay);
 	};
+	// Pause while the user reads or reaches for an action, then re-arm
+	// with the full duration — not a short leftover — on leave/blur.
+	const hold = () => clearTimeout(el._t);
+	const resume = () => arm(ms);
+	el.onmouseenter = hold;
+	el.onfocusin = hold;
+	el.onmouseleave = resume;
+	el.onfocusout = resume;
 	if (hasActions) {
 		const row = toastNode('div', 'toast__actions');
 		for (const a of actions) {
@@ -415,16 +423,6 @@ export function showToast(msg, ms = 2500, actions = null, opts = null) {
 			row.appendChild(b);
 		}
 		el.appendChild(row);
-		const hold = () => clearTimeout(el._t);
-		el.onmouseenter = hold;
-		el.onfocusin = hold;
-		el.onmouseleave = () => arm(2500);
-		el.onfocusout = () => arm(2500);
-	} else {
-		el.onmouseenter = null;
-		el.onfocusin = null;
-		el.onmouseleave = null;
-		el.onfocusout = null;
 	}
 	el.classList.add('is-visible');
 	arm(ms);
