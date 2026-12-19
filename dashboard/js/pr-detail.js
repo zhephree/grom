@@ -76,7 +76,13 @@ import {
 	isPrMergePending,
 	markPrMergePending,
 } from './overview-store.js';
-import { trackBackgroundTask, autofixFailureToast, taskLog } from './tasks.js';
+import {
+	trackBackgroundTask,
+	autofixFailureToast,
+	taskLog,
+	refreshTasks,
+	isTaskActive,
+} from './tasks.js';
 import { ensureFreshView } from './stale-banner.js';
 import { isPrAutofixing, refreshAutofixRunning } from './autofix.js';
 import {
@@ -700,6 +706,37 @@ function approvalsRailHtml(decision) {
 		body += `<div class="meta">No approval check recorded yet.</div>`;
 	}
 	return `<div class="rail-step rail-step--col"><div class="field-grid"><span class="step-num step-num--light step-num--bordered" role="img" aria-label="Approvals">${icon('check')}</span><div class="rail-step-title">Approvals${d ? ` · ${esc(d.mode || 'shadow')}${d.stale ? ' · stale' : ''}` : ''}</div></div><div class="rail-step-main">${body}<div class="rail-btn-row"><button class="btn btn--tiny" id="runApprovalsBtn" title="Run the separate approver agent for this PR">Run approval check</button></div></div></div>`;
+}
+
+function chaperoneRailHtml(repo, prNum) {
+	const tasks = (S.tasksCache || []).filter(
+		(t) =>
+			t &&
+			t.type === 'chaperone' &&
+			t.repo === repo &&
+			String(t.pr) === String(prNum),
+	);
+	const active = tasks.find(isTaskActive);
+	const latest = tasks
+		.slice()
+		.sort((a, b) =>
+			String(b.startedAt || '').localeCompare(String(a.startedAt || '')),
+		)[0];
+	const last = latest && !isTaskActive(latest) ? latest : null;
+	let body = '';
+	if (active) {
+		const rounds = active.payload?.rounds || 0;
+		const max = active.payload?.maxRounds || 3;
+		body = `<div class="rail-step-ci">running — round ${esc(String(rounds))}/${esc(String(max))}</div>`;
+	} else if (last && last.status === 'needs-human') {
+		body = `<div class="meta">needs human — ${esc(String(last.reason || 'check the task log'))}</div>`;
+	} else {
+		body = `<div class="meta">Watches this PR, fixes blockers up to the round cap, then stops.</div>`;
+	}
+	const btn = active
+		? `<button class="btn btn--tiny" id="chaperoneStopBtn" title="Stop the chaperone task for this PR">Stop chaperone</button>`
+		: `<button class="btn btn--tiny" id="chaperoneStartBtn" title="Watch this PR and fix blockers up to the round cap">Start chaperone</button>`;
+	return `<div class="rail-step rail-step--col"><div class="field-grid"><span class="step-num step-num--light step-num--bordered" role="img" aria-label="Chaperone">${icon('clock')}</span><div class="rail-step-title">Chaperone${active ? ' · running' : ''}</div></div><div class="rail-step-main">${body}<div class="rail-btn-row">${btn}</div></div></div>`;
 }
 
 export async function renderPR() {
@@ -1392,6 +1429,7 @@ export async function renderPR() {
 			}
 		}
 		if (!isMerged) h += approvalsRailHtml(pr.approvalDecision);
+		if (!isMerged) h += chaperoneRailHtml(repo, prNum);
 		viewFrag
 			.querySelector('[data-bind="rail"]')
 			.replaceChildren(fragFromHtml(h));
@@ -1475,6 +1513,70 @@ export async function renderPR() {
 					if (btn) {
 						btn.disabled = false;
 						btn.textContent = 'Run approval check';
+					}
+				}
+			});
+		document
+			.getElementById('chaperoneStartBtn')
+			?.addEventListener('click', async () => {
+				const btn = document.getElementById('chaperoneStartBtn');
+				if (btn) {
+					btn.disabled = true;
+					btn.textContent = 'Starting…';
+				}
+				try {
+					const r = await fetch('/api/chaperone', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ repo, pr: prNum }),
+					});
+					const j = await r.json();
+					if (!r.ok)
+						throw new Error(j.error || 'chaperone failed to start');
+					showToast(
+						j.alreadyRunning
+							? 'Chaperone already running'
+							: 'Chaperone started',
+					);
+					await refreshTasks();
+					await renderPR();
+				} catch (e) {
+					showToast(`Chaperone failed: ${e.message || e}`, 5000);
+					if (btn) {
+						btn.disabled = false;
+						btn.textContent = 'Start chaperone';
+					}
+				}
+			});
+		document
+			.getElementById('chaperoneStopBtn')
+			?.addEventListener('click', async () => {
+				const btn = document.getElementById('chaperoneStopBtn');
+				if (btn) {
+					btn.disabled = true;
+					btn.textContent = 'Stopping…';
+				}
+				try {
+					const r = await fetch('/api/chaperone/stop', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify({ repo, pr: prNum }),
+					});
+					const j = await r.json();
+					if (!r.ok)
+						throw new Error(j.error || 'chaperone failed to stop');
+					showToast(
+						j.stopped === false
+							? 'No active chaperone'
+							: 'Chaperone stopped',
+					);
+					await refreshTasks();
+					await renderPR();
+				} catch (e) {
+					showToast(`Chaperone stop failed: ${e.message || e}`, 5000);
+					if (btn) {
+						btn.disabled = false;
+						btn.textContent = 'Stop chaperone';
 					}
 				}
 			});

@@ -49,6 +49,17 @@ export function cfgLabel(t, forId) {
 	return `<label class="config-label"${forId ? ` for="${forId}"` : ''}>${t}</label>`;
 }
 
+function parseFlakyChecks(v) {
+	return [
+		...new Set(
+			String(v || '')
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean),
+		),
+	];
+}
+
 // Deploy-tab environment editor (grom-85). The tab shows one set of deploy
 // fields bound to a picked environment; selection + per-env drafts live here
 // until Save. Rebuilt when the repo or S.configData identity changes, so tab
@@ -712,6 +723,11 @@ function fillDiscoveryForm(frag) {
 	)
 		? String(dChaperone.maxRounds)
 		: '3';
+	q('#cfg-defaults-chaperoneFlakyChecks').value = Array.isArray(
+		dChaperone.flakyChecks,
+	)
+		? dChaperone.flakyChecks.join(', ')
+		: '';
 	q('#cfg-defaults-includeScmIssues').checked = d.includeScmIssues === true;
 	q('#cfg-defaults-includeGromIssues').checked =
 		d.includeGromIssues !== false;
@@ -1352,6 +1368,11 @@ function fillRepoDetailForm(frag, repo) {
 	);
 	q('[data-f="chaperoneMaxRounds"]').value =
 		stewV.maxRounds != null ? String(stewV.maxRounds) : '';
+	q('[data-f="chaperoneFlakyChecks"]').value = Array.isArray(
+		stewV.flakyChecks,
+	)
+		? stewV.flakyChecks.join(', ')
+		: '';
 	const dBugs = dflts.bugs || 'github';
 	const dScm = dflts.scm || 'github';
 	const bugsVal = v.bugs || '';
@@ -3976,6 +3997,11 @@ export async function saveConfigGlobal(opts = {}) {
 			const st = { enabled: !!dChaperoneEl.checked };
 			if (Number.isInteger(mr) && mr >= 1)
 				st.maxRounds = Math.min(10, mr);
+			const flakes = parseFlakyChecks(
+				document.getElementById('cfg-defaults-chaperoneFlakyChecks')
+					?.value,
+			);
+			if (flakes.length) st.flakyChecks = flakes;
 			defaults.chaperone = st;
 		}
 		const dIncludeEl = document.getElementById(
@@ -4096,13 +4122,23 @@ export async function saveConfigGlobal(opts = {}) {
 			const stewMax = card
 				.querySelector('[data-f="chaperoneMaxRounds"]')
 				?.value.trim();
-			if (stewEnabled === 'true' || stewEnabled === 'false' || stewMax) {
+			const stewFlaky = card
+				.querySelector('[data-f="chaperoneFlakyChecks"]')
+				?.value.trim();
+			if (
+				stewEnabled === 'true' ||
+				stewEnabled === 'false' ||
+				stewMax ||
+				stewFlaky
+			) {
 				const st = {};
 				if (stewEnabled === 'true') st.enabled = true;
 				else if (stewEnabled === 'false') st.enabled = false;
 				const n = parseInt(stewMax, 10);
 				if (Number.isInteger(n) && n >= 1)
 					st.maxRounds = Math.min(10, n);
+				const flakes = parseFlakyChecks(stewFlaky);
+				if (flakes.length) st.flakyChecks = flakes;
 				if (Object.keys(st).length) e.chaperone = st;
 			}
 			if (bugs) e.bugs = bugs;
