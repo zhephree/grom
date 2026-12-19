@@ -421,6 +421,12 @@ document.getElementById('stripMetricsLink')?.addEventListener('click', (e) => {
 		behavior: 'smooth',
 	});
 });
+document.getElementById('stripPrsLink')?.addEventListener('click', (e) => {
+	e.preventDefault();
+	S.view = 'prs';
+	pushUrl();
+	render();
+});
 const openStripNext = () => {
 	const b = topBug();
 	if (b) {

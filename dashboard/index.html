@@ -112,9 +112,12 @@
   <div class="queue-strip" id="queueStrip" role="region" aria-label="Queue summary">
     <div class="strip-metrics" id="stripMetrics">
       <span class="strip-label">Queue</span>
-      <a class="strip-metrics__link" id="stripMetricsLink" href="#" title="Go to queue" aria-label="Go to queue">
-        <span class="strip-counts"><strong id="stripBugCount">—</strong><span class="strip-unit">bugs</span><span class="strip-sep" aria-hidden="true">·</span><strong id="stripPrCount">—</strong><span class="strip-unit">PRs</span><span class="strip-scope" id="stripScope"></span></span>
-      </a>
+      <span class="strip-counts">
+        <a class="strip-metrics__link" id="stripMetricsLink" href="#" title="Go to queue" aria-label="Go to queue"><strong id="stripBugCount">—</strong><span class="strip-unit">bugs</span></a>
+        <span class="strip-sep" aria-hidden="true">·</span>
+        <a class="strip-metrics__link" id="stripPrsLink" href="#" title="Go to PRs" aria-label="Go to PRs"><strong id="stripPrCount">—</strong><span class="strip-unit">PRs</span></a>
+        <span class="strip-scope" id="stripScope"></span>
+      </span>
       <svg class="queue-bar" id="stripPrioBar" width="48" height="6" aria-hidden="true" focusable="false"></svg>
       <span class="strip-meta" id="stripPrioText" title=""></span>
       <span class="strip-sep" aria-hidden="true">·</span>
