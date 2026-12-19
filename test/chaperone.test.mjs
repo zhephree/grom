@@ -14,8 +14,8 @@ describe('chaperone', () => {
   it('classifies blockers and caps rounds', async () => {
     const { decideChaperoneStep, classifyBlockers } = await import('../lib/chaperone.mjs');
     const { getChaperoneConfig, validateConfig } = await import('../lib/config.mjs');
-    assert.deepEqual(getChaperoneConfig('o/r', { defaults: { chaperone: { enabled: true, maxRounds: 2 } }, repos: { 'o/r': { chaperone: { maxRounds: 5 } } } }), { enabled: true, maxRounds: 5 });
-    assert.ok(validateConfig({ scanRoots: [], defaults: {}, repos: { 'o/r': { chaperone: { maxRounds: 99 } } } }).some(e => e.includes('chaperone.maxRounds')));
+    assert.deepEqual(getChaperoneConfig('o/r', { defaults: { chaperone: { enabled: true, maxRounds: 2 } }, repos: { 'o/r': { chaperone: { maxRounds: 5 } } } }), { enabled: true, maxRounds: 5, flakyChecks: [] });
+    assert.ok(validateConfig({ scanRoots: [], defaults: {}, repos: { 'o/r': { chaperone: { maxRounds: 99, flakyChecks: 'nope' } } } }).some(e => e.includes('chaperone.maxRounds'))); assert.ok(validateConfig({ scanRoots: [], defaults: {}, repos: { 'o/r': { chaperone: { flakyChecks: ['ok', ''] } } } }).some(e => e.includes('flakyChecks')));
     const view = { state: 'OPEN', ci: 'fail', mergeable: 'CONFLICTING', statusCheckRollup: [{ name: 'ci', conclusion: 'FAILURE', detailsUrl: 'http://x' }] };
     const c0 = { ...view, mergeable: 'MERGEABLE' };
     assert.equal(decideChaperoneStep({ view, rounds: 0, maxRounds: 3 }).action, 'conflict'); const checks = decideChaperoneStep({ view: c0, rounds: 0, maxRounds: 3 }); assert.equal(checks.action, 'checks'); assert.equal(checks.failingChecks[0].name, 'ci');
@@ -37,6 +37,16 @@ describe('chaperone', () => {
       const conflict = { state: 'OPEN', ci: 'fail', mergeable: 'CONFLICTING', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [] };
       const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => ({ state: 'OPEN', ci: 'fail', raw: conflict }), notify: async () => {}, config: { repos: {} }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, startConflict: async () => { started++; return { ok: true, started: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) });
       assert.equal(started, 2); assert.equal(res.status, 'needs-human'); assert.match(res.reason, /max rounds \(2\)/); assert.equal(getTask(id).status, 'needs-human');
+    });
+  });
+  it('reruns matched flaky checks once before spawning checks autofix', async () => {
+    await withCache('grom-chaperone-flaky-', async () => {
+      const { createTask } = await import('../lib/tasks/store.mjs'); const { runChaperoneTask } = await import('../lib/chaperone.mjs');
+      const { id, job } = createTask('chaperone', { repo: 'o/r', pr: '5', maxRounds: 1, intervalMs: 1 });
+      const checkView = { state: 'OPEN', ci: 'fail', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [{ name: 'ci / flaky tests', conclusion: 'FAILURE' }] };
+      let reruns = 0; let starts = 0; let polls = 0;
+      const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => { polls++; const pass = polls > 1; return { state: 'OPEN', ci: pass ? 'pass' : 'fail', raw: { ...checkView, ci: pass ? 'pass' : 'fail', statusCheckRollup: pass ? [] : checkView.statusCheckRollup } }; }, notify: async () => {}, config: { repos: { 'o/r': { chaperone: { flakyChecks: ['*flaky*'] } } } }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, recheck: async () => { reruns++; return { ok: true }; }, startChecks: async () => { starts++; return { ok: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) });
+      assert.equal(reruns, 1); assert.equal(starts, 0); assert.equal(res.status, 'done'); assert.equal(res.reason, 'ready');
     });
   });
   it('sweepChaperones starts only enabled repos with blockers and dedupes by PR signature', async () => {

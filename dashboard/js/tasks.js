@@ -154,6 +154,7 @@ export const TASK_BAR_RECENT_MS = 30000;
 // active bulk-merge progress changed (current PR or done count) — the PR
 // list reads Merging/Queued off S.tasksCache, so it has to repaint.
 let _lastBulkMergeSig = '';
+let _lastChaperoneSig = '';
 function taskEndedRecently(t) {
 	if (!t || !t.endedAt) return false;
 	const ms = Date.now() - new Date(t.endedAt).getTime();
@@ -432,6 +433,14 @@ export async function refreshTasks() {
 		if (bulkSig !== _lastBulkMergeSig) {
 			_lastBulkMergeSig = bulkSig;
 			if (S.view === 'prs' || S.view === 'pr') render();
+		}
+		const chapSig = server
+			.filter((t) => t.type === 'chaperone')
+			.map((t) => `${t.id}:${t.status}:${t.payload?.rounds || 0}`)
+			.join('|');
+		if (chapSig !== _lastChaperoneSig) {
+			_lastChaperoneSig = chapSig;
+			if (S.view === 'pr') render();
 		}
 		syncAutofixFromTasks();
 		renderTaskBar();
