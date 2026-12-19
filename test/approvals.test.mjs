@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalPathMatches, normalizeApprovalsPolicy, evaluateApprovals } from '../lib/approvals.mjs';
+import { approvalPathMatches, normalizeApprovalsPolicy, evaluateApprovals, isApprovalDecisionStale } from '../lib/approvals.mjs';
 describe('approvals policy', () => {
   it('matches path globs and validates policy', () => {
     for (const [p, f, want] of [['docs/**', 'docs/a/b.md', true], ['**/*.md', 'README.md', true], ['*.md', 'docs/a.md', false], ['payments/', 'payments/x.js', true]]) assert.equal(approvalPathMatches(p, f), want);
@@ -17,5 +17,8 @@ describe('approvals policy', () => {
     assert.equal(ev(['docs/a.md']).code, 'APPROVED'); assert.equal(ev(['docs/a.md', 'payments/x.js']).code, 'NEED_SEATS');
     assert.equal(ev(['docs/a.md', 'payments/x.js'], [{ state: 'APPROVED', author: 'bob' }]).ok, true); assert.equal(ev(['payments/x.js'], [], { reviewClean: true }).ok, true);
     assert.equal(ev(['secrets/k.txt']).code, 'BLOCKED'); assert.equal(ev(['other.txt']).code, 'UNCOVERED'); assert.equal(ev([]).code, 'NO_FILES'); assert.equal(evaluateApprovals({}).code, 'NO_POLICY');
+  });
+  it('flags stale approval decisions when the PR updatedAt moved', () => {
+    assert.equal(isApprovalDecisionStale({ prUpdatedAt: 't1' }, { updatedAt: 't2' }), true); assert.equal(isApprovalDecisionStale({ prUpdatedAt: 't1' }, { updatedAt: 't1' }), false); assert.equal(isApprovalDecisionStale({}, { updatedAt: '2026-01-01T00:00:00Z' }), false); assert.equal(isApprovalDecisionStale({ at: '2026-01-01T00:00:00Z' }, { updatedAt: '2026-01-02T00:00:00Z' }), true);
   });
 });

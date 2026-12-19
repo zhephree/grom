@@ -620,9 +620,7 @@ export function patchPrRail(diff) {
 			getMergeCfg(repo).blockOnChangesRequested &&
 			String(pr.reviewDecision || '').toUpperCase() ===
 				'CHANGES_REQUESTED';
-		const approvalBlocked =
-			pr.approvalDecision?.mode === 'enforce' &&
-			pr.approvalDecision?.ok === false;
+		const approvalBlocked = approvalBlocking(pr.approvalDecision);
 		let changed = false;
 		const titleEl = step.querySelector('.rail-step-title');
 		const wantTitle = `${blocked ? 'Blocked: changes requested' : approvalBlocked ? `Blocked: approvals — ${pr.approvalDecision.reason || pr.approvalDecision.code || ''}` : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}`;
@@ -662,6 +660,10 @@ export function patchPrRail(diff) {
 	}
 }
 
+function approvalBlocking(d) {
+	return d?.mode === 'enforce' && d?.ok === false && !d?.stale;
+}
+
 function approvalsRailHtml(decision) {
 	const d = decision && typeof decision === 'object' ? decision : null;
 	const ap = d?.approver || null;
@@ -679,6 +681,9 @@ function approvalsRailHtml(decision) {
 	if (d) {
 		const code = String(d.code || 'UNKNOWN');
 		const mode = String(d.mode || 'shadow');
+		const staleNote = d.stale
+			? `<div class="meta">stale — PR changed since this check; run approval check</div>`
+			: '';
 		const label =
 			mode === 'shadow'
 				? `shadow · ${code === 'APPROVED' ? 'would pass' : `would ${code.toLowerCase().replaceAll('_', ' ')}`}`
@@ -690,11 +695,11 @@ function approvalsRailHtml(decision) {
 		const apLine = ap
 			? `<div class="meta">approver: ${esc(ap.verdict)}${ap.summary ? ` — ${esc(String(ap.summary).slice(0, 180))}` : ''}${ap.shadow ? ' (shadow)' : ap.approved ? ' (written)' : ap.writeError ? ' (write failed)' : ''}</div>${ap.writeError ? `<div class="mergefail-err">approval write failed: ${esc(ap.writeError)}</div>` : ''}`
 			: '';
-		body += `<div class="rail-step-ci">${esc(label)}${d.reason ? ` — ${esc(d.reason)}` : ''}</div><div class="mono rail-step-sub">${esc(String(d.seats ?? 0))}/${esc(String(d.requiredSeats ?? 0))} seats${signers}</div>${apLine}${findings}${warnings}`;
+		body += `${staleNote}<div class="rail-step-ci">${esc(label)}${d.reason ? ` — ${esc(d.reason)}` : ''}</div><div class="mono rail-step-sub">${esc(String(d.seats ?? 0))}/${esc(String(d.requiredSeats ?? 0))} seats${signers}</div>${apLine}${findings}${warnings}`;
 	} else {
 		body += `<div class="meta">No approval check recorded yet.</div>`;
 	}
-	return `<div class="rail-step rail-step--col"><div class="field-grid"><span class="step-num step-num--light step-num--bordered" role="img" aria-label="Approvals">${icon('check')}</span><div class="rail-step-title">Approvals${d ? ` · ${esc(d.mode || 'shadow')}` : ''}</div></div><div class="rail-step-main">${body}<div class="rail-btn-row"><button class="btn btn--tiny" id="runApprovalsBtn" title="Run the separate approver agent for this PR">Run approval check</button></div></div></div>`;
+	return `<div class="rail-step rail-step--col"><div class="field-grid"><span class="step-num step-num--light step-num--bordered" role="img" aria-label="Approvals">${icon('check')}</span><div class="rail-step-title">Approvals${d ? ` · ${esc(d.mode || 'shadow')}${d.stale ? ' · stale' : ''}` : ''}</div></div><div class="rail-step-main">${body}<div class="rail-btn-row"><button class="btn btn--tiny" id="runApprovalsBtn" title="Run the separate approver agent for this PR">Run approval check</button></div></div></div>`;
 }
 
 export async function renderPR() {
@@ -863,13 +868,11 @@ export async function renderPR() {
 			_mergeCfg.blockOnChangesRequested &&
 			String(pr.reviewDecision || '').toUpperCase() ===
 				'CHANGES_REQUESTED';
-		const _approvalBlock =
-			pr.approvalDecision?.mode === 'enforce' &&
-			pr.approvalDecision?.ok === false
-				? pr.approvalDecision.reason ||
-					pr.approvalDecision.code ||
-					'blocked'
-				: null;
+		const _approvalBlock = approvalBlocking(pr.approvalDecision)
+			? pr.approvalDecision.reason ||
+				pr.approvalDecision.code ||
+				'blocked'
+			: null;
 		const canMerge =
 			!isMerged &&
 			!isDraft &&
@@ -3414,10 +3417,7 @@ export function openMergeModal(repo, pr, bugId) {
 			_mc.blockOnChangesRequested &&
 			String(p?.reviewDecision || '').toUpperCase() ===
 				'CHANGES_REQUESTED';
-		if (
-			p?.approvalDecision?.mode === 'enforce' &&
-			p?.approvalDecision?.ok === false
-		)
+		if (approvalBlocking(p?.approvalDecision))
 			_approvalReason =
 				p.approvalDecision.reason ||
 				p.approvalDecision.code ||
