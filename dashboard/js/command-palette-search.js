@@ -1,6 +1,5 @@
 // command-palette-search.js — fuzzy scoring, MRU, and overview-backed entry builders for the command palette (GROM-43).
 import { S } from './state.js';
-import { esc } from './utils.js';
 import { isPrSettled } from './overview-store.js';
 
 const RECENT_KEY = 'grom:cmdPaletteRecent';
@@ -306,18 +305,31 @@ export function getSources(q, commands, runs) {
 
 export function highlightMatch(text, q) {
 	const raw = String(text || '');
+	const frag = document.createDocumentFragment();
+	const textFrag = (s) => {
+		const f = document.createDocumentFragment();
+		if (s) f.append(s);
+		return f;
+	};
+	const hl = (s) => {
+		const mark = document.createElement('mark');
+		mark.className = 'cmd-palette__hl';
+		mark.textContent = s;
+		return mark;
+	};
+	const compose = (start, len) => {
+		const before = raw.slice(0, start);
+		if (before) frag.append(before);
+		frag.append(hl(raw.slice(start, start + len)));
+		const after = raw.slice(start + len);
+		if (after) frag.append(after);
+		return frag;
+	};
 	const needle = String(q || '').toLowerCase();
-	if (!needle) return esc(raw);
+	if (!needle) return textFrag(raw);
 	const lower = raw.toLowerCase();
 	const idx = lower.indexOf(needle);
-	const hl = (s) => '<mark class="cmd-palette__hl">' + esc(s) + '</mark>';
-	if (idx !== -1)
-		return (
-			esc(raw.slice(0, idx)) +
-			hl(raw.slice(idx, idx + needle.length)) +
-			esc(raw.slice(idx + needle.length))
-		);
-	let out = '';
+	if (idx !== -1) return compose(idx, needle.length);
 	let hi = 0;
 	const hits = [];
 	for (let ni = 0; ni < needle.length; ni++) {
@@ -351,8 +363,6 @@ export function highlightMatch(text, q) {
 		bs = cs;
 		bl = cl;
 	}
-	if (bs === -1) return esc(raw);
-	out += esc(raw.slice(0, bs)) + hl(raw.slice(bs, bs + bl));
-	out += esc(raw.slice(bs + bl));
-	return out;
+	if (bs === -1) return textFrag(raw);
+	return compose(bs, bl);
 }

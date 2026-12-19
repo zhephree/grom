@@ -1,8 +1,5 @@
 // command-palette.js — global command palette overlay: Cmd/Ctrl+K, client-side fuzzy nav + actions (GROM-43).
 import { S } from './state.js';
-import { esc } from './utils.js';
-import { skeletonFor } from './skeleton.js';
-import { emptyState } from './empty-state.js';
 import { pushUrl } from './router.js';
 import { render } from './app.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
@@ -423,37 +420,95 @@ function runs() {
 	return { goBug, goPr, goRepo, focusRepo: (repo) => setGlobalRepo(repo) };
 }
 
-function rowHtml(e, pos) {
-	const sel = pos === activeIdx ? ' is-selected' : '';
+function rowEl(e, pos) {
+	const selected = pos === activeIdx;
+	const btn = document.createElement('button');
+	// rows stay tabindex="-1" so focus never leaves the combobox input
+	btn.setAttribute('role', 'option');
+	btn.setAttribute('tabindex', '-1');
+	btn.id = 'cmd-item-' + pos;
+	btn.setAttribute('aria-selected', String(selected));
+	btn.setAttribute('aria-current', String(selected));
+	btn.dataset.cmdPos = String(pos);
+	btn.className = 'cmd-palette__item' + (selected ? ' is-selected' : '');
 	const ql = String(query || '');
 	// ids live in the sub (gh-12, repo#n) — when the title has no hit,
 	// highlight the sub instead so the user sees *why* this row matched
 	const titleHit = !ql || e.title.toLowerCase().includes(ql.toLowerCase());
-	const subHtml = titleHit
-		? esc(e.sub || '')
-		: highlightMatch(e.sub || '', query);
-	return (
-		'<button role="option" tabindex="-1" id="cmd-item-' +
-		pos +
-		'" aria-selected="' +
-		(pos === activeIdx) +
-		'" aria-current="' +
-		(pos === activeIdx) +
-		'" data-cmd-pos="' +
-		pos +
-		'" class="cmd-palette__item' +
-		sel +
-		'"><span class="cmd-palette__item-main">' +
-		highlightMatch(e.title, query) +
-		'</span>' +
-		(e.sub
-			? '<span class="cmd-palette__item-sub">' + subHtml + '</span>'
-			: '') +
-		(e.hint
-			? '<span class="cmd-palette__item-hint">' + esc(e.hint) + '</span>'
-			: '') +
-		'</button>'
-	);
+	const main = document.createElement('span');
+	main.className = 'cmd-palette__item-main';
+	main.append(highlightMatch(e.title, query));
+	btn.append(main);
+	if (e.sub) {
+		const sub = document.createElement('span');
+		sub.className = 'cmd-palette__item-sub';
+		if (titleHit) sub.textContent = String(e.sub);
+		else sub.append(highlightMatch(e.sub || '', query));
+		btn.append(sub);
+	}
+	if (e.hint) {
+		const hint = document.createElement('span');
+		hint.className = 'cmd-palette__item-hint';
+		hint.textContent = String(e.hint);
+		btn.append(hint);
+	}
+	return btn;
+}
+
+function inlineSkeletonEl() {
+	const wrap = document.createElement('div');
+	wrap.className = 'skel-inline';
+	wrap.setAttribute('role', 'status');
+	wrap.setAttribute('aria-label', 'Loading');
+	const live = document.createElement('span');
+	live.className = 'skel-live';
+	live.textContent = 'Loading…';
+	const box = document.createElement('span');
+	box.className = 'skel-box skel-box--meta skel-box--sm';
+	box.setAttribute('aria-hidden', 'true');
+	wrap.append(live, box);
+	return wrap;
+}
+
+function searchIconEl(size) {
+	const NS = 'http://www.w3.org/2000/svg';
+	const svg = document.createElementNS(NS, 'svg');
+	svg.setAttribute('class', 'icon icon--search');
+	svg.setAttribute('viewBox', '0 0 16 16');
+	svg.setAttribute('width', String(size));
+	svg.setAttribute('height', String(size));
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('stroke', 'currentColor');
+	svg.setAttribute('stroke-width', '1.6');
+	svg.setAttribute('stroke-linecap', 'round');
+	svg.setAttribute('stroke-linejoin', 'round');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('focusable', 'false');
+	const circle = document.createElementNS(NS, 'circle');
+	circle.setAttribute('cx', '7');
+	circle.setAttribute('cy', '7');
+	circle.setAttribute('r', '4.5');
+	const path = document.createElementNS(NS, 'path');
+	path.setAttribute('d', 'M10.5 10.5L13.5 13.5');
+	svg.append(circle, path);
+	return svg;
+}
+
+function emptyResultsEl() {
+	const wrap = document.createElement('div');
+	wrap.className = 'empty-state empty-state--compact';
+	wrap.setAttribute('role', 'status');
+	const iconWrap = document.createElement('div');
+	iconWrap.className = 'empty-state__icon';
+	iconWrap.append(searchIconEl(20));
+	const title = document.createElement('div');
+	title.className = 'empty-state__title';
+	title.textContent = 'No results';
+	const sub = document.createElement('div');
+	sub.className = 'empty-state__sub';
+	sub.textContent = 'Try a bug id, owner/repo, or command';
+	wrap.append(iconWrap, title, sub);
+	return wrap;
 }
 
 function renderList() {
@@ -461,14 +516,14 @@ function renderList() {
 	const input = document.getElementById('cmdPaletteInput');
 	if (!list) return;
 	flat = [];
-	let h = '';
+	const nodes = [];
 	let capped = false;
 	let reposCapped = false;
 	let loadingAny = false;
 	for (const g of getSources(query, getStaticCommands(), runs())) {
 		if (g.loading && !g.items.length) {
 			loadingAny = true;
-			h += skeletonFor('inline');
+			nodes.push(inlineSkeletonEl());
 			continue;
 		}
 		if (!g.items.length) continue;
@@ -483,27 +538,22 @@ function renderList() {
 						: g.total) +
 					')'
 				: '';
-		h +=
-			'<div class="cmd-palette__group-label">' +
-			esc(g.label) +
-			esc(count) +
-			'</div>';
+		const label = document.createElement('div');
+		label.className = 'cmd-palette__group-label';
+		label.textContent = String(g.label ?? '') + count;
+		nodes.push(label);
 		for (const e of g.items) {
-			h += rowHtml(e, flat.length);
+			nodes.push(rowEl(e, flat.length));
 			flat.push(e);
 		}
 	}
-	if (!flat.length)
-		h += emptyState({
-			icon: 'search',
-			title: 'No results',
-			sub: 'Try a bug id, owner/repo, or command',
-			compact: true,
-		});
+	if (!flat.length) nodes.push(emptyResultsEl());
 	// legend footer: the focus keyword is undiscoverable otherwise, and the
 	// teacher row can itself be capped out — say it here when Repos overflows
-	h +=
-		'<div class="cmd-palette__more">Arrows navigate · Enter selects · Esc closes' +
+	const more = document.createElement('div');
+	more.className = 'cmd-palette__more';
+	more.textContent =
+		'Arrows navigate · Enter selects · Esc closes' +
 		(capped
 			? ' · type to narrow or Shift+Enter for more'
 			: isListExpanded()
@@ -511,9 +561,9 @@ function renderList() {
 				: '') +
 		(reposCapped && !isFocusQuery(query)
 			? ' · "f <name>" focuses a repo'
-			: '') +
-		'</div>';
-	list.innerHTML = h;
+			: '');
+	nodes.push(more);
+	list.replaceChildren(...nodes);
 	if (activeIdx >= flat.length) activeIdx = Math.max(flat.length - 1, 0);
 	updateSelection();
 	// announce result counts — the group labels and footer are plain divs
@@ -646,13 +696,38 @@ function ensureDom() {
 	root = document.createElement('div');
 	root.id = 'cmdPalette';
 	root.className = 'cmd-palette';
-	root.innerHTML =
-		'<div class="cmd-palette__backdrop" data-cmd-close></div>' +
-		'<div class="cmd-palette__card" role="dialog" aria-modal="true" aria-label="Command palette">' +
-		'<input id="cmdPaletteInput" class="cmd-palette__input" type="text" placeholder="Type a command or search…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="cmdPaletteList" aria-label="Command palette">' +
-		'<div id="cmdPaletteList" class="cmd-palette__list" role="listbox" aria-label="Results"></div>' +
-		'<div id="cmdPaletteStatus" class="cmd-palette__status" role="status" aria-live="polite"></div>' +
-		'</div>';
+	const backdrop = document.createElement('div');
+	backdrop.className = 'cmd-palette__backdrop';
+	backdrop.setAttribute('data-cmd-close', '');
+	const card = document.createElement('div');
+	card.className = 'cmd-palette__card';
+	card.setAttribute('role', 'dialog');
+	card.setAttribute('aria-modal', 'true');
+	card.setAttribute('aria-label', 'Command palette');
+	const paletteInput = document.createElement('input');
+	paletteInput.id = 'cmdPaletteInput';
+	paletteInput.className = 'cmd-palette__input';
+	paletteInput.type = 'text';
+	paletteInput.placeholder = 'Type a command or search…';
+	paletteInput.autocomplete = 'off';
+	paletteInput.spellcheck = false;
+	paletteInput.setAttribute('role', 'combobox');
+	paletteInput.setAttribute('aria-expanded', 'true');
+	paletteInput.setAttribute('aria-controls', 'cmdPaletteList');
+	paletteInput.setAttribute('aria-label', 'Command palette');
+	const paletteList = document.createElement('div');
+	paletteList.id = 'cmdPaletteList';
+	paletteList.className = 'cmd-palette__list';
+	paletteList.setAttribute('role', 'listbox');
+	paletteList.setAttribute('aria-label', 'Results');
+	const paletteStatus = document.createElement('div');
+	paletteStatus.id = 'cmdPaletteStatus';
+	paletteStatus.className = 'cmd-palette__status';
+	paletteStatus.setAttribute('role', 'status');
+	// live region: aria-live="polite" so result counts are announced
+	paletteStatus.setAttribute('aria-live', 'polite');
+	card.append(paletteInput, paletteList, paletteStatus);
+	root.append(backdrop, card);
 	document.body.appendChild(root);
 	const input = root.querySelector('#cmdPaletteInput');
 	input.addEventListener('input', () => {
