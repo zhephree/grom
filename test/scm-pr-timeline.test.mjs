@@ -18,11 +18,10 @@ describe('timeline provider contract', () => {
         assert.ok((await p[fn]('o/r', 5, { dryRun: true })).cmd, `${name}.${fn} dry-run should print a command`);
       }
     }
-    const gh = await getScmProvider('github').listComments('o/r', 5, { dryRun: true });
-    assert.ok(gh.cmd.includes('--json') && gh.cmd.includes('comments'), gh.cmd);
-    assert.ok((await getScmProvider('gitlab').listComments('o/r', 5, { dryRun: true })).cmd.includes('notes'));
-    assert.ok((await getScmProvider('bitbucket').listComments('o/r', 5, { dryRun: true })).cmd.includes('pr comments 5'));
-    assert.ok((await getScmProvider('forgejo').listComments('o/r', 5, { dryRun: true })).cmd.includes('/issues/5/comments'));
+    const gh = await getScmProvider('github').listComments('o/r', 5, { dryRun: true }); assert.ok(gh.cmd.includes('--json') && gh.cmd.includes('comments'), gh.cmd);
+    for (const [name, expected] of [['gitlab', 'notes'], ['bitbucket', 'pr comments 5'], ['forgejo', '/issues/5/comments']]) assert.ok((await getScmProvider(name).listComments('o/r', 5, { dryRun: true })).cmd.includes(expected));
+    assert.ok((await getScmProvider('gitlab').diffPR('o/r', 5, { dryRun: true })).cmd.includes('mr diff 5 --repo o/r --raw'));
+    for (const name of ['gitlab', 'bitbucket']) assert.match(await getScmProvider(name).diffPR('o/r', 5, { execFn: async () => ({ stdout: `diff --git a/${name} b/${name}\n` }) }), /diff --git/);
   });
 });
 
