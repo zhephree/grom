@@ -21,6 +21,9 @@ describe('timeline provider contract', () => {
     const gh = await getScmProvider('github').listComments('o/r', 5, { dryRun: true });
     assert.ok(gh.cmd.includes('--json') && gh.cmd.includes('comments'), gh.cmd);
     assert.ok((await getScmProvider('gitlab').listComments('o/r', 5, { dryRun: true })).cmd.includes('notes'));
+    assert.ok((await getScmProvider('gitlab').diffPR('o/r', 5, { dryRun: true })).cmd.includes('mr diff 5 --repo o/r --raw'));
+    assert.match(await getScmProvider('gitlab').diffPR('o/r', 5, { execFn: async () => ({ stdout: 'diff --git a/f b/f\n' }) }), /diff --git/);
+    assert.match(await getScmProvider('bitbucket').diffPR('o/r', 5, { execFn: async () => ({ stdout: 'diff --git a/g b/g\n' }) }), /diff --git/);
     assert.ok((await getScmProvider('bitbucket').listComments('o/r', 5, { dryRun: true })).cmd.includes('pr comments 5'));
     assert.ok((await getScmProvider('forgejo').listComments('o/r', 5, { dryRun: true })).cmd.includes('/issues/5/comments'));
   });

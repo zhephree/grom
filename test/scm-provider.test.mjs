@@ -9,7 +9,7 @@ import { GitlabScm } from '../lib/scm/gitlab.mjs';
 import { BitbucketScm } from '../lib/scm/bitbucket.mjs';
 import { ForgejoScm } from '../lib/scm/forgejo.mjs';
 
-const CONTRACT = ['listPRs', 'getPR', 'mergePR', 'closePR', 'reopenPR', 'reviewPR', 'listComments', 'listReviews', 'listChangedFiles', 'deleteBranch', 'createPR', 'listBranches', 'getDefaultBranch'];
+const CONTRACT = ['listPRs', 'getPR', 'mergePR', 'closePR', 'reopenPR', 'reviewPR', 'diffPR', 'listComments', 'listReviews', 'listChangedFiles', 'deleteBranch', 'createPR', 'listBranches', 'getDefaultBranch'];
 
 describe('scm plugin architecture', () => {
 	it('lists four providers implementing the full contract with matching names', () => {
@@ -115,6 +115,7 @@ process.stdout.write(JSON.stringify({ workspace: 'o', repo: 'r', pull_requests: 
 		assert.match(await cmd(bb.reviewPR('o/r', 7, { event: 'APPROVE', dryRun: true })), /pr approve 7/);
 		assert.match(await cmd(bb.reviewPR('o/r', 7, { event: 'REQUEST_CHANGES', body: 'no', dryRun: true })), /pr comment 7 .*--text "\[CHANGES REQUESTED\] no"/);
 		assert.match(await cmd(bb.deleteBranch('o/r', 'feat/x', { dryRun: true })), /api \/repositories\/o\/r\/refs\/branches\/feat%2Fx -X DELETE/);
+		assert.match(await cmd(bb.diffPR('o/r', 7, { dryRun: true })), /--workspace o --repo r pr diff 7/);
 	});
 
 	it('asks one --state per call, forwards workspace/repo, and skips DECLINED for openOnly', async () => {
