@@ -1595,9 +1595,29 @@ function buildFixButton(b, rowActionEl) {
 	rowActionEl.appendChild(btn);
 }
 
+// Optimistic start: the menu closes before POST /api/autofix resolves (a
+// second or two while the server sets up the worktree), so paint the row's
+// running state now and let reconcile's 30s grace keep it from flickering
+// until the server job shows up. A failed start rolls the mark back.
+function markAutofixStarting(bugId, repo) {
+	const job = { bugId, repo: repo || null, status: 'running' };
+	S.autofixRunning.add(bugId);
+	if (!S.autofixJobs.some((j) => j.bugId === bugId)) S.autofixJobs.push(job);
+	S._optimisticAutofix.set(bugId, { ts: Date.now(), job });
+}
+function rollbackAutofixStarting(bugId) {
+	S.autofixRunning.delete(bugId);
+	S._optimisticAutofix.delete(bugId);
+	const i = S.autofixJobs.findIndex((j) => j.bugId === bugId);
+	if (i !== -1) S.autofixJobs.splice(i, 1);
+}
 // Per-issue override + plain fix all go through one API call.
 async function startRowAutofix(bugId, repo, autonomy) {
-	if (!bugId) return;
+	if (!bugId || S.autofixRunning.has(bugId)) return;
+	markAutofixStarting(bugId, repo);
+	try {
+		render();
+	} catch {}
 	try {
 		const r = await fetch('/api/autofix', {
 			method: 'POST',
@@ -1609,7 +1629,6 @@ async function startRowAutofix(bugId, repo, autonomy) {
 		});
 		const j = await r.json();
 		if (!r.ok) throw new Error(j.error || 'failed');
-		S.autofixRunning.add(bugId);
 		showToast(
 			j.alreadyRunning
 				? `Autofix already running for ${bugId}`
@@ -1617,6 +1636,10 @@ async function startRowAutofix(bugId, repo, autonomy) {
 		);
 		render();
 	} catch (e) {
+		rollbackAutofixStarting(bugId);
+		try {
+			render();
+		} catch {}
 		showToast('Autofix failed: ' + e.message);
 	}
 }
