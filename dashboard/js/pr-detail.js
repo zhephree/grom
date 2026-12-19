@@ -105,6 +105,44 @@ import { highlightCodeBlocks } from './highlight.js';
 let _prTimelineOpenFor = null;
 // half-typed comments survive a poll-driven re-render, keyed `repo#prNum`
 const _prCommentDrafts = {};
+// collapsible description/diff cards, keyed `repo#prNum` for the session
+const _prCardCollapsed = {};
+const _prCardDefs = {
+	desc: {
+		toggle: 'prDescToggle',
+		body: 'prDescBody',
+		card: '.pr-detail__desc-card',
+		noun: 'description',
+	},
+	diff: {
+		toggle: 'diffCardToggle',
+		body: 'diffWrap',
+		card: '.diff-card',
+		noun: 'diff',
+	},
+};
+function isPrCardCollapsed(repo, prNum, kind) {
+	return !!_prCardCollapsed[`${repo}#${prNum}`]?.[kind];
+}
+function setPrCardCollapsed(repo, prNum, kind, collapsed) {
+	const key = `${repo}#${prNum}`;
+	const entry = (_prCardCollapsed[key] ||= {});
+	entry[kind] = collapsed;
+}
+function applyPrCardState(kind, collapsed) {
+	const def = _prCardDefs[kind];
+	if (!def) return;
+	const btn = document.getElementById(def.toggle);
+	const body = document.getElementById(def.body);
+	if (!btn || !body) return;
+	body.classList.toggle('is-hidden', collapsed);
+	btn.setAttribute('aria-expanded', String(!collapsed));
+	btn.setAttribute(
+		'aria-label',
+		`${collapsed ? 'Expand' : 'Collapse'} ${def.noun}`,
+	);
+	btn.closest(def.card)?.classList.toggle('is-collapsed', collapsed);
+}
 
 // GROM-15: every PR-detail interval lives here so nav teardown (app.js) can't
 // drift from what renderPR arms — a missing key keeps a stale closure ticking
@@ -968,14 +1006,16 @@ export async function renderPR() {
 		if (pr.body) {
 			const isLong = pr.body.length > 1800;
 			const previewId = 'pr-body-' + pr.number;
+			const descCollapsed = isPrCardCollapsed(repo, prNum, 'desc');
 			descHtml =
-				`<div class="pr-detail__desc-card">` +
+				`<div class="pr-detail__desc-card${descCollapsed ? ' is-collapsed' : ''}">` +
 				`<div class="pr-detail__desc-head">` +
-				`<span class="filter-label">Description</span>` +
+				`<button type="button" class="pr-detail__card-toggle" id="prDescToggle" data-pr-card-toggle="desc" aria-expanded="${descCollapsed ? 'false' : 'true'}" aria-controls="prDescBody" aria-label="${descCollapsed ? 'Expand' : 'Collapse'} description"><span class="pr-detail__card-chevron" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span><span class="filter-label">Description</span></button>` +
 				`<span class="pr-detail__desc-actions">` +
 				`<a class="pr-detail__raw-link" href="${esc(_prUrl)}" target="_blank">View raw on ${_hostLabel} ${icon('external', { size: 12 })}</a>` +
 				`</span>` +
 				`</div>` +
+				`<div id="prDescBody" class="pr-detail__card-body${descCollapsed ? ' is-hidden' : ''}">` +
 				`<div id="${previewId}" class="desc-preview${isLong ? ' is-long' : ''}"><div class="markdown">${linkifyFileRefs(
 					linkifyIssues(mdToHtml(pr.body), repo, _scm, _host, (id) =>
 						canonicalBugRef(id, repo),
@@ -985,6 +1025,7 @@ export async function renderPR() {
 				(isLong
 					? `<div class="desc-more"><button class="btn btn--clear" data-pr-body-toggle="${previewId}">Show more</button></div>`
 					: '') +
+				`</div>` +
 				`</div>`;
 		}
 		const _cacheKey = `${repo}:${prNum}`;
@@ -1437,6 +1478,9 @@ export async function renderPR() {
 		// (same frag-mount pattern as the bug detail).
 		highlightCodeBlocks(viewFrag);
 		$app.replaceChildren(viewFrag);
+		applyPrCardState('desc', isPrCardCollapsed(repo, prNum, 'desc'));
+		applyPrCardState('diff', isPrCardCollapsed(repo, prNum, 'diff'));
+		bindPrCardToggles(repo, prNum);
 		try {
 			const ms = performance.now() - t0;
 			if (ms > 30)
@@ -1708,7 +1752,6 @@ export async function renderPR() {
 				}
 			};
 			_tl.addEventListener('toggle', async () => {
-				_tl.classList.toggle('is-open', _tl.open);
 				_prTimelineOpenFor = _tl.open ? tlKey : null;
 				if (!_tl.open || _tl.dataset.loaded === '1') return;
 				try {
@@ -1730,10 +1773,7 @@ export async function renderPR() {
 			if (known) {
 				_tl.dataset.loaded = '1';
 				paintPrTimeline(known);
-				if (_prTimelineOpenFor === tlKey) {
-					_tl.open = true;
-					_tl.classList.add('is-open');
-				}
+				if (_prTimelineOpenFor === tlKey) _tl.open = true;
 			}
 			const ta = document.getElementById('prCommentBody');
 			const sendBtn = document.getElementById('prCommentSubmit');
@@ -3164,6 +3204,42 @@ export function getDiffWrapMode() {
 			: 'wrap';
 	} catch {
 		return 'wrap';
+	}
+}
+
+// Card headers toggle on click; the explicit button is the keyboard/AT
+// target. Interactive controls inside the header keep their own behavior.
+function bindPrCardToggles(repo, prNum) {
+	$app.querySelectorAll('[data-pr-card-toggle]').forEach((btn) => {
+		if (btn.dataset.bound) return;
+		btn.dataset.bound = '1';
+		btn.addEventListener('click', (e) => {
+			e.stopPropagation();
+			const kind = btn.dataset.prCardToggle;
+			const collapsed = !isPrCardCollapsed(repo, prNum, kind);
+			setPrCardCollapsed(repo, prNum, kind, collapsed);
+			applyPrCardState(kind, collapsed);
+		});
+	});
+	for (const [sel, kind] of [
+		['.pr-detail__desc-head', 'desc'],
+		['.diff-head', 'diff'],
+	]) {
+		const head = $app.querySelector(sel);
+		if (!head || head.dataset.prCardHeadBound) continue;
+		head.dataset.prCardHeadBound = '1';
+		head.addEventListener('click', (e) => {
+			if (!(e.target instanceof Element)) return;
+			if (
+				e.target.closest(
+					'button, a, input, select, textarea, label, .diff-wrap-toggle, .pr-detail__desc-actions',
+				)
+			)
+				return;
+			const collapsed = !isPrCardCollapsed(repo, prNum, kind);
+			setPrCardCollapsed(repo, prNum, kind, collapsed);
+			applyPrCardState(kind, collapsed);
+		});
 	}
 }
 

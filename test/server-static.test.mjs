@@ -206,7 +206,7 @@ describe('server static routes', () => {
     }
     // rail steps stay JS islands (provider-gated variants) — only the rail
     // shell is template; the diff chrome is all template-owned
-    for (const id of ['diffWrap', 'diffFileCount', 'diffWrapToggle', 'prTimeline', 'prTimelineBody', 'prCommentBody', 'prCommentSubmit']) {
+    for (const id of ['diffWrap', 'diffCardToggle', 'diffFileCount', 'diffWrapToggle', 'prTimeline', 'prTimelineBody', 'prCommentBody', 'prCommentSubmit']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
