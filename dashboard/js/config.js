@@ -289,6 +289,10 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-defaults-mergeBlock': 'defaults.merge.blockOnChangesRequested',
 	'cfg-defaults-autoMergeRisk': 'defaults.merge.autoMergeRisk',
 	'cfg-defaults-autonomy': 'defaults.autonomy',
+	'cfg-defaults-chaperoneEnabled': 'defaults.chaperone.enabled',
+	'cfg-defaults-chaperoneMaxRounds': 'defaults.chaperone.maxRounds',
+	'cfg-defaults-chaperoneFlakyChecks': 'defaults.chaperone.flakyChecks',
+	'cfg-defaults-environments': 'defaults.environments',
 	'cfg-defaults-includeScmIssues': 'defaults.includeScmIssues',
 	'cfg-defaults-includeGromIssues': 'defaults.includeGromIssues',
 	'cfg-defaults-issueSyncMode': 'defaults.issueSync.mode',
@@ -494,7 +498,15 @@ export async function renderConfig() {
 	$app.innerHTML = skeletonFor('config');
 	try {
 		const r = await fetch('/api/config');
-		const j = await r.json();
+		const j = await r.json().catch(() => ({}));
+		if (!r.ok) {
+			const msg =
+				j?.error ||
+				(Array.isArray(j?.errors) && j.errors.length
+					? j.errors.join('; ')
+					: `config request failed (${r.status})`);
+			throw new Error(String(msg).slice(0, 400));
+		}
 		// if we became dirty while fetching, keep the user's edits (don't overwrite S.configData)
 		if (S.configDirty && S.configData) {
 			try {
@@ -509,6 +521,11 @@ export async function renderConfig() {
 		S.configEnv = j.env || {};
 		S.configErrors = j.errors || [];
 		S.configSnapshot = JSON.parse(JSON.stringify(S.configData));
+		templatesDirty = false;
+		templatesServer = null;
+		templatesLoadPromise = null;
+		templatesDefaults = { pr: '', issues: '' };
+		templatesLoadError = null;
 		try {
 			applyTheme(resolveTheme());
 		} catch {}
@@ -522,6 +539,9 @@ export async function renderConfig() {
 		renderConfigRail();
 		renderConfigSection();
 	} catch (e) {
+		try {
+			document.title = 'grom — Config error';
+		} catch {}
 		const pane = document.getElementById('configPane');
 		if (pane) {
 			pane.innerHTML = `<div class="config__load-error">Failed to load config: ${esc(e.message)} — <button type="button" class="btn" id="cfgConfigRetry">Retry</button></div>`;
@@ -704,7 +724,7 @@ export function renderConfigRail() {
 			: activeTab
 				? valueOf(activeTab)
 				: '';
-	selWrap.innerHTML = `<label class="config-label" for="configRailSelect">Section</label><select id="configRailSelect" class="config-input config-rail-select">${groups
+	selWrap.innerHTML = `<label class="config-label" for="configRailSelect">Go to</label><select id="configRailSelect" class="config-input config-rail-select">${groups
 		.filter((g) => g.items.length)
 		.map(
 			(g) =>
@@ -844,6 +864,55 @@ function setPolicyOrigin(repo) {
 let policyOriginRepo = loadPolicyOrigin();
 let fieldKeysVisible = false;
 let rawJsonInvalid = false;
+let templatesDirty = false;
+let templatesServer = null;
+let templatesLoadPromise = null;
+let templatesDefaults = { pr: '', issues: '' };
+let templatesLoadError = null;
+const SKILL_INSTALL_KEY = 'grom:skillLastInstall';
+
+function readStoredSkillInstall() {
+	try {
+		const raw = localStorage.getItem(SKILL_INSTALL_KEY);
+		if (!raw) return null;
+		const v = JSON.parse(raw);
+		return v && typeof v.path === 'string' && v.path ? v : null;
+	} catch {
+		return null;
+	}
+}
+
+function humanizeSkillError(j, status) {
+	const err = String(j?.error || '');
+	if (j?.code === 'NOT_SUPPORTED')
+		return 'This agent doesn’t use a user skills folder. Supported: opencode, claude, codex, gemini.';
+	if (j?.code === 'NO_SOURCE')
+		return 'grom’s skill file is missing from this installation.';
+	if (/EACCES|EPERM/i.test(err))
+		return 'Permission denied writing the skill file. Check that the folder is writable.';
+	if (/ENOSPC/i.test(err))
+		return 'The disk is full while installing the skill.';
+	if (err) return `Install failed: ${err.slice(0, 160)}`;
+	return `Install failed (HTTP ${status}).`;
+}
+
+function skillInstalledHtml(saved) {
+	const who = saved.agent ? ` for ${esc(saved.agent)}` : '';
+	return `${icon('check', { size: 12 })}<span>Installed${who} — ${esc(saved.path || '')}</span>`;
+}
+
+function renderStoredSkillNote() {
+	const note = document.getElementById('cfg-skill-note');
+	const saved = readStoredSkillInstall();
+	const btn = document.getElementById('cfg-skill-install');
+	if (!note || !saved) return;
+	note.innerHTML = skillInstalledHtml(saved);
+	note.classList.remove('is-error');
+	note.classList.add('is-ok');
+	if (btn) btn.textContent = 'Reinstall skill';
+}
+let lastConfigField = null;
+let lastSavePartial = false;
 
 export function configNavigate(section, repo, automationTab, opts = {}) {
 	if (section === 'repos' && repo) S.configTab = 'overview';
@@ -876,6 +945,7 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 	if (S.configDirty) {
 		showDirtyModal(() => {
 			S.configDirty = false;
+			templatesDirty = false;
 			doNavigate();
 		});
 		return;
@@ -886,11 +956,13 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 export function showDirtyModal(onDiscard) {
 	const modal = document.getElementById('modal');
 	const box = document.getElementById('modalBox');
+	const saveBar = document.getElementById('config-global-save');
+	if (saveBar) saveBar.classList.add('is-hidden');
 	const prevFocus =
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: null;
-	box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal" role="dialog" aria-modal="true" aria-labelledby="dm-title"><h3 class="config__modal-title" id="dm-title" tabindex="-1">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div class="repo__modal-actions"><button type="button" class="btn" id="dm-cancel">Cancel</button><button type="button" class="btn" id="dm-discard">Discard</button><button type="button" class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta repo__section--spaced"></div></div>`;
+	box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal" role="dialog" aria-modal="true" aria-labelledby="dm-title" aria-describedby="dm-desc"><h3 class="config__modal-title" id="dm-title" tabindex="-1">Unsaved changes</h3><div class="meta" id="dm-desc">You have unsaved changes. Save them before navigating?</div><div class="repo__modal-actions"><button type="button" class="btn" id="dm-cancel">Cancel</button><button type="button" class="btn config__discard-ghost" id="dm-discard">Discard</button><button type="button" class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta repo__section--spaced" role="alert" aria-live="assertive" tabindex="-1"></div></div>`;
 	modal.classList.add('open');
 	let closed = false;
 	const focusables = () =>
@@ -907,6 +979,8 @@ export function showDirtyModal(onDiscard) {
 		if (closed) return false;
 		closed = true;
 		modal.classList.remove('open');
+		const bar = document.getElementById('config-global-save');
+		if (bar) bar.classList.remove('is-hidden');
 		document.removeEventListener('keydown', onKey, true);
 		modal.removeEventListener('click', onBackdrop);
 		if (restoreFocus) {
@@ -953,6 +1027,7 @@ export function showDirtyModal(onDiscard) {
 	box.querySelector('#dm-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
 		S.configErrors = [];
+		resetTemplateFieldsToSavedBaseline();
 		revertAppearanceTrial();
 		cleanup(false);
 		onDiscard();
@@ -960,15 +1035,24 @@ export function showDirtyModal(onDiscard) {
 	box.querySelector('#dm-save').onclick = async () => {
 		const out = document.getElementById('dm-out');
 		out.textContent = 'Saving…';
+		out.classList.remove('is-error');
 		const ok = await saveConfigGlobal({ rawConfirmed: true });
 		if (ok) {
 			cleanup(false);
 			onDiscard();
 		} else {
-			const first = S.configErrors?.[0];
-			out.textContent = first
-				? `Save failed: ${first}`
-				: 'Save failed — see errors below.';
+			const errs = S.configErrors || [];
+			const pane = document.getElementById('configPane');
+			const msg = errs.length
+				? errs.map((e) => humanizeConfigError(e, pane).text).join(' · ')
+				: 'see errors below.';
+			out.textContent = lastSavePartial
+				? `Config saved. ${msg}`
+				: `Save failed: ${msg}`;
+			out.classList.add('is-error');
+			try {
+				out.focus({ preventScroll: true });
+			} catch {}
 		}
 	};
 	box.querySelector('#dm-title')?.focus({ preventScroll: true });
@@ -1582,73 +1666,82 @@ function policyRepoOverrideDetails(repo, group = null) {
 	if (!repo || typeof repo !== 'object') return out;
 	const include = (field) => !group || POLICY_FIELD_GROUP[field] === group;
 	if (include('autonomy') && policyRepoHasFieldOverride(repo, 'autonomy'))
-		out.push(`autonomy: ${repo.autonomy}`);
+		out.push(`Autonomy profile — ${repo.autonomy}`);
 	const c = repo.chaperone;
 	if (c && typeof c === 'object') {
 		if (include('chaperone.enabled') && c.enabled != null)
-			out.push(`chaperone: ${c.enabled ? 'on' : 'off'}`);
+			out.push(
+				`PR chaperone: watch open PRs and fix blockers — ${c.enabled ? 'on' : 'off'}`,
+			);
 		if (
 			include('chaperone.maxRounds') &&
 			c.maxRounds != null &&
 			c.maxRounds !== ''
 		)
-			out.push(`max rounds: ${c.maxRounds}`);
+			out.push(`Chaperone max rounds — ${c.maxRounds}`);
 		if (
 			include('chaperone.flakyChecks') &&
 			Array.isArray(c.flakyChecks) &&
 			c.flakyChecks.length
 		)
-			out.push(`flaky checks: ${c.flakyChecks.join(', ')}`);
+			out.push(`Chaperone flaky checks — ${c.flakyChecks.join(', ')}`);
 	}
 	const m = repo.merge;
 	if (typeof m === 'string' && m) {
-		if (include('merge.strategy')) out.push(`merge strategy: ${m}`);
+		if (include('merge.strategy')) out.push(`Merge strategy — ${m}`);
 	} else if (m && typeof m === 'object') {
 		if (include('merge.strategy') && m.strategy)
-			out.push(`merge strategy: ${m.strategy}`);
+			out.push(`Merge strategy — ${m.strategy}`);
 		if (
 			include('merge.blockOnChangesRequested') &&
 			m.blockOnChangesRequested != null
 		)
-			out.push(`merge gate: ${m.blockOnChangesRequested ? 'on' : 'off'}`);
+			out.push(
+				`Block merge when changes are requested — ${m.blockOnChangesRequested ? 'on' : 'off'}`,
+			);
 		if (
 			include('merge.autoMergeRisk') &&
 			m.autoMergeRisk != null &&
 			m.autoMergeRisk !== ''
 		)
-			out.push(`auto-merge risk: ${m.autoMergeRisk}`);
+			out.push(
+				`Auto-merge risk threshold — ${{ off: 'off', low: 'low only', medium: 'low + medium', high: 'all risks' }[m.autoMergeRisk] || m.autoMergeRisk}`,
+			);
 	}
 	if (include('includeScmIssues') && repo.includeScmIssues != null)
-		out.push(`code-host issues: ${repo.includeScmIssues ? 'on' : 'off'}`);
+		out.push(
+			`Also include issues from the code host — ${repo.includeScmIssues ? 'on' : 'off'}`,
+		);
 	if (include('includeGromIssues') && repo.includeGromIssues != null)
-		out.push(`grom issues: ${repo.includeGromIssues ? 'on' : 'off'}`);
+		out.push(
+			`Also include local grom issues — ${repo.includeGromIssues ? 'on' : 'off'}`,
+		);
 	const sync = repo.issueSync;
 	if (sync && typeof sync === 'object') {
 		if (include('issueSync.mode') && sync.mode)
-			out.push(`issue sync: ${sync.mode}`);
+			out.push(`Issue sync mode — ${sync.mode}`);
 		if (include('issueSync.repo') && sync.repo)
-			out.push(`sync repo: ${sync.repo}`);
+			out.push(`Team sync repo — ${sync.repo}`);
 		if (
 			include('issueSync.intervalMinutes') &&
 			sync.intervalMinutes != null
 		)
-			out.push(`sync every: ${sync.intervalMinutes}m`);
+			out.push(`Sync every (minutes) — ${sync.intervalMinutes}`);
 	}
 	if (
 		include('environments') &&
 		Array.isArray(repo.environments) &&
 		repo.environments.length
 	)
-		out.push(`deploy environments: ${repo.environments.join(', ')}`);
+		out.push(
+			`Deploy environments (one per line, blank = single deploy) — ${repo.environments.join(', ')}`,
+		);
 	return out;
 }
 
 function policyCoverageText(entries, total) {
-	if (!entries.length) return `0 overrides · ${total} inherit`;
-	const names = entries.map(({ name, values }) =>
-		values.length ? `${name} (${values.join(' · ')})` : name,
-	);
-	return `${entries.length} override${entries.length === 1 ? '' : 's'}: ${names.join(', ')} · ${total - entries.length} inherit`;
+	if (!entries.length) return '';
+	return `${entries.length} override${entries.length === 1 ? '' : 's'} · ${Math.max(0, total - entries.length)} inherit`;
 }
 
 function updatePolicyLiveSummary(root) {
@@ -1671,8 +1764,10 @@ function updatePolicyLiveSummary(root) {
 			}));
 		const el = q(`#cfg-policy-coverage-${group}`);
 		if (el) {
-			el.textContent = policyCoverageText(entries, effectiveTotal);
-			el.classList.remove('is-hidden');
+			el.textContent = entries.length
+				? policyCoverageText(entries, effectiveTotal)
+				: '';
+			el.classList.toggle('is-hidden', !entries.length);
 		}
 	}
 	const overriding = names.filter((name) =>
@@ -1684,7 +1779,7 @@ function updatePolicyLiveSummary(root) {
 	if (effectEl) {
 		const population = `${total} configured${discoveredOnly ? ` + ${discoveredOnly} discovered-only` : ''}`;
 		effectEl.textContent = effectiveTotal
-			? `${effectiveTotal} repos follow defaults: ${population} · ${effectiveTotal - overriding} inherit all of them · ${overriding} override at least one`
+			? `${effectiveTotal} repos in scope (${population}) · ${overriding ? `${overriding} override at least one default` : 'no overrides'}`
 			: 'No repos yet';
 	}
 	const draftEl = q('#cfg-policy-draft');
@@ -1707,7 +1802,7 @@ function updatePolicyLiveSummary(root) {
 			let text = `affects ${affected} repo${affected === 1 ? '' : 's'}`;
 			if (n) text += ` (${n} override${n === 1 ? '' : 's'} this field)`;
 			if (siblings)
-				text += ` · ${siblings} override${siblings === 1 ? '' : 's'} another ${POLICY_GROUP_LABELS[group] || group} field (not this field)`;
+				text += ` · ${siblings} override${siblings === 1 ? '' : 's'} a different ${POLICY_GROUP_LABELS[group] || group} field`;
 			return text;
 		};
 		const savedMerge = normalizeMergeConfigClient(saved.merge);
@@ -1845,7 +1940,7 @@ function fillPolicyDefaults(frag) {
 			details: policyRepoOverrideDetails(repos[name] || {}),
 		}))
 		.filter((o) => o.details.length);
-	if (overridesEl)
+	if (overridesEl) {
 		overridesEl.innerHTML = overrides.length
 			? `<details class="config__policy-overrides-details"><summary>Show ${overrides.length} overriding repo${overrides.length === 1 ? '' : 's'}</summary><ul class="config__policy-overrides-list">${overrides
 					.map(
@@ -1854,6 +1949,19 @@ function fillPolicyDefaults(frag) {
 					)
 					.join('')}</ul></details>`
 			: '';
+		const details = overridesEl.querySelector(
+			'.config__policy-overrides-details',
+		);
+		const summary = details?.querySelector('summary');
+		if (details && summary) {
+			const labelFor = (open) =>
+				`${open ? 'Hide' : 'Show'} ${overrides.length} overriding repo${overrides.length === 1 ? '' : 's'}`;
+			summary.textContent = labelFor(details.open);
+			details.addEventListener('toggle', () => {
+				summary.textContent = labelFor(details.open);
+			});
+		}
+	}
 	q('#cfg-defaults-mergeBlock').checked = normalizeMergeConfigClient(
 		d.merge,
 	).blockOnChangesRequested;
@@ -2003,6 +2111,26 @@ function fillNotifyForm(frag) {
 		: notifyType;
 }
 
+function syncAgentAdvancedOpen(toggle = false) {
+	const details = document.getElementById('cfg-agent-advanced');
+	if (!details) return;
+	const sel = document.getElementById('cfg-agent-preset');
+	const cmd = document.getElementById('cfg-agent-command')?.value || '';
+	const args = (document.getElementById('cfg-agent-args')?.value || '')
+		.split('\n')
+		.map((line) => line.trim())
+		.filter(Boolean);
+	const cwd = document.getElementById('cfg-agent-cwd')?.value || '';
+	const preset = (S.agentPresetsCache?.presets || {})[sel?.value];
+	const matches =
+		!!preset &&
+		preset.command === cmd &&
+		JSON.stringify(preset.args || []) === JSON.stringify(args) &&
+		(preset.cwd || '') === cwd;
+	if (!matches) details.open = true;
+	else if (toggle) details.open = false;
+}
+
 function fillAutomationForm(frag) {
 	const q = (sel) => frag.querySelector(sel);
 	fillPolicyDefaults(frag);
@@ -2060,6 +2188,7 @@ function fillAutomationForm(frag) {
 				.join(''),
 		),
 	);
+	syncAgentAdvancedOpen();
 	const scan = S.configData.scan || {
 		agent: 'opencode',
 		model: null,
@@ -3161,13 +3290,13 @@ export async function renderConfigSection() {
 			['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
 				: configAdvancedLinksHtml(
-						!(S.configSection === 'repos' && !S.configRepo),
+						S.configSection !== 'automation' &&
+							!(S.configSection === 'repos' && !S.configRepo),
 					),
 		);
 		const out = document.createElement('div');
 		out.id = 'config-pane-out';
-		out.setAttribute('role', 'status');
-		out.setAttribute('aria-live', 'polite');
+		out.setAttribute('tabindex', '-1');
 		pane.appendChild(out);
 	} else {
 		pane.innerHTML =
@@ -3177,9 +3306,10 @@ export async function renderConfigSection() {
 			(['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
 				: configAdvancedLinksHtml(
-						!(S.configSection === 'repos' && !S.configRepo),
+						S.configSection !== 'automation' &&
+							!(S.configSection === 'repos' && !S.configRepo),
 					)) +
-			`<div id="config-pane-out" role="status" aria-live="polite"></div>`;
+			`<div id="config-pane-out" tabindex="-1"></div>`;
 	}
 	updateConfigSaveBar();
 	wireConfigSection();
@@ -3249,6 +3379,7 @@ export async function renderConfigSection() {
 			}
 		}
 	}
+	if (document.getElementById('cfg-tpl-pr')) renderTplPreview();
 	if (S.configSection === 'discovery') syncDiscoveryDependencies(pane);
 	const hadPendingFocus = !!pendingConfigFocus;
 	if (pendingConfigFocus) {
@@ -3881,6 +4012,492 @@ function updateRawEditorStatus() {
 	updateConfigSaveBar();
 }
 
+function templateFields() {
+	const pr = document.getElementById('cfg-tpl-pr');
+	const issues = document.getElementById('cfg-tpl-issues');
+	const instPr = document.getElementById('cfg-inst-pr');
+	const instIssues = document.getElementById('cfg-inst-issues');
+	if (!pr && !issues && !instPr && !instIssues) return null;
+	return { pr, issues, instPr, instIssues };
+}
+
+const TEMPLATE_FIELD_ERROR_IDS = {
+	'cfg-tpl-pr': 'cfg-tpl-pr-err',
+	'cfg-tpl-issues': 'cfg-tpl-issues-err',
+	'cfg-inst-pr': 'cfg-inst-pr-err',
+	'cfg-inst-issues': 'cfg-inst-issues-err',
+};
+
+function clearTemplateFieldError(el) {
+	if (!el) return;
+	el.classList.remove('is-error');
+	el.removeAttribute('aria-invalid');
+	el.removeAttribute('aria-errormessage');
+	delete el.dataset.validationInvalid;
+	const errId = TEMPLATE_FIELD_ERROR_IDS[el.id];
+	if (!errId) return;
+	const errEl = document.getElementById(errId);
+	if (errEl) {
+		errEl.textContent = '';
+		errEl.classList.add('is-hidden');
+	}
+}
+
+function clearTemplateSaveErrors() {
+	for (const [fieldId, errId] of Object.entries(TEMPLATE_FIELD_ERROR_IDS)) {
+		const el = document.getElementById(fieldId);
+		if (el) {
+			el.classList.remove('is-error');
+			el.removeAttribute('aria-invalid');
+			el.removeAttribute('aria-errormessage');
+			delete el.dataset.validationInvalid;
+		}
+		const errEl = document.getElementById(errId);
+		if (errEl) {
+			errEl.textContent = '';
+			errEl.classList.add('is-hidden');
+		}
+	}
+}
+
+function resetTemplateFieldsToSavedBaseline() {
+	S.configErrors = [];
+	document.getElementById('config-validation-errors')?.remove();
+	const fields = templateFields();
+	if (fields && templatesServer) {
+		if (fields.pr) fields.pr.value = templatesServer.pr;
+		if (fields.issues) fields.issues.value = templatesServer.issues;
+		if (fields.instPr) fields.instPr.value = templatesServer.instPr;
+		if (fields.instIssues)
+			fields.instIssues.value = templatesServer.instIssues;
+		renderTplPreview();
+	}
+	clearTemplateSaveErrors();
+	templatesDirty = false;
+	updateTemplateCounters();
+}
+
+function showTemplateSaveErrors(kind, message) {
+	const pair =
+		kind === 'pr'
+			? [
+					['cfg-tpl-pr', 'pr'],
+					['cfg-inst-pr', 'instPr'],
+				]
+			: kind === 'issues'
+				? [
+						['cfg-tpl-issues', 'issues'],
+						['cfg-inst-issues', 'instIssues'],
+					]
+				: [
+						['cfg-tpl-pr', 'pr'],
+						['cfg-tpl-issues', 'issues'],
+						['cfg-inst-pr', 'instPr'],
+						['cfg-inst-issues', 'instIssues'],
+					];
+	const changed = pair.filter(([fieldId, key]) => {
+		const el = document.getElementById(fieldId);
+		if (!el) return false;
+		return !templatesServer || el.value !== templatesServer[key];
+	});
+	const ids = (changed.length ? changed : pair).map(([id]) => id);
+	for (const id of ids) {
+		const el = document.getElementById(id);
+		if (!el) continue;
+		el.classList.add('is-error');
+		el.setAttribute('aria-invalid', 'true');
+		el.dataset.validationInvalid = '1';
+		const errEl = document.getElementById(TEMPLATE_FIELD_ERROR_IDS[id]);
+		if (errEl) {
+			errEl.textContent = message;
+			errEl.classList.remove('is-hidden');
+		}
+	}
+}
+
+function templateFieldValues(fields) {
+	return {
+		pr: fields.pr?.value ?? '',
+		issues: fields.issues?.value ?? '',
+		instPr: fields.instPr?.value ?? '',
+		instIssues: fields.instIssues?.value ?? '',
+	};
+}
+
+function flattenPreviewHeadings(root) {
+	if (!root) return;
+	root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((heading) => {
+		const div = document.createElement('div');
+		div.className = `markdown-heading markdown-heading--${heading.tagName.toLowerCase()}`;
+		while (heading.firstChild) div.appendChild(heading.firstChild);
+		heading.replaceWith(div);
+	});
+}
+
+function updatePreviewOverflow() {
+	for (const id of ['cfg-tpl-pr-preview', 'cfg-tpl-issues-preview']) {
+		const el = document.getElementById(id);
+		if (!el) continue;
+		const scrollable =
+			el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2;
+		el.classList.toggle('is-scrollable', scrollable);
+		const more = document.getElementById(
+			id.replace(/-preview$/, '') + '-more',
+		);
+		if (more) more.hidden = !scrollable;
+	}
+}
+
+function renderTplPreview() {
+	const prEl = document.getElementById('cfg-tpl-pr');
+	const issueEl = document.getElementById('cfg-tpl-issues');
+	const prPrev = document.getElementById('cfg-tpl-pr-preview');
+	if (prPrev && prEl) {
+		prPrev.innerHTML = mdToHtml(prEl.value);
+		highlightCodeBlocks(prPrev);
+		flattenPreviewHeadings(prPrev);
+	}
+	const isPrev = document.getElementById('cfg-tpl-issues-preview');
+	if (isPrev && issueEl) {
+		isPrev.innerHTML = mdToHtml(issueEl.value);
+		highlightCodeBlocks(isPrev);
+		flattenPreviewHeadings(isPrev);
+	}
+	updatePreviewOverflow();
+}
+
+const TEMPLATE_LIMITS = {
+	'cfg-tpl-pr': { max: 50000, label: 'Template' },
+	'cfg-tpl-issues': { max: 50000, label: 'Template' },
+	'cfg-inst-pr': { max: 4000, label: 'Extra instructions' },
+	'cfg-inst-issues': { max: 4000, label: 'Extra instructions' },
+};
+const TEMPLATE_DEFAULT_KEYS = {
+	'cfg-tpl-pr': 'pr',
+	'cfg-tpl-issues': 'issues',
+};
+
+function updateTemplateCounters() {
+	for (const [id, spec] of Object.entries(TEMPLATE_LIMITS)) {
+		const el = document.getElementById(id);
+		if (!el) continue;
+		const count = document.getElementById(`${id}-count`);
+		if (!count) continue;
+		const n = el.value.length;
+		count.textContent = `${n.toLocaleString()} / ${spec.max.toLocaleString()} characters`;
+		count.classList.toggle('is-error', n > spec.max);
+	}
+}
+
+function validateTemplateLimit(id) {
+	const spec = TEMPLATE_LIMITS[id];
+	const el = document.getElementById(id);
+	if (!spec || !el) return false;
+	const over = el.value.length > spec.max;
+	const errId = TEMPLATE_FIELD_ERROR_IDS[id];
+	const errEl = document.getElementById(errId);
+	if (over) {
+		const msg =
+			spec.max === 4000
+				? 'Extra instructions are too long (max 4,000 characters).'
+				: `${spec.label} is too long (max ${spec.max.toLocaleString()} characters).`;
+		if (errEl) {
+			errEl.textContent = msg;
+			errEl.classList.remove('is-hidden');
+		}
+		el.classList.add('is-error');
+		el.setAttribute('aria-invalid', 'true');
+		if (errEl) el.setAttribute('aria-errormessage', errId);
+	} else if (errEl && /is too long \(max/i.test(errEl.textContent)) {
+		clearTemplateFieldError(el);
+	}
+	return over;
+}
+
+function collectTemplateLimitErrors() {
+	const labels = {
+		'cfg-tpl-pr': 'PR template',
+		'cfg-tpl-issues': 'Issue template',
+		'cfg-inst-pr': 'PR extra instructions',
+		'cfg-inst-issues': 'Issue extra instructions',
+	};
+	const errors = [];
+	for (const [id, spec] of Object.entries(TEMPLATE_LIMITS)) {
+		if (validateTemplateLimit(id)) {
+			errors.push(
+				spec.max === 4000
+					? `${labels[id]} are too long (max 4,000 characters).`
+					: `${labels[id]} is too long (max 50,000 characters).`,
+			);
+		}
+	}
+	updateTemplateCounters();
+	return errors;
+}
+
+function humanizeTemplateLoadError(e) {
+	const msg = String(e?.message || e || '').trim();
+	if (/^HTTP \d+$/i.test(msg))
+		return `the template service returned ${msg.toUpperCase()}`;
+	if (/Failed to fetch|NetworkError|Load failed/i.test(msg))
+		return 'couldn’t reach the template service';
+	if (msg) return msg.slice(0, 140).replace(/\.$/, '');
+	return 'the template service didn’t respond';
+}
+
+function applyTemplatesLoadState() {
+	const banner = document.getElementById('cfg-templates-load-err');
+	if (!banner) return;
+	const failed = !!templatesLoadError;
+	banner.classList.toggle('is-hidden', !failed);
+	const msg = document.getElementById('cfg-templates-load-msg');
+	if (msg) {
+		msg.textContent = failed
+			? `Couldn’t load saved templates — ${templatesLoadError}. Your saved templates are untouched.`
+			: '';
+	}
+	const retry = document.getElementById('cfg-templates-retry');
+	if (retry) {
+		retry.disabled = false;
+		retry.textContent = 'Retry';
+	}
+	for (const [id] of Object.entries(TEMPLATE_LIMITS)) {
+		const el = document.getElementById(id);
+		if (el) el.disabled = !!(failed && !templatesDirty);
+		const key = TEMPLATE_DEFAULT_KEYS[id];
+		const btn = key ? document.getElementById(`${id}-default`) : null;
+		if (btn) btn.disabled = failed || !templatesDefaults[key];
+	}
+	updateTemplateCounters();
+}
+
+function describeTemplateSaveFailure(detail, status) {
+	const raw = String(detail || '').trim();
+	const pathMatch =
+		raw.match(
+			/(?:open|rename|write|mkdir|unlink)[^'"]*['"]([^'"]+)['"]/i,
+		) || raw.match(/['"]([^'"]+)['"]/);
+	const file = pathMatch ? pathMatch[1].split('/').pop() : '';
+	if (/EACCES|EPERM/i.test(raw))
+		return {
+			text: `permission denied writing ${file || 'the template file'} — check the file and folder permissions`,
+			technical: raw,
+		};
+	if (/ENOENT/i.test(raw))
+		return {
+			text: `a template file or folder is missing${file ? ` (${file})` : ''}`,
+			technical: raw,
+		};
+	if (/ENOSPC/i.test(raw))
+		return { text: 'the disk is full', technical: raw };
+	if (/EROFS/i.test(raw))
+		return { text: 'the template location is read-only', technical: raw };
+	if (/content too large|template too large/i.test(raw))
+		return {
+			text: 'template is too long (max 50,000 characters)',
+			technical: raw,
+		};
+	if (/instructions too large/i.test(raw))
+		return {
+			text: 'extra instructions are too long (max 4,000 characters)',
+			technical: raw,
+		};
+	if (raw)
+		return {
+			text: raw.replace(/^Template save failed:\s*/i, ''),
+			technical: raw,
+		};
+	return {
+		text: status
+			? `the template service returned HTTP ${status}`
+			: 'the template service didn’t respond',
+		technical: status ? `HTTP ${status}` : '',
+	};
+}
+
+async function ensureTemplatesLoaded(opts = {}) {
+	const force = !!opts.force;
+	if (force) {
+		templatesLoadPromise = null;
+		templatesServer = null;
+		templatesLoadError = null;
+	}
+	const fields = templateFields();
+	if (!fields) return;
+	if (!templatesServer) {
+		if (templatesLoadError) {
+			applyTemplatesLoadState();
+			return;
+		}
+		if (!templatesLoadPromise) {
+			templatesLoadPromise = (async () => {
+				const fetchOne = async (kind) => {
+					const r = await fetch(`/api/templates/${kind}`);
+					if (!r.ok) throw new Error(`HTTP ${r.status}`);
+					return r.json().catch(() => ({}));
+				};
+				const [prR, isR] = await Promise.all([
+					fetchOne('pr'),
+					fetchOne('issues'),
+				]);
+				templatesDefaults = {
+					pr:
+						typeof prR.defaultContent === 'string'
+							? prR.defaultContent
+							: '',
+					issues:
+						typeof isR.defaultContent === 'string'
+							? isR.defaultContent
+							: '',
+				};
+				return {
+					pr:
+						typeof prR.content === 'string'
+							? prR.content
+							: templatesDefaults.pr,
+					issues:
+						typeof isR.content === 'string'
+							? isR.content
+							: templatesDefaults.issues,
+					instPr:
+						typeof prR.instructions === 'string'
+							? prR.instructions
+							: '',
+					instIssues:
+						typeof isR.instructions === 'string'
+							? isR.instructions
+							: '',
+				};
+			})();
+		}
+		try {
+			templatesServer = await templatesLoadPromise;
+			templatesLoadError = null;
+		} catch (e) {
+			templatesLoadPromise = null;
+			templatesLoadError = humanizeTemplateLoadError(e);
+			applyTemplatesLoadState();
+			return;
+		}
+	}
+	applyTemplatesLoadState();
+	const cur = templateFields();
+	if (!cur || templatesDirty) {
+		updateTemplateCounters();
+		return;
+	}
+	const v = templatesServer;
+	if (cur.pr) cur.pr.value = v.pr;
+	if (cur.issues) cur.issues.value = v.issues;
+	if (cur.instPr) cur.instPr.value = v.instPr;
+	if (cur.instIssues) cur.instIssues.value = v.instIssues;
+	renderTplPreview();
+	updateTemplateCounters();
+}
+
+async function saveTemplatesIfDirty() {
+	if (!templatesDirty) return { ok: true };
+	if (templatesLoadError) {
+		const error =
+			'Templates didn’t load — open Templates and press Retry before saving.';
+		return {
+			ok: false,
+			kind: 'all',
+			kinds: ['pr', 'issues'],
+			savedKinds: [],
+			error,
+			summary: error,
+			technical: '',
+		};
+	}
+	const fields = templateFields();
+	if (!fields) return { ok: true };
+	const vals = templateFieldValues(fields);
+	const halfLabel = {
+		pr: 'PR template & instructions',
+		issues: 'Issue template & instructions',
+	};
+	let rs;
+	try {
+		rs = await Promise.all([
+			fetch('/api/templates/pr', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					content: vals.pr,
+					instructions: vals.instPr,
+				}),
+			}),
+			fetch('/api/templates/issues', {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					content: vals.issues,
+					instructions: vals.instIssues,
+				}),
+			}),
+		]);
+	} catch (e) {
+		const desc = describeTemplateSaveFailure(e?.message || String(e), 0);
+		const error = `Couldn’t save: ${desc.text}.`;
+		return {
+			ok: false,
+			kind: 'all',
+			kinds: ['pr', 'issues'],
+			savedKinds: [],
+			error,
+			summary: `${halfLabel.pr} & ${halfLabel.issues} failed — ${desc.text}.`,
+			technical: desc.technical,
+		};
+	}
+	const prOk = !!rs[0]?.ok;
+	const issuesOk = !!rs[1]?.ok;
+	if (prOk || issuesOk) {
+		const next = { ...(templatesServer || {}) };
+		if (prOk) {
+			next.pr = vals.pr;
+			next.instPr = vals.instPr;
+		}
+		if (issuesOk) {
+			next.issues = vals.issues;
+			next.instIssues = vals.instIssues;
+		}
+		templatesServer = next;
+	}
+	const failedKinds = [];
+	if (!prOk) failedKinds.push('pr');
+	if (!issuesOk) failedKinds.push('issues');
+	if (failedKinds.length) {
+		const bad = rs[failedKinds[0] === 'pr' ? 0 : 1];
+		let detail = '';
+		try {
+			const j = await bad.json();
+			if (j?.error) detail = String(j.error).slice(0, 160);
+		} catch {}
+		const desc = describeTemplateSaveFailure(detail, bad.status);
+		const savedKinds = [];
+		if (prOk) savedKinds.push('pr');
+		if (issuesOk) savedKinds.push('issues');
+		const savedLabels = savedKinds.map((k) => halfLabel[k]);
+		const failedLabels = failedKinds.map((k) => halfLabel[k]);
+		const summary = savedLabels.length
+			? `${savedLabels.join(' & ')} saved; ${failedLabels.join(' & ')} failed — ${desc.text}.`
+			: `${failedLabels.join(' & ')} failed — ${desc.text}.`;
+		return {
+			ok: false,
+			kind: failedKinds.length > 1 ? 'all' : failedKinds[0],
+			kinds: failedKinds,
+			savedKinds,
+			error: `Couldn’t save: ${desc.text}.`,
+			summary,
+			technical: desc.technical,
+		};
+	}
+	templatesServer = vals;
+	templatesDirty = false;
+	return { ok: true };
+}
+
 export function configAdvancedLinksHtml(showKeys = true) {
 	return `<div class="config__advanced-links">${showKeys ? '<button type="button" class="config__text-link" id="cfg-field-keys-toggle" aria-pressed="false">Show config keys</button><span aria-hidden="true">·</span>' : ''}<a class="config__text-link" href="/config/raw" data-goto-raw>Edit whole config JSON (advanced)</a></div>`;
 }
@@ -3891,6 +4508,9 @@ export function updateConfigSaveBar() {
 	if (S.configDirty) {
 		const saveOut = pane.querySelector('[data-save-out]');
 		if (saveOut) saveOut.textContent = '';
+		const paneOut = document.getElementById('config-pane-out');
+		if (paneOut && !paneOut.querySelector('.status-note.is-err'))
+			paneOut.replaceChildren();
 	}
 	let bar = document.getElementById('config-global-save');
 	if (!S.configDirty) {
@@ -3913,13 +4533,14 @@ export function updateConfigSaveBar() {
 	bar.id = 'config-global-save';
 	bar.className = 'config-global-save';
 	pane.insertBefore(bar, pane.firstChild);
-	bar.innerHTML = `<span class="config__save-label">Unsaved changes</span><span class="config__save-status" id="config-save-status" role="status" aria-live="polite"></span><button class="btn config__save-discard" id="config-discard">Discard</button><button class="btn primary config__save-confirm" id="config-save-global">Save config</button><span class="config__save-hint">${typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform || '') ? '⌘S' : 'Ctrl+S'}</span>`;
+	bar.innerHTML = `<span class="config__save-label" id="config-save-label">Unsaved changes</span><span class="config__save-status" id="config-save-status" role="status" aria-live="polite"></span><details class="config__save-details" id="config-save-details" hidden><summary>Details</summary><span class="config__save-code" id="config-save-technical"></span></details><button type="button" class="btn config__save-discard" id="config-discard">Discard</button><button type="button" class="btn primary config__save-confirm" id="config-save-global">Save changes</button><span class="config__save-hint">${typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform || '') ? '⌘S' : 'Ctrl+S'}</span>`;
 	const saveBarBtn = bar.querySelector('#config-save-global');
 	syncSaveBtn(saveBarBtn);
 	scheduleDockUpdate();
 	bar.querySelector('#config-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
 		S.configDirty = false;
+		resetTemplateFieldsToSavedBaseline();
 		revertAppearanceTrial();
 		renderConfigSection();
 	};
@@ -3934,16 +4555,33 @@ export function updateConfigSaveBar() {
 			/* bar was removed on success */ return;
 		}
 		b.disabled = false;
-		b.textContent = 'Save config';
+		b.textContent = 'Save changes';
 		if (ok) {
 			await load();
 		}
 	};
 }
 
+function revealConfigTab(tab) {
+	const strip = tab?.closest('.config-tabs');
+	if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+	const stripRect = strip.getBoundingClientRect();
+	const tabRect = tab.getBoundingClientRect();
+	if (tabRect.left < stripRect.left)
+		strip.scrollLeft -= stripRect.left - tabRect.left + 8;
+	else if (tabRect.right > stripRect.right)
+		strip.scrollLeft += tabRect.right - stripRect.right + 8;
+}
+
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	pane.addEventListener('focusin', (e) => {
+		const t = e.target;
+		if (t && t.matches && t.matches('input, select, textarea'))
+			lastConfigField = t;
+	});
+	revealConfigTab(pane.querySelector('.config-tab.active'));
 	const fieldKeysToggle = document.getElementById('cfg-field-keys-toggle');
 	if (fieldKeysToggle) {
 		fieldKeysToggle.setAttribute('aria-pressed', String(fieldKeysVisible));
@@ -3972,7 +4610,7 @@ export function wireConfigSection() {
 		});
 	});
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
-		// template boxes save through their own button — keep them out of global dirty
+		// raw and template editors manage dirty state through their own helpers
 		if (
 			el.id === 'config-repos-search' ||
 			el.id === 'cfg-add-repo' ||
@@ -4083,6 +4721,7 @@ export function wireConfigSection() {
 				if (S.configDirty) {
 					showDirtyModal(() => {
 						S.configDirty = false;
+						templatesDirty = false;
 						go();
 					});
 					return;
@@ -4196,6 +4835,7 @@ export function wireConfigSection() {
 		if (S.configDirty) {
 			showDirtyModal(() => {
 				S.configDirty = false;
+				templatesDirty = false;
 				go();
 			});
 			return;
@@ -4474,6 +5114,8 @@ export function wireConfigSection() {
 					p.dataset.automationTabpane !== tb,
 				);
 			});
+			revealConfigTab(btn);
+			if (tb === 'templates') setTimeout(updatePreviewOverflow, 0);
 			pushUrl();
 		};
 		btn.addEventListener('click', goHubTab);
@@ -4514,6 +5156,10 @@ export function wireConfigSection() {
 	document
 		.getElementById('cfg-agent-preset')
 		?.addEventListener('change', (e) => {
+			if (e.target.value === 'custom') {
+				syncAgentAdvancedOpen();
+				return;
+			}
 			const p = (S.agentPresetsCache.presets || {})[e.target.value];
 			if (!p) return;
 			document.getElementById('cfg-agent-command').value = p.command;
@@ -4521,6 +5167,8 @@ export function wireConfigSection() {
 				p.args || []
 			).join('\n');
 			document.getElementById('cfg-agent-cwd').value = p.cwd || '';
+			updateEffective();
+			syncAgentAdvancedOpen(true);
 		});
 	document
 		.getElementById('cfg-scan-preset')
@@ -4531,65 +5179,116 @@ export function wireConfigSection() {
 			document.getElementById('cfg-scan-args').value = (
 				p.args || []
 			).join('\n');
+			updateEffective();
 		});
+	const setFieldError = (el, bad, errEl = null, message = '') => {
+		if (!el) return;
+		el.classList.toggle('is-error', !!bad);
+		if (bad) {
+			el.setAttribute('aria-invalid', 'true');
+			if (errEl?.id) el.setAttribute('aria-errormessage', errEl.id);
+		} else {
+			el.removeAttribute('aria-invalid');
+			el.removeAttribute('aria-errormessage');
+		}
+		if (errEl) {
+			errEl.textContent = bad ? message : '';
+			errEl.classList.toggle('is-hidden', !bad);
+		}
+	};
+	const setEffective = (cmdId, argsId, outId) => {
+		const cmd = document.getElementById(cmdId);
+		const args = document.getElementById(argsId);
+		const out = document.getElementById(outId);
+		if (!cmd || !args || !out) return;
+		const base = (cmd.value || '').trim() || 'agent';
+		const argv = (args.value || '')
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean);
+		const full = argv.length
+			? `${base} ${argv.join(' ')}`
+			: `${base} {prompt}`;
+		out.textContent = full;
+		out.title = full;
+	};
 	const updateEffective = () => {
-		const cmd = document.getElementById('cfg-agent-command');
-		const args = document.getElementById('cfg-agent-args');
-		const out = document.getElementById('cfg-agent-effective');
-		if (cmd && args && out) {
-			const first =
-				(args.value || '')
-					.split('\n')
-					.map((s) => s.trim())
-					.filter(Boolean)[0] || '{prompt}';
-			out.textContent = `${cmd.value.trim() || 'agent'} ${first}${(args.value || '').split('\n').filter((s) => s.trim()).length > 1 ? ' …' : ''}`;
-		}
-		const sCmd = document.getElementById('cfg-scan-command');
-		const sArgs = document.getElementById('cfg-scan-args');
-		const sOut = document.getElementById('cfg-scan-effective');
-		if (sCmd && sArgs && sOut) {
-			const first =
-				(sArgs.value || '')
-					.split('\n')
-					.map((s) => s.trim())
-					.filter(Boolean)[0] || '{prompt}';
-			sOut.textContent = `${sCmd.value.trim() || 'agent'} ${first}${(sArgs.value || '').split('\n').filter((s) => s.trim()).length > 1 ? ' …' : ''}`;
-		}
+		setEffective(
+			'cfg-agent-command',
+			'cfg-agent-args',
+			'cfg-agent-effective',
+		);
+		setEffective('cfg-scan-command', 'cfg-scan-args', 'cfg-scan-effective');
 		const ep = document.getElementById('cfg-scan-verifierEndpoint');
 		const key = document.getElementById('cfg-scan-verifierApiKeyEnv');
 		const model = document.getElementById('cfg-scan-verifierModel');
 		const hint = document.getElementById('cfg-verifier-hint');
-		if (ep && key && model && hint) {
+		if (ep && key && hint) {
 			const epV = (ep.value || '').trim();
 			const keyV = (key.value || '').trim();
-			const modelV = (model.value || '').trim();
-			const problems = [];
-			if (epV && !/^https:\/\//.test(epV))
-				problems.push('endpoint should start with https://');
-			if (keyV && !/^[A-Z][A-Z0-9_]*$/.test(keyV))
-				problems.push('key env looks like ENV_NAME (A-Z, 0-9, _)');
-			if (modelV && /\s/.test(modelV))
-				problems.push('model should have no spaces');
-			const appleModel = /^(apple-fm|apple|apple-local)$/i.test(modelV);
-			const custom = epV || keyV;
+			const modelV = (model?.value || '').trim();
+			const epBad = !!epV && !/^https:\/\//.test(epV);
+			const keyBad = !!keyV && !/^[A-Z][A-Z0-9_]*$/.test(keyV);
+			const modelBad = /\s/.test(modelV);
+			const savedScan =
+				S.configSnapshot?.scan || S.configData?.scan || {};
+			const statusEp =
+				epBad || keyBad ? savedScan.verifierEndpoint || '' : epV;
+			const statusKey =
+				epBad || keyBad ? savedScan.verifierApiKeyEnv || '' : keyV;
+			const statusModel = modelBad
+				? savedScan.verifierModel || ''
+				: modelV;
+			const appleModel = /^(apple-fm|apple|apple-local)$/i.test(
+				statusModel,
+			);
+			const custom = statusEp || statusKey;
 			const base = appleModel
 				? 'Apple Foundation Model (local, on-device) — no gateway key needed'
 				: custom
-					? `Custom gateway → ${epV || 'endpoint from key'} · ${modelV || 'verifier model not set'}`
-					: `Auto backend → TYPESAFE_API_KEY ? api.typesafe.ai : OPENCODE_API_KEY ? openai inference : off · ${modelV || 'verifier off until model set'}`;
-			hint.textContent = problems.length
-				? `${base} — ${problems.join('; ')}`
-				: base;
-			hint.classList.toggle('is-error', problems.length > 0);
-			ep.classList.toggle('is-error', !!epV && !/^https:\/\//.test(epV));
-			key.classList.toggle(
-				'is-error',
-				!!keyV && !/^[A-Z][A-Z0-9_]*$/.test(keyV),
+					? `Custom gateway → ${statusEp || 'endpoint from key'} · ${statusModel || 'verifier model not set'}`
+					: `Auto backend → TYPESAFE_API_KEY ? api.typesafe.ai : OPENCODE_API_KEY ? openai inference : off · ${statusModel || 'verifier off until model set'}`;
+			hint.textContent = base;
+			hint.classList.remove('is-error');
+			setFieldError(
+				ep,
+				epBad,
+				document.getElementById('cfg-scan-verifierEndpoint-err'),
+				'Endpoint must start with https://.',
 			);
+			setFieldError(
+				key,
+				keyBad,
+				document.getElementById('cfg-scan-verifierApiKeyEnv-err'),
+				'Use an env var name like OPENROUTER_API_KEY (A-Z, 0-9, _).',
+			);
+			ep.title = epV;
+			key.title = keyV;
 		}
-		const am = document.getElementById('cfg-defaults-autofixModel');
-		if (am)
-			am.classList.toggle('is-error', /\s/.test((am.value || '').trim()));
+		for (const id of [
+			'cfg-defaults-autofixModel',
+			'cfg-defaults-prGenerateModel',
+			'cfg-defaults-issueGenerateModel',
+			'cfg-scan-model',
+		]) {
+			const el = document.getElementById(id);
+			if (!el) continue;
+			el.classList.toggle('input--inherit', !el.value.trim());
+		}
+		for (const id of [
+			'cfg-defaults-autofixModel',
+			'cfg-defaults-prGenerateModel',
+			'cfg-defaults-issueGenerateModel',
+			'cfg-scan-model',
+			'cfg-scan-verifierModel',
+		]) {
+			const el = document.getElementById(id);
+			if (!el) continue;
+			const bad = /\s/.test((el.value || '').trim());
+			const errEl = document.getElementById(`${id}-err`);
+			setFieldError(el, bad, errEl, 'Model ID must not contain spaces.');
+			el.title = el.value || '';
+		}
 	};
 	[
 		'cfg-agent-command',
@@ -4599,10 +5298,15 @@ export function wireConfigSection() {
 		'cfg-scan-verifierEndpoint',
 		'cfg-scan-verifierApiKeyEnv',
 		'cfg-scan-verifierModel',
+		'cfg-defaults-autofixModel',
+		'cfg-defaults-prGenerateModel',
+		'cfg-defaults-issueGenerateModel',
+		'cfg-scan-model',
 	].forEach((id) => {
 		document.getElementById(id)?.addEventListener('input', updateEffective);
 	});
 	updateEffective();
+	syncAgentAdvancedOpen();
 	const copyText = async (btn, id) => {
 		const el = document.getElementById(id);
 		if (!el) return;
@@ -4618,152 +5322,119 @@ export function wireConfigSection() {
 		armCopyFeedback(btn);
 		btn.addEventListener('click', () => copyText(btn, srcId));
 	}
-	const tplPr = document.getElementById('cfg-tpl-pr');
-	const tplIssues = document.getElementById('cfg-tpl-issues');
-	const instPr = document.getElementById('cfg-inst-pr');
-	const instIssues = document.getElementById('cfg-inst-issues');
-	const renderTplPreview = () => {
-		const prPrev = document.getElementById('cfg-tpl-pr-preview');
-		if (prPrev && tplPr) {
-			prPrev.innerHTML = mdToHtml(tplPr.value);
-			highlightCodeBlocks(prPrev);
-		}
-		const isPrev = document.getElementById('cfg-tpl-issues-preview');
-		if (isPrev && tplIssues) {
-			isPrev.innerHTML = mdToHtml(tplIssues.value);
-			highlightCodeBlocks(isPrev);
-		}
-	};
-	if (tplPr || tplIssues) {
-		(async () => {
-			try {
-				const [prR, isR] = await Promise.all([
-					fetch('/api/templates/pr').then((r) =>
-						r.json().catch(() => ({})),
-					),
-					fetch('/api/templates/issues').then((r) =>
-						r.json().catch(() => ({})),
-					),
-				]);
-				if (tplPr && !tplPr.dataset.tplFilled) {
-					if (typeof prR.content === 'string')
-						tplPr.value = prR.content;
-					else if (typeof prR.defaultContent === 'string')
-						tplPr.value = prR.defaultContent;
-					tplPr.dataset.tplFilled = '1';
-				}
-				if (tplIssues && !tplIssues.dataset.tplFilled) {
-					if (typeof isR.content === 'string')
-						tplIssues.value = isR.content;
-					else if (typeof isR.defaultContent === 'string')
-						tplIssues.value = isR.defaultContent;
-					tplIssues.dataset.tplFilled = '1';
-				}
-				if (instPr && !instPr.dataset.instFilled) {
-					instPr.value =
-						typeof prR.instructions === 'string'
-							? prR.instructions
-							: '';
-					instPr.dataset.instFilled = '1';
-				}
-				if (instIssues && !instIssues.dataset.instFilled) {
-					instIssues.value =
-						typeof isR.instructions === 'string'
-							? isR.instructions
-							: '';
-					instIssues.dataset.instFilled = '1';
-				}
+	const tplFields = templateFields();
+	if (tplFields) {
+		for (const id of [
+			'cfg-tpl-pr',
+			'cfg-tpl-issues',
+			'cfg-inst-pr',
+			'cfg-inst-issues',
+		]) {
+			const field = document.getElementById(id);
+			field?.addEventListener('input', () => {
+				templatesDirty = true;
+				clearTemplateFieldError(field);
+				validateTemplateLimit(id);
+				updateTemplateCounters();
 				renderTplPreview();
-			} catch {}
-		})();
-		// no stopPropagation here: at-target capture listeners run first in
-		// Chrome and swallow same-node input listeners (preview would go dead)
-		[tplPr, tplIssues].forEach((el) => {
-			if (!el) return;
-			el.addEventListener('input', renderTplPreview);
-		});
-		document
-			.getElementById('cfg-tpl-save')
-			?.addEventListener('click', async () => {
-				const note = document.getElementById('cfg-tpl-note');
-				const btn = document.getElementById('cfg-tpl-save');
-				if (btn) btn.disabled = true;
-				if (note) note.textContent = 'Saving…';
-				try {
-					const puts = [
-						fetch('/api/templates/pr', {
-							method: 'PUT',
-							headers: { 'Content-Type': 'application/json' },
-							body: JSON.stringify({
-								content: tplPr ? tplPr.value : '',
-								instructions: instPr ? instPr.value : '',
-							}),
-						}),
-						fetch('/api/templates/issues', {
-							method: 'PUT',
-							headers: { 'Content-Type': 'application/json' },
-							body: JSON.stringify({
-								content: tplIssues ? tplIssues.value : '',
-								instructions: instIssues
-									? instIssues.value
-									: '',
-							}),
-						}),
-					];
-					const rs = await Promise.all(puts);
-					const bad = rs.find((r) => !r.ok);
-					if (note) {
-						note.textContent = bad
-							? `Save failed (${bad.status})`
-							: 'Saved ✓';
-						note.classList.toggle('is-error', !!bad);
-						note.classList.toggle('is-ok', !bad);
-					}
-				} catch (e) {
-					if (note)
-						note.textContent = `Save failed: ${(e.message || String(e)).slice(0, 120)}`;
-				} finally {
-					if (btn) btn.disabled = false;
-				}
+				markConfigDirty();
 			});
+		}
+		for (const [id, key] of Object.entries(TEMPLATE_DEFAULT_KEYS)) {
+			document
+				.getElementById(`${id}-default`)
+				?.addEventListener('click', () => {
+					const defaults = templatesDefaults[key] || '';
+					if (!defaults) return;
+					const field = document.getElementById(id);
+					if (!field) return;
+					field.value = defaults;
+					templatesDirty = true;
+					clearTemplateFieldError(field);
+					validateTemplateLimit(id);
+					updateTemplateCounters();
+					renderTplPreview();
+					markConfigDirty();
+					field.focus();
+				});
+		}
 		document
-			.getElementById('cfg-skill-install')
+			.getElementById('cfg-templates-retry')
 			?.addEventListener('click', async () => {
-				const note = document.getElementById('cfg-skill-note');
-				const btn = document.getElementById('cfg-skill-install');
-				if (btn) btn.disabled = true;
-				if (note) note.textContent = 'Installing…';
-				try {
-					// use the currently selected autofix preset, else saved default
-					const sel =
-						document.getElementById('cfg-agent-preset')?.value;
-					const saved = S.configData?.defaults?.agent;
-					const agent =
-						sel && sel !== 'custom'
-							? sel
-							: typeof saved === 'string'
-								? saved
-								: saved?.command || 'opencode';
-					const r = await fetch('/api/skill/install', {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ agent }),
-					});
-					const j = await r.json().catch(() => ({}));
-					if (note) {
-						if (r.ok)
-							note.textContent = `Installed ✓ ${j.path || ''}`;
-						else
-							note.textContent = `Install failed: ${(j.error || r.status).toString().slice(0, 160)}`;
-					}
-				} catch (e) {
-					if (note)
-						note.textContent = `Install failed: ${(e.message || String(e)).slice(0, 120)}`;
-				} finally {
-					if (btn) btn.disabled = false;
+				const btn = document.getElementById('cfg-templates-retry');
+				if (btn) {
+					btn.disabled = true;
+					btn.textContent = 'Retrying…';
 				}
+				await ensureTemplatesLoaded({ force: true });
 			});
+		applyTemplatesLoadState();
+		renderTplPreview();
+		ensureTemplatesLoaded();
 	}
+	renderStoredSkillNote();
+	document
+		.getElementById('cfg-skill-install')
+		?.addEventListener('click', async () => {
+			const note = document.getElementById('cfg-skill-note');
+			const btn = document.getElementById('cfg-skill-install');
+			if (btn) btn.disabled = true;
+			if (note) {
+				note.textContent = 'Installing…';
+				note.classList.remove('is-ok', 'is-error');
+			}
+			try {
+				// use the currently selected autofix preset, else saved default
+				const sel = document.getElementById('cfg-agent-preset')?.value;
+				const saved = S.configData?.defaults?.agent;
+				const agent =
+					sel && sel !== 'custom'
+						? sel
+						: typeof saved === 'string'
+							? saved
+							: saved?.command || 'opencode';
+				const r = await fetch('/api/skill/install', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ agent }),
+				});
+				const j = await r.json().catch(() => ({}));
+				if (note) {
+					if (r.ok) {
+						const saved = {
+							agent: j.agent || agent,
+							path: j.path || '',
+							at: Date.now(),
+						};
+						try {
+							localStorage.setItem(
+								SKILL_INSTALL_KEY,
+								JSON.stringify(saved),
+							);
+						} catch {}
+						note.innerHTML = skillInstalledHtml(saved);
+						note.classList.add('is-ok');
+						note.classList.remove('is-error');
+						if (btn) btn.textContent = 'Reinstall skill';
+					} else {
+						note.textContent = humanizeSkillError(j, r.status);
+						note.classList.remove('is-ok');
+						note.classList.add('is-error');
+					}
+				}
+			} catch (e) {
+				if (note) {
+					note.textContent = humanizeSkillError(
+						{ error: e.message || String(e) },
+						0,
+					);
+					note.classList.remove('is-ok');
+					note.classList.add('is-error');
+				}
+			} finally {
+				if (btn) btn.disabled = false;
+			}
+		});
 	document
 		.getElementById('cfg-create-repo')
 		?.addEventListener('click', async () => {
@@ -5818,7 +6489,7 @@ export function wireApplyAll() {
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: document.getElementById('cfg-apply-all');
-	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to repos?</h3><div class="meta">Applies bug tracker <span class="mono">${esc(dB)}</span> and code host <span class="mono">${esc(dS)}</span> to existing overrides. Repos with inherited fields stay on the default unless you pin them. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div><div class="config__apply-note">Per-repo settings such as priority labels are kept.</div>${changeListHtml}${inheritHtml}${hint}<div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
+	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to repos?</h3><div class="meta">Applies bug tracker <span class="mono">${esc(dB)}</span> and code host <span class="mono">${esc(dS)}</span> to existing overrides. Repos with inherited fields stay on the default unless you pin them. Then click Save changes.</div><div class="config__apply-scope">${esc(summary)}</div><div class="config__apply-note">Per-repo settings such as priority labels are kept.</div>${changeListHtml}${inheritHtml}${hint}<div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
 	modal.classList.add('open');
 	const pinBox = box.querySelector('#aa-pin');
 	const applyBtn = box.querySelector('#aa-apply');
@@ -5938,7 +6609,7 @@ export function wireApplyAll() {
 			updateDiscoveryApplyScope();
 		};
 		renderResult(
-			`Applied default (bug tracker ${dB}, code host ${dS}) — ${changedCount} changed${pinnedCount ? `, ${pinnedCount} pinned` : ''}. Click Save config.`,
+			`Applied default (bug tracker ${dB}, code host ${dS}) — ${changedCount} changed${pinnedCount ? `, ${pinnedCount} pinned` : ''}. Click Save changes.`,
 			true,
 		);
 		const undo = resultEl?.querySelector('#cfg-apply-undo');
@@ -5958,20 +6629,425 @@ export function wireApplyAll() {
 	box.querySelector('#aa-title')?.focus({ preventScroll: true });
 }
 
+function configErrorEntries(pane) {
+	if (!pane) return [];
+	return [...pane.querySelectorAll('input, select, textarea')]
+		.map((el) => ({ el, key: configKeyForEl(el) }))
+		.filter((entry) => entry.key);
+}
+
+function fieldDisplayLabel(el) {
+	if (!el) return '';
+	let label = '';
+	if (el.id) {
+		try {
+			const lab = document.querySelector(
+				`label[for="${CSS.escape(el.id)}"]`,
+			);
+			if (lab) {
+				const clone = lab.cloneNode(true);
+				clone.querySelectorAll('.field-key').forEach((k) => k.remove());
+				label = clone.textContent || '';
+			}
+		} catch {}
+	}
+	if (!label) label = el.getAttribute?.('aria-label') || '';
+	return label
+		.replace(/\s+/g, ' ')
+		.replace(/\s*\([^)]*\)/g, '')
+		.trim();
+}
+
+function bestKeyMatch(msg, entries) {
+	let best = null;
+	for (const entry of entries) {
+		const key = entry.key;
+		const hit =
+			msg === key ||
+			msg.startsWith(key + ' ') ||
+			msg.startsWith(key + '.') ||
+			msg.startsWith(key + ':');
+		if (hit && (!best || key.length > best.key.length)) best = entry;
+	}
+	return best;
+}
+
+function findFieldsForError(raw, entries) {
+	const msg = String(raw || '').trim();
+	const best = bestKeyMatch(msg, entries);
+	if (best) return [best];
+	const repoMatch = msg.match(/^([^:]+):\s*([A-Za-z0-9_.]+)/);
+	if (!repoMatch) return [];
+	const repo = repoMatch[1].trim();
+	const field = repoMatch[2];
+	const exact = entries.filter(
+		({ key }) =>
+			key === `repos["${repo}"].${field}` ||
+			key === `repos["${repo}"].scan.${field}`,
+	);
+	if (exact.length) return exact;
+	const loose = entries.find(
+		({ key }) =>
+			key.startsWith(`repos["${repo}"]`) && key.endsWith(`.${field}`),
+	);
+	if (loose) return [loose];
+	const fallback = entries.find(({ key }) =>
+		key.startsWith(`repos["${repo}"]`),
+	);
+	return fallback ? [fallback] : [];
+}
+
+function humanizeConfigError(raw, pane, entries = null) {
+	const msg = String(raw || '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	const list = entries || configErrorEntries(pane);
+	const repoMatch = msg.match(/^([^:]+):\s*([A-Za-z0-9_.]+)(.*)$/);
+	if (repoMatch) {
+		const repo = repoMatch[1].trim();
+		const field = repoMatch[2];
+		const rest = repoMatch[3] || '';
+		const key = `repos["${repo}"].${field}`;
+		const hit =
+			list.find((e) => e.key === key) ||
+			list.find(
+				(e) =>
+					e.key.startsWith(`repos["${repo}"]`) &&
+					e.key.endsWith(`.${field}`),
+			) ||
+			list.find((e) => e.key.startsWith(`repos["${repo}"]`));
+		if (hit) {
+			return {
+				text: tidyConfigErrorSentence(
+					`${repo} — ${fieldDisplayLabel(hit.el) || field}${rest}`,
+				),
+				key,
+			};
+		}
+	}
+	const match = bestKeyMatch(msg, list);
+	if (match) {
+		const rest = msg.slice(match.key.length).trim();
+		const label = fieldDisplayLabel(match.el) || match.key.split('.').pop();
+		return {
+			text: tidyConfigErrorSentence(rest ? `${label} ${rest}` : label),
+			key: match.key,
+		};
+	}
+	const offTab = msg.match(
+		/^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+|\[[^\]]+\])+)\s+(.*)$/,
+	);
+	if (offTab) {
+		const key = offTab[1];
+		return {
+			text: tidyConfigErrorSentence(
+				`${configKeyLabelFallback(key)} ${offTab[2]}`,
+			),
+			key,
+		};
+	}
+	return { text: msg, key: null };
+}
+
+function tidyConfigErrorSentence(sentence) {
+	return String(sentence || '')
+		.replace(/\s+required when\b/, ' is required when')
+		.replace(
+			/must be an integer (\d+)-(\d+)/,
+			'must be an integer from $1 to $2',
+		)
+		.trim();
+}
+
+function configKeyLabelFallback(key) {
+	const known = {
+		'defaults.merge.strategy': 'Default merge strategy',
+		'defaults.autofixTimeout': 'Autofix timeout',
+		'defaults.agent': 'Agent preset',
+	};
+	if (known[key]) return known[key];
+	const last =
+		String(key || '')
+			.split('.')
+			.pop() || key;
+	return last
+		.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+		.replace(/[_-]+/g, ' ')
+		.replace(/^./, (c) => c.toUpperCase());
+}
+
+function validationBarText(errors, pane) {
+	const entries = configErrorEntries(pane);
+	const matched = new Set();
+	let unmatched = 0;
+	for (const err of errors) {
+		const hits = findFieldsForError(err, entries);
+		if (!hits.length) unmatched++;
+		for (const hit of hits) matched.add(hit.el);
+	}
+	const n = matched.size + unmatched;
+	return `<b>Validation failed.</b> Fix ${n} field${n === 1 ? '' : 's'} to save.`;
+}
+
+const LIVE_FIELD_VALIDATION_IDS = new Set([
+	'cfg-defaults-autofixModel',
+	'cfg-defaults-prGenerateModel',
+	'cfg-defaults-issueGenerateModel',
+	'cfg-scan-model',
+	'cfg-scan-verifierModel',
+	'cfg-scan-verifierEndpoint',
+	'cfg-scan-verifierApiKeyEnv',
+]);
+
+function ensureFieldErrorEl(el) {
+	if (!el || !el.id) return null;
+	let errEl = document.getElementById(`${el.id}-err`);
+	if (errEl) return errEl;
+	errEl = document.createElement('div');
+	errEl.id = `${el.id}-err`;
+	errEl.className = 'field-err is-hidden';
+	errEl.setAttribute('role', 'alert');
+	el.insertAdjacentElement('afterend', errEl);
+	return errEl;
+}
+
+function markFieldValidationError(el, message = '', errEl = null) {
+	if (!el) return;
+	const live = LIVE_FIELD_VALIDATION_IDS.has(el.id);
+	const already = el.dataset.validationInvalid === '1';
+	if (errEl && message) {
+		errEl.textContent = message;
+		errEl.classList.remove('is-hidden');
+		errEl.dataset.validationInline = '1';
+	}
+	if (already) return;
+	el.classList.add('is-error');
+	el.setAttribute('aria-invalid', 'true');
+	const errId = errEl?.id || 'config-validation-errors';
+	el.setAttribute('aria-errormessage', errId);
+	if (el.dataset.origDescribedby == null) {
+		el.dataset.origDescribedby = el.getAttribute('aria-describedby') || '';
+	}
+	const desc = (el.getAttribute('aria-describedby') || '')
+		.split(/\s+/)
+		.filter(Boolean);
+	if (!desc.includes(errId)) desc.push(errId);
+	el.setAttribute('aria-describedby', desc.join(' '));
+	el.dataset.validationInvalid = '1';
+	el.addEventListener(
+		'input',
+		() => {
+			if (!live) {
+				el.classList.remove('is-error');
+				el.removeAttribute('aria-invalid');
+				el.removeAttribute('aria-errormessage');
+				if (
+					errEl?.dataset.validationInline === '1' &&
+					errEl.textContent === message
+				) {
+					errEl.textContent = '';
+					errEl.classList.add('is-hidden');
+					delete errEl.dataset.validationInline;
+				}
+			}
+			if (el.dataset.origDescribedby != null) {
+				if (el.dataset.origDescribedby)
+					el.setAttribute(
+						'aria-describedby',
+						el.dataset.origDescribedby,
+					);
+				else el.removeAttribute('aria-describedby');
+				delete el.dataset.origDescribedby;
+			}
+			delete el.dataset.validationInvalid;
+		},
+		{ once: true },
+	);
+}
+
+function clearValidationErrors(pane) {
+	if (!pane) return;
+	pane.querySelectorAll('[data-validation-invalid]').forEach((el) => {
+		el.classList.remove('is-error');
+		el.removeAttribute('aria-invalid');
+		el.removeAttribute('aria-errormessage');
+		if (el.dataset.origDescribedby != null) {
+			if (el.dataset.origDescribedby)
+				el.setAttribute('aria-describedby', el.dataset.origDescribedby);
+			else el.removeAttribute('aria-describedby');
+			delete el.dataset.origDescribedby;
+		}
+		delete el.dataset.validationInvalid;
+	});
+	pane.querySelectorAll('.field-err[data-validation-inline]').forEach(
+		(errEl) => {
+			errEl.textContent = '';
+			errEl.classList.add('is-hidden');
+			delete errEl.dataset.validationInline;
+		},
+	);
+	clearTemplateSaveErrors();
+	document.getElementById('config-validation-errors')?.remove();
+}
+
+function collectClientConfigErrors() {
+	const specs = [
+		[
+			'cfg-defaults-autofixModel',
+			'defaults.autofixModel',
+			'must not contain spaces',
+		],
+		[
+			'cfg-defaults-prGenerateModel',
+			'defaults.prGenerateModel',
+			'must not contain spaces',
+		],
+		[
+			'cfg-defaults-issueGenerateModel',
+			'defaults.issueGenerateModel',
+			'must not contain spaces',
+		],
+		['cfg-scan-model', 'scan.model', 'must not contain spaces'],
+		[
+			'cfg-scan-verifierModel',
+			'scan.verifierModel',
+			'must not contain spaces',
+		],
+		[
+			'cfg-scan-verifierEndpoint',
+			'scan.verifierEndpoint',
+			'must start with https://',
+		],
+		[
+			'cfg-scan-verifierApiKeyEnv',
+			'scan.verifierApiKeyEnv',
+			'must be an env var name (A-Z, 0-9, _)',
+		],
+	];
+	const errors = [];
+	for (const [id, key, reason] of specs) {
+		const el = document.getElementById(id);
+		if (!el) continue;
+		if (
+			el.getAttribute('aria-invalid') === 'true' ||
+			el.classList.contains('is-error')
+		)
+			errors.push(`${key} ${reason}`);
+	}
+	return errors;
+}
+
+function showValidationErrors(pane, errors, opts = {}) {
+	if (!pane || !errors?.length) return;
+	const inModal = opts.inModal ?? !!document.querySelector('#modal.open');
+	let box = document.getElementById('config-validation-errors');
+	if (!box) {
+		box = document.createElement('div');
+		box.id = 'config-validation-errors';
+		box.className = 'config__validation-errors';
+		box.setAttribute('role', 'alert');
+		box.tabIndex = -1;
+		pane.insertBefore(box, pane.firstChild);
+	}
+	const entries = configErrorEntries(pane);
+	const items = [];
+	const targets = [];
+	for (const err of errors) {
+		const item = humanizeConfigError(err, pane, entries);
+		items.push(item);
+		for (const hit of findFieldsForError(err, entries)) {
+			const errEl = ensureFieldErrorEl(hit.el);
+			markFieldValidationError(hit.el, item.text, errEl);
+			if (!targets.includes(hit.el)) targets.push(hit.el);
+		}
+	}
+	box.innerHTML = `<div class="config__validation-title">Validation</div><ul class="config__validation-list">${items
+		.map(
+			(item) =>
+				`<li><span>${esc(item.text)}</span>${item.key ? ` <span class="mono config__validation-key">${esc(item.key)}</span>` : ''}</li>`,
+		)
+		.join('')}</ul>`;
+	if (!inModal) {
+		const firstVisible = targets.find(
+			(el) => el.isConnected && el.offsetParent !== null,
+		);
+		if (firstVisible) {
+			firstVisible.focus({ preventScroll: true });
+			firstVisible.scrollIntoView?.({ block: 'center' });
+		} else {
+			box.focus({ preventScroll: true });
+			box.scrollIntoView?.({ block: 'center' });
+		}
+	}
+}
+
 export async function saveConfigGlobal(opts = {}) {
 	const pane = document.getElementById('configPane');
 	const out = opts.outEl || document.getElementById('config-pane-out');
 	const setStatus = (msg, err) => {
 		if (out)
 			out.innerHTML = `<div class="status-note${err ? ' is-err' : ''}">${msg}</div>`;
+		setBarStatus(msg, err);
+	};
+	const setBarLabel = (text) => {
+		const label = document.getElementById('config-save-label');
+		if (label) label.textContent = text;
+	};
+	const setBarStatus = (msg, err, technical = '') => {
 		const barStatus = document.getElementById('config-save-status');
 		if (barStatus) {
 			barStatus.innerHTML = msg;
+			barStatus.title = barStatus.textContent.trim();
 			barStatus.classList.toggle('is-error', !!err);
 		}
+		const details = document.getElementById('config-save-details');
+		const code = document.getElementById('config-save-technical');
+		const tech = String(technical || '').trim();
+		if (details && code) {
+			details.hidden = !tech;
+			if (!tech) details.open = false;
+			code.textContent = tech;
+		}
+		scheduleDockUpdate();
 	};
 	setStatus('Saving…');
+	setBarLabel('Unsaved changes');
 	S.configErrors = [];
+	lastSavePartial = false;
+	clearValidationErrors(pane);
+	const clientErrors = [
+		...collectClientConfigErrors(),
+		...collectTemplateLimitErrors(),
+	];
+	if (clientErrors.length) {
+		S.configErrors = clientErrors;
+		showValidationErrors(pane, clientErrors);
+		setBarStatus(validationBarText(clientErrors, pane), true);
+		if (out) out.replaceChildren();
+		if (!document.querySelector('#modal.open')) {
+			const firstInvalid = [
+				...pane.querySelectorAll('[aria-invalid="true"]'),
+			].find((el) => el.offsetParent !== null);
+			if (firstInvalid) {
+				firstInvalid.focus({ preventScroll: true });
+				firstInvalid.scrollIntoView?.({ block: 'center' });
+			}
+		}
+		return false;
+	}
+	if (templatesDirty && templatesLoadError) {
+		const error =
+			'Templates didn’t load — open Templates and press Retry before saving.';
+		S.configErrors = [error];
+		setBarStatus(`<b>Validation failed.</b> ${esc(error)}`, true);
+		if (out) out.replaceChildren();
+		const retry = document.getElementById('cfg-templates-retry');
+		if (!document.querySelector('#modal.open') && retry) {
+			retry.focus({ preventScroll: true });
+			retry.scrollIntoView?.({ block: 'center' });
+		}
+		return false;
+	}
 	const rawEl = document.getElementById('cfg-raw');
 	const raw = rawEl?.value.trim() || '';
 	let payload;
@@ -6878,20 +7954,45 @@ export async function saveConfigGlobal(opts = {}) {
 		const j = await r.json();
 		if (!r.ok) {
 			S.configErrors = j.errors || [j.error || 'Validation failed'];
-			setStatus(
-				`<b>Validation failed:</b><br>${S.configErrors.map(esc).join('<br>')}`,
-				true,
-			);
-			const errBox = document.getElementById('config-validation-errors');
-			if (errBox) {
-				errBox.focus();
-				errBox.scrollIntoView?.({ block: 'center' });
-			}
+			showValidationErrors(pane, S.configErrors);
+			setBarStatus(validationBarText(S.configErrors, pane), true);
+			if (out) out.replaceChildren();
 			return false;
 		}
 		const prevAuth = !!S.configSnapshot?.serve?.token;
 		if (j.config) S.configData = j.config;
 		S.configSnapshot = JSON.parse(JSON.stringify(S.configData));
+		const templateSave = await saveTemplatesIfDirty();
+		if (!templateSave.ok) {
+			lastSavePartial = true;
+			S.configDirty = true;
+			const summary = templateSave.summary || templateSave.error;
+			S.configErrors = [summary];
+			showTemplateSaveErrors(
+				templateSave.kind || 'all',
+				templateSave.error,
+			);
+			if (out) out.replaceChildren();
+			setBarLabel(
+				templateSave.savedKinds?.length
+					? 'Changes partly saved'
+					: 'Config saved',
+			);
+			setBarStatus(`${esc(summary)}`, true, templateSave.technical || '');
+			updateConfigSaveBar();
+			if (!document.querySelector('#modal.open')) {
+				const firstInvalid = [
+					...document.querySelectorAll(
+						'#configPane [data-validation-invalid]',
+					),
+				].find((el) => el.offsetParent !== null);
+				if (firstInvalid) {
+					firstInvalid.focus({ preventScroll: true });
+					firstInvalid.scrollIntoView?.({ block: 'center' });
+				}
+			}
+			return false;
+		}
 		S.configDirty = false;
 		try {
 			applyTheme(resolveTheme());
@@ -6904,7 +8005,7 @@ export async function saveConfigGlobal(opts = {}) {
 		);
 		const nextAuth = !!S.configData.serve?.token;
 		const savedMsg =
-			`Saved ${configSectionLabel()} settings` +
+			'Changes saved' +
 			(prevAuth !== nextAuth
 				? ` — auth ${nextAuth ? 'enabled' : 'disabled'} (reload to apply)`
 				: '');
@@ -6915,6 +8016,32 @@ export async function saveConfigGlobal(opts = {}) {
 		if (S.configSection === 'raw') {
 			rawJsonInvalid = false;
 			updateRawEditorStatus();
+		}
+		if (!document.querySelector('#modal.open')) {
+			let target = null;
+			if (
+				lastConfigField &&
+				lastConfigField.isConnected &&
+				!lastConfigField.disabled &&
+				lastConfigField.offsetParent !== null
+			)
+				target = lastConfigField;
+			if (!target)
+				target = document.querySelector(
+					'#configPane .config-tab.active',
+				);
+			if (!target) {
+				target = document.querySelector(
+					'#configPane .config-section-head h1, #configPane .config__repo-detail-name',
+				);
+				if (target && !target.hasAttribute('tabindex'))
+					target.setAttribute('tabindex', '-1');
+			}
+			if (target) {
+				try {
+					target.focus({ preventScroll: true });
+				} catch {}
+			}
 		}
 		showToast(savedMsg, 2500);
 		checkAuth();

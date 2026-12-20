@@ -277,8 +277,8 @@
 		0 1px 2px var(--shadow-md), 0 2px 8px var(--shadow-sec-sm),
 		inset 0 1px 0 var(--white-fade-14);
 	--switch-track-radius: var(--radius-pill);
-	--switch-track-background-off: var(--gray-200);
-	--switch-track-border-off: var(--gray-300);
+	--switch-track-background-off: var(--gray-500);
+	--switch-track-border-off: var(--gray-600);
 	--switch-track-inset-shadow:
 		inset 0 1px 3px var(--shadow-danger-md),
 		inset 0 1px 0 var(--shadow-sec-md);
@@ -288,6 +288,8 @@
 		inset 0 1px 0 var(--white-fade-06);
 	--switch-thumb-gradient-top: var(--white);
 	--switch-thumb-gradient-bottom: var(--gray-50);
+	--switch-thumb-checked-gradient-top: var(--white);
+	--switch-thumb-checked-gradient-bottom: var(--gray-50);
 	--switch-thumb-highlight: var(--white-fade-98);
 	--switch-thumb-shadow:
 		0 1px 2px var(--shadow-sm-hover), 0 3px 8px var(--shadow-md-hover),
@@ -322,8 +324,8 @@
 	--modal-overlay-background: var(--overlay-dark);
 	--stream-background: var(--black);
 	--stream-text-color: var(--gray-300);
-	--switch-track-background: var(--gray-200);
-	--switch-track-border-color: var(--gray-300);
+	--switch-track-background: var(--gray-500);
+	--switch-track-border-color: var(--gray-600);
 	--switch-track-active-background: var(--black);
 	--spinner-track-color: var(--gray-200);
 	--pr-gen-glow-from: var(--violet-400);
@@ -479,11 +481,13 @@
 	--select-focused-shadow:
 		0 1px 2px var(--shadow-dark-soft), 0 2px 8px var(--shadow-dark-soft),
 		inset 0 1px 0 var(--white-fade-14);
-	--switch-track-background-off: var(--neutral-750);
-	--switch-track-border-off: var(--border-dark);
+	--switch-track-background-off: var(--gray-500);
+	--switch-track-border-off: var(--gray-400);
 	--switch-track-active-background: var(--white);
-	--switch-thumb-gradient-top: var(--neutral-600);
-	--switch-thumb-gradient-bottom: var(--neutral-800);
+	--switch-thumb-gradient-top: var(--gray-50);
+	--switch-thumb-gradient-bottom: var(--gray-200);
+	--switch-thumb-checked-gradient-top: var(--neutral-600);
+	--switch-thumb-checked-gradient-bottom: var(--neutral-800);
 	--badge-p2-background-color: var(--white);
 	--badge-p2-text-color: var(--black);
 	--badge-p3-background-color: var(--amber-500);
@@ -507,8 +511,8 @@
 	--modal-overlay-background: rgba(0, 0, 0, 0.55);
 	--stream-background: var(--code-dark-background);
 	--stream-text-color: var(--gray-300);
-	--switch-track-background: var(--neutral-750);
-	--switch-track-border-color: var(--border-dark);
+	--switch-track-background: var(--gray-500);
+	--switch-track-border-color: var(--gray-400);
 	--switch-track-active-background: var(--white);
 	--spinner-track-color: var(--border-dark);
 	--pr-gen-glow-ring-from: var(--glow-violet-dark);

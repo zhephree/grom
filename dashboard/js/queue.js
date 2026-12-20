@@ -119,7 +119,7 @@ export function reposShortcutRows() {
 }
 export function configShortcutRows() {
 	return [
-		['<kbd>⌘S</kbd>', 'Save config'],
+		['<kbd>⌘S</kbd>', 'Save changes'],
 		['<kbd>?</kbd>', 'This panel'],
 		['<kbd>Esc</kbd>', 'Close menus and dialogs'],
 		['<kbd>⌘K</kbd>', 'Command palette'],
