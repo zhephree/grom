@@ -59,8 +59,13 @@
          "date": "2026-12-19",
          "limit": 16000,
          "why": "prompt instructions layer: server template instructions round-trip + oversize validation, repo .grom/instructions injection, PR/issue prompt precedence block and .grom/ship.md snippet collection (44 lines in existing suites, no new test file); needs reviewer sign-off"
+      },
+      {
+         "date": "2026-12-19",
+         "limit": 16040,
+         "why": "delete-parent-branch merge guard: one fake-provider attemptSingleMerge test (blocked + allowDeleteParentBranch override); no existing merge suite exercised deleteBranch on a stacked parent; needs reviewer sign-off"
       }
    ],
-   "limit": 16000,
-   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
+   "limit": 16040,
+   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }

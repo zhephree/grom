@@ -47,11 +47,16 @@ export async function quickDeploy(repo, opts = {}) {
 	return j;
 }
 
-export async function quickMerge(repo, pr, { deleteBranch, auto } = {}) {
+export async function quickMerge(
+	repo,
+	pr,
+	{ deleteBranch, allowDeleteParentBranch, auto } = {},
+) {
 	const j = await postJson('/api/merge', {
 		repo,
 		pr,
 		deleteBranch: !!deleteBranch,
+		...(allowDeleteParentBranch ? { allowDeleteParentBranch: true } : {}),
 		background: true,
 		auto: !!auto,
 	});

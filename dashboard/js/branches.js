@@ -152,6 +152,36 @@ export function branchHasMergedPr(repo, branchName, branch) {
 		return false;
 	}
 }
+export function stackedChildPrs(repo, branchName, excludePr = null) {
+	if (!repo || !branchName) return [];
+	try {
+		const r = S.overview?.repos?.find((x) => x.repo === repo);
+		return (r?.openPRs || []).filter(
+			(p) =>
+				p &&
+				String(p.state || 'OPEN').toUpperCase() === 'OPEN' &&
+				(excludePr == null || String(p.number) !== String(excludePr)) &&
+				String(p.baseRefName || p.base || p.target_branch || '') ===
+					branchName,
+		);
+	} catch {
+		return [];
+	}
+}
+export function stackedChildPrText(branchName, children) {
+	const n = children?.length || 0;
+	if (!n) return '';
+	const refs = children
+		.slice(0, 4)
+		.map(
+			(c) =>
+				`#${c.number ?? '?'}${c.title ? ` ${String(c.title).slice(0, 60)}` : ''}`,
+		)
+		.join(', ');
+	const more = n > 4 ? ` +${n - 4} more` : '';
+	return `Deleting ${branchName} will close ${n === 1 ? '1 open PR' : `${n} open PRs`} based on it: ${refs}${more}`;
+}
+
 export function pickBannerCandidate(data) {
 	if (!data || !Array.isArray(data.branches) || !data.branches.length)
 		return null;

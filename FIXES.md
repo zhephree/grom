@@ -2,6 +2,16 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-12-19 — merging a stacked parent could delete its child PRs silently (grom-129 fallout)
+
+PR #513 (grom-129) was based on `grom-128-mobile-actions`; merging #512 deleted that base branch, and GitHub auto-closed #513 unmerged — its fix never reached main and the branch kept getting nudged. Deleting a parent branch during merge had no warning or guard.
+
+Fixed across the merge path and dashboard:
+- `lib/tasks/handlers/merge.mjs#attemptSingleMerge` checks open child PRs (`provider.listPRs(repo, { openOnly: true })` where `baseRefName` is this PR's head) when `deleteBranch` is set and refuses with `code: 'DELETE_PARENT_BRANCH'` + `deleteParentBranch: {branch, children}` (409 in `POST /api/merge`) until the caller passes `allowDeleteParentBranch: true`. `force` does not bypass it; lookup errors fail open. Flag threaded through single/bulk routes and background `merge`/`bulk-merge` tasks (`lib/tasks/run.mjs`).
+- Dashboard `branches.js#stackedChildPrs`/`stackedChildPrText` derive the warning from overview's openPRs: class `.pr-detail__merge-warn` on rail checkbox (`#deleteBranchRailWarn`) and single-merge modal (`#deleteBranchWarn`), shown when delete-branch is checked; bulk modal (`#bulkDeleteWarn`) lists overloaded parent branches. The modal catches a server-only 409, shows the child list without a JSON dump, and re-submits with `allowDeleteParentBranch` on `Merge anyway`; current-overview cases send the flag only after the warning is visible. Hold-to-merge passes it only when the rail already showed children; quick actions accept/pass the flag.
+- Added one fake-provider test in `test/merge-gate.test.mjs` for blocked + confirmed merge; `test/BUDGET.json` 16000→16040 (+34 LOC, history entry, reviewer sign-off noted). No dashboard DOM test harness exists.
+- Verified headless Playwright with mocked overview + delayed `/api/merge`: rail warning toggles with the checkbox, modal prefill shows the same warning and sends the flag, a server-only 409 closes the drawer, shows the warning, labels the button `Merge anyway`, and the second click sends `allowDeleteParentBranch: true`; bulk warning + flag verified too. `format:check` clean, full suite 834 pass (with `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` unset).
+
 ## 2026-12-19 — queue Fix menu gave no feedback until autofix launched (GROM-GR-133)
 
 Picking a row's Fix ▾ action (`Fix & ship`, `Fix only`, `Fix — repo profile`, `Fix & deploy`) closed the menu and then awaited `POST /api/autofix`, which takes a second or two on the server. Nothing changed on the row until the response landed and `S.autofixRunning.add(bugId)` triggered a render, so the click read as a no-op.

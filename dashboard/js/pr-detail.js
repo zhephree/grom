@@ -89,6 +89,8 @@ import {
 	ensureBranches,
 	markBranchHasOpenPr,
 	branchHasMergedPr,
+	stackedChildPrs,
+	stackedChildPrText,
 } from './branches.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import {
@@ -840,6 +842,8 @@ export async function renderPR() {
 		const _hostLabel = scmLabel(_scm);
 		const _linkedBug = prLinkedBugIdOf(pr, _scm);
 		const _linkedIssues = prLinkedIssueIdsOf(pr);
+		const _deleteBranch = pr.headRefName || pr.branch || '';
+		const _deleteChildren = stackedChildPrs(repo, _deleteBranch, prNum);
 		// GROM-GR-68 slice 3: the shell stamps views/pr-detail.html. Plain-text
 		// fields use textContent (no esc needed); conditional cards and the rail
 		// stay as already-escaped string islands via fragFromHtml.
@@ -1339,7 +1343,7 @@ export async function renderPR() {
 						!isDraft &&
 						pr.mergeable !== 'CONFLICTING' &&
 						!_blockedByReview;
-					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : _approvalBlock ? `Blocked: approvals — ${_approvalBlock}` : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${_railAutoScm && !ciOk && _railAutoSlot ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}${!_railAutoScm && _railAutoSlot ? `<div class="meta">Auto-merge isn't supported on ${_scm}.</div>` : ''}</div>`;
+					h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : _approvalBlock ? `Blocked: approvals — ${_approvalBlock}` : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button><label class="modal-check${isDisabled ? ' is-dim' : ''}"><input type="checkbox" id="deleteBranchRail" ${isDisabled ? 'disabled' : ''}> Delete branch after merge</label>${_deleteChildren.length && !isDisabled ? '<div class="pr-detail__merge-warn" id="deleteBranchRailWarn" role="alert" hidden></div>' : ''}${_railAutoScm && !ciOk && _railAutoSlot ? `<label class="modal-check"><input type="checkbox" id="autoMergeRail"> Merge when checks pass</label>` : ''}${!_railAutoScm && _railAutoSlot ? `<div class="meta">Auto-merge isn't supported on ${_scm}.</div>` : ''}</div>`;
 				}
 			} catch {
 				h += `<div id="railStep1" class="rail-step rail-step--col${isDisabled ? ' is-disabled' : ''}"><div class="field-grid"><span class="step-num${canMerge ? ' step-num--dark' : ' step-num--off'} step-num--bordered" role="img" aria-label="Step 1 of 3">1</span><div class="rail-step-title${isDisabled ? ' is-muted' : ''}">${isDraft ? 'Draft' : _blockedByReview ? 'Blocked: changes requested' : _approvalBlock ? `Blocked: approvals — ${_approvalBlock}` : ciOk ? 'Ready to merge' : 'Checks pending'} · PR #${pr.number}</div></div><button class="${mergeBtnClass}" id="mergeBtn2" title="Merge this PR (shortcut: m)" ${mergeBtnDisabled ? 'disabled' : ''}>${mergeBtnLabel}</button></div>`;
@@ -1478,6 +1482,20 @@ export async function renderPR() {
 		// (same frag-mount pattern as the bug detail).
 		highlightCodeBlocks(viewFrag);
 		$app.replaceChildren(viewFrag);
+		(() => {
+			const railDel = document.getElementById('deleteBranchRail');
+			const railWarn = document.getElementById('deleteBranchRailWarn');
+			if (!railDel || !railWarn) return;
+			const syncRailWarn = () => {
+				const on = !!railDel.checked && _deleteChildren.length > 0;
+				railWarn.hidden = !on;
+				railWarn.textContent = on
+					? stackedChildPrText(_deleteBranch, _deleteChildren)
+					: '';
+			};
+			railDel.addEventListener('change', syncRailWarn);
+			syncRailWarn();
+		})();
 		applyPrCardState('desc', isPrCardCollapsed(repo, prNum, 'desc'));
 		applyPrCardState('diff', isPrCardCollapsed(repo, prNum, 'diff'));
 		bindPrCardToggles(repo, prNum);
@@ -1500,6 +1518,8 @@ export async function renderPR() {
 			const supportsAuto = ['github', 'gitlab', 'forgejo'].includes(_scm);
 			return {
 				deleteBranch: !!del?.checked,
+				allowDeleteParentBranch:
+					!!del?.checked && _deleteChildren.length > 0,
 				auto: auto
 					? !!auto.checked
 					: supportsAuto && pr.ci === 'pending',
@@ -3602,6 +3622,9 @@ export function openMergeModal(repo, pr, bugId) {
 				'blocked';
 	} catch {}
 	if (!branchName && bugId) branchName = 'fix/' + bugId;
+	let childPrs = stackedChildPrs(repo, branchName, pr);
+	let allowParentDelete = false;
+	let serverChildWarn = '';
 	const _scmForHeader = (() => {
 		try {
 			const _r = S.overview?.repos.find((x) => x.repo === repo);
@@ -3618,7 +3641,7 @@ export function openMergeModal(repo, pr, bugId) {
 		_scmForHeader,
 	);
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}${_approvalReason ? `<div class="meta">Approvals: ${esc(_approvalReason)} — merge is refused until approved (force overrides)</div>` : ''}<div class="mono pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div>${_scmForHeader === 'github' ? `<pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre>` : ''}<label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${(() => {
+	box.innerHTML = `<div class="modal-pad">${modalHeaderHtml(`Merge PR #${pr}?`, `provider: ${_scmForHeader}`)}${_blocked ? `<div class="meta">Blocked: changes requested — resolve or force</div>` : ''}${_approvalReason ? `<div class="meta">Approvals: ${esc(_approvalReason)} — merge is refused until approved (force overrides)</div>` : ''}<div class="pr-detail__merge-branch-line">Branch <span class="pr__strong">${esc(branchName || 'fix/' + (bugId || ''))}</span> → ${esc(repo)}</div>${_scmForHeader === 'github' ? `<pre class="pr-detail__merge-cmd">gh pr merge ${pr} --repo ${repo} --squash<span id="mPreSuffix"></span></pre>` : ''}<label class="pr-detail__merge-check"><input type="checkbox" id="deleteBranchCheck"${railDel ? ' checked' : ''}> Delete branch after merge</label><div class="pr-detail__merge-warn" id="deleteBranchWarn" role="alert" hidden></div><label class="pr-detail__merge-check"><input type="checkbox" id="mergeBg"> Run in background</label>${(() => {
 		const ri = (S.overview?.repos || []).find((x) => x.repo === repo);
 		const envs = Object.keys(ri?.deployInfos || {});
 		return envs.length
@@ -3631,6 +3654,16 @@ export function openMergeModal(repo, pr, bugId) {
 	const delCheck = document.getElementById('deleteBranchCheck');
 	const autoCheck = document.getElementById('mergeAutoCheck');
 	const mDoBtn0 = document.getElementById('mDo');
+	const syncDeleteWarn = () => {
+		const warnEl = document.getElementById('deleteBranchWarn');
+		if (!warnEl) return;
+		const on =
+			!!delCheck?.checked && (childPrs.length > 0 || !!serverChildWarn);
+		warnEl.hidden = !on;
+		warnEl.textContent = !on
+			? ''
+			: serverChildWarn || stackedChildPrText(branchName, childPrs);
+	};
 	const updateCmd = () => {
 		const auto = !!autoCheck?.checked;
 		const suffix =
@@ -3640,8 +3673,13 @@ export function openMergeModal(repo, pr, bugId) {
 		if (s2) s2.textContent = suffix;
 		if (mDoBtn0)
 			mDoBtn0.textContent = auto ? 'Queue auto-merge' : 'Merge now';
+		syncDeleteWarn();
 	};
-	delCheck.addEventListener('change', updateCmd);
+	delCheck.addEventListener('change', () => {
+		allowParentDelete = false;
+		serverChildWarn = '';
+		updateCmd();
+	});
 	autoCheck?.addEventListener('change', updateCmd);
 	updateCmd();
 	document.getElementById('mCancel').onclick = () => {
@@ -3652,6 +3690,8 @@ export function openMergeModal(repo, pr, bugId) {
 	};
 	document.getElementById('mDo').onclick = async () => {
 		const deleteBranch = delCheck.checked;
+		const allowDeleteParentBranch =
+			deleteBranch && (childPrs.length > 0 || allowParentDelete);
 		const bg = !!document.getElementById('mergeBg')?.checked;
 		const auto =
 			_supportsAuto &&
@@ -3676,6 +3716,9 @@ export function openMergeModal(repo, pr, bugId) {
 					repo,
 					pr,
 					deleteBranch,
+					...(allowDeleteParentBranch
+						? { allowDeleteParentBranch: true }
+						: {}),
 					background: bg,
 					auto,
 					...(document.getElementById('mergeDeploy')?.checked
@@ -3684,6 +3727,25 @@ export function openMergeModal(repo, pr, bugId) {
 				}),
 			});
 			const j = await r.json();
+			if (r.status === 409 && j.code === 'DELETE_PARENT_BRANCH') {
+				closeDrawer({ clear: true });
+				const info = j.deleteParentBranch || {};
+				if (Array.isArray(info.children) && info.children.length)
+					childPrs = info.children;
+				allowParentDelete = true;
+				serverChildWarn = childPrs.length
+					? stackedChildPrText(info.branch || branchName, childPrs)
+					: j.error || '';
+				updateCmd();
+				syncDeleteWarn();
+				btn.disabled = false;
+				btn.textContent = 'Merge anyway';
+				try {
+					await renderPR();
+					updateChrome();
+				} catch {}
+				return;
+			}
 			if (j.background && j.taskId) {
 				if (auto) {
 					try {

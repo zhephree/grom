@@ -41,7 +41,11 @@ import { trackBackgroundTask } from './tasks.js';
 import { renderTaskBar } from './tasks.js';
 import { openDrawer, closeDrawer } from './modal-drawer.js';
 import { isPrAutofixing } from './autofix.js';
-import { mountCreatePrSlot } from './branches.js';
+import {
+	mountCreatePrSlot,
+	stackedChildPrs,
+	stackedChildPrText,
+} from './branches.js';
 import { attachDragSelect } from './drag-select.js';
 import { trackRowPress, isRowOpenClick, openShortcutOverlay } from './queue.js';
 import { skeletonFor } from './skeleton.js';
@@ -244,6 +248,19 @@ export function openBulkMergeModal() {
 	const offFilterCount = selected.filter(
 		(pr) => !getFilteredPRs().some((p) => bulkKey(p) === bulkKey(pr)),
 	).length;
+	const bulkChildWarn = (() => {
+		const by = new Map();
+		for (const pr of selected) {
+			const branch = pr.headRefName || pr.branch || '';
+			const kids = stackedChildPrs(pr.repo, branch, pr.number);
+			if (!kids.length) continue;
+			const key = `${pr.repo}:${branch}`;
+			if (!by.has(key)) by.set(key, { branch, kids });
+		}
+		return [...by.values()]
+			.map(({ branch, kids }) => stackedChildPrText(branch, kids))
+			.join('\n');
+	})();
 	let h = `<div class="pr__bulk-modal"><h3 class="pr__bulk-title">Merge ${selected.length} PRs?</h3><div class="mono pr__bulk-meta">${ready.length} ready to merge${checking.length ? ` · ${checking.length} checking` : ''} · ${conflicting.length} has conflicts${conflicting.length ? ' (needs Force to merge)' : ''}${checking.length ? ' — checking usually means GitHub is still recomputing after merges land' : ''}${offFilterCount ? ` · ${offFilterCount} outside current filter` : ''}</div>`;
 	h += `<div class="pr__bulk-list">`;
 	for (const pr of selected) {
@@ -265,9 +282,19 @@ export function openBulkMergeModal() {
 				: `${repo} → no deploy`;
 		})
 		.join(' · ');
-	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (merge even if checks fail or branches conflict)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeploy"> Deploy each repo once after all merges finish</label><div class="mono pr__bulk-meta">${esc(deployEnvText)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
+	h += `<label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkForce"> Force (merge even if checks fail or branches conflict)</label><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeleteBranch"> Delete branches after merge</label><div class="pr-detail__merge-warn" id="bulkDeleteWarn" role="alert" hidden></div><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkDeploy"> Deploy each repo once after all merges finish</label><div class="mono pr__bulk-meta">${esc(deployEnvText)}</div><label class="modal-check modal-check--spaced"><input type="checkbox" id="bulkBg"> Run in background</label>`;
 	h += `<div class="modal-row"><button class="btn" id="bulkCancel">Cancel</button><button class="btn primary" id="bulkDo">Merge ${selected.length} PRs</button></div></div>`;
 	box.innerHTML = h;
+	const bulkDelCheck = document.getElementById('bulkDeleteBranch');
+	const bulkDelWarn = document.getElementById('bulkDeleteWarn');
+	const syncBulkDeleteWarn = () => {
+		if (!bulkDelWarn) return;
+		const on = !!bulkDelCheck?.checked && !!bulkChildWarn;
+		bulkDelWarn.hidden = !on;
+		bulkDelWarn.textContent = on ? bulkChildWarn : '';
+	};
+	bulkDelCheck?.addEventListener('change', syncBulkDeleteWarn);
+	syncBulkDeleteWarn();
 	const _modalBulk = document.getElementById('modal');
 	_modalBulk.classList.add('is-drawer');
 	_modalBulk.classList.add('open');
@@ -278,6 +305,7 @@ export function openBulkMergeModal() {
 		_m.classList.remove('open');
 	};
 	let bulkMinKey = null;
+	let allowBulkParentDelete = false;
 	let dispatchedMerges = [];
 	document.getElementById('bulkDo').onclick = async () => {
 		const force = document.getElementById('bulkForce')
@@ -373,6 +401,9 @@ export function openBulkMergeModal() {
 					merges,
 					force,
 					deleteBranch,
+					...(deleteBranch && (bulkChildWarn || allowBulkParentDelete)
+						? { allowDeleteParentBranch: true }
+						: {}),
 					background: bg,
 					...(deploy ? { deploy: true } : {}),
 				}),
@@ -403,6 +434,8 @@ export function openBulkMergeModal() {
 			if (!r.ok && !j.results)
 				throw new Error(j.error || 'bulk merge failed');
 			const results = j.results || [];
+			if (results.some((rr) => rr.code === 'DELETE_PARENT_BRANCH'))
+				allowBulkParentDelete = true;
 			// blocking path: every dispatched PR has settled, so drop the
 			// in-flight marks before the list repaints (failures included).
 			for (const m of dispatchedMerges)
