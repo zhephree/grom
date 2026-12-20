@@ -35,8 +35,16 @@ export function updateDock() {
 	const bugH = bug ? bug.offsetHeight : 0;
 	let taskLift = 0;
 	if (save && saveH) {
-		const inter = _io ? _saveIntersect : _isIntersecting(save);
-		if (inter) taskLift = Math.max(taskLift, saveH + 16);
+		const r = save.getBoundingClientRect();
+		if (r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) {
+			// lift the task bar clear of the save bar's current top edge so
+			// the two dock surfaces never overlap at any scroll position
+			const baseBottom = window.innerWidth <= 640 ? 80 : 16;
+			taskLift = Math.max(
+				taskLift,
+				Math.ceil(window.innerHeight - r.top + 12 - baseBottom),
+			);
+		}
 	}
 	// narrow screens leave the autofix bar static (bug.css 640px gate) so it
 	// scrolls away on its own — lifting the fixed task bar by its full
