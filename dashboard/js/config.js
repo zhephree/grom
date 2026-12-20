@@ -289,6 +289,10 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-defaults-mergeBlock': 'defaults.merge.blockOnChangesRequested',
 	'cfg-defaults-autoMergeRisk': 'defaults.merge.autoMergeRisk',
 	'cfg-defaults-autonomy': 'defaults.autonomy',
+	'cfg-defaults-chaperoneEnabled': 'defaults.chaperone.enabled',
+	'cfg-defaults-chaperoneMaxRounds': 'defaults.chaperone.maxRounds',
+	'cfg-defaults-chaperoneFlakyChecks': 'defaults.chaperone.flakyChecks',
+	'cfg-defaults-environments': 'defaults.environments',
 	'cfg-defaults-includeScmIssues': 'defaults.includeScmIssues',
 	'cfg-defaults-includeGromIssues': 'defaults.includeGromIssues',
 	'cfg-defaults-issueSyncMode': 'defaults.issueSync.mode',
@@ -862,6 +866,8 @@ let templatesDirty = false;
 let templatesServer = null;
 let templatesLoadPromise = null;
 let skillNoteResetTimer = null;
+let lastConfigField = null;
+let lastSavePartial = false;
 
 export function configNavigate(section, repo, automationTab, opts = {}) {
 	if (section === 'repos' && repo) S.configTab = 'overview';
@@ -976,7 +982,7 @@ export function showDirtyModal(onDiscard) {
 	box.querySelector('#dm-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
 		S.configErrors = [];
-		templatesDirty = false;
+		resetTemplateFieldsToSavedBaseline();
 		revertAppearanceTrial();
 		cleanup(false);
 		onDiscard();
@@ -990,10 +996,14 @@ export function showDirtyModal(onDiscard) {
 			cleanup(false);
 			onDiscard();
 		} else {
-			const msg = S.configErrors?.length
-				? S.configErrors.join(' · ')
+			const errs = S.configErrors || [];
+			const pane = document.getElementById('configPane');
+			const msg = errs.length
+				? errs.map((e) => humanizeConfigError(e, pane).text).join(' · ')
 				: 'see errors below.';
-			out.textContent = `Save failed: ${msg}`;
+			out.textContent = lastSavePartial
+				? `Config saved, but ${msg.charAt(0).toLowerCase()}${msg.slice(1)}`
+				: `Save failed: ${msg}`;
 			out.classList.add('is-error');
 			try {
 				out.focus({ preventScroll: true });
@@ -1615,19 +1625,19 @@ function policyRepoOverrideDetails(repo, group = null) {
 	const c = repo.chaperone;
 	if (c && typeof c === 'object') {
 		if (include('chaperone.enabled') && c.enabled != null)
-			out.push(`chaperone: ${c.enabled ? 'on' : 'off'}`);
+			out.push(`PR chaperone: ${c.enabled ? 'on' : 'off'}`);
 		if (
 			include('chaperone.maxRounds') &&
 			c.maxRounds != null &&
 			c.maxRounds !== ''
 		)
-			out.push(`max rounds: ${c.maxRounds}`);
+			out.push(`chaperone max rounds: ${c.maxRounds}`);
 		if (
 			include('chaperone.flakyChecks') &&
 			Array.isArray(c.flakyChecks) &&
 			c.flakyChecks.length
 		)
-			out.push(`flaky checks: ${c.flakyChecks.join(', ')}`);
+			out.push(`chaperone flaky checks: ${c.flakyChecks.join(', ')}`);
 	}
 	const m = repo.merge;
 	if (typeof m === 'string' && m) {
@@ -1645,23 +1655,29 @@ function policyRepoOverrideDetails(repo, group = null) {
 			m.autoMergeRisk != null &&
 			m.autoMergeRisk !== ''
 		)
-			out.push(`auto-merge risk: ${m.autoMergeRisk}`);
+			out.push(
+				`auto-merge risk threshold: ${{ off: 'off', low: 'low only', medium: 'low + medium', high: 'all risks' }[m.autoMergeRisk] || m.autoMergeRisk}`,
+			);
 	}
 	if (include('includeScmIssues') && repo.includeScmIssues != null)
-		out.push(`code-host issues: ${repo.includeScmIssues ? 'on' : 'off'}`);
+		out.push(
+			`include code-host issues: ${repo.includeScmIssues ? 'on' : 'off'}`,
+		);
 	if (include('includeGromIssues') && repo.includeGromIssues != null)
-		out.push(`grom issues: ${repo.includeGromIssues ? 'on' : 'off'}`);
+		out.push(
+			`include grom issues: ${repo.includeGromIssues ? 'on' : 'off'}`,
+		);
 	const sync = repo.issueSync;
 	if (sync && typeof sync === 'object') {
 		if (include('issueSync.mode') && sync.mode)
-			out.push(`issue sync: ${sync.mode}`);
+			out.push(`issue sync mode: ${sync.mode}`);
 		if (include('issueSync.repo') && sync.repo)
-			out.push(`sync repo: ${sync.repo}`);
+			out.push(`team sync repo: ${sync.repo}`);
 		if (
 			include('issueSync.intervalMinutes') &&
 			sync.intervalMinutes != null
 		)
-			out.push(`sync every: ${sync.intervalMinutes}m`);
+			out.push(`sync every (minutes): ${sync.intervalMinutes}`);
 	}
 	if (
 		include('environments') &&
@@ -1700,8 +1716,10 @@ function updatePolicyLiveSummary(root) {
 			}));
 		const el = q(`#cfg-policy-coverage-${group}`);
 		if (el) {
-			el.textContent = policyCoverageText(entries, effectiveTotal);
-			el.classList.remove('is-hidden');
+			el.textContent = entries.length
+				? policyCoverageText(entries, effectiveTotal)
+				: '';
+			el.classList.toggle('is-hidden', !entries.length);
 		}
 	}
 	const overriding = names.filter((name) =>
@@ -3208,8 +3226,6 @@ export async function renderConfigSection() {
 		);
 		const out = document.createElement('div');
 		out.id = 'config-pane-out';
-		out.setAttribute('role', 'status');
-		out.setAttribute('aria-live', 'polite');
 		out.setAttribute('tabindex', '-1');
 		pane.appendChild(out);
 	} else {
@@ -3222,7 +3238,7 @@ export async function renderConfigSection() {
 				: configAdvancedLinksHtml(
 						!(S.configSection === 'repos' && !S.configRepo),
 					)) +
-			`<div id="config-pane-out" role="status" aria-live="polite" tabindex="-1"></div>`;
+			`<div id="config-pane-out" tabindex="-1"></div>`;
 	}
 	updateConfigSaveBar();
 	wireConfigSection();
@@ -3971,13 +3987,44 @@ function clearTemplateSaveErrors() {
 	}
 }
 
+function resetTemplateFieldsToSavedBaseline() {
+	const fields = templateFields();
+	if (fields && templatesServer) {
+		if (fields.pr) fields.pr.value = templatesServer.pr;
+		if (fields.issues) fields.issues.value = templatesServer.issues;
+		if (fields.instPr) fields.instPr.value = templatesServer.instPr;
+		if (fields.instIssues)
+			fields.instIssues.value = templatesServer.instIssues;
+		renderTplPreview();
+	}
+	clearTemplateSaveErrors();
+	templatesDirty = false;
+}
+
 function showTemplateSaveErrors(kind, message) {
-	const ids =
+	const pair =
 		kind === 'pr'
-			? ['cfg-tpl-pr', 'cfg-inst-pr']
+			? [
+					['cfg-tpl-pr', 'pr'],
+					['cfg-inst-pr', 'instPr'],
+				]
 			: kind === 'issues'
-				? ['cfg-tpl-issues', 'cfg-inst-issues']
-				: Object.keys(TEMPLATE_FIELD_ERROR_IDS);
+				? [
+						['cfg-tpl-issues', 'issues'],
+						['cfg-inst-issues', 'instIssues'],
+					]
+				: [
+						['cfg-tpl-pr', 'pr'],
+						['cfg-tpl-issues', 'issues'],
+						['cfg-inst-pr', 'instPr'],
+						['cfg-inst-issues', 'instIssues'],
+					];
+	const changed = pair.filter(([fieldId, key]) => {
+		const el = document.getElementById(fieldId);
+		if (!el) return false;
+		return !templatesServer || el.value !== templatesServer[key];
+	});
+	const ids = (changed.length ? changed : pair).map(([id]) => id);
 	for (const id of ids) {
 		const el = document.getElementById(id);
 		if (!el) continue;
@@ -4115,6 +4162,18 @@ async function saveTemplatesIfDirty() {
 			error: `Template save failed: ${String(e.message || e).slice(0, 160)}`,
 		};
 	}
+	if (rs[0]?.ok || rs[1]?.ok) {
+		const next = { ...(templatesServer || {}) };
+		if (rs[0]?.ok) {
+			next.pr = vals.pr;
+			next.instPr = vals.instPr;
+		}
+		if (rs[1]?.ok) {
+			next.issues = vals.issues;
+			next.instIssues = vals.instIssues;
+		}
+		templatesServer = next;
+	}
 	const badIndex = rs.findIndex((r) => !r.ok);
 	if (badIndex !== -1) {
 		const bad = rs[badIndex];
@@ -4176,7 +4235,7 @@ export function updateConfigSaveBar() {
 	bar.querySelector('#config-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
 		S.configDirty = false;
-		templatesDirty = false;
+		resetTemplateFieldsToSavedBaseline();
 		revertAppearanceTrial();
 		renderConfigSection();
 	};
@@ -4201,6 +4260,11 @@ export function updateConfigSaveBar() {
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	pane.addEventListener('focusin', (e) => {
+		const t = e.target;
+		if (t && t.matches && t.matches('input, select, textarea'))
+			lastConfigField = t;
+	});
 	const tabStrip = pane.querySelector('.config-tabs');
 	const activeTab = tabStrip?.querySelector('.config-tab.active');
 	if (tabStrip && activeTab && tabStrip.scrollWidth > tabStrip.clientWidth) {
@@ -6203,6 +6267,164 @@ export function wireApplyAll() {
 	box.querySelector('#aa-title')?.focus({ preventScroll: true });
 }
 
+function configErrorEntries(pane) {
+	if (!pane) return [];
+	return [...pane.querySelectorAll('input, select, textarea')]
+		.map((el) => ({ el, key: configKeyForEl(el) }))
+		.filter((entry) => entry.key);
+}
+
+function fieldDisplayLabel(el) {
+	if (!el) return '';
+	let label = '';
+	if (el.id) {
+		try {
+			const lab = document.querySelector(
+				`label[for="${CSS.escape(el.id)}"]`,
+			);
+			if (lab) {
+				const clone = lab.cloneNode(true);
+				clone.querySelectorAll('.field-key').forEach((k) => k.remove());
+				label = clone.textContent || '';
+			}
+		} catch {}
+	}
+	if (!label) label = el.getAttribute?.('aria-label') || '';
+	return label
+		.replace(/\s+/g, ' ')
+		.replace(/\s*\([^)]*\)/g, '')
+		.trim();
+}
+
+function bestKeyMatch(msg, entries) {
+	let best = null;
+	for (const entry of entries) {
+		const key = entry.key;
+		const hit =
+			msg === key ||
+			msg.startsWith(key + ' ') ||
+			msg.startsWith(key + '.') ||
+			msg.startsWith(key + ':');
+		if (hit && (!best || key.length > best.key.length)) best = entry;
+	}
+	return best;
+}
+
+function findFieldsForError(raw, entries) {
+	const msg = String(raw || '').trim();
+	const best = bestKeyMatch(msg, entries);
+	if (best) return [best];
+	const repoMatch = msg.match(/^([^:]+):\s*([A-Za-z0-9_.]+)/);
+	if (!repoMatch) return [];
+	const repo = repoMatch[1].trim();
+	const field = repoMatch[2];
+	const exact = entries.filter(
+		({ key }) =>
+			key === `repos["${repo}"].${field}` ||
+			key === `repos["${repo}"].scan.${field}`,
+	);
+	if (exact.length) return exact;
+	const loose = entries.find(
+		({ key }) =>
+			key.startsWith(`repos["${repo}"]`) && key.endsWith(`.${field}`),
+	);
+	if (loose) return [loose];
+	const fallback = entries.find(({ key }) =>
+		key.startsWith(`repos["${repo}"]`),
+	);
+	return fallback ? [fallback] : [];
+}
+
+function humanizeConfigError(raw, pane, entries = null) {
+	const msg = String(raw || '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	const list = entries || configErrorEntries(pane);
+	const repoMatch = msg.match(/^([^:]+):\s*([A-Za-z0-9_.]+)(.*)$/);
+	if (repoMatch) {
+		const repo = repoMatch[1].trim();
+		const field = repoMatch[2];
+		const rest = repoMatch[3] || '';
+		const key = `repos["${repo}"].${field}`;
+		const hit =
+			list.find((e) => e.key === key) ||
+			list.find(
+				(e) =>
+					e.key.startsWith(`repos["${repo}"]`) &&
+					e.key.endsWith(`.${field}`),
+			) ||
+			list.find((e) => e.key.startsWith(`repos["${repo}"]`));
+		if (hit) {
+			let sentence = `${repo} — ${fieldDisplayLabel(hit.el) || field}${rest}`;
+			sentence = sentence
+				.replace(/\s+required when\b/, ' is required when')
+				.replace(
+					/must be an integer (\d+)-(\d+)/,
+					'must be an integer from $1 to $2',
+				);
+			return { text: sentence.trim(), key };
+		}
+	}
+	const match = bestKeyMatch(msg, list);
+	if (match) {
+		const rest = msg.slice(match.key.length).trim();
+		const label = fieldDisplayLabel(match.el) || match.key.split('.').pop();
+		let sentence = rest ? `${label} ${rest}` : label;
+		sentence = sentence
+			.replace(/\s+required when\b/, ' is required when')
+			.replace(
+				/must be an integer (\d+)-(\d+)/,
+				'must be an integer from $1 to $2',
+			);
+		return { text: sentence.trim(), key: match.key };
+	}
+	return { text: msg, key: null };
+}
+
+function validationStatusHtml(errors, pane) {
+	const entries = configErrorEntries(pane);
+	const parts = errors.map(
+		(err) => humanizeConfigError(err, pane, entries).text,
+	);
+	return `<b>Validation failed:</b> ${parts.map(esc).join(' · ')}`;
+}
+
+function markFieldValidationError(el) {
+	if (!el || el.dataset.validationInvalid === '1') return;
+	el.classList.add('is-error');
+	el.setAttribute('aria-invalid', 'true');
+	el.setAttribute('aria-errormessage', 'config-validation-errors');
+	if (el.dataset.origDescribedby == null) {
+		el.dataset.origDescribedby = el.getAttribute('aria-describedby') || '';
+	}
+	const desc = (el.getAttribute('aria-describedby') || '')
+		.split(/\s+/)
+		.filter(Boolean);
+	if (!desc.includes('config-validation-errors'))
+		desc.push('config-validation-errors');
+	el.setAttribute('aria-describedby', desc.join(' '));
+	el.dataset.validationInvalid = '1';
+	el.addEventListener(
+		'input',
+		() => {
+			el.classList.remove('is-error');
+			el.removeAttribute('aria-invalid');
+			el.removeAttribute('aria-errormessage');
+			if (el.dataset.origDescribedby != null) {
+				if (el.dataset.origDescribedby)
+					el.setAttribute(
+						'aria-describedby',
+						el.dataset.origDescribedby,
+					);
+				else el.removeAttribute('aria-describedby');
+				delete el.dataset.origDescribedby;
+			}
+			delete el.dataset.validationInvalid;
+		},
+		{ once: true },
+	);
+}
+
 function clearValidationErrors(pane) {
 	if (!pane) return;
 	pane.querySelectorAll('[data-validation-invalid]').forEach((el) => {
@@ -6221,6 +6443,53 @@ function clearValidationErrors(pane) {
 	document.getElementById('config-validation-errors')?.remove();
 }
 
+function collectClientConfigErrors() {
+	const specs = [
+		[
+			'cfg-defaults-autofixModel',
+			'defaults.autofixModel',
+			'must not contain spaces',
+		],
+		[
+			'cfg-defaults-prGenerateModel',
+			'defaults.prGenerateModel',
+			'must not contain spaces',
+		],
+		[
+			'cfg-defaults-issueGenerateModel',
+			'defaults.issueGenerateModel',
+			'must not contain spaces',
+		],
+		['cfg-scan-model', 'scan.model', 'must not contain spaces'],
+		[
+			'cfg-scan-verifierModel',
+			'scan.verifierModel',
+			'must not contain spaces',
+		],
+		[
+			'cfg-scan-verifierEndpoint',
+			'scan.verifierEndpoint',
+			'must start with https://',
+		],
+		[
+			'cfg-scan-verifierApiKeyEnv',
+			'scan.verifierApiKeyEnv',
+			'must be ENV_NAME (A-Z, 0-9, _)',
+		],
+	];
+	const errors = [];
+	for (const [id, key, reason] of specs) {
+		const el = document.getElementById(id);
+		if (!el) continue;
+		if (
+			el.getAttribute('aria-invalid') === 'true' ||
+			el.classList.contains('is-error')
+		)
+			errors.push(`${key} ${reason}`);
+	}
+	return errors;
+}
+
 function showValidationErrors(pane, errors, opts = {}) {
 	if (!pane || !errors?.length) return;
 	const inModal = opts.inModal ?? !!document.querySelector('#modal.open');
@@ -6233,72 +6502,30 @@ function showValidationErrors(pane, errors, opts = {}) {
 		box.tabIndex = -1;
 		pane.insertBefore(box, pane.firstChild);
 	}
-	box.innerHTML = `<b>Validation:</b><br>${errors.map(esc).join('<br>')}`;
-	const entries = [...pane.querySelectorAll('input, select, textarea')]
-		.map((el) => ({ el, key: configKeyForEl(el) }))
-		.filter((entry) => entry.key);
-	let target = null;
+	const entries = configErrorEntries(pane);
+	const items = [];
+	let firstTarget = null;
 	for (const err of errors) {
-		const msg = String(err || '');
-		let hit = entries.find(
-			({ key }) =>
-				msg === key ||
-				msg.startsWith(key + ' ') ||
-				msg.startsWith(key + '.') ||
-				msg.startsWith(key + ':'),
-		);
-		if (!hit) {
-			const repoMatch = msg.match(/^([^:]+): /);
-			if (repoMatch) {
-				const repo = repoMatch[1].trim();
-				hit = entries.find(({ key }) =>
-					key.startsWith(`repos["${repo}"]`),
-				);
-			}
-		}
-		if (hit) {
-			target = hit.el;
-			break;
+		items.push(humanizeConfigError(err, pane, entries));
+		for (const hit of findFieldsForError(err, entries)) {
+			markFieldValidationError(hit.el);
+			if (!firstTarget) firstTarget = hit.el;
 		}
 	}
-	if (target) {
-		target.classList.add('is-error');
-		target.setAttribute('aria-invalid', 'true');
-		target.setAttribute('aria-errormessage', 'config-validation-errors');
-		if (target.dataset.origDescribedby == null) {
-			target.dataset.origDescribedby =
-				target.getAttribute('aria-describedby') || '';
-		}
-		const desc = (target.getAttribute('aria-describedby') || '')
-			.split(/\s+/)
-			.filter(Boolean);
-		if (!desc.includes('config-validation-errors'))
-			desc.push('config-validation-errors');
-		target.setAttribute('aria-describedby', desc.join(' '));
-		target.dataset.validationInvalid = '1';
-		target.addEventListener(
-			'input',
-			() => {
-				target.classList.remove('is-error');
-				target.removeAttribute('aria-invalid');
-				target.removeAttribute('aria-errormessage');
-				if (target.dataset.origDescribedby != null) {
-					if (target.dataset.origDescribedby)
-						target.setAttribute(
-							'aria-describedby',
-							target.dataset.origDescribedby,
-						);
-					else target.removeAttribute('aria-describedby');
-					delete target.dataset.origDescribedby;
-				}
-				delete target.dataset.validationInvalid;
-			},
-			{ once: true },
-		);
-	}
+	box.innerHTML = `<div class="config__validation-title">Validation</div><ul class="config__validation-list">${items
+		.map(
+			(item) =>
+				`<li><span>${esc(item.text)}</span>${item.key ? ` <span class="mono config__validation-key">${esc(item.key)}</span>` : ''}</li>`,
+		)
+		.join('')}</ul>`;
 	if (!inModal) {
-		box.focus({ preventScroll: true });
-		box.scrollIntoView?.({ block: 'center' });
+		if (firstTarget && firstTarget.offsetParent !== null) {
+			firstTarget.focus({ preventScroll: true });
+			firstTarget.scrollIntoView?.({ block: 'center' });
+		} else {
+			box.focus({ preventScroll: true });
+			box.scrollIntoView?.({ block: 'center' });
+		}
 	}
 }
 
@@ -6316,7 +6543,15 @@ export async function saveConfigGlobal(opts = {}) {
 	};
 	setStatus('Saving…');
 	S.configErrors = [];
+	lastSavePartial = false;
 	clearValidationErrors(pane);
+	const clientErrors = collectClientConfigErrors();
+	if (clientErrors.length) {
+		S.configErrors = clientErrors;
+		setStatus(validationStatusHtml(clientErrors, pane), true);
+		showValidationErrors(pane, clientErrors);
+		return false;
+	}
 	const rawEl = document.getElementById('cfg-raw');
 	const raw = rawEl?.value.trim() || '';
 	let payload;
@@ -7223,10 +7458,7 @@ export async function saveConfigGlobal(opts = {}) {
 		const j = await r.json();
 		if (!r.ok) {
 			S.configErrors = j.errors || [j.error || 'Validation failed'];
-			setStatus(
-				`<b>Validation failed:</b><br>${S.configErrors.map(esc).join('<br>')}`,
-				true,
-			);
+			setStatus(validationStatusHtml(S.configErrors, pane), true);
 			showValidationErrors(pane, S.configErrors);
 			return false;
 		}
@@ -7235,13 +7467,14 @@ export async function saveConfigGlobal(opts = {}) {
 		S.configSnapshot = JSON.parse(JSON.stringify(S.configData));
 		const templateSave = await saveTemplatesIfDirty();
 		if (!templateSave.ok) {
+			lastSavePartial = true;
 			S.configDirty = true;
 			S.configErrors = [templateSave.error];
 			showTemplateSaveErrors(
 				templateSave.kind || 'all',
 				templateSave.error,
 			);
-			setStatus(esc(templateSave.error), true);
+			setStatus(`<b>Config saved.</b> ${esc(templateSave.error)}`, true);
 			updateConfigSaveBar();
 			if (!document.querySelector('#modal.open')) {
 				const firstInvalid = document.querySelector(
@@ -7279,15 +7512,29 @@ export async function saveConfigGlobal(opts = {}) {
 			updateRawEditorStatus();
 		}
 		if (!document.querySelector('#modal.open')) {
-			const active = document.activeElement;
-			const fromSave =
-				!active ||
-				active === document.body ||
-				active.closest?.('#config-global-save') ||
-				active.closest?.('#cfg-raw-confirm');
-			if (fromSave) {
-				const statusOut = document.getElementById('config-pane-out');
-				statusOut?.focus({ preventScroll: true });
+			let target = null;
+			if (
+				lastConfigField &&
+				lastConfigField.isConnected &&
+				!lastConfigField.disabled &&
+				lastConfigField.offsetParent !== null
+			)
+				target = lastConfigField;
+			if (!target)
+				target = document.querySelector(
+					'#configPane .config-tab.active',
+				);
+			if (!target) {
+				target = document.querySelector(
+					'#configPane .config-section-head h1, #configPane .config__repo-detail-name',
+				);
+				if (target && !target.hasAttribute('tabindex'))
+					target.setAttribute('tabindex', '-1');
+			}
+			if (target) {
+				try {
+					target.focus({ preventScroll: true });
+				} catch {}
 			}
 		}
 		showToast(savedMsg, 2500);
