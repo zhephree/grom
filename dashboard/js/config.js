@@ -911,7 +911,7 @@ export function showDirtyModal(onDiscard) {
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: null;
-	box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal" role="dialog" aria-modal="true" aria-labelledby="dm-title"><h3 class="config__modal-title" id="dm-title" tabindex="-1">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div class="repo__modal-actions"><button type="button" class="btn" id="dm-cancel">Cancel</button><button type="button" class="btn" id="dm-discard">Discard</button><button type="button" class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta repo__section--spaced"></div></div>`;
+	box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal" role="dialog" aria-modal="true" aria-labelledby="dm-title"><h3 class="config__modal-title" id="dm-title" tabindex="-1">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div class="repo__modal-actions"><button type="button" class="btn" id="dm-cancel">Cancel</button><button type="button" class="btn" id="dm-discard">Discard</button><button type="button" class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta repo__section--spaced" role="alert" aria-live="assertive" tabindex="-1"></div></div>`;
 	modal.classList.add('open');
 	let closed = false;
 	const focusables = () =>
@@ -984,15 +984,20 @@ export function showDirtyModal(onDiscard) {
 	box.querySelector('#dm-save').onclick = async () => {
 		const out = document.getElementById('dm-out');
 		out.textContent = 'Saving…';
+		out.classList.remove('is-error');
 		const ok = await saveConfigGlobal({ rawConfirmed: true });
 		if (ok) {
 			cleanup(false);
 			onDiscard();
 		} else {
-			const first = S.configErrors?.[0];
-			out.textContent = first
-				? `Save failed: ${first}`
-				: 'Save failed — see errors below.';
+			const msg = S.configErrors?.length
+				? S.configErrors.join(' · ')
+				: 'see errors below.';
+			out.textContent = `Save failed: ${msg}`;
+			out.classList.add('is-error');
+			try {
+				out.focus({ preventScroll: true });
+			} catch {}
 		}
 	};
 	box.querySelector('#dm-title')?.focus({ preventScroll: true });
@@ -1708,7 +1713,7 @@ function updatePolicyLiveSummary(root) {
 	if (effectEl) {
 		const population = `${total} configured${discoveredOnly ? ` + ${discoveredOnly} discovered-only` : ''}`;
 		effectEl.textContent = effectiveTotal
-			? `${effectiveTotal} repos follow defaults: ${population} · ${effectiveTotal - overriding} inherit all of them · ${overriding} override at least one`
+			? `${effectiveTotal} repos in scope: ${population} · ${effectiveTotal - overriding} inherit every default · ${overriding} override at least one`
 			: 'No repos yet';
 	}
 	const draftEl = q('#cfg-policy-draft');
@@ -3205,6 +3210,7 @@ export async function renderConfigSection() {
 		out.id = 'config-pane-out';
 		out.setAttribute('role', 'status');
 		out.setAttribute('aria-live', 'polite');
+		out.setAttribute('tabindex', '-1');
 		pane.appendChild(out);
 	} else {
 		pane.innerHTML =
@@ -3216,7 +3222,7 @@ export async function renderConfigSection() {
 				: configAdvancedLinksHtml(
 						!(S.configSection === 'repos' && !S.configRepo),
 					)) +
-			`<div id="config-pane-out" role="status" aria-live="polite"></div>`;
+			`<div id="config-pane-out" role="status" aria-live="polite" tabindex="-1"></div>`;
 	}
 	updateConfigSaveBar();
 	wireConfigSection();
@@ -3928,6 +3934,64 @@ function templateFields() {
 	return { pr, issues, instPr, instIssues };
 }
 
+const TEMPLATE_FIELD_ERROR_IDS = {
+	'cfg-tpl-pr': 'cfg-tpl-pr-err',
+	'cfg-tpl-issues': 'cfg-tpl-issues-err',
+	'cfg-inst-pr': 'cfg-inst-pr-err',
+	'cfg-inst-issues': 'cfg-inst-issues-err',
+};
+
+function clearTemplateFieldError(el) {
+	if (!el) return;
+	el.classList.remove('is-error');
+	el.removeAttribute('aria-invalid');
+	delete el.dataset.validationInvalid;
+	const errId = TEMPLATE_FIELD_ERROR_IDS[el.id];
+	if (!errId) return;
+	const errEl = document.getElementById(errId);
+	if (errEl) {
+		errEl.textContent = '';
+		errEl.classList.add('is-hidden');
+	}
+}
+
+function clearTemplateSaveErrors() {
+	for (const [fieldId, errId] of Object.entries(TEMPLATE_FIELD_ERROR_IDS)) {
+		const el = document.getElementById(fieldId);
+		if (el) {
+			el.classList.remove('is-error');
+			el.removeAttribute('aria-invalid');
+			delete el.dataset.validationInvalid;
+		}
+		const errEl = document.getElementById(errId);
+		if (errEl) {
+			errEl.textContent = '';
+			errEl.classList.add('is-hidden');
+		}
+	}
+}
+
+function showTemplateSaveErrors(kind, message) {
+	const ids =
+		kind === 'pr'
+			? ['cfg-tpl-pr', 'cfg-inst-pr']
+			: kind === 'issues'
+				? ['cfg-tpl-issues', 'cfg-inst-issues']
+				: Object.keys(TEMPLATE_FIELD_ERROR_IDS);
+	for (const id of ids) {
+		const el = document.getElementById(id);
+		if (!el) continue;
+		el.classList.add('is-error');
+		el.setAttribute('aria-invalid', 'true');
+		el.dataset.validationInvalid = '1';
+		const errEl = document.getElementById(TEMPLATE_FIELD_ERROR_IDS[id]);
+		if (errEl) {
+			errEl.textContent = message;
+			errEl.classList.remove('is-hidden');
+		}
+	}
+}
+
 function templateFieldValues(fields) {
 	return {
 		pr: fields.pr?.value ?? '',
@@ -3937,6 +4001,16 @@ function templateFieldValues(fields) {
 	};
 }
 
+function flattenPreviewHeadings(root) {
+	if (!root) return;
+	root.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((heading) => {
+		const div = document.createElement('div');
+		div.className = `markdown-heading markdown-heading--${heading.tagName.toLowerCase()}`;
+		while (heading.firstChild) div.appendChild(heading.firstChild);
+		heading.replaceWith(div);
+	});
+}
+
 function renderTplPreview() {
 	const prEl = document.getElementById('cfg-tpl-pr');
 	const issueEl = document.getElementById('cfg-tpl-issues');
@@ -3944,11 +4018,13 @@ function renderTplPreview() {
 	if (prPrev && prEl) {
 		prPrev.innerHTML = mdToHtml(prEl.value);
 		highlightCodeBlocks(prPrev);
+		flattenPreviewHeadings(prPrev);
 	}
 	const isPrev = document.getElementById('cfg-tpl-issues-preview');
 	if (isPrev && issueEl) {
 		isPrev.innerHTML = mdToHtml(issueEl.value);
 		highlightCodeBlocks(isPrev);
+		flattenPreviewHeadings(isPrev);
 	}
 }
 
@@ -4035,11 +4111,13 @@ async function saveTemplatesIfDirty() {
 	} catch (e) {
 		return {
 			ok: false,
+			kind: 'all',
 			error: `Template save failed: ${String(e.message || e).slice(0, 160)}`,
 		};
 	}
-	const bad = rs.find((r) => !r.ok);
-	if (bad) {
+	const badIndex = rs.findIndex((r) => !r.ok);
+	if (badIndex !== -1) {
+		const bad = rs[badIndex];
 		let detail = '';
 		try {
 			const j = await bad.json();
@@ -4047,6 +4125,7 @@ async function saveTemplatesIfDirty() {
 		} catch {}
 		return {
 			ok: false,
+			kind: badIndex === 0 ? 'pr' : 'issues',
 			error: `Template save failed: ${detail || `HTTP ${bad.status}`}`,
 		};
 	}
@@ -4065,6 +4144,9 @@ export function updateConfigSaveBar() {
 	if (S.configDirty) {
 		const saveOut = pane.querySelector('[data-save-out]');
 		if (saveOut) saveOut.textContent = '';
+		const paneOut = document.getElementById('config-pane-out');
+		if (paneOut && !paneOut.querySelector('.status-note.is-err'))
+			paneOut.replaceChildren();
 	}
 	let bar = document.getElementById('config-global-save');
 	if (!S.configDirty) {
@@ -4119,6 +4201,16 @@ export function updateConfigSaveBar() {
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	const tabStrip = pane.querySelector('.config-tabs');
+	const activeTab = tabStrip?.querySelector('.config-tab.active');
+	if (tabStrip && activeTab && tabStrip.scrollWidth > tabStrip.clientWidth) {
+		const stripRect = tabStrip.getBoundingClientRect();
+		const tabRect = activeTab.getBoundingClientRect();
+		if (tabRect.left < stripRect.left)
+			tabStrip.scrollLeft -= stripRect.left - tabRect.left;
+		else if (tabRect.right > stripRect.right)
+			tabStrip.scrollLeft += tabRect.right - stripRect.right;
+	}
 	const fieldKeysToggle = document.getElementById('cfg-field-keys-toggle');
 	if (fieldKeysToggle) {
 		fieldKeysToggle.setAttribute('aria-pressed', String(fieldKeysVisible));
@@ -4770,6 +4862,12 @@ export function wireConfigSection() {
 			setFieldError(ep, epBad);
 			setFieldError(key, keyBad);
 			ep.title = epV;
+			const status = document.getElementById('cfg-verifier-status');
+			const errorText = problems.join('; ');
+			if (status && status.dataset.prev !== errorText) {
+				status.dataset.prev = errorText;
+				status.textContent = errorText ? `Verifier: ${errorText}` : '';
+			}
 		}
 		for (const id of [
 			'cfg-defaults-autofixModel',
@@ -4789,7 +4887,16 @@ export function wireConfigSection() {
 			'cfg-scan-verifierModel',
 		]) {
 			const el = document.getElementById(id);
-			if (el) setFieldError(el, /\s/.test((el.value || '').trim()));
+			if (!el) continue;
+			const bad = /\s/.test((el.value || '').trim());
+			setFieldError(el, bad);
+			const errEl = document.getElementById(`${id}-err`);
+			if (errEl) {
+				errEl.textContent = bad
+					? 'Model IDs can’t contain spaces.'
+					: '';
+				errEl.classList.toggle('is-hidden', !bad);
+			}
 		}
 	};
 	[
@@ -4831,8 +4938,10 @@ export function wireConfigSection() {
 			'cfg-inst-pr',
 			'cfg-inst-issues',
 		]) {
-			document.getElementById(id)?.addEventListener('input', () => {
+			const field = document.getElementById(id);
+			field?.addEventListener('input', () => {
 				templatesDirty = true;
+				clearTemplateFieldError(field);
 				renderTplPreview();
 				markConfigDirty();
 			});
@@ -6099,13 +6208,22 @@ function clearValidationErrors(pane) {
 	pane.querySelectorAll('[data-validation-invalid]').forEach((el) => {
 		el.classList.remove('is-error');
 		el.removeAttribute('aria-invalid');
+		el.removeAttribute('aria-errormessage');
+		if (el.dataset.origDescribedby != null) {
+			if (el.dataset.origDescribedby)
+				el.setAttribute('aria-describedby', el.dataset.origDescribedby);
+			else el.removeAttribute('aria-describedby');
+			delete el.dataset.origDescribedby;
+		}
 		delete el.dataset.validationInvalid;
 	});
+	clearTemplateSaveErrors();
 	document.getElementById('config-validation-errors')?.remove();
 }
 
-function showValidationErrors(pane, errors) {
+function showValidationErrors(pane, errors, opts = {}) {
 	if (!pane || !errors?.length) return;
+	const inModal = opts.inModal ?? !!document.querySelector('#modal.open');
 	let box = document.getElementById('config-validation-errors');
 	if (!box) {
 		box = document.createElement('div');
@@ -6146,19 +6264,39 @@ function showValidationErrors(pane, errors) {
 	if (target) {
 		target.classList.add('is-error');
 		target.setAttribute('aria-invalid', 'true');
+		target.setAttribute('aria-errormessage', 'config-validation-errors');
+		if (target.dataset.origDescribedby == null) {
+			target.dataset.origDescribedby =
+				target.getAttribute('aria-describedby') || '';
+		}
+		const desc = (target.getAttribute('aria-describedby') || '')
+			.split(/\s+/)
+			.filter(Boolean);
+		if (!desc.includes('config-validation-errors'))
+			desc.push('config-validation-errors');
+		target.setAttribute('aria-describedby', desc.join(' '));
 		target.dataset.validationInvalid = '1';
-		target.focus({ preventScroll: true });
-		target.scrollIntoView?.({ block: 'center' });
 		target.addEventListener(
 			'input',
 			() => {
 				target.classList.remove('is-error');
 				target.removeAttribute('aria-invalid');
+				target.removeAttribute('aria-errormessage');
+				if (target.dataset.origDescribedby != null) {
+					if (target.dataset.origDescribedby)
+						target.setAttribute(
+							'aria-describedby',
+							target.dataset.origDescribedby,
+						);
+					else target.removeAttribute('aria-describedby');
+					delete target.dataset.origDescribedby;
+				}
 				delete target.dataset.validationInvalid;
 			},
 			{ once: true },
 		);
-	} else {
+	}
+	if (!inModal) {
 		box.focus({ preventScroll: true });
 		box.scrollIntoView?.({ block: 'center' });
 	}
@@ -7099,8 +7237,21 @@ export async function saveConfigGlobal(opts = {}) {
 		if (!templateSave.ok) {
 			S.configDirty = true;
 			S.configErrors = [templateSave.error];
+			showTemplateSaveErrors(
+				templateSave.kind || 'all',
+				templateSave.error,
+			);
 			setStatus(esc(templateSave.error), true);
 			updateConfigSaveBar();
+			if (!document.querySelector('#modal.open')) {
+				const firstInvalid = document.querySelector(
+					'#configPane [data-validation-invalid]',
+				);
+				if (firstInvalid) {
+					firstInvalid.focus({ preventScroll: true });
+					firstInvalid.scrollIntoView?.({ block: 'center' });
+				}
+			}
 			return false;
 		}
 		S.configDirty = false;
@@ -7126,6 +7277,18 @@ export async function saveConfigGlobal(opts = {}) {
 		if (S.configSection === 'raw') {
 			rawJsonInvalid = false;
 			updateRawEditorStatus();
+		}
+		if (!document.querySelector('#modal.open')) {
+			const active = document.activeElement;
+			const fromSave =
+				!active ||
+				active === document.body ||
+				active.closest?.('#config-global-save') ||
+				active.closest?.('#cfg-raw-confirm');
+			if (fromSave) {
+				const statusOut = document.getElementById('config-pane-out');
+				statusOut?.focus({ preventScroll: true });
+			}
 		}
 		showToast(savedMsg, 2500);
 		checkAuth();
