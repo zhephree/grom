@@ -259,7 +259,34 @@
 	flex: none;
 	display: flex;
 	align-items: center;
+	gap: 4px;
 	min-width: 0;
+}
+.pr-status__body {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 3px;
+	min-width: 0;
+	max-width: 100%;
+}
+.pr-status__stack {
+	color: var(--text-muted);
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 500;
+	line-height: 1.2;
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pr-status__stack svg {
+	flex-shrink: 0;
 }
 .pr-age {
 	width: 84px;
@@ -1558,6 +1585,48 @@ the white-button hover (light bg, dark text) in both themes. */
 .pr-detail__linked-bug:empty {
 	display: none;
 }
+.pr-detail__stack {
+	align-items: center;
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-width: 0;
+}
+.pr-detail__stack:empty {
+	display: none;
+}
+.pr-stack-chip {
+	align-items: center;
+	background: var(--surface-muted-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	color: var(--text-secondary);
+	display: inline-flex;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 600;
+	gap: 4px;
+	line-height: 14px;
+	padding: 3px 8px;
+	white-space: nowrap;
+}
+.pr-stack-chip svg {
+	flex-shrink: 0;
+}
+button.pr-stack-chip {
+	cursor: pointer;
+}
+button.pr-stack-chip:hover {
+	background: var(--surface-hover-background);
+	color: var(--text-primary);
+}
+button.pr-stack-chip:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.pr-stack-chip--more {
+	color: var(--text-muted);
+}
 .pr-detail__linked-prio {
 	align-items: center;
 	border: 1px solid transparent;
@@ -2564,6 +2633,9 @@ the white-button hover (light bg, dark text) in both themes. */
 	width: 0;
 	height: 0;
 	flex: none;
+	/* pin to the status pill line, not the centre of a stacked caption too */
+	align-self: flex-start;
+	margin-top: 8px;
 	margin-left: 6px;
 	border-left: 4px solid transparent;
 	border-right: 4px solid transparent;

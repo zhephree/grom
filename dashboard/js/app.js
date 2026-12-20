@@ -636,6 +636,17 @@ document.addEventListener('click', (e) => {
 		pushUrl();
 		render();
 	}
+	const np =
+		e.target && e.target.closest ? e.target.closest('[data-nav-pr]') : null;
+	if (np) {
+		e.preventDefault();
+		S.selectedRepo = np.dataset.navRepo || S.selectedRepo;
+		S.selectedPR = np.dataset.navPr;
+		S.view = 'pr';
+		pushUrl();
+		render();
+		return;
+	}
 	const nf =
 		e.target && e.target.closest
 			? e.target.closest('[data-nav-file]')
