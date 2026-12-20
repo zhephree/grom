@@ -2122,6 +2122,22 @@ the white-button hover (light bg, dark text) in both themes. */
 	gap: 6px;
 	margin: 8px 0;
 }
+/* warn before deleting a branch that open child PRs are based on */
+.pr-detail__merge-warn {
+	background: var(--banner-warn-background);
+	border: 1px solid var(--banner-warn-border-color);
+	border-radius: var(--radius-input);
+	color: var(--banner-warn-text-color);
+	font-size: 11px;
+	line-height: 1.45;
+	margin: 6px 0 2px;
+	overflow-wrap: anywhere;
+	padding: 7px 9px;
+	white-space: pre-line;
+}
+.pr-detail__merge-warn[hidden] {
+	display: none;
+}
 .pr-detail__merge-actions {
 	display: flex;
 	gap: 8px;

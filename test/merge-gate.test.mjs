@@ -28,3 +28,37 @@ describe('merge config + review gate', () => {
 		]) assert.equal(reviewGateBlocked(d, o), want, `${d}/${JSON.stringify(o)}`);
 	});
 });
+
+describe('delete-parent-branch merge guard', () => {
+	it('refuses deleting a branch open child PRs are based on until confirmed', async () => {
+		const { attemptSingleMerge } = await import('../lib/tasks/handlers/merge.mjs');
+		const merged = [];
+		const provider = {
+			name: 'github',
+			async getPR() {
+				return { state: 'OPEN', isDraft: false, reviewDecision: null, mergeable: 'MERGEABLE', statusCheckRollup: [], headRefName: 'feat-parent', baseRefName: 'main' };
+			},
+			async listPRs(repo, opts) {
+				assert.equal(opts.openOnly, true);
+				return [
+					{ number: 11, state: 'OPEN', baseRefName: 'feat-parent', headRefName: 'child', title: 'Child work' },
+					{ number: 12, state: 'CLOSED', baseRefName: 'feat-parent', headRefName: 'old', title: 'Old' },
+				];
+			},
+			async mergePR(repo, pr, strat, opts) {
+				merged.push({ pr, opts });
+				return { stdout: 'Merged' };
+			},
+		};
+		const blocked = await attemptSingleMerge({ repo: 'o/r', pr: 10, deleteBranch: true }, { provider, skipStaleBase: true });
+		assert.equal(blocked.ok, false);
+		assert.equal(blocked.code, 'DELETE_PARENT_BRANCH');
+		assert.deepEqual(blocked.deleteParentBranch.children.map((c) => c.number), [11]);
+		assert.match(blocked.error, /will close 1 open PR/);
+		assert.equal(merged.length, 0);
+		const ok = await attemptSingleMerge({ repo: 'o/r', pr: 10, deleteBranch: true, allowDeleteParentBranch: true }, { provider, skipStaleBase: true });
+		assert.equal(ok.ok, true);
+		assert.equal(merged.length, 1);
+		assert.equal(merged[0].opts.deleteBranch, true);
+	});
+});
