@@ -2,9 +2,9 @@
   <div class="config-section-head"><h2>Discovery</h2><div class="meta config__discovery-output" id="cfg-discovery-output" role="status" aria-live="polite"></div></div>
   <div class="config-card config-card--primary">
     <h3>Scan roots</h3>
-    <div class="meta config__prose">One folder per line — searched four levels deep.</div>
+    <div class="meta config__prose">One root per line — searched four levels deep.</div>
     <div class="config__field">
-      <label class="config-label" for="cfg-scanRoots">Folders</label>
+      <label class="config-label" for="cfg-scanRoots">Roots</label>
       <textarea id="cfg-scanRoots" class="config-input config__textarea--tall" aria-describedby="cfg-roots-note"></textarea>
       <div class="meta config__field-note" id="cfg-roots-note" aria-live="polite"></div>
     </div>
@@ -20,7 +20,7 @@
     </div>
   </div>
   <div class="config-card">
-    <h3>Discovery defaults</h3>
+    <h3>Sourcing defaults</h3>
     <div class="meta config__prose">Used by any repo without its own override.</div>
     <div class="config__grid--2col">
       <div>
@@ -48,83 +48,5 @@
     </div>
     <div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button type="button" class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div>
     <div class="config__apply-result" id="cfg-apply-result" role="status" aria-live="polite"></div>
-  </div>
-  <div class="config-card">
-    <h3>Automation defaults</h3>
-    <div class="meta config__prose">Used by any repo without its own override. Merge policy, issue sources, sync and deploy environments live under Advanced.</div>
-    <div class="config__grid--2col-spaced">
-      <div>
-        <label class="config-label" for="cfg-defaults-autonomy">Autonomy profile</label>
-        <select id="cfg-defaults-autonomy" class="config-input"><option value="assist">assist — merge + close + clean</option><option value="observe">observe — never auto-merge</option><option value="autopilot">autopilot — also batch-deploy</option></select>
-        <div class="meta config__field-note">Caps how far autofix goes on its own (assist is the default). Deploy targets opt in separately.</div>
-      </div>
-      <div>
-        <div class="config__toggle-row">
-          <label class="switch"><input type="checkbox" id="cfg-defaults-chaperoneEnabled"><span class="switch-slider"></span></label>
-          <label class="config__toggle-label" for="cfg-defaults-chaperoneEnabled">PR chaperone — watch open PRs and fix blockers</label>
-        </div>
-      </div>
-    </div>
-    <div class="config__grid--2col-spaced">
-      <div>
-        <label class="config-label" for="cfg-defaults-chaperoneMaxRounds">Chaperone max rounds</label>
-        <input id="cfg-defaults-chaperoneMaxRounds" type="number" min="1" max="10" class="config-input">
-      </div>
-      <div>
-        <label class="config-label" for="cfg-defaults-chaperoneFlakyChecks">Chaperone flaky checks</label>
-        <input id="cfg-defaults-chaperoneFlakyChecks" class="config-input" placeholder="e.g. *flaky*" aria-describedby="cfg-chaperone-flaky-note">
-        <div class="meta config__field-note" id="cfg-chaperone-flaky-note">Comma-separated check-name patterns — matching failing checks are rerun once before an agent starts.</div>
-      </div>
-    </div>
-    <div class="meta config__field-note is-hidden" id="cfg-chaperone-off-note">PR chaperone is off — max rounds and flaky checks are disabled.</div>
-    <details class="config__advanced">
-      <summary>Advanced defaults — merge, issue sources, sync, deploy</summary>
-      <h4 class="config__subhead">Merge</h4>
-      <div class="config__toggle-row">
-        <label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock"><span class="switch-slider"></span></label>
-        <label class="config__toggle-label" for="cfg-defaults-mergeBlock">Block merge when changes are requested</label>
-      </div>
-      <div class="config__grid--2col-spaced">
-        <div>
-          <label class="config-label" for="cfg-defaults-autoMergeRisk">Auto-merge risk threshold</label>
-          <select id="cfg-defaults-autoMergeRisk" class="config-input"><option value="off">off</option><option value="low">low only</option><option value="medium">low + medium</option><option value="high">all risks</option></select>
-          <div class="meta config__field-note">Auto-merges once checks are green when risk is at or below this level (Bitbucket unsupported).</div>
-        </div>
-      </div>
-      <h4 class="config__subhead">Issue sources</h4>
-      <div class="config__toggle-row">
-        <label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues"><span class="switch-slider"></span></label>
-        <label class="config__toggle-label" for="cfg-defaults-includeScmIssues">Also include SCM issues</label>
-      </div>
-      <div class="meta config__field-note">Only needed when bug tracker and code host differ — pulls unmirrored GitHub/GitLab/Forgejo issues into the queue.</div>
-      <div class="config__toggle-row">
-        <label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues"><span class="switch-slider"></span></label>
-        <label class="config__toggle-label" for="cfg-defaults-includeGromIssues">Also include local grom issues</label>
-      </div>
-      <div class="meta config__field-note">Adds local grom issues to every queue unless the repo uses grom as its bug tracker.</div>
-      <h4 class="config__subhead">Issue sync</h4>
-      <div class="config__grid--2col-spaced">
-        <div>
-          <label class="config-label" for="cfg-defaults-issueSyncMode">Issue sync mode</label>
-          <select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local">local</option><option value="sidecar">sidecar</option><option value="in-repo">in-repo</option></select>
-          <div class="meta config__field-note">local stays on this machine; sidecar and in-repo share through a sync repo.</div>
-        </div>
-        <div>
-          <label class="config-label" for="cfg-defaults-issueSyncRepo">Team sync repo</label>
-          <input id="cfg-defaults-issueSyncRepo" placeholder="e.g. acme/grom-issues" class="config-input">
-        </div>
-        <div>
-          <label class="config-label" for="cfg-defaults-issueSyncInterval">Sync every (minutes)</label>
-          <input id="cfg-defaults-issueSyncInterval" type="number" min="5" class="config-input">
-        </div>
-      </div>
-      <div class="meta config__field-note is-hidden" id="cfg-issueSync-off-note">Local mode keeps issues on this machine — sync repo and interval are disabled.</div>
-      <h4 class="config__subhead">Deploy</h4>
-      <div class="config__field">
-        <label class="config-label" for="cfg-defaults-environments">Deploy environments (one per line, blank = single deploy)</label>
-        <textarea id="cfg-defaults-environments" class="config-input config__textarea--ignore" placeholder="e.g. staging&#10;production"></textarea>
-        <div class="meta config__field-note">Global env list — repos can override it. Per-env targets live on each repo Deploy tab.</div>
-      </div>
-    </details>
   </div>
 </template>

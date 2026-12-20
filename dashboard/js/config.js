@@ -729,9 +729,14 @@ export function renderConfigRail() {
 	}
 }
 
-export function configNavigate(section, repo) {
+export function configNavigate(section, repo, automationTab) {
 	if (section === 'repos' && repo) S.configTab = 'overview';
-	if (section === 'automation' && !repo) S.automationTab = 'agents';
+	const targetTab =
+		section === 'automation' && !repo
+			? automationTab === 'policy'
+				? 'policy'
+				: 'agents'
+			: null;
 	if (S.configDirty) {
 		showDirtyModal(() => {
 			S.configDirty = false;
@@ -741,11 +746,13 @@ export function configNavigate(section, repo) {
 			S.view = 'config';
 			S.configSection = section;
 			S.configRepo = repo;
+			if (targetTab) S.automationTab = targetTab;
 			replaceUrl();
 			renderConfig();
 		});
 		return;
 	}
+	if (targetTab) S.automationTab = targetTab;
 	S.view = 'config';
 	S.configSection = section;
 	S.configRepo = repo;
@@ -1018,8 +1025,9 @@ function describeApplyPlan(dB, dS) {
 		const sExplicit = cur.scm != null && cur.scm !== '';
 		const parts = [];
 		if (bExplicit && cur.bugs !== dB)
-			parts.push(`bugs ${cur.bugs} → ${dB}`);
-		if (sExplicit && cur.scm !== dS) parts.push(`scm ${cur.scm} → ${dS}`);
+			parts.push(`bug tracker ${cur.bugs} → ${dB}`);
+		if (sExplicit && cur.scm !== dS)
+			parts.push(`code host ${cur.scm} → ${dS}`);
 		if (parts.length) explicitChanges.push({ name, parts });
 		const inherited = [];
 		if (!bExplicit) inherited.push('bug tracker');
@@ -1100,8 +1108,8 @@ function discoveryJoinHtml(rawRoots) {
 		: [];
 	if (!draft.length) {
 		if (saved.length)
-			return `<div class="config__join-head"><h4 class="config__join-title">Matched repos</h4><span class="meta">live preview · draft not saved</span></div><div class="config__join-empty meta">No folders in the draft — the current overview still lists ${overviewRepos.length} repo${overviewRepos.length === 1 ? '' : 's'} until saved.</div>`;
-		return `<div class="config__join-empty meta">Add a folder above to see the repos it matches.</div>`;
+			return `<div class="config__join-head"><h4 class="config__join-title">Matched repos</h4><span class="meta">live preview · draft not saved</span></div><div class="config__join-empty meta">No roots in the draft — the current overview still lists ${overviewRepos.length} repo${overviewRepos.length === 1 ? '' : 's'} until saved.</div>`;
+		return `<div class="config__join-empty meta">Add a root above to see the repos it matches.</div>`;
 	}
 	const byRoot = new Map(draft.map((r) => [r, []]));
 	const outside = [];
@@ -1213,6 +1221,11 @@ function fillDiscoveryForm(frag) {
 	const dAuto = d.autoDiscover !== false;
 	q('#cfg-defaults-autoDiscover').checked = dAuto;
 	q('#cfg-defaults-max').value = String(d.maxAutoDiscovered ?? 50);
+}
+
+function fillPolicyDefaults(frag) {
+	const d = S.configData.defaults || {};
+	const q = (sel) => frag.querySelector(sel);
 	q('#cfg-defaults-mergeBlock').checked = normalizeMergeConfigClient(
 		d.merge,
 	).blockOnChangesRequested;
@@ -1363,6 +1376,7 @@ function fillNotifyForm(frag) {
 
 function fillAutomationForm(frag) {
 	const q = (sel) => frag.querySelector(sel);
+	fillPolicyDefaults(frag);
 	const presets = S.agentPresetsCache.presets || {};
 	const dflts = S.configData.defaults || {};
 	const rawAgent = dflts.agent;
@@ -1472,7 +1486,9 @@ function fillAutomationForm(frag) {
 		scan.verifierBatch !== false ? 'true' : 'false';
 	q('#cfg-scan-verifierEndpoint').value = scan.verifierEndpoint || '';
 	q('#cfg-scan-verifierApiKeyEnv').value = scan.verifierApiKeyEnv || '';
-	const at = ['agents', 'templates', 'scan'].includes(S.automationTab)
+	const at = ['agents', 'policy', 'templates', 'scan'].includes(
+		S.automationTab,
+	)
 		? S.automationTab
 		: 'agents';
 	frag.querySelectorAll('[data-automation-tab]').forEach((t) => {
@@ -2892,6 +2908,14 @@ export function wireConfigSection() {
 	document.getElementById('cfg-back-repos')?.addEventListener('click', () => {
 		configNavigate('repos', null);
 	});
+	document
+		.getElementById('cfg-policy-goto-repos')
+		?.addEventListener('click', () => configNavigate('repos', null));
+	pane.querySelectorAll('[data-goto-policy]').forEach((btn) => {
+		btn.addEventListener('click', () =>
+			configNavigate('automation', null, 'policy'),
+		);
+	});
 	document.getElementById('cfg-open-repo')?.addEventListener('click', (e) => {
 		const repo = e.currentTarget.dataset.repo || S.configRepo;
 		if (!repo) return;
@@ -3162,7 +3186,7 @@ export function wireConfigSection() {
 	pane.querySelectorAll('[data-automation-tab]').forEach((btn) => {
 		const goHubTab = () => {
 			const tb = btn.dataset.automationTab;
-			if (!['agents', 'templates', 'scan'].includes(tb)) return;
+			if (!['agents', 'policy', 'templates', 'scan'].includes(tb)) return;
 			if (tb === S.automationTab) return;
 			S.automationTab = tb;
 			pane.querySelectorAll('[data-automation-tab]').forEach((el) => {
@@ -4480,7 +4504,7 @@ export function wireApplyAll() {
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: document.getElementById('cfg-apply-all');
-	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> on repos that override them. Inheriting repos stay on the default unless you pin them. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div>${changeListHtml}${inheritHtml}<div class="config__apply-note">Per-repo settings such as priority labels are kept.</div><div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply"${names.length ? '' : ' disabled'}>Apply to all</button></div></div>`;
+	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to all repos?</h3><div class="meta">Sets bug tracker to <span class="mono">${esc(dB)}</span> and code host to <span class="mono">${esc(dS)}</span> on repos that override them. Inheriting repos stay on the default unless you pin them. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div>${changeListHtml}${inheritHtml}<div class="config__apply-note">Per-repo settings such as priority labels are kept.</div><div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply"${names.length ? '' : ' disabled'}>Apply to all</button></div></div>`;
 	modal.classList.add('open');
 	let closed = false;
 	const focusables = () =>
@@ -4580,7 +4604,7 @@ export function wireApplyAll() {
 			updateDiscoveryApplyScope();
 		};
 		renderResult(
-			`Applied bugs=${dB}, scm=${dS} — ${changedCount} changed${pinnedCount ? `, ${pinnedCount} pinned` : ''}. Click Save config.`,
+			`Applied bug tracker=${dB}, code host=${dS} — ${changedCount} changed${pinnedCount ? `, ${pinnedCount} pinned` : ''}. Click Save config.`,
 			true,
 		);
 		const undo = resultEl?.querySelector('#cfg-apply-undo');

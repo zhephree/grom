@@ -288,7 +288,7 @@ describe('server static routes', () => {
     assert.match(v.headers['content-type'], /text\/html/);
     const html = v.body.toString('utf8');
     assert.ok(html.includes('<template id="config-discovery"'), 'discovery template present');
-    for (const id of ['cfg-scanRoots', 'cfg-hosts', 'cfg-defaults-bugs', 'cfg-defaults-scm', 'cfg-defaults-autoDiscover', 'cfg-defaults-max', 'cfg-defaults-mergeBlock', 'cfg-defaults-autoMergeRisk', 'cfg-defaults-includeScmIssues', 'cfg-defaults-includeGromIssues', 'cfg-defaults-issueSyncMode', 'cfg-defaults-issueSyncRepo', 'cfg-defaults-issueSyncInterval', 'cfg-defaults-environments', 'cfg-add-host', 'cfg-discovery-output', 'cfg-apply-all', 'cfg-apply-result']) {
+    for (const id of ['cfg-scanRoots', 'cfg-hosts', 'cfg-defaults-bugs', 'cfg-defaults-scm', 'cfg-defaults-autoDiscover', 'cfg-defaults-max', 'cfg-add-host', 'cfg-discovery-output', 'cfg-apply-all', 'cfg-apply-result']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
     assert.ok(!html.includes('selected'), 'no preselected options — JS sets values');
@@ -398,7 +398,7 @@ describe('server static routes', () => {
     assert.equal(v.status, 200);
     const html = v.body.toString('utf8');
     assert.ok(html.includes('<template id="config-automation"'), 'automation template present');
-    for (const id of ['cfg-agent-preset', 'cfg-agent-command', 'cfg-scan-preset', 'cfg-tpl-pr', 'cfg-scan-verifierBatch']) {
+    for (const id of ['cfg-agent-preset', 'cfg-agent-command', 'cfg-scan-preset', 'cfg-tpl-pr', 'cfg-scan-verifierBatch', 'cfg-policy-goto-repos', 'cfg-defaults-autonomy', 'cfg-defaults-chaperoneEnabled', 'cfg-defaults-chaperoneMaxRounds', 'cfg-defaults-chaperoneFlakyChecks', 'cfg-defaults-mergeBlock', 'cfg-defaults-autoMergeRisk', 'cfg-defaults-includeScmIssues', 'cfg-defaults-includeGromIssues', 'cfg-defaults-issueSyncMode', 'cfg-defaults-issueSyncRepo', 'cfg-defaults-issueSyncInterval', 'cfg-defaults-environments']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
     assert.ok(!/<option[^>]*selected/.test(html), 'no preselected options — JS sets them');
