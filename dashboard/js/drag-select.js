@@ -47,7 +47,12 @@ export function attachDragSelect(root, opts) {
 	const { signal } = controller;
 
 	root.classList.add('ds-host');
-	const band = createBand(root);
+	const band = createBand(root, {
+		width: opts?.bandWidth,
+		inset: opts?.bandInset,
+		followMs: opts?.bandFollowMs,
+		rx: opts?.bandRadius,
+	});
 	const a11y = createA11y(root, noun);
 
 	let drag = null;

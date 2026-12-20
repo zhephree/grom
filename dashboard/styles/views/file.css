@@ -118,7 +118,8 @@ dark mode flips automatically; keyframes loop seamlessly. */
 	width: 52%;
 }
 .file-skel__line::after {
-	animation: file-skel-fill 2.4s ease-in-out infinite;
+	animation: file-skel-fill var(--skel-sweep-duration, 2.4s) ease-in-out
+		infinite;
 	border-radius: inherit;
 	content: '';
 	inset: 0;

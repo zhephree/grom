@@ -1,6 +1,6 @@
 // modal-drawer.js — Aqua drawer helper for all status-capable modals.
 import { esc } from './utils.js';
-import { showToast } from './chrome.js';
+import { showToast } from './toast.js';
 
 // GROM-g-92: one shared dismiss path — backdrop tap, Escape, and the
 // sheet swipe-down gesture all funnel through here. Drafts are never
