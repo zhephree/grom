@@ -865,7 +865,32 @@ let rawJsonInvalid = false;
 let templatesDirty = false;
 let templatesServer = null;
 let templatesLoadPromise = null;
-let skillNoteResetTimer = null;
+const SKILL_INSTALL_KEY = 'grom:skillLastInstall';
+
+function readStoredSkillInstall() {
+	try {
+		const raw = localStorage.getItem(SKILL_INSTALL_KEY);
+		if (!raw) return null;
+		const v = JSON.parse(raw);
+		return v && typeof v.path === 'string' && v.path ? v : null;
+	} catch {
+		return null;
+	}
+}
+
+function skillInstalledHtml(saved) {
+	const who = saved.agent ? ` for ${esc(saved.agent)}` : '';
+	return `${icon('check', { size: 12 })}<span>Installed${who} — ${esc(saved.path || '')}</span>`;
+}
+
+function renderStoredSkillNote() {
+	const note = document.getElementById('cfg-skill-note');
+	const saved = readStoredSkillInstall();
+	if (!note || !saved) return;
+	note.innerHTML = skillInstalledHtml(saved);
+	note.classList.remove('is-error');
+	note.classList.add('is-ok');
+}
 let lastConfigField = null;
 let lastSavePartial = false;
 
@@ -1002,7 +1027,7 @@ export function showDirtyModal(onDiscard) {
 				? errs.map((e) => humanizeConfigError(e, pane).text).join(' · ')
 				: 'see errors below.';
 			out.textContent = lastSavePartial
-				? `Config saved, but ${msg.charAt(0).toLowerCase()}${msg.slice(1)}`
+				? `Config saved. ${msg}`
 				: `Save failed: ${msg}`;
 			out.classList.add('is-error');
 			try {
@@ -1621,7 +1646,7 @@ function policyRepoOverrideDetails(repo, group = null) {
 	if (!repo || typeof repo !== 'object') return out;
 	const include = (field) => !group || POLICY_FIELD_GROUP[field] === group;
 	if (include('autonomy') && policyRepoHasFieldOverride(repo, 'autonomy'))
-		out.push(`autonomy: ${repo.autonomy}`);
+		out.push(`Autonomy profile: ${repo.autonomy}`);
 	const c = repo.chaperone;
 	if (c && typeof c === 'object') {
 		if (include('chaperone.enabled') && c.enabled != null)
@@ -1631,69 +1656,68 @@ function policyRepoOverrideDetails(repo, group = null) {
 			c.maxRounds != null &&
 			c.maxRounds !== ''
 		)
-			out.push(`chaperone max rounds: ${c.maxRounds}`);
+			out.push(`Chaperone max rounds: ${c.maxRounds}`);
 		if (
 			include('chaperone.flakyChecks') &&
 			Array.isArray(c.flakyChecks) &&
 			c.flakyChecks.length
 		)
-			out.push(`chaperone flaky checks: ${c.flakyChecks.join(', ')}`);
+			out.push(`Chaperone flaky checks: ${c.flakyChecks.join(', ')}`);
 	}
 	const m = repo.merge;
 	if (typeof m === 'string' && m) {
-		if (include('merge.strategy')) out.push(`merge strategy: ${m}`);
+		if (include('merge.strategy')) out.push(`Merge strategy: ${m}`);
 	} else if (m && typeof m === 'object') {
 		if (include('merge.strategy') && m.strategy)
-			out.push(`merge strategy: ${m.strategy}`);
+			out.push(`Merge strategy: ${m.strategy}`);
 		if (
 			include('merge.blockOnChangesRequested') &&
 			m.blockOnChangesRequested != null
 		)
-			out.push(`merge gate: ${m.blockOnChangesRequested ? 'on' : 'off'}`);
+			out.push(
+				`Block merge when changes are requested: ${m.blockOnChangesRequested ? 'on' : 'off'}`,
+			);
 		if (
 			include('merge.autoMergeRisk') &&
 			m.autoMergeRisk != null &&
 			m.autoMergeRisk !== ''
 		)
 			out.push(
-				`auto-merge risk threshold: ${{ off: 'off', low: 'low only', medium: 'low + medium', high: 'all risks' }[m.autoMergeRisk] || m.autoMergeRisk}`,
+				`Auto-merge risk threshold: ${{ off: 'off', low: 'low only', medium: 'low + medium', high: 'all risks' }[m.autoMergeRisk] || m.autoMergeRisk}`,
 			);
 	}
 	if (include('includeScmIssues') && repo.includeScmIssues != null)
 		out.push(
-			`include code-host issues: ${repo.includeScmIssues ? 'on' : 'off'}`,
+			`Also include issues from the code host: ${repo.includeScmIssues ? 'on' : 'off'}`,
 		);
 	if (include('includeGromIssues') && repo.includeGromIssues != null)
 		out.push(
-			`include grom issues: ${repo.includeGromIssues ? 'on' : 'off'}`,
+			`Also include local grom issues: ${repo.includeGromIssues ? 'on' : 'off'}`,
 		);
 	const sync = repo.issueSync;
 	if (sync && typeof sync === 'object') {
 		if (include('issueSync.mode') && sync.mode)
-			out.push(`issue sync mode: ${sync.mode}`);
+			out.push(`Issue sync mode: ${sync.mode}`);
 		if (include('issueSync.repo') && sync.repo)
-			out.push(`team sync repo: ${sync.repo}`);
+			out.push(`Team sync repo: ${sync.repo}`);
 		if (
 			include('issueSync.intervalMinutes') &&
 			sync.intervalMinutes != null
 		)
-			out.push(`sync every (minutes): ${sync.intervalMinutes}`);
+			out.push(`Sync every (minutes): ${sync.intervalMinutes}`);
 	}
 	if (
 		include('environments') &&
 		Array.isArray(repo.environments) &&
 		repo.environments.length
 	)
-		out.push(`deploy environments: ${repo.environments.join(', ')}`);
+		out.push(`Deploy environments: ${repo.environments.join(', ')}`);
 	return out;
 }
 
 function policyCoverageText(entries, total) {
-	if (!entries.length) return `0 overrides · ${total} inherit`;
-	const names = entries.map(({ name, values }) =>
-		values.length ? `${name} (${values.join(' · ')})` : name,
-	);
-	return `${entries.length} override${entries.length === 1 ? '' : 's'}: ${names.join(', ')} · ${total - entries.length} inherit`;
+	if (!entries.length) return '';
+	return `${entries.length} override${entries.length === 1 ? '' : 's'} · ${Math.max(0, total - entries.length)} inherit`;
 }
 
 function updatePolicyLiveSummary(root) {
@@ -1731,7 +1755,7 @@ function updatePolicyLiveSummary(root) {
 	if (effectEl) {
 		const population = `${total} configured${discoveredOnly ? ` + ${discoveredOnly} discovered-only` : ''}`;
 		effectEl.textContent = effectiveTotal
-			? `${effectiveTotal} repos in scope: ${population} · ${effectiveTotal - overriding} inherit every default · ${overriding} override at least one`
+			? `${effectiveTotal} repos in scope (${population}) · ${overriding ? `${overriding} override at least one default` : 'no overrides'}`
 			: 'No repos yet';
 	}
 	const draftEl = q('#cfg-policy-draft');
@@ -3221,7 +3245,8 @@ export async function renderConfigSection() {
 			['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
 				: configAdvancedLinksHtml(
-						!(S.configSection === 'repos' && !S.configRepo),
+						S.configSection !== 'automation' &&
+							!(S.configSection === 'repos' && !S.configRepo),
 					),
 		);
 		const out = document.createElement('div');
@@ -3236,7 +3261,8 @@ export async function renderConfigSection() {
 			(['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
 				: configAdvancedLinksHtml(
-						!(S.configSection === 'repos' && !S.configRepo),
+						S.configSection !== 'automation' &&
+							!(S.configSection === 'repos' && !S.configRepo),
 					)) +
 			`<div id="config-pane-out" tabindex="-1"></div>`;
 	}
@@ -3988,6 +4014,8 @@ function clearTemplateSaveErrors() {
 }
 
 function resetTemplateFieldsToSavedBaseline() {
+	S.configErrors = [];
+	document.getElementById('config-validation-errors')?.remove();
 	const fields = templateFields();
 	if (fields && templatesServer) {
 		if (fields.pr) fields.pr.value = templatesServer.pr;
@@ -4058,6 +4086,17 @@ function flattenPreviewHeadings(root) {
 	});
 }
 
+function updatePreviewOverflow() {
+	for (const id of ['cfg-tpl-pr-preview', 'cfg-tpl-issues-preview']) {
+		const el = document.getElementById(id);
+		if (!el) continue;
+		el.classList.toggle(
+			'is-scrollable',
+			el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2,
+		);
+	}
+}
+
 function renderTplPreview() {
 	const prEl = document.getElementById('cfg-tpl-pr');
 	const issueEl = document.getElementById('cfg-tpl-issues');
@@ -4073,6 +4112,7 @@ function renderTplPreview() {
 		highlightCodeBlocks(isPrev);
 		flattenPreviewHeadings(isPrev);
 	}
+	updatePreviewOverflow();
 }
 
 async function ensureTemplatesLoaded() {
@@ -4135,6 +4175,10 @@ async function saveTemplatesIfDirty() {
 	const fields = templateFields();
 	if (!fields) return { ok: true };
 	const vals = templateFieldValues(fields);
+	const halfLabel = {
+		pr: 'PR template & instructions',
+		issues: 'Issue template & instructions',
+	};
 	let rs;
 	try {
 		rs = await Promise.all([
@@ -4156,36 +4200,56 @@ async function saveTemplatesIfDirty() {
 			}),
 		]);
 	} catch (e) {
+		const error = `Template save failed: ${String(e.message || e).slice(0, 160)}`;
 		return {
 			ok: false,
 			kind: 'all',
-			error: `Template save failed: ${String(e.message || e).slice(0, 160)}`,
+			kinds: ['pr', 'issues'],
+			savedKinds: [],
+			error,
+			summary: error,
 		};
 	}
-	if (rs[0]?.ok || rs[1]?.ok) {
+	const prOk = !!rs[0]?.ok;
+	const issuesOk = !!rs[1]?.ok;
+	if (prOk || issuesOk) {
 		const next = { ...(templatesServer || {}) };
-		if (rs[0]?.ok) {
+		if (prOk) {
 			next.pr = vals.pr;
 			next.instPr = vals.instPr;
 		}
-		if (rs[1]?.ok) {
+		if (issuesOk) {
 			next.issues = vals.issues;
 			next.instIssues = vals.instIssues;
 		}
 		templatesServer = next;
 	}
-	const badIndex = rs.findIndex((r) => !r.ok);
-	if (badIndex !== -1) {
-		const bad = rs[badIndex];
+	const failedKinds = [];
+	if (!prOk) failedKinds.push('pr');
+	if (!issuesOk) failedKinds.push('issues');
+	if (failedKinds.length) {
+		const bad = rs[failedKinds[0] === 'pr' ? 0 : 1];
 		let detail = '';
 		try {
 			const j = await bad.json();
 			if (j?.error) detail = String(j.error).slice(0, 160);
 		} catch {}
+		const cause = detail || `HTTP ${bad.status}`;
+		const savedKinds = [];
+		if (prOk) savedKinds.push('pr');
+		if (issuesOk) savedKinds.push('issues');
+		const savedLabels = savedKinds.map((k) => halfLabel[k]);
+		const failedLabels = failedKinds.map((k) => halfLabel[k]);
+		const summary = savedLabels.length
+			? `${savedLabels.join(' & ')} saved; ${failedLabels.join(' & ')} failed: ${cause}`
+			: `Template save failed: ${cause}`;
 		return {
 			ok: false,
-			kind: badIndex === 0 ? 'pr' : 'issues',
-			error: `Template save failed: ${detail || `HTTP ${bad.status}`}`,
+			kind: failedKinds.length > 1 ? 'all' : failedKinds[0],
+			kinds: failedKinds,
+			savedKinds,
+			error: `Template save failed: ${cause}`,
+			summary,
 		};
 	}
 	templatesServer = vals;
@@ -4257,6 +4321,17 @@ export function updateConfigSaveBar() {
 	};
 }
 
+function revealConfigTab(tab) {
+	const strip = tab?.closest('.config-tabs');
+	if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+	const stripRect = strip.getBoundingClientRect();
+	const tabRect = tab.getBoundingClientRect();
+	if (tabRect.left < stripRect.left)
+		strip.scrollLeft -= stripRect.left - tabRect.left + 8;
+	else if (tabRect.right > stripRect.right)
+		strip.scrollLeft += tabRect.right - stripRect.right + 8;
+}
+
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
@@ -4265,16 +4340,7 @@ export function wireConfigSection() {
 		if (t && t.matches && t.matches('input, select, textarea'))
 			lastConfigField = t;
 	});
-	const tabStrip = pane.querySelector('.config-tabs');
-	const activeTab = tabStrip?.querySelector('.config-tab.active');
-	if (tabStrip && activeTab && tabStrip.scrollWidth > tabStrip.clientWidth) {
-		const stripRect = tabStrip.getBoundingClientRect();
-		const tabRect = activeTab.getBoundingClientRect();
-		if (tabRect.left < stripRect.left)
-			tabStrip.scrollLeft -= stripRect.left - tabRect.left;
-		else if (tabRect.right > stripRect.right)
-			tabStrip.scrollLeft += tabRect.right - stripRect.right;
-	}
+	revealConfigTab(pane.querySelector('.config-tab.active'));
 	const fieldKeysToggle = document.getElementById('cfg-field-keys-toggle');
 	if (fieldKeysToggle) {
 		fieldKeysToggle.setAttribute('aria-pressed', String(fieldKeysVisible));
@@ -4807,6 +4873,8 @@ export function wireConfigSection() {
 					p.dataset.automationTabpane !== tb,
 				);
 			});
+			revealConfigTab(btn);
+			if (tb === 'templates') setTimeout(updatePreviewOverflow, 0);
 			pushUrl();
 		};
 		btn.addEventListener('click', goHubTab);
@@ -4867,11 +4935,20 @@ export function wireConfigSection() {
 			).join('\n');
 			updateEffective();
 		});
-	const setFieldError = (el, bad) => {
+	const setFieldError = (el, bad, errEl = null, message = '') => {
 		if (!el) return;
 		el.classList.toggle('is-error', !!bad);
-		if (bad) el.setAttribute('aria-invalid', 'true');
-		else el.removeAttribute('aria-invalid');
+		if (bad) {
+			el.setAttribute('aria-invalid', 'true');
+			if (errEl?.id) el.setAttribute('aria-errormessage', errEl.id);
+		} else {
+			el.removeAttribute('aria-invalid');
+			el.removeAttribute('aria-errormessage');
+		}
+		if (errEl) {
+			errEl.textContent = bad ? message : '';
+			errEl.classList.toggle('is-hidden', !bad);
+		}
 	};
 	const setEffective = (cmdId, argsId, outId) => {
 		const cmd = document.getElementById(cmdId);
@@ -4904,14 +4981,8 @@ export function wireConfigSection() {
 			const epV = (ep.value || '').trim();
 			const keyV = (key.value || '').trim();
 			const modelV = (model?.value || '').trim();
-			const problems = [];
 			const epBad = !!epV && !/^https:\/\//.test(epV);
 			const keyBad = !!keyV && !/^[A-Z][A-Z0-9_]*$/.test(keyV);
-			const modelBad = !!modelV && /\s/.test(modelV);
-			if (epBad) problems.push('endpoint should start with https://');
-			if (keyBad)
-				problems.push('key env looks like ENV_NAME (A-Z, 0-9, _)');
-			if (modelBad) problems.push('model should have no spaces');
 			const appleModel = /^(apple-fm|apple|apple-local)$/i.test(modelV);
 			const custom = epV || keyV;
 			const base = appleModel
@@ -4919,19 +4990,22 @@ export function wireConfigSection() {
 				: custom
 					? `Custom gateway → ${epV || 'endpoint from key'} · ${modelV || 'verifier model not set'}`
 					: `Auto backend → TYPESAFE_API_KEY ? api.typesafe.ai : OPENCODE_API_KEY ? openai inference : off · ${modelV || 'verifier off until model set'}`;
-			hint.textContent = problems.length
-				? `${base} — ${problems.join('; ')}`
-				: base;
-			hint.classList.toggle('is-error', problems.length > 0);
-			setFieldError(ep, epBad);
-			setFieldError(key, keyBad);
+			hint.textContent = base;
+			hint.classList.remove('is-error');
+			setFieldError(
+				ep,
+				epBad,
+				document.getElementById('cfg-scan-verifierEndpoint-err'),
+				'Endpoint must start with https://.',
+			);
+			setFieldError(
+				key,
+				keyBad,
+				document.getElementById('cfg-scan-verifierApiKeyEnv-err'),
+				'Use an env var name like OPENROUTER_API_KEY (A-Z, 0-9, _).',
+			);
 			ep.title = epV;
-			const status = document.getElementById('cfg-verifier-status');
-			const errorText = problems.join('; ');
-			if (status && status.dataset.prev !== errorText) {
-				status.dataset.prev = errorText;
-				status.textContent = errorText ? `Verifier: ${errorText}` : '';
-			}
+			key.title = keyV;
 		}
 		for (const id of [
 			'cfg-defaults-autofixModel',
@@ -4953,14 +5027,9 @@ export function wireConfigSection() {
 			const el = document.getElementById(id);
 			if (!el) continue;
 			const bad = /\s/.test((el.value || '').trim());
-			setFieldError(el, bad);
 			const errEl = document.getElementById(`${id}-err`);
-			if (errEl) {
-				errEl.textContent = bad
-					? 'Model IDs can’t contain spaces.'
-					: '';
-				errEl.classList.toggle('is-hidden', !bad);
-			}
+			setFieldError(el, bad, errEl, 'Model IDs can’t contain spaces.');
+			el.title = el.value || '';
 		}
 	};
 	[
@@ -5013,15 +5082,12 @@ export function wireConfigSection() {
 		renderTplPreview();
 		ensureTemplatesLoaded();
 	}
+	renderStoredSkillNote();
 	document
 		.getElementById('cfg-skill-install')
 		?.addEventListener('click', async () => {
 			const note = document.getElementById('cfg-skill-note');
 			const btn = document.getElementById('cfg-skill-install');
-			if (skillNoteResetTimer) {
-				clearTimeout(skillNoteResetTimer);
-				skillNoteResetTimer = null;
-			}
 			if (btn) btn.disabled = true;
 			if (note) {
 				note.textContent = 'Installing…';
@@ -5045,17 +5111,20 @@ export function wireConfigSection() {
 				const j = await r.json().catch(() => ({}));
 				if (note) {
 					if (r.ok) {
-						note.innerHTML = `${icon('check', { size: 12 })}<span>Installed ${esc(j.path || '')}</span>`;
+						const saved = {
+							agent: j.agent || agent,
+							path: j.path || '',
+							at: Date.now(),
+						};
+						try {
+							localStorage.setItem(
+								SKILL_INSTALL_KEY,
+								JSON.stringify(saved),
+							);
+						} catch {}
+						note.innerHTML = skillInstalledHtml(saved);
 						note.classList.add('is-ok');
 						note.classList.remove('is-error');
-						skillNoteResetTimer = setTimeout(() => {
-							skillNoteResetTimer = null;
-							const n = document.getElementById('cfg-skill-note');
-							if (n && n.classList.contains('is-ok')) {
-								n.textContent = '';
-								n.classList.remove('is-ok');
-							}
-						}, 6000);
 					} else {
 						const why = j.error || j.code || `HTTP ${r.status}`;
 						note.textContent = `Install failed: ${String(why).slice(0, 160)}`;
@@ -6355,30 +6424,63 @@ function humanizeConfigError(raw, pane, entries = null) {
 			) ||
 			list.find((e) => e.key.startsWith(`repos["${repo}"]`));
 		if (hit) {
-			let sentence = `${repo} — ${fieldDisplayLabel(hit.el) || field}${rest}`;
-			sentence = sentence
-				.replace(/\s+required when\b/, ' is required when')
-				.replace(
-					/must be an integer (\d+)-(\d+)/,
-					'must be an integer from $1 to $2',
-				);
-			return { text: sentence.trim(), key };
+			return {
+				text: tidyConfigErrorSentence(
+					`${repo} — ${fieldDisplayLabel(hit.el) || field}${rest}`,
+				),
+				key,
+			};
 		}
 	}
 	const match = bestKeyMatch(msg, list);
 	if (match) {
 		const rest = msg.slice(match.key.length).trim();
 		const label = fieldDisplayLabel(match.el) || match.key.split('.').pop();
-		let sentence = rest ? `${label} ${rest}` : label;
-		sentence = sentence
-			.replace(/\s+required when\b/, ' is required when')
-			.replace(
-				/must be an integer (\d+)-(\d+)/,
-				'must be an integer from $1 to $2',
-			);
-		return { text: sentence.trim(), key: match.key };
+		return {
+			text: tidyConfigErrorSentence(rest ? `${label} ${rest}` : label),
+			key: match.key,
+		};
+	}
+	const offTab = msg.match(
+		/^([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+|\[[^\]]+\])+)\s+(.*)$/,
+	);
+	if (offTab) {
+		const key = offTab[1];
+		return {
+			text: tidyConfigErrorSentence(
+				`${configKeyLabelFallback(key)} ${offTab[2]}`,
+			),
+			key,
+		};
 	}
 	return { text: msg, key: null };
+}
+
+function tidyConfigErrorSentence(sentence) {
+	return String(sentence || '')
+		.replace(/\s+required when\b/, ' is required when')
+		.replace(
+			/must be an integer (\d+)-(\d+)/,
+			'must be an integer from $1 to $2',
+		)
+		.trim();
+}
+
+function configKeyLabelFallback(key) {
+	const known = {
+		'defaults.merge.strategy': 'Default merge strategy',
+		'defaults.autofixTimeout': 'Autofix timeout',
+		'defaults.agent': 'Agent preset',
+	};
+	if (known[key]) return known[key];
+	const last =
+		String(key || '')
+			.split('.')
+			.pop() || key;
+	return last
+		.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+		.replace(/[_-]+/g, ' ')
+		.replace(/^./, (c) => c.toUpperCase());
 }
 
 function validationStatusHtml(errors, pane) {
@@ -6474,7 +6576,7 @@ function collectClientConfigErrors() {
 		[
 			'cfg-scan-verifierApiKeyEnv',
 			'scan.verifierApiKeyEnv',
-			'must be ENV_NAME (A-Z, 0-9, _)',
+			'must be an env var name (A-Z, 0-9, _)',
 		],
 	];
 	const errors = [];
@@ -6504,12 +6606,12 @@ function showValidationErrors(pane, errors, opts = {}) {
 	}
 	const entries = configErrorEntries(pane);
 	const items = [];
-	let firstTarget = null;
+	const targets = [];
 	for (const err of errors) {
 		items.push(humanizeConfigError(err, pane, entries));
 		for (const hit of findFieldsForError(err, entries)) {
 			markFieldValidationError(hit.el);
-			if (!firstTarget) firstTarget = hit.el;
+			if (!targets.includes(hit.el)) targets.push(hit.el);
 		}
 	}
 	box.innerHTML = `<div class="config__validation-title">Validation</div><ul class="config__validation-list">${items
@@ -6519,9 +6621,12 @@ function showValidationErrors(pane, errors, opts = {}) {
 		)
 		.join('')}</ul>`;
 	if (!inModal) {
-		if (firstTarget && firstTarget.offsetParent !== null) {
-			firstTarget.focus({ preventScroll: true });
-			firstTarget.scrollIntoView?.({ block: 'center' });
+		const firstVisible = targets.find(
+			(el) => el.isConnected && el.offsetParent !== null,
+		);
+		if (firstVisible) {
+			firstVisible.focus({ preventScroll: true });
+			firstVisible.scrollIntoView?.({ block: 'center' });
 		} else {
 			box.focus({ preventScroll: true });
 			box.scrollIntoView?.({ block: 'center' });
@@ -6535,6 +6640,9 @@ export async function saveConfigGlobal(opts = {}) {
 	const setStatus = (msg, err) => {
 		if (out)
 			out.innerHTML = `<div class="status-note${err ? ' is-err' : ''}">${msg}</div>`;
+		setBarStatus(msg, err);
+	};
+	const setBarStatus = (msg, err) => {
 		const barStatus = document.getElementById('config-save-status');
 		if (barStatus) {
 			barStatus.innerHTML = msg;
@@ -7469,17 +7577,21 @@ export async function saveConfigGlobal(opts = {}) {
 		if (!templateSave.ok) {
 			lastSavePartial = true;
 			S.configDirty = true;
-			S.configErrors = [templateSave.error];
+			const summary = templateSave.summary || templateSave.error;
+			S.configErrors = [summary];
 			showTemplateSaveErrors(
 				templateSave.kind || 'all',
 				templateSave.error,
 			);
-			setStatus(`<b>Config saved.</b> ${esc(templateSave.error)}`, true);
+			if (out) out.replaceChildren();
+			setBarStatus(`<b>Config saved.</b> ${esc(summary)}`, true);
 			updateConfigSaveBar();
 			if (!document.querySelector('#modal.open')) {
-				const firstInvalid = document.querySelector(
-					'#configPane [data-validation-invalid]',
-				);
+				const firstInvalid = [
+					...document.querySelectorAll(
+						'#configPane [data-validation-invalid]',
+					),
+				].find((el) => el.offsetParent !== null);
 				if (firstInvalid) {
 					firstInvalid.focus({ preventScroll: true });
 					firstInvalid.scrollIntoView?.({ block: 'center' });

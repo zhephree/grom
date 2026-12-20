@@ -116,6 +116,7 @@ button.config-rail-item {
 	font-family: 'JetBrains Mono', monospace;
 	background: var(--surface-background);
 	color: var(--text-primary);
+	text-overflow: ellipsis;
 	transition:
 		border-color 0.15s,
 		box-shadow 0.15s;
@@ -130,14 +131,14 @@ button.config-rail-item {
 	outline-offset: 2px;
 }
 .config-input:disabled {
-	color: var(--text-muted);
+	color: var(--text-faint);
 	border-color: var(--border-soft);
 	background: var(--surface-muted-background);
 	cursor: not-allowed;
-	opacity: 0.9;
+	opacity: 1;
 }
 .config-input:disabled::placeholder {
-	color: var(--text-muted);
+	color: var(--text-faint);
 }
 select.config-input {
 	font-family:
@@ -1312,7 +1313,20 @@ input.config-input {
 	min-width: 0;
 }
 .config__preview-caption {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px;
 	margin: 10px 0 4px;
+}
+.config__preview-caption:has(+ .config__tpl-preview.is-scrollable)::after {
+	content: '· scrolls for more';
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0;
+	text-transform: none;
 }
 .config__tpl-preview {
 	border: 0;
@@ -1325,6 +1339,15 @@ input.config-input {
 	min-height: 40px;
 	max-height: 190px;
 	overflow: auto;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-default) transparent;
+}
+.config__tpl-preview::-webkit-scrollbar {
+	width: 4px;
+}
+.config__tpl-preview::-webkit-scrollbar-thumb {
+	background: var(--border-default);
+	border-radius: 4px;
 }
 .config__tpl-preview:focus-visible {
 	outline: 2px solid var(--focus-ring-color);
@@ -1339,8 +1362,9 @@ input.config-input {
 	margin: 12px 0 6px;
 }
 .markdown .markdown-heading--h2 {
+	color: var(--text-secondary);
 	font-size: 12px;
-	font-weight: 700;
+	font-weight: 600;
 	margin: 10px 0 4px;
 }
 .markdown .markdown-heading--h3,
@@ -1518,6 +1542,11 @@ details.config-card > summary:hover {
 .config-section-head .switch {
 	margin-left: auto;
 }
+.config-section-head .config__keys-toggle {
+	font-size: 12px;
+	margin-left: auto;
+	white-space: nowrap;
+}
 .config-cols-3 {
 	display: grid;
 	gap: var(--config-grid-gap);
@@ -1625,9 +1654,8 @@ details.config-card > summary:hover {
 	font-size: 11px;
 	color: var(--text-muted);
 }
-/* key-bearing labels are always flex so toggling the pill never reflows;
-   the pill itself reserves its box via visibility (not display), so
-   show/hide flips paint only — no layout shift when advanced opens */
+/* config keys reflow inside their label/toggle host at every width so
+   pills never sit on top of control labels */
 .has-key {
 	position: relative;
 }
@@ -1635,65 +1663,30 @@ details.config-card > summary:hover {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	flex-wrap: nowrap;
 	min-width: 0;
 }
 .field-key {
-	position: absolute;
-	right: 0;
-	top: 50%;
-	z-index: 1;
-	display: inline-flex;
-	min-height: 24px;
-	visibility: hidden;
+	display: none;
 	align-items: center;
 	gap: 6px;
-	margin-left: 0;
 	max-width: 100%;
 	min-width: 0;
+	min-height: 24px;
 	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 500;
 	color: var(--text-muted);
-	background: transparent;
-	border: 1px solid transparent;
+	background: var(--surface-muted-background);
+	border: 1px solid var(--border-default);
 	border-radius: var(--radius-pill);
 	padding: 2px 8px;
 	cursor: pointer;
 	text-align: left;
-	flex: 0 1 auto;
-	overflow: visible;
-	white-space: nowrap;
-	transform: translateY(-50%);
+	white-space: normal;
 	transition:
 		color 120ms ease,
-		transform 120ms ease;
-}
-.field-key::before {
-	content: '';
-	position: absolute;
-	z-index: 0;
-	top: 0;
-	bottom: 0;
-	right: calc(100% - 4px);
-	width: 36px;
-	background: linear-gradient(
-		to left,
-		var(--surface-background),
-		transparent
-	);
-	pointer-events: none;
-}
-.field-key::after {
-	content: '';
-	position: absolute;
-	z-index: 1;
-	inset: -1px;
-	border: 1px solid var(--border-default);
-	border-radius: var(--radius-pill);
-	background: var(--surface-muted-background);
-	pointer-events: none;
-	transition: border-color 120ms ease;
+		border-color 120ms ease,
+		background 120ms ease;
 }
 .field-key > * {
 	position: relative;
@@ -1701,28 +1694,41 @@ details.config-card > summary:hover {
 }
 .field-key > span {
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 }
 .show-field-keys .field-key {
-	visibility: visible;
+	display: inline-flex;
+}
+.show-field-keys .config-label.has-key {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+}
+.show-field-keys .config__toggle-row.has-key {
+	display: grid;
+	align-items: center;
+	gap: 6px 10px;
+	grid-template-columns: auto minmax(0, 1fr);
+}
+.show-field-keys .config__toggle-row.has-key > .field-key {
+	grid-column: 1 / -1;
+	justify-self: start;
+}
+.show-field-keys .sounds-row.has-key > .field-key {
+	grid-column: 1 / -1;
+	justify-self: start;
 }
 .show-field-keys button.field-key:hover {
 	color: var(--text-primary);
-}
-.show-field-keys button.field-key:hover::after {
-	border-color: var(--gray-300);
+	background: var(--surface-background);
+	border-color: var(--gray-400);
 }
 .show-field-keys button.field-key:active {
-	transform: translateY(calc(-50% + 1px));
+	transform: translateY(1px);
 }
 @media (prefers-reduced-motion: reduce) {
 	.field-key {
 		transition: none;
-	}
-	.show-field-keys button.field-key:active {
-		transform: translateY(-50%);
 	}
 }
 .palette-preview {
@@ -2431,6 +2437,9 @@ details.config-card > summary:hover {
 	border-color: var(--text-faint);
 }
 .config__card-sub {
+	font-family: var(--font-sans);
+	font-size: 13px;
+	line-height: 1.5;
 	margin: -2px 0 8px;
 }
 .config__advanced {
@@ -3077,8 +3086,54 @@ tr[data-scan-cat-row].is-off {
 	z-index: 6;
 }
 .config__policy-coverage {
+	background: var(--surface-muted-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
 	color: var(--text-muted);
+	display: inline-flex;
+	font-family: var(--font-sans);
+	font-size: 11px;
+	line-height: 1.4;
 	margin-top: 6px;
+	padding: 2px 8px;
+	width: fit-content;
+}
+#cfg-skill-note {
+	font-family: var(--font-sans);
+	font-size: 12px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.config__policy-scope {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+}
+.config__policy-scope > #cfg-policy-overrides {
+	display: inline-flex;
+}
+.config__policy-links {
+	border-top: 1px solid var(--border-default);
+	color: var(--text-muted);
+	display: flex;
+	flex-wrap: wrap;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	gap: 4px 16px;
+	line-height: 1.5;
+	margin-top: 4px;
+	padding-top: 10px;
+}
+.config__policy-links .config__text-link {
+	align-items: center;
+	display: inline-flex;
+	font-weight: 500;
+	min-height: 32px;
+}
+.config__policy-scope .config__policy-overrides-details > summary {
+	color: var(--link-color);
+	font-size: 12px;
 }
 @media (max-width: 980px) {
 	.config__policy-grid {
@@ -3131,44 +3186,9 @@ tr[data-scan-cat-row].is-off {
 	.config__grid--2col-roomy {
 		grid-template-columns: 1fr;
 	}
-	.field-key {
-		display: none;
-	}
-	.show-field-keys .config-label.has-key {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 4px;
-	}
-	.show-field-keys .config__toggle-row.has-key {
-		align-items: center;
-		display: grid;
-		gap: 6px 10px;
-		grid-template-columns: auto minmax(0, 1fr);
-	}
-	.show-field-keys .config__toggle-row.has-key > .field-key {
-		grid-column: 1 / -1;
-		justify-self: start;
-	}
 	.show-field-keys .field-key {
-		position: relative;
-		top: auto;
-		right: auto;
-		transform: none;
-		display: inline-flex;
-		visibility: visible;
-		max-width: 100%;
 		min-height: 32px;
 		padding: 6px 10px;
-	}
-	.show-field-keys .field-key::before {
-		display: none;
-	}
-	.show-field-keys .field-key > span {
-		overflow: visible;
-		text-overflow: clip;
-		white-space: normal;
-		overflow-wrap: anywhere;
 	}
 	.config__raw-textarea {
 		min-height: 240px;
@@ -3278,7 +3298,7 @@ tr[data-scan-cat-row].is-off {
 		padding: 8px;
 	}
 	.config-global-save .config__save-label {
-		display: none;
+		font-size: 11px;
 	}
 	.config-global-save .config__save-status:not(:empty) {
 		flex: 1 1 100%;
@@ -3300,6 +3320,20 @@ tr[data-scan-cat-row].is-off {
 		flex-wrap: nowrap;
 		overflow-x: auto;
 		scrollbar-width: thin;
+		-webkit-mask-image: linear-gradient(
+			to right,
+			transparent 0,
+			#000 8px,
+			#000 calc(100% - 8px),
+			transparent 100%
+		);
+		mask-image: linear-gradient(
+			to right,
+			transparent 0,
+			#000 8px,
+			#000 calc(100% - 8px),
+			transparent 100%
+		);
 	}
 	.config-tabs::-webkit-scrollbar {
 		height: 4px;
@@ -3329,6 +3363,12 @@ tr[data-scan-cat-row].is-off {
 		inset: -12px -6px;
 		position: absolute;
 	}
+	.config__toggle-row {
+		min-height: 44px;
+	}
+	.config__keys-toggle {
+		min-height: 44px;
+	}
 	details.config-card > summary,
 	.config-advanced summary,
 	.config__advanced > summary,
@@ -3339,11 +3379,15 @@ tr[data-scan-cat-row].is-off {
 	.config__policy-repo-link,
 	.config__policy-overrides-list li,
 	.config__advanced-links .config__text-link,
-	.config__cross-links .config__text-link {
+	.config__cross-links .config__text-link,
+	.config__policy-links .config__text-link,
+	.config__keys-toggle {
 		min-height: 44px;
 	}
 	.config__advanced-links .config__text-link,
-	.config__cross-links .config__text-link {
+	.config__cross-links .config__text-link,
+	.config__policy-links .config__text-link,
+	.config__keys-toggle {
 		padding-top: 8px;
 		padding-bottom: 8px;
 	}

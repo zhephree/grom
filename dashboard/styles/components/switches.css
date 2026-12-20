@@ -96,6 +96,11 @@
 }
 
 .switch input:checked + .switch-slider:before {
+	background: radial-gradient(
+		40% 30% at 30% 22%,
+		var(--switch-thumb-checked-gradient-top) 0%,
+		var(--switch-thumb-checked-gradient-bottom) 100%
+	);
 	transform: translateX(16px);
 	box-shadow: var(--switch-thumb-shadow-checked);
 }

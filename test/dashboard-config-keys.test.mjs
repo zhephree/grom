@@ -59,9 +59,9 @@ describe('dashboard config field keys (grom-63)', () => {
 		assert.ok(JS.includes("'cfg-serve-token-clear'"));
 	});
 
-	it('key pills reserve space instead of reflowing', () => {
-		assert.ok(CSS.includes('.config-label.has-key'));
-		assert.ok(/\.field-key \{[^}]*visibility: hidden/s.test(CSS));
-		assert.ok(/\.show-field-keys \.field-key \{[^}]*visibility: visible/s.test(CSS));
+	it('key pills reflow in flow instead of overlaying labels', () => {
+		assert.ok(CSS.includes('.show-field-keys .config-label.has-key'));
+		assert.ok(/\.show-field-keys \.field-key \{[^}]*display: inline-flex/s.test(CSS));
+		assert.ok(!CSS.includes('.field-key::before'));
 	});
 });
