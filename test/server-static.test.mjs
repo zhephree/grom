@@ -382,7 +382,7 @@ describe('server static routes', () => {
     for (const id of ['cfg-back-repos', 'cfg-deployenv-name', 'cfg-deployenv-rename']) {
       assert.ok(html.includes(`id="${id}"`), `#${id} keeps its id for wiring`);
     }
-    assert.ok(!html.includes('selected'), 'no preselected options — JS sets them');
+    assert.ok(!/<option[^>]*selected/.test(html), 'no preselected options — JS sets them');
     assert.ok(!html.includes('style="'), 'no inline styles in templates');
   });
 

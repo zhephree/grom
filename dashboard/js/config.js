@@ -729,7 +729,10 @@ export function renderConfigRail() {
 	}
 }
 
-export function configNavigate(section, repo, automationTab) {
+let pendingConfigFocus = null;
+let policyOriginRepo = null;
+
+export function configNavigate(section, repo, automationTab, opts = {}) {
 	if (section === 'repos' && repo) S.configTab = 'overview';
 	const targetTab =
 		section === 'automation' && !repo
@@ -737,48 +740,114 @@ export function configNavigate(section, repo, automationTab) {
 				? 'policy'
 				: 'agents'
 			: null;
+	const doNavigate = () => {
+		S.view = 'config';
+		S.configSection = section;
+		S.configRepo = repo;
+		if (targetTab) S.automationTab = targetTab;
+		if (section === 'automation' && targetTab === 'policy')
+			policyOriginRepo = opts.originRepo || null;
+		else policyOriginRepo = null;
+		pendingConfigFocus =
+			opts.focusSelector ||
+			(opts.focusHeading
+				? '.config-section-head h2, .config-section-head h3, .config__repo-detail-head'
+				: null);
+		const urlFn = opts.push ? pushUrl : replaceUrl;
+		urlFn();
+		renderConfig();
+	};
 	if (S.configDirty) {
 		showDirtyModal(() => {
 			S.configDirty = false;
-			// leaving whatever view we were on (tasks included) — without
-			// this the tasks refresh poll keeps S.view === 'tasks' and
-			// repaints the tasks view right back over the section.
-			S.view = 'config';
-			S.configSection = section;
-			S.configRepo = repo;
-			if (targetTab) S.automationTab = targetTab;
-			replaceUrl();
-			renderConfig();
+			doNavigate();
 		});
 		return;
 	}
-	if (targetTab) S.automationTab = targetTab;
-	S.view = 'config';
-	S.configSection = section;
-	S.configRepo = repo;
-	replaceUrl();
-	renderConfig();
+	doNavigate();
 }
 
 export function showDirtyModal(onDiscard) {
+	const modal = document.getElementById('modal');
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="pr__bulk-modal"><h3 class="config__modal-title">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div class="repo__modal-actions"><button class="btn" id="dm-cancel">Cancel</button><button class="btn" id="dm-discard">Discard</button><button class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta repo__section--spaced"></div></div>`;
-	document.getElementById('modal').classList.add('open');
-	document.getElementById('dm-cancel').onclick = () =>
-		document.getElementById('modal').classList.remove('open');
-	document.getElementById('dm-discard').onclick = () => {
-		document.getElementById('modal').classList.remove('open');
+	const prevFocus =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
+	box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal" role="dialog" aria-modal="true" aria-labelledby="dm-title"><h3 class="config__modal-title" id="dm-title" tabindex="-1">Unsaved changes</h3><div class="meta">You have unsaved config changes. Save them before navigating?</div><div class="repo__modal-actions"><button type="button" class="btn" id="dm-cancel">Cancel</button><button type="button" class="btn" id="dm-discard">Discard</button><button type="button" class="btn primary" id="dm-save">Save &amp; continue</button></div><div id="dm-out" class="meta repo__section--spaced"></div></div>`;
+	modal.classList.add('open');
+	let closed = false;
+	const focusables = () =>
+		[
+			...box.querySelectorAll(
+				'button:not([disabled]), select:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href]',
+			),
+		].filter(
+			(el) =>
+				el.getAttribute('aria-hidden') !== 'true' &&
+				el.offsetParent !== null,
+		);
+	const cleanup = (restoreFocus) => {
+		if (closed) return false;
+		closed = true;
+		modal.classList.remove('open');
+		document.removeEventListener('keydown', onKey, true);
+		modal.removeEventListener('click', onBackdrop);
+		if (restoreFocus) {
+			try {
+				if (prevFocus && document.contains(prevFocus))
+					prevFocus.focus({ preventScroll: true });
+			} catch {}
+		}
+		return true;
+	};
+	const onKey = (e) => {
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			cleanup(true);
+			return;
+		}
+		if (e.key !== 'Tab') return;
+		const list = focusables();
+		if (!list.length) return;
+		const first = list[0];
+		const last = list[list.length - 1];
+		const active = document.activeElement;
+		const idx = list.indexOf(active);
+		if (idx < 0) {
+			e.preventDefault();
+			(e.shiftKey ? last : first).focus();
+			return;
+		}
+		if (e.shiftKey && active === first) {
+			e.preventDefault();
+			last.focus();
+		} else if (!e.shiftKey && active === last) {
+			e.preventDefault();
+			first.focus();
+		}
+	};
+	const onBackdrop = (e) => {
+		if (e.target === modal) cleanup(true);
+	};
+	document.addEventListener('keydown', onKey, true);
+	modal.addEventListener('click', onBackdrop);
+	box.querySelector('#dm-cancel').onclick = () => cleanup(true);
+	box.querySelector('#dm-discard').onclick = () => {
+		cleanup(false);
 		onDiscard();
 	};
-	document.getElementById('dm-save').onclick = async () => {
+	box.querySelector('#dm-save').onclick = async () => {
 		const out = document.getElementById('dm-out');
 		out.textContent = 'Saving…';
 		const ok = await saveConfigGlobal();
 		if (ok) {
-			document.getElementById('modal').classList.remove('open');
+			cleanup(false);
 			onDiscard();
 		} else out.textContent = 'Save failed — fix errors first';
 	};
+	box.querySelector('#dm-title')?.focus({ preventScroll: true });
 }
 
 export function markConfigDirty() {
@@ -1047,14 +1116,21 @@ function updateDiscoveryApplyScope() {
 		scopeEl.textContent = 'No repos configured yet';
 		return;
 	}
-	const parts = [
-		explicitChanges.length
-			? `${explicitChanges.length} override${explicitChanges.length === 1 ? '' : 's'} will change`
-			: 'no overrides change',
-	];
-	if (inheriting.length)
-		parts.push(`${inheriting.length} inherit the default`);
-	scopeEl.textContent = `Sets bug tracker to ${dB} and code host to ${dS} · ${parts.join(' · ')}`;
+	let text;
+	if (explicitChanges.length) {
+		const parts = [
+			`${explicitChanges.length} override${explicitChanges.length === 1 ? '' : 's'} will change`,
+		];
+		if (inheriting.length)
+			parts.push(`${inheriting.length} inherit the default`);
+		text = `Sets bug tracker to ${dB} and code host to ${dS} · ${parts.join(' · ')}`;
+	} else {
+		const extra = inheriting.length
+			? `${inheriting.length} inherit the default`
+			: `all ${names.length} repos already set`;
+		text = `Bug tracker ${dB} and code host ${dS} · no overrides change · ${extra}`;
+	}
+	scopeEl.textContent = text;
 }
 
 function updateDiscoverySummary(el, rawRoots) {
@@ -1226,6 +1302,51 @@ function fillDiscoveryForm(frag) {
 function fillPolicyDefaults(frag) {
 	const d = S.configData.defaults || {};
 	const q = (sel) => frag.querySelector(sel);
+	const originRow = q('#cfg-policy-origin-row');
+	if (originRow) {
+		const show = !!policyOriginRepo;
+		originRow.classList.toggle('is-hidden', !show);
+		if (show) {
+			const btn = q('#cfg-policy-origin-back');
+			if (btn) btn.textContent = `← Back to ${policyOriginRepo}`;
+		}
+	}
+	const effectEl = q('#cfg-policy-effect');
+	const overridesEl = q('#cfg-policy-overrides');
+	if (effectEl) {
+		const repos = S.configData.repos || {};
+		const names = Object.keys(repos);
+		const overriding = names.filter((name) => {
+			const v = repos[name] || {};
+			return [
+				'autonomy',
+				'chaperone',
+				'merge',
+				'includeScmIssues',
+				'includeGromIssues',
+				'issueSync',
+				'environments',
+			].some(
+				(k) =>
+					v[k] != null &&
+					v[k] !== '' &&
+					!(Array.isArray(v[k]) && v[k].length === 0),
+			);
+		});
+		const inheriting = names.length - overriding.length;
+		effectEl.textContent = names.length
+			? `${inheriting} repo${inheriting === 1 ? '' : 's'} inherit these defaults${overriding.length ? ` · ${overriding.length} override` : ''}`
+			: 'No repos configured yet';
+		if (overridesEl)
+			overridesEl.innerHTML = overriding.length
+				? `<details class="config__policy-overrides-details"><summary>Show ${overriding.length} overriding repo${overriding.length === 1 ? '' : 's'}</summary><ul class="config__policy-overrides-list">${overriding
+						.map(
+							(name) =>
+								`<li><a class="config__policy-repo-link" href="/config/repos/${encodeURIComponent(name)}?tab=overview" data-policy-repo="${esc(name)}">${esc(name)}</a></li>`,
+						)
+						.join('')}</ul></details>`
+				: '';
+	}
 	q('#cfg-defaults-mergeBlock').checked = normalizeMergeConfigClient(
 		d.merge,
 	).blockOnChangesRequested;
@@ -1495,6 +1616,7 @@ function fillAutomationForm(frag) {
 		const isActive = t.dataset.automationTab === at;
 		t.classList.toggle('active', isActive);
 		t.setAttribute('aria-selected', String(isActive));
+		t.setAttribute('tabindex', isActive ? '0' : '-1');
 	});
 	frag.querySelectorAll('[data-automation-tabpane]').forEach((p) => {
 		p.classList.toggle('is-hidden', p.dataset.automationTabpane !== at);
@@ -1847,6 +1969,7 @@ function fillRepoDetailForm(frag, repo) {
 		const isActive = el.dataset.configTab === t;
 		el.classList.toggle('active', isActive);
 		el.setAttribute('aria-selected', String(isActive));
+		el.setAttribute('tabindex', isActive ? '0' : '-1');
 	});
 	frag.querySelectorAll('[data-config-tabpane]').forEach((el) => {
 		el.classList.toggle('is-hidden', el.dataset.configTabpane !== t);
@@ -1864,7 +1987,17 @@ function fillRepoDetailForm(frag, repo) {
 				: _mCfg.strategy;
 	q('[data-f="merge"]').value = _mStrat;
 	q('[data-f="mergeBlock"]').checked = _mCfg.blockOnChangesRequested;
-	q('[data-f="mergeRisk"]').value = _mCfg.autoMergeRisk || 'off';
+	const dmRisk =
+		normalizeMergeConfigClient(dflts.merge).autoMergeRisk || 'off';
+	const riskVal =
+		_mCfg.autoMergeRisk && _mCfg.autoMergeRisk !== 'off'
+			? _mCfg.autoMergeRisk
+			: '';
+	setSelectText(
+		q('[data-f="mergeRisk"]'),
+		riskVal,
+		`inherit (global ${dmRisk})`,
+	);
 	setSelectText(
 		q('[data-f="autonomy"]'),
 		v.autonomy || '',
@@ -2277,6 +2410,9 @@ async function buildDiscoveryNode(pane, section) {
 export async function renderConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane || !S.configData) return;
+	try {
+		document.title = `grom — ${S.configSection || 'config'}`;
+	} catch {}
 	const prevY = window.scrollY;
 	const detailsOpen = new Map();
 	pane.querySelectorAll('details[id]').forEach((dt) =>
@@ -2481,6 +2617,20 @@ export async function renderConfigSection() {
 		}
 	}
 	if (S.configSection === 'discovery') syncDiscoveryDependencies(pane);
+	if (pendingConfigFocus) {
+		const sel = pendingConfigFocus;
+		pendingConfigFocus = null;
+		const target = document.querySelector(sel);
+		if (target) {
+			if (
+				!/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(target.tagName) &&
+				!target.hasAttribute('tabindex')
+			)
+				target.setAttribute('tabindex', '-1');
+			target.focus({ preventScroll: true });
+			target.scrollIntoView?.({ block: 'start' });
+		}
+	}
 	if (window.scrollY !== prevY) window.scrollTo(0, prevY);
 }
 
@@ -2877,15 +3027,21 @@ export function wireConfigSection() {
 			}
 		});
 	});
+	const configTabs = [...pane.querySelectorAll('[data-config-tab]')];
 	pane.querySelectorAll('[data-config-tab],[data-goto-tab]').forEach(
 		(btn) => {
 			const goTab = () => {
 				const tb = btn.dataset.configTab || btn.dataset.gotoTab;
 				if (tb === S.configTab) return;
-				const go = () => {
+				const go = async () => {
 					S.configTab = tb;
 					replaceUrl();
-					renderConfigSection();
+					await renderConfigSection();
+					if (btn.hasAttribute('data-config-tab')) {
+						document
+							.querySelector(`[data-config-tab="${tb}"]`)
+							?.focus({ preventScroll: true });
+					}
 				};
 				if (S.configDirty) {
 					showDirtyModal(() => {
@@ -2901,7 +3057,36 @@ export function wireConfigSection() {
 				if (e.key === 'Enter' || e.key === ' ') {
 					e.preventDefault();
 					goTab();
+					return;
 				}
+				if (
+					!btn.hasAttribute('data-config-tab') ||
+					![
+						'ArrowRight',
+						'ArrowLeft',
+						'ArrowDown',
+						'ArrowUp',
+						'Home',
+						'End',
+					].includes(e.key)
+				)
+					return;
+				e.preventDefault();
+				const i = configTabs.indexOf(btn);
+				let next = i;
+				if (e.key === 'Home') next = 0;
+				else if (e.key === 'End') next = configTabs.length - 1;
+				else {
+					const delta =
+						e.key === 'ArrowRight' || e.key === 'ArrowDown'
+							? 1
+							: -1;
+					next = (i + delta + configTabs.length) % configTabs.length;
+				}
+				const target = configTabs[next];
+				if (!target) return;
+				target.focus();
+				target.click();
 			});
 		},
 	);
@@ -2910,11 +3095,52 @@ export function wireConfigSection() {
 	});
 	document
 		.getElementById('cfg-policy-goto-repos')
-		?.addEventListener('click', () => configNavigate('repos', null));
-	pane.querySelectorAll('[data-goto-policy]').forEach((btn) => {
-		btn.addEventListener('click', () =>
-			configNavigate('automation', null, 'policy'),
+		?.addEventListener('click', () =>
+			configNavigate('repos', null, null, {
+				push: true,
+				focusSelector: '#config-repos-search',
+			}),
 		);
+	document
+		.getElementById('cfg-policy-goto-sourcing')
+		?.addEventListener('click', () =>
+			configNavigate('discovery', null, null, {
+				push: true,
+				focusHeading: true,
+			}),
+		);
+	document
+		.getElementById('cfg-policy-origin-back')
+		?.addEventListener('click', () => {
+			const repo = policyOriginRepo;
+			configNavigate('repos', repo, null, {
+				push: true,
+				focusHeading: true,
+			});
+		});
+	pane.querySelectorAll('[data-goto-policy]').forEach((btn) => {
+		btn.addEventListener('click', () => {
+			const originRepo =
+				S.configSection === 'repos' && S.configRepo
+					? S.configRepo
+					: null;
+			configNavigate('automation', null, 'policy', {
+				push: true,
+				originRepo,
+				focusHeading: true,
+			});
+		});
+	});
+	pane.querySelectorAll('[data-policy-repo]').forEach((link) => {
+		link.addEventListener('click', (e) => {
+			e.preventDefault();
+			const repo = link.dataset.policyRepo;
+			if (repo)
+				configNavigate('repos', repo, null, {
+					push: true,
+					focusHeading: true,
+				});
+		});
 	});
 	document.getElementById('cfg-open-repo')?.addEventListener('click', (e) => {
 		const repo = e.currentTarget.dataset.repo || S.configRepo;
@@ -3183,16 +3409,22 @@ export function wireConfigSection() {
 			});
 		}
 	} catch {}
-	pane.querySelectorAll('[data-automation-tab]').forEach((btn) => {
+	const automationTabs = [...pane.querySelectorAll('[data-automation-tab]')];
+	automationTabs.forEach((btn, idx) => {
 		const goHubTab = () => {
 			const tb = btn.dataset.automationTab;
 			if (!['agents', 'policy', 'templates', 'scan'].includes(tb)) return;
 			if (tb === S.automationTab) return;
 			S.automationTab = tb;
+			policyOriginRepo = null;
+			document
+				.getElementById('cfg-policy-origin-row')
+				?.classList.add('is-hidden');
 			pane.querySelectorAll('[data-automation-tab]').forEach((el) => {
 				const on = el.dataset.automationTab === tb;
 				el.classList.toggle('active', on);
 				el.setAttribute('aria-selected', on ? 'true' : 'false');
+				el.setAttribute('tabindex', on ? '0' : '-1');
 			});
 			pane.querySelectorAll('[data-automation-tabpane]').forEach((p) => {
 				p.classList.toggle(
@@ -3200,13 +3432,41 @@ export function wireConfigSection() {
 					p.dataset.automationTabpane !== tb,
 				);
 			});
+			replaceUrl();
 		};
 		btn.addEventListener('click', goHubTab);
 		btn.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' || e.key === ' ') {
 				e.preventDefault();
 				goHubTab();
+				return;
 			}
+			if (
+				![
+					'ArrowRight',
+					'ArrowLeft',
+					'ArrowDown',
+					'ArrowUp',
+					'Home',
+					'End',
+				].includes(e.key)
+			)
+				return;
+			e.preventDefault();
+			let next = idx;
+			if (e.key === 'Home') next = 0;
+			else if (e.key === 'End') next = automationTabs.length - 1;
+			else {
+				const delta =
+					e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+				next =
+					(idx + delta + automationTabs.length) %
+					automationTabs.length;
+			}
+			const target = automationTabs[next];
+			if (!target) return;
+			target.focus();
+			target.click();
 		});
 	});
 	document
@@ -4376,7 +4636,9 @@ function wireDiscoveryValidation(pane) {
 			(r) => !r.rowEl.hasAttribute('data-pristine'),
 		);
 		if (!checkRows.length) {
-			hostsNote.textContent = 'No host overrides added yet.';
+			hostsNote.textContent = rows.length
+				? 'Enter a host name and code host, or remove the row.'
+				: 'No host overrides added yet.';
 			hostsNote.classList.remove('is-error');
 			return;
 		}

@@ -1164,9 +1164,9 @@ details.config-card:not([open]) {
 	display: flex;
 	gap: 4px;
 	flex-wrap: wrap;
-	padding: 10px 20px 0;
+	padding: 10px 0 0;
 	border-bottom: 1px solid var(--border-default);
-	margin: 16px 0 0;
+	margin: 0;
 }
 .config-tab {
 	padding: var(--config-tab-padding);
@@ -2542,6 +2542,41 @@ tr[data-scan-cat-row].is-off {
 .config__join-empty {
 	color: var(--text-faint);
 }
+.config__cross-links {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+}
+.config__cross-links span {
+	align-items: center;
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.config__origin-row {
+	display: flex;
+}
+.config__policy-overrides-details > summary {
+	color: var(--text-muted);
+	cursor: pointer;
+	font-family: var(--font-sans);
+	font-size: 11px;
+	font-weight: 600;
+}
+.config__policy-overrides-list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	list-style: none;
+	margin: 6px 0 0;
+	padding: 0;
+}
+.config__policy-repo-link {
+	color: var(--link-color);
+	font-family: var(--font-mono);
+	font-size: 11px;
+}
 /* host override rows */
 .config__hosts {
 	display: flex;
@@ -2613,7 +2648,25 @@ tr[data-scan-cat-row].is-off {
 	max-height: calc(100vh - 12vh);
 	overflow-y: auto;
 }
+.modal-box:has(.config__apply-modal) .repo__modal-actions {
+	background: var(--surface-background);
+	bottom: 0;
+	padding: 10px 0 4px;
+	position: sticky;
+	z-index: 1;
+}
 @media (max-width: 640px) {
+	.config-tabs {
+		gap: 1px;
+	}
+	.config-tab {
+		padding: 8px 5px;
+	}
+	.modal-box:has(.config__apply-modal) .repo__modal-actions {
+		bottom: 0;
+		margin: 8px -16px -16px;
+		padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+	}
 	.config__grid--2col,
 	.config__grid--2col-spaced,
 	.config__grid--2col-roomy {

@@ -218,6 +218,12 @@ export function buildUrl() {
 	}
 	if (S.view === 'config' && S.configSection === 'repos' && S.configRepo)
 		p.set('tab', S.configTab);
+	if (
+		S.view === 'config' &&
+		S.configSection === 'automation' &&
+		S.automationTab === 'policy'
+	)
+		p.set('tab', 'policy');
 	const s = p.toString();
 	return path + (s ? '?' + s : '');
 }
@@ -379,6 +385,10 @@ export function parseUrl() {
 			S.configSection = seg === 'notify' ? 'notifications' : seg;
 			S.configRepo = null;
 			S.configTab = 'overview';
+			if (seg === 'automation') {
+				const at = new URLSearchParams(search).get('tab');
+				S.automationTab = at === 'policy' ? 'policy' : 'agents';
+			}
 			return;
 		}
 		if (seg === 'defaults') {
