@@ -376,7 +376,7 @@ describe('server static routes', () => {
     assert.equal(v.status, 200);
     const html = v.body.toString('utf8');
     assert.ok(html.includes('<template id="config-repo-detail"'), 'repo-detail template present');
-    for (const slot of ['repoName', 'repoWrap', 'saveBtn', 'autoModel', 'autoTimeout', 'autoMeta', 'scanMeta', 'ignoreNote', 'repoCatRows']) {
+    for (const slot of ['repoName', 'repoWrap', 'autoModel', 'autoTimeout', 'autoMeta', 'scanMeta', 'ignoreNote', 'repoCatRows']) {
       assert.ok(html.includes(`data-bind="${slot}"`), `${slot} slot present`);
     }
     for (const id of ['cfg-back-repos', 'cfg-deployenv-name', 'cfg-deployenv-rename']) {

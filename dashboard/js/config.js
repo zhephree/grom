@@ -460,7 +460,9 @@ function keyHostFor(pane, el) {
 			? wrapLabel.closest('.config__toggle-row, .sounds-row')
 			: null;
 		if (row) return row;
-		return wrapLabel.parentElement || null;
+		const host = wrapLabel.parentElement || null;
+		if (host && host.closest && host.closest('td, th')) return null;
+		return host;
 	}
 	const knownScan =
 		el.getAttributeNames &&
@@ -646,6 +648,8 @@ export function renderConfigRail() {
 				String(a).localeCompare(String(b)),
 		)
 		.slice(0, 5);
+	const currentRepo = S.configSection === 'repos' ? S.configRepo : null;
+	if (currentRepo && !top.includes(currentRepo)) top.push(currentRepo);
 	for (const [i, repo] of top.entries()) {
 		const active = S.configSection === 'repos' && S.configRepo === repo;
 		h += railTab({
@@ -694,7 +698,12 @@ export function renderConfigRail() {
 		return '';
 	};
 	const activeTab = rail.querySelector('[role="tab"][aria-selected="true"]');
-	const activeVal = activeTab ? valueOf(activeTab) : '';
+	const activeVal =
+		S.configSection === 'repos' && S.configRepo
+			? `repo:${S.configRepo}`
+			: activeTab
+				? valueOf(activeTab)
+				: '';
 	selWrap.innerHTML = `<label class="config-label" for="configRailSelect">Config section</label><select id="configRailSelect" class="config-input config-rail-select">${groups
 		.filter((g) => g.items.length)
 		.map(
@@ -834,6 +843,7 @@ function setPolicyOrigin(repo) {
 }
 let policyOriginRepo = loadPolicyOrigin();
 let fieldKeysVisible = false;
+let rawJsonInvalid = false;
 
 export function configNavigate(section, repo, automationTab, opts = {}) {
 	if (section === 'repos' && repo) S.configTab = 'overview';
@@ -1551,13 +1561,23 @@ function updatePolicyLiveSummary(root) {
 	const repos = S.configData?.repos || {};
 	const names = Object.keys(repos);
 	const total = names.length;
+	const overviewNames = (S.overview?.repos || []).map((r) => r.repo);
+	const discoveredOnly = overviewNames.filter(
+		(name) => !names.includes(name),
+	).length;
+	const effectiveTotal = total + discoveredOnly;
 	const q = (sel) => root.querySelector(sel);
 	for (const group of Object.keys(POLICY_GROUP_KEYS)) {
 		const overriders = names.filter((name) =>
 			policyRepoHasOverride(repos[name], group),
 		);
 		const el = q(`#cfg-policy-coverage-${group}`);
-		if (el) el.textContent = policyCoverageText(overriders, total);
+		if (el) {
+			el.textContent = overriders.length
+				? policyCoverageText(overriders, effectiveTotal)
+				: '';
+			el.classList.toggle('is-hidden', !overriders.length);
+		}
 	}
 	const overriding = names.filter((name) =>
 		Object.keys(POLICY_GROUP_KEYS).some((group) =>
@@ -1567,7 +1587,7 @@ function updatePolicyLiveSummary(root) {
 	const effectEl = q('#cfg-policy-effect');
 	if (effectEl) {
 		effectEl.textContent = total
-			? `${total} configured repo${total === 1 ? '' : 's'} · ${total - overriding} inherit these defaults · ${overriding} override`
+			? `${total} configured repo${total === 1 ? '' : 's'} · ${total - overriding} inherit these defaults · ${overriding} override${discoveredOnly ? ` · ${discoveredOnly} discovered-only also follow defaults` : ''}`
 			: 'No repos configured yet';
 	}
 	const draftEl = q('#cfg-policy-draft');
@@ -1579,7 +1599,8 @@ function updatePolicyLiveSummary(root) {
 			const n = names.filter((name) =>
 				policyRepoHasOverride(repos[name], group),
 			).length;
-			return `affects ${total - n} repo${total - n === 1 ? '' : 's'}${n ? ` (${n} override${n === 1 ? '' : 's'})` : ''}`;
+			const affected = effectiveTotal - n;
+			return `affects ${affected} repo${affected === 1 ? '' : 's'}${n ? ` (${n} override${n === 1 ? '' : 's'})` : ''}`;
 		};
 		const savedMerge = normalizeMergeConfigClient(saved.merge);
 		const autonomyEl = q('#cfg-defaults-autonomy');
@@ -1685,7 +1706,9 @@ function updatePolicyLiveSummary(root) {
 					`Deploy environments ${savedEnvs || 'single deploy'} → ${draftEnvs || 'single deploy'} ${impact('deploy')}`,
 				);
 		}
-		draftEl.textContent = draft.length ? `Draft: ${draft.join(' · ')}` : '';
+		draftEl.textContent = draft.length
+			? `Draft impact:\n• ${draft.join('\n• ')}`
+			: '';
 		draftEl.classList.toggle('is-hidden', !draft.length);
 	}
 }
@@ -2166,10 +2189,8 @@ function fillReposListForm(frag) {
 	const discoveredOnly = allRepos.filter(
 		(r) => !configRepos.includes(r),
 	).length;
-	countEl.textContent =
-		filtered.length === allRepos.length
-			? `${allRepos.length} repos · ${configuredCount} configured${discoveredOnly ? ` · ${discoveredOnly} discovered` : ''}`
-			: `${filtered.length} / ${allRepos.length} repos`;
+	const countText = `${filtered.length === allRepos.length ? allRepos.length : `${filtered.length} / ${allRepos.length}`} repos · ${configuredCount} configured${discoveredOnly ? ` · ${discoveredOnly} discovered` : ''}`;
+	countEl.textContent = countText;
 	countEl.title = `${configuredCount} configured in config.json · ${discoveredOnly} discovered from overview`;
 	frag.querySelector('#config-repos-search').value = S.configReposSearch;
 	const hint = frag.querySelector('[data-bind="hint"]');
@@ -2197,6 +2218,7 @@ function fillReposListForm(frag) {
 		});
 	} else {
 		rows = `<div class="config__table-wrap"><table class="config__table config__repos-table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Repo</th><th class="config__table-head" scope="col">Path</th><th class="config__table-head" scope="col">Deploy</th><th class="config__table-head" scope="col">Enabled</th><th class="config__table-head" scope="col"><span class="meta">Open</span></th></tr></thead><tbody>`;
+		const configuredSet = new Set(configRepos);
 		for (const repo of filtered) {
 			const v = (S.configData.repos || {})[repo] || {};
 			const ov = overviewMap.get(repo);
@@ -2207,7 +2229,13 @@ function fillReposListForm(frag) {
 				v.deploy && v.deploy.type && v.deploy.type !== 'none'
 					? `<span class="pr__pill--success">deploy</span>`
 					: `<span class="config__pill--muted">no deploy</span>`;
-			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span></td><td class="config__table-cell" data-label="Path"><span class="mono config__repo-path">${esc(repoPath)}</span></td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
+			const pathHtml = repoPath
+				? `<span class="mono config__repo-path">${esc(repoPath)}</span>`
+				: `<span class="config__repo-path config__repo-path--missing">not found locally</span>`;
+			const sourceTag = configuredSet.has(repo)
+				? ''
+				: `<span class="config__repo-tag">discovered</span>`;
+			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span>${sourceTag}</td><td class="config__table-cell" data-label="Path">${pathHtml}</td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
 		}
 		rows += '</tbody></table></div>';
 	}
@@ -2351,7 +2379,6 @@ function fillRepoDetailForm(frag, repo) {
 	const dflts = S.configData.defaults || {};
 	q('[data-bind="repoName"]').textContent = repo;
 	q('[data-bind="repoWrap"]').dataset.repo = repo;
-	q('[data-bind="saveBtn"]').dataset.saveRepo = repo;
 	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
 		? S.configTab
 		: 'overview';
@@ -2366,8 +2393,6 @@ function fillRepoDetailForm(frag, repo) {
 	});
 	const openRepoBtn = q('[data-bind="openRepoBtn"]');
 	if (openRepoBtn) openRepoBtn.dataset.repo = repo;
-	const saveBtn = q('[data-bind="saveBtn"]');
-	if (saveBtn) saveBtn.disabled = !S.configDirty;
 	q('[data-f="path"]').value = v.path || '';
 	q('[data-f="key"]').value = v.key || '';
 	const mergeRaw = v.merge;
@@ -2849,6 +2874,7 @@ async function buildDiscoveryNode(pane, section) {
 export async function renderConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane || !S.configData) return;
+	if (S.configSection !== 'raw') rawJsonInvalid = false;
 	try {
 		const titleTarget =
 			S.configSection === 'repos' && S.configRepo
@@ -2977,7 +3003,9 @@ export async function renderConfigSection() {
 		addIsland(
 			['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
-				: configAdvancedLinksHtml(),
+				: configAdvancedLinksHtml(
+						!(S.configSection === 'repos' && !S.configRepo),
+					),
 		);
 		const out = document.createElement('div');
 		out.id = 'config-pane-out';
@@ -2991,7 +3019,9 @@ export async function renderConfigSection() {
 			body +
 			(['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
-				: configAdvancedLinksHtml()) +
+				: configAdvancedLinksHtml(
+						!(S.configSection === 'repos' && !S.configRepo),
+					)) +
 			`<div id="config-pane-out" role="status" aria-live="polite"></div>`;
 	}
 	updateConfigSaveBar();
@@ -3075,7 +3105,7 @@ export async function renderConfigSection() {
 			)
 				target.setAttribute('tabindex', '-1');
 			target.focus({ preventScroll: true });
-			target.scrollIntoView?.({ block: 'start' });
+			target.scrollIntoView?.({ block: 'nearest' });
 		}
 	}
 	if (!hadPendingFocus && window.scrollY !== prevY) window.scrollTo(0, prevY);
@@ -3340,16 +3370,70 @@ export function cfgSoundsHtml() {
 	);
 }
 
-export function configAdvancedLinksHtml() {
-	return `<div class="config__advanced-links"><button type="button" class="config__text-link" id="cfg-field-keys-toggle" aria-pressed="false">Show config keys</button><span aria-hidden="true">·</span><a class="config__text-link" href="/config/raw" data-goto-raw>Edit whole config JSON (advanced)</a></div>`;
+function rawJsonErrorText(e) {
+	const msg = String(e?.message || e || 'Invalid JSON');
+	const at = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+	const reason = msg
+		.replace(/\s+in JSON at position\s+\d+.*$/i, '')
+		.replace(/^JSON\.parse:\s*/i, '')
+		.trim();
+	const where = at ? ` at line ${at[1]}, column ${at[2]}` : '';
+	return `Invalid JSON${where}${reason ? ` — ${reason}` : ''}`;
+}
+
+function updateRawEditorStatus() {
+	const rawEl = document.getElementById('cfg-raw');
+	const statusEl = document.getElementById('cfg-raw-status');
+	if (!rawEl || !statusEl) return;
+	const text = rawEl.value.trim();
+	const barStatus = document.getElementById('config-save-status');
+	if (barStatus?.classList.contains('is-error')) {
+		barStatus.textContent = '';
+		barStatus.classList.remove('is-error');
+	}
+	let invalid = false;
+	if (!text) {
+		statusEl.textContent = 'Empty — saving keeps the current config as-is.';
+		statusEl.classList.remove('is-error', 'is-ok');
+	} else {
+		try {
+			const parsed = JSON.parse(text);
+			if (
+				parsed === null ||
+				typeof parsed !== 'object' ||
+				Array.isArray(parsed)
+			)
+				throw new Error('Top-level config must be a JSON object');
+			const repoCount =
+				parsed.repos && typeof parsed.repos === 'object'
+					? Object.keys(parsed.repos).length
+					: 0;
+			const changed =
+				JSON.stringify(parsed) !== JSON.stringify(S.configData || {});
+			statusEl.textContent = `Valid JSON · ${repoCount} repo${repoCount === 1 ? '' : 's'} · ${changed ? 'differs from current config' : 'matches current config'}`;
+			statusEl.classList.remove('is-error');
+			statusEl.classList.add('is-ok');
+			S.configErrors = [];
+		} catch (e) {
+			invalid = true;
+			const reason = rawJsonErrorText(e);
+			statusEl.textContent = reason;
+			statusEl.classList.remove('is-ok');
+			statusEl.classList.add('is-error');
+			S.configErrors = [reason];
+		}
+	}
+	rawJsonInvalid = invalid;
+	updateConfigSaveBar();
+}
+
+export function configAdvancedLinksHtml(showKeys = true) {
+	return `<div class="config__advanced-links">${showKeys ? '<button type="button" class="config__text-link" id="cfg-field-keys-toggle" aria-pressed="false">Show config keys</button><span aria-hidden="true">·</span>' : ''}<a class="config__text-link" href="/config/raw" data-goto-raw>Edit whole config JSON (advanced)</a></div>`;
 }
 
 export function updateConfigSaveBar() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
-	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
-		btn.disabled = !S.configDirty;
-	});
 	if (S.configDirty) {
 		const saveOut = pane.querySelector('[data-save-out]');
 		if (saveOut) saveOut.textContent = '';
@@ -3362,12 +3446,18 @@ export function updateConfigSaveBar() {
 		}
 		return;
 	}
-	if (bar) return;
+	if (bar) {
+		const saveBtn = bar.querySelector('#config-save-global');
+		if (saveBtn) saveBtn.disabled = !!rawJsonInvalid;
+		return;
+	}
 	bar = document.createElement('div');
 	bar.id = 'config-global-save';
 	bar.className = 'config-global-save';
 	pane.insertBefore(bar, pane.firstChild);
-	bar.innerHTML = `<span class="config__save-label">Unsaved changes</span><span class="config__save-status" id="config-save-status" role="status" aria-live="polite"></span><button class="btn config__save-discard" id="config-discard">Discard</button><button class="btn primary config__save-confirm" id="config-save-global">Save config</button><span class="config__save-hint">${typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ? '⌘S' : 'Ctrl+S'}</span>`;
+	bar.innerHTML = `<span class="config__save-label">Unsaved changes</span><span class="config__save-status" id="config-save-status" role="status" aria-live="polite"></span><button class="btn config__save-discard" id="config-discard">Discard</button><button class="btn primary config__save-confirm" id="config-save-global">Save config</button><span class="config__save-hint">${typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform || '') ? '⌘S' : 'Ctrl+S'}</span>`;
+	const saveBarBtn = bar.querySelector('#config-save-global');
+	if (saveBarBtn) saveBarBtn.disabled = !!rawJsonInvalid;
 	scheduleDockUpdate();
 	bar.querySelector('#config-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
@@ -3449,21 +3539,36 @@ export function wireConfigSection() {
 	wireNotifyExtras(pane);
 	const policyPane = pane.querySelector('[data-automation-tabpane="policy"]');
 	if (policyPane) {
+		let policyTimer = null;
 		const syncPolicyLive = () => updatePolicyLiveSummary(policyPane);
-		policyPane.addEventListener('input', syncPolicyLive);
-		policyPane.addEventListener('change', syncPolicyLive);
+		policyPane.addEventListener('input', () => {
+			if (policyTimer) clearTimeout(policyTimer);
+			policyTimer = setTimeout(() => {
+				policyTimer = null;
+				syncPolicyLive();
+			}, 250);
+		});
+		policyPane.addEventListener('change', () => {
+			if (policyTimer) {
+				clearTimeout(policyTimer);
+				policyTimer = null;
+			}
+			syncPolicyLive();
+		});
 		syncPolicyLive();
 	}
 	const search = document.getElementById('config-repos-search');
 	if (search) {
-		search.addEventListener('input', (e) => {
+		search.addEventListener('input', async (e) => {
 			S.configReposSearch = e.target.value;
-			renderConfigSection();
+			const start = e.target.selectionStart;
+			const end = e.target.selectionEnd;
+			await renderConfigSection();
 			const s = document.getElementById('config-repos-search');
 			if (s) {
 				s.focus();
 				try {
-					s.setSelectionRange(s.value.length, s.value.length);
+					s.setSelectionRange(start, end);
 				} catch {}
 			}
 		});
@@ -4193,49 +4298,6 @@ export function wireConfigSection() {
 				}
 			});
 	}
-	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
-		btn.addEventListener('click', async () => {
-			if (!S.configDirty) return;
-			const card = btn.closest('[data-repo]');
-			const out =
-				card?.querySelector('[data-save-out]') ||
-				pane.querySelector('[data-save-out]');
-			const prio = pane.querySelector('[data-f="priorityLabels"]');
-			const prioErr = pane.querySelector('[data-prio-error]');
-			if (prio && prio.value.trim()) {
-				try {
-					JSON.parse(prio.value);
-					if (prioErr) prioErr.classList.add('is-hidden');
-				} catch (err) {
-					if (prioErr) {
-						prioErr.textContent =
-							'priorityLabels must be valid JSON';
-						prioErr.classList.remove('is-hidden');
-					}
-					if (out) out.textContent = 'Fix priorityLabels JSON first';
-					return;
-				}
-			}
-			btn.disabled = true;
-			const old = btn.textContent;
-			btn.textContent = 'Saving…';
-			if (out) out.textContent = '';
-			const ok = await saveConfigGlobal({ stay: true });
-			btn.disabled = !S.configDirty;
-			btn.textContent = old;
-			if (ok) {
-				if (out) out.textContent = 'Saved';
-				const flashCard = pane.querySelector('[data-bind="repoWrap"]');
-				if (flashCard) {
-					flashCard.classList.add('save-flash');
-					setTimeout(
-						() => flashCard.classList.remove('save-flash'),
-						800,
-					);
-				}
-			} else if (out) out.textContent = 'Save failed — see errors above';
-		});
-	});
 	document
 		.getElementById('cfg-create-repo')
 		?.addEventListener('click', async () => {
@@ -4272,10 +4334,21 @@ export function wireConfigSection() {
 	const raw = document.getElementById('cfg-raw');
 	if (raw) {
 		raw.addEventListener('input', () => {
-			const b = document.getElementById('cfg-raw-banner');
-			if (b) b.classList.toggle('is-visible', !!raw.value.trim());
+			updateRawEditorStatus();
 			markConfigDirty();
 		});
+		document
+			.getElementById('cfg-raw-load')
+			?.addEventListener('click', () => {
+				raw.value = JSON.stringify(S.configData || {}, null, 2);
+				updateRawEditorStatus();
+				markConfigDirty();
+				raw.focus();
+				try {
+					raw.setSelectionRange(0, 0);
+				} catch {}
+			});
+		updateRawEditorStatus();
 	}
 	const scanIgnoreEl = document.getElementById('cfg-scan-ignore');
 	if (scanIgnoreEl) {
@@ -5108,7 +5181,7 @@ function wireDiscoveryValidation(pane) {
 			if (!pane.isConnected) return;
 			const liveOut = pane.querySelector('#cfg-discovery-output');
 			if (liveOut) updateDiscoverySummary(liveOut, rootsEl.value);
-		}, 550);
+		}, 350);
 	};
 	const updateHosts = () => {
 		if (!hostsEl || !hostsNote) return;
@@ -5426,9 +5499,18 @@ export async function saveConfigGlobal(opts = {}) {
 	if (raw) {
 		try {
 			payload = JSON.parse(raw);
+			rawJsonInvalid = false;
 		} catch (e) {
-			S.configErrors = [e.message || String(e)];
-			setStatus(`<b>Raw JSON invalid:</b> ${esc(e.message)}`, true);
+			const reason = rawJsonErrorText(e);
+			S.configErrors = [reason];
+			rawJsonInvalid = true;
+			updateRawEditorStatus();
+			const barStatus = document.getElementById('config-save-status');
+			if (barStatus) {
+				barStatus.textContent = 'Fix the JSON error before saving.';
+				barStatus.classList.add('is-error');
+			}
+			if (out) out.innerHTML = '';
 			rawEl?.focus();
 			rawEl?.scrollIntoView?.({ block: 'center' });
 			return false;
@@ -6319,7 +6401,13 @@ export async function saveConfigGlobal(opts = {}) {
 				? ` — auth ${nextAuth ? 'enabled' : 'disabled'} (reload to apply)`
 				: '');
 		setStatus(savedMsg);
+		const repoOut = pane?.querySelector('[data-save-out]');
+		if (repoOut) repoOut.textContent = 'Saved';
 		updateConfigSaveBar();
+		if (S.configSection === 'raw') {
+			rawJsonInvalid = false;
+			updateRawEditorStatus();
+		}
 		showToast(savedMsg, 2500);
 		checkAuth();
 		return true;

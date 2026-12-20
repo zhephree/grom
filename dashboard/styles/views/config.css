@@ -829,10 +829,25 @@ input.config-input {
 }
 .config__repo-path {
 	color: var(--text-muted);
-	font-size: 11px;
-	max-width: 200px;
+	font-size: 12px;
+	max-width: 280px;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.config__repo-path--missing {
+	color: var(--text-faint);
+	font-family: var(--font-sans);
+	font-style: italic;
+}
+.config__repo-tag {
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	color: var(--text-faint);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	margin-left: 6px;
+	padding: 1px 6px;
 	white-space: nowrap;
 }
 .config__focus-hint {
@@ -855,7 +870,7 @@ input.config-input {
 }
 .config__repos-title {
 	margin: 0;
-	font-size: 18px;
+	font-size: 20px;
 	font-weight: 700;
 	color: var(--text-primary);
 }
@@ -884,10 +899,6 @@ input.config-input {
 .config__repo-nav-btn {
 	font-size: 13px;
 	padding: 5px 11px;
-}
-.config__repo-nav-btn:disabled {
-	cursor: not-allowed;
-	opacity: 0.45;
 }
 .config__repo-detail-name {
 	margin: 0;
@@ -989,8 +1000,27 @@ input.config-input {
 	padding: 8px 10px;
 }
 .config__raw-textarea {
-	min-height: 90px;
+	min-height: 360px;
 	resize: vertical;
+	font-family: var(--font-mono);
+	line-height: 1.5;
+}
+.config__raw-toolbar {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	margin: 8px 0 4px;
+}
+.config__raw-status {
+	flex: 1 1 240px;
+	margin-top: 0;
+}
+.config__raw-status.is-error {
+	color: var(--banner-error-text-color);
+}
+.config__raw-status.is-ok {
+	color: var(--green-600);
 }
 .config__save-label {
 	font-size: 13px;
@@ -1445,37 +1475,75 @@ details.config-card > summary:hover {
 /* key-bearing labels are always flex so toggling the pill never reflows;
    the pill itself reserves its box via visibility (not display), so
    show/hide flips paint only — no layout shift when advanced opens */
+.has-key {
+	position: relative;
+}
 .config-label.has-key {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
+	min-width: 0;
 }
 .field-key {
+	position: absolute;
+	right: 0;
+	top: 50%;
+	z-index: 1;
 	display: inline-flex;
 	visibility: hidden;
 	align-items: center;
 	gap: 6px;
-	margin-left: auto;
+	margin-left: 0;
 	max-width: 100%;
 	min-width: 0;
 	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 500;
 	color: var(--text-muted);
-	background: var(--surface-muted-background);
-	border: 1px solid var(--border-default);
+	background: transparent;
+	border: 1px solid transparent;
 	border-radius: var(--radius-pill);
 	padding: 2px 8px;
 	cursor: pointer;
 	text-align: left;
 	flex: 0 1 auto;
-	overflow: hidden;
+	overflow: visible;
 	white-space: nowrap;
+	transform: translateY(-50%);
 	transition:
-		border-color 120ms ease,
 		color 120ms ease,
 		transform 120ms ease;
+}
+.field-key::before {
+	content: '';
+	position: absolute;
+	z-index: 0;
+	top: 0;
+	bottom: 0;
+	right: calc(100% - 4px);
+	width: 36px;
+	background: linear-gradient(
+		to left,
+		var(--surface-background),
+		transparent
+	);
+	pointer-events: none;
+}
+.field-key::after {
+	content: '';
+	position: absolute;
+	z-index: 1;
+	inset: -1px;
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	background: var(--surface-muted-background);
+	pointer-events: none;
+	transition: border-color 120ms ease;
+}
+.field-key > * {
+	position: relative;
+	z-index: 2;
 }
 .field-key > span {
 	min-width: 0;
@@ -1488,17 +1556,19 @@ details.config-card > summary:hover {
 }
 .show-field-keys button.field-key:hover {
 	color: var(--text-primary);
+}
+.show-field-keys button.field-key:hover::after {
 	border-color: var(--gray-300);
 }
 .show-field-keys button.field-key:active {
-	transform: translateY(1px);
+	transform: translateY(calc(-50% + 1px));
 }
 @media (prefers-reduced-motion: reduce) {
 	.field-key {
 		transition: none;
 	}
 	.show-field-keys button.field-key:active {
-		transform: none;
+		transform: translateY(-50%);
 	}
 }
 .palette-preview {
@@ -2819,6 +2889,7 @@ tr[data-scan-cat-row].is-off {
 	color: var(--text-secondary);
 	overflow-wrap: anywhere;
 	padding: 6px 8px;
+	white-space: pre-line;
 }
 .config__policy-coverage {
 	color: var(--text-faint);
@@ -2863,7 +2934,7 @@ tr[data-scan-cat-row].is-off {
 		white-space: nowrap;
 	}
 	.config__save-hint {
-		margin-left: 0;
+		display: none;
 	}
 	.modal-box:has(.config__apply-modal) .repo__modal-actions {
 		bottom: 0;
@@ -2877,6 +2948,13 @@ tr[data-scan-cat-row].is-off {
 	}
 	.field-key {
 		display: none;
+	}
+	.config__advanced-links #cfg-field-keys-toggle,
+	.config__advanced-links > span {
+		display: none;
+	}
+	.config__raw-textarea {
+		min-height: 240px;
 	}
 	.config__join-list {
 		grid-template-columns: 1fr;

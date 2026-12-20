@@ -67,10 +67,6 @@
 	.config__advanced-links {
 		padding: 0 4px;
 	}
-	.config__advanced-links #cfg-field-keys-toggle,
-	.config__advanced-links > span {
-		display: none;
-	}
 	.config-overview {
 		flex-direction: column;
 	}
