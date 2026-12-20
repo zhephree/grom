@@ -5,6 +5,15 @@
     <div class="config-cols-3"><div><label class="config-label">daemon interval (min)</label><input id="cfg-scan-interval" type="number" min="5" class="config-input"></div><div><label class="config-label">chunk size (files)</label><input id="cfg-scan-chunk" type="number" min="1" class="config-input"></div><div><label class="config-label">max per tick</label><input id="cfg-scan-max" type="number" min="1" class="config-input"></div></div>
     <div class="config__section--spaced"><h3 class="config__table-title">Categories</h3><div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Category</th><th class="config__table-head" scope="col">Schedule</th><th class="config__table-head" scope="col">Action</th><th class="config__table-head" scope="col" title="Verifier certainty cutoff — findings below this never stage">Min conf</th><th class="config__table-head" scope="col" title="Drops findings below this severity — dead-code rarely emits severity, so keep all is normal there">Min sev</th></tr></thead><tbody data-bind="catRows"></tbody></table></div><div class="meta config__table-note">Changed files = push/PR diff · Nightly sweep = chunked full scan. Min conf is the verifier certainty cutoff; min sev drops weak findings — dead-code rarely emits severity, so keep all is normal there. Opening PRs directly spends review attention — staging to inbox is the safe default.</div></div>
   </div>
+  <div class="config-card config__card--spaced">
+    <h3>Ignore patterns</h3>
+    <div class="meta config__prose">Glob patterns skipped by scans.</div>
+    <div class="config__field">
+      <label class="config-label" for="cfg-scan-ignore">Extra ignore patterns</label>
+      <textarea id="cfg-scan-ignore" class="config-input config__textarea--ignore" placeholder="e.g. vendor/**&#10;*.generated.js"></textarea>
+      <div class="meta config__field-note">One per line. Per-repo scan overrides add to this list.</div>
+    </div>
+  </div>
   <details class="config-card config__card--spaced" id="cfg-scan-advanced"><summary>Advanced — limits &amp; per-category overrides</summary><div class="config__grid--2col-spaced"><div><label class="config-label">max PRs/day</label><input id="cfg-scan-maxPRsPerDay" type="number" min="1" class="config-input"></div><div><label class="config-label">max PRs/tick</label><input id="cfg-scan-maxPRsPerTick" type="number" min="1" class="config-input"></div></div><div class="meta config__field-note">per-repo UTC counters in <span class="mono">scan/&lt;repo&gt;/pr-state.json</span></div>
   <div class="config__section--spaced"><div class="config__table-wrap"><table class="config__table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Category</th><th class="config__table-head" scope="col">Verifier model</th><th class="config__table-head" scope="col">Batch</th></tr></thead><tbody data-bind="advRows"></tbody></table></div><div class="meta config__table-note">Min confidence gates staging. Min sev drops findings below the severity floor (none = keep all).</div></div></details>
 </template>

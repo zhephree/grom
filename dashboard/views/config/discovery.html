@@ -1,10 +1,10 @@
 <template id="config-discovery">
-  <div class="config-section-head"><h2>Discovery</h2><div class="meta config__discovery-output" id="cfg-discovery-output"></div></div>
+  <div class="config-section-head"><h2>Discovery</h2><div class="meta config__discovery-output" id="cfg-discovery-output" role="status" aria-live="polite"></div></div>
   <div class="config-card config-card--primary">
     <h3>Scan roots</h3>
-    <div class="meta config__prose">one per line · depth 4</div>
+    <div class="meta config__prose">One folder per line — searched four levels deep.</div>
     <div class="config__field">
-      <label class="config-label" for="cfg-scanRoots">Folders to scan</label>
+      <label class="config-label" for="cfg-scanRoots">Folders</label>
       <textarea id="cfg-scanRoots" class="config-input config__textarea--tall" aria-describedby="cfg-roots-note"></textarea>
       <div class="meta config__field-note" id="cfg-roots-note" aria-live="polite"></div>
     </div>
@@ -12,20 +12,21 @@
   </div>
   <div class="config-card">
     <h3>Hosts</h3>
-    <div class="meta config__prose">one per line as <span class="mono">host=scm</span> · scm is github, gitlab, bitbucket or forgejo</div>
+    <div class="meta config__prose">Self-hosted code hosts need a provider mapping. github.com, gitlab.com and bitbucket.org work automatically.</div>
     <div class="config__field">
-      <label class="config-label" for="cfg-hosts">Host overrides</label>
-      <textarea id="cfg-hosts" placeholder="e.g. gitlab.myco.com=gitlab" class="config-input config__textarea--tall" aria-describedby="cfg-hosts-note"></textarea>
+      <div class="config-label" id="cfg-hosts-label" data-config-key="hosts">Host overrides</div>
+      <div class="config__hosts" id="cfg-hosts" role="group" aria-labelledby="cfg-hosts-label"></div>
+      <div class="config__host-actions"><button type="button" class="btn btn--slim" id="cfg-add-host">Add host</button></div>
       <div class="meta config__field-note" id="cfg-hosts-note" aria-live="polite"></div>
     </div>
   </div>
   <div class="config-card">
     <h3>Discovery defaults</h3>
-    <div class="meta config__prose">New repos inherit these when they show up.</div>
+    <div class="meta config__prose">Used by any repo without its own override.</div>
     <div class="config__grid--2col">
       <div>
         <label class="config-label" for="cfg-defaults-bugs">Bug tracker</label>
-        <select id="cfg-defaults-bugs" class="config-input"><option value="github">github (issues)</option><option value="gitlab">gitlab (issues)</option><option value="detail">detail</option><option value="forgejo">forgejo</option></select>
+        <select id="cfg-defaults-bugs" class="config-input"><option value="github">github</option><option value="gitlab">gitlab</option><option value="forgejo">forgejo</option><option value="detail">detail</option><option value="grom">grom (local)</option></select>
       </div>
       <div>
         <label class="config-label" for="cfg-defaults-scm">Code host</label>
@@ -33,29 +34,34 @@
       </div>
     </div>
     <div class="config__grid--2col-spaced">
-      <div class="config__toggle-row">
-        <label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover" aria-label="Auto-discover repos"><span class="switch-slider"></span></label>
-        <label class="config__toggle-label" for="cfg-defaults-autoDiscover" data-bind="autoDiscoverLabel" aria-live="polite"></label>
+      <div>
+        <div class="config__toggle-row">
+          <label class="switch"><input type="checkbox" id="cfg-defaults-autoDiscover"><span class="switch-slider"></span></label>
+          <label class="config__toggle-label" for="cfg-defaults-autoDiscover">Auto-discover new repos</label>
+        </div>
+        <div class="meta config__field-note">Find repos inside your scan roots automatically.</div>
       </div>
       <div>
         <label class="config-label" for="cfg-defaults-max">Stop auto-adding after</label>
-        <input id="cfg-defaults-max" type="number" min="0" class="config-input">
-        <div class="meta config__field-note">Existing repos on disk stop being added past this count.</div>
+        <input id="cfg-defaults-max" type="number" min="0" class="config-input" aria-describedby="cfg-defaults-max-note">
+        <div class="meta config__field-note" id="cfg-defaults-max-note">Ignore new repos past this count.</div>
       </div>
     </div>
+    <div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button type="button" class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div>
+    <div class="config__apply-result" id="cfg-apply-result" role="status" aria-live="polite"></div>
   </div>
   <div class="config-card">
     <h3>Automation defaults</h3>
-    <div class="meta config__prose">Chain behaviour for new repos. Merge policy, issue sources, sync and deploy environments live under Advanced.</div>
+    <div class="meta config__prose">Used by any repo without its own override. Merge policy, issue sources, sync and deploy environments live under Advanced.</div>
     <div class="config__grid--2col-spaced">
       <div>
         <label class="config-label" for="cfg-defaults-autonomy">Autonomy profile</label>
-        <select id="cfg-defaults-autonomy" class="config-input"><option value="assist">assist (default) — merge + close + clean</option><option value="observe">observe — never auto-merge</option><option value="autopilot">autopilot — also batch-deploy</option></select>
-        <div class="meta config__field-note">Chain ceiling over the merge gate — deploy targets opt in with auto:true.</div>
+        <select id="cfg-defaults-autonomy" class="config-input"><option value="assist">assist — merge + close + clean</option><option value="observe">observe — never auto-merge</option><option value="autopilot">autopilot — also batch-deploy</option></select>
+        <div class="meta config__field-note">Caps how far autofix goes on its own (assist is the default). Deploy targets opt in separately.</div>
       </div>
       <div>
         <div class="config__toggle-row">
-          <label class="switch"><input type="checkbox" id="cfg-defaults-chaperoneEnabled" aria-label="PR chaperone"><span class="switch-slider"></span></label>
+          <label class="switch"><input type="checkbox" id="cfg-defaults-chaperoneEnabled"><span class="switch-slider"></span></label>
           <label class="config__toggle-label" for="cfg-defaults-chaperoneEnabled">PR chaperone — watch open PRs and fix blockers</label>
         </div>
       </div>
@@ -68,39 +74,40 @@
       <div>
         <label class="config-label" for="cfg-defaults-chaperoneFlakyChecks">Chaperone flaky checks</label>
         <input id="cfg-defaults-chaperoneFlakyChecks" class="config-input" placeholder="e.g. *flaky*" aria-describedby="cfg-chaperone-flaky-note">
-        <div class="meta config__field-note" id="cfg-chaperone-flaky-note">Comma-separated check-name patterns — matching failing checks rerun once before an agent runs.</div>
+        <div class="meta config__field-note" id="cfg-chaperone-flaky-note">Comma-separated check-name patterns — matching failing checks are rerun once before an agent starts.</div>
       </div>
     </div>
     <details class="config__advanced">
       <summary>Advanced defaults — merge, issue sources, sync, deploy</summary>
       <h4 class="config__subhead">Merge</h4>
       <div class="config__toggle-row">
-        <label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock" aria-label="Block merge on changes requested"><span class="switch-slider"></span></label>
-        <label class="config__toggle-label" for="cfg-defaults-mergeBlock">Block merge on changes-requested</label>
+        <label class="switch"><input type="checkbox" id="cfg-defaults-mergeBlock"><span class="switch-slider"></span></label>
+        <label class="config__toggle-label" for="cfg-defaults-mergeBlock">Block merge when changes are requested</label>
       </div>
       <div class="config__grid--2col-spaced">
         <div>
           <label class="config-label" for="cfg-defaults-autoMergeRisk">Auto-merge risk threshold</label>
           <select id="cfg-defaults-autoMergeRisk" class="config-input"><option value="off">off</option><option value="low">low only</option><option value="medium">low + medium</option><option value="high">all risks</option></select>
-          <div class="meta config__field-note">Queues auto-merge when risk is at or below the threshold (pending → green, bitbucket unsupported).</div>
+          <div class="meta config__field-note">Auto-merges once checks are green when risk is at or below this level (Bitbucket unsupported).</div>
         </div>
       </div>
       <h4 class="config__subhead">Issue sources</h4>
       <div class="config__toggle-row">
-        <label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues" aria-label="Include SCM issues"><span class="switch-slider"></span></label>
-        <label class="config__toggle-label" for="cfg-defaults-includeScmIssues">Include orphan SCM issues</label>
+        <label class="switch"><input type="checkbox" id="cfg-defaults-includeScmIssues"><span class="switch-slider"></span></label>
+        <label class="config__toggle-label" for="cfg-defaults-includeScmIssues">Also include SCM issues</label>
       </div>
-      <div class="meta config__field-note">Opt-in — also pulls orphan github/gitlab/forgejo issues when bugs != scm (mirrors suppressed).</div>
+      <div class="meta config__field-note">Only needed when bug tracker and code host differ — pulls unmirrored GitHub/GitLab/Forgejo issues into the queue.</div>
       <div class="config__toggle-row">
-        <label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues" aria-label="Include grom issues"><span class="switch-slider"></span></label>
-        <label class="config__toggle-label" for="cfg-defaults-includeGromIssues">Include local grom issues</label>
+        <label class="switch"><input type="checkbox" id="cfg-defaults-includeGromIssues"><span class="switch-slider"></span></label>
+        <label class="config__toggle-label" for="cfg-defaults-includeGromIssues">Also include local grom issues</label>
       </div>
-      <div class="meta config__field-note">Unions local grom issues into every queue unless the repo's primary tracker is grom.</div>
+      <div class="meta config__field-note">Adds local grom issues to every queue unless the repo uses grom as its bug tracker.</div>
       <h4 class="config__subhead">Issue sync</h4>
       <div class="config__grid--2col-spaced">
         <div>
           <label class="config-label" for="cfg-defaults-issueSyncMode">Issue sync mode</label>
           <select id="cfg-defaults-issueSyncMode" class="config-input"><option value="local">local</option><option value="sidecar">sidecar</option><option value="in-repo">in-repo</option></select>
+          <div class="meta config__field-note">local stays on this machine; sidecar and in-repo share through a sync repo.</div>
         </div>
         <div>
           <label class="config-label" for="cfg-defaults-issueSyncRepo">Team sync repo</label>
@@ -117,17 +124,6 @@
         <textarea id="cfg-defaults-environments" class="config-input config__textarea--ignore" placeholder="e.g. staging&#10;production"></textarea>
         <div class="meta config__field-note">Global env list — repos can override it. Per-env targets live on each repo Deploy tab.</div>
       </div>
-      <div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div>
     </details>
   </div>
-  <details class="config-card config__ignore-card" id="config-ignore" data-bind="ignoreCard">
-    <summary class="config__ignore-summary"><h3>Ignore</h3><span class="meta config__ignore-count" data-bind="ignoreCount"></span></summary>
-    <div class="config__ignore-body">
-      <div class="config__field">
-        <label class="config-label" for="cfg-scan-ignore">Extra ignore patterns</label>
-        <textarea id="cfg-scan-ignore" class="config-input config__textarea--ignore" placeholder="e.g. vendor/**&#10;*.generated.js"></textarea>
-        <div class="meta config__field-note">Glob patterns skipped by scans — one per line.</div>
-      </div>
-    </div>
-  </details>
 </template>

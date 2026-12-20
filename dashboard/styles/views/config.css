@@ -416,12 +416,13 @@ input.config-input {
 }
 .config__field-note {
 	font-family: var(--font-sans);
-	font-size: 11px;
+	font-size: 13px;
 	line-height: 1.5;
 	margin-top: 4px;
 }
 .config__prose {
 	font-family: var(--font-sans);
+	font-size: 13px;
 	line-height: 1.5;
 }
 .config__grid--2col-roomy {
@@ -539,7 +540,7 @@ input.config-input {
 }
 .config__hint {
 	font-family: var(--font-sans);
-	font-size: 11px;
+	font-size: 13px;
 	line-height: 1.5;
 	margin-top: 4px;
 }
@@ -632,13 +633,6 @@ input.config-input {
 	margin-bottom: 8px;
 	margin-top: 12px;
 	padding: 10px 12px;
-}
-/* collapsed Ignore card when SCAN_IGNOREPATTERNS is blank */
-.config-card.is-empty {
-	gap: 8px;
-}
-.config-card.is-empty textarea {
-	min-height: 44px;
 }
 /* grid children must shrink or long model IDs push the page wider */
 .config__grid--2col > div,
@@ -913,6 +907,17 @@ input.config-input {
 	font-size: 13px;
 	font-weight: 600;
 }
+.config__save-status {
+	color: var(--white-fade-85);
+	flex: 1 1 auto;
+	font-family: var(--font-sans);
+	font-size: 11px;
+	line-height: 1.35;
+	min-width: 0;
+}
+.config__save-status.is-error {
+	color: var(--red-200);
+}
 .config__save-discard {
 	background: transparent;
 	border-color: rgba(255, 255, 255, 0.35);
@@ -951,12 +956,19 @@ input.config-input {
 	line-height: 1.5;
 	margin-top: 8px;
 }
+.config__apply-list-title {
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	margin-top: 10px;
+	text-transform: uppercase;
+}
 .config__apply-list {
 	border-top: 1px solid var(--border-default);
 	list-style: none;
-	margin: 8px 0 0;
-	max-height: 180px;
-	overflow-y: auto;
+	margin: 4px 0 0;
 	padding: 0;
 }
 .config__apply-list li {
@@ -973,13 +985,21 @@ input.config-input {
 	font-size: 13px;
 	overflow-wrap: anywhere;
 }
-.config__apply-status {
-	align-items: center;
+.config__apply-result {
 	display: flex;
-	flex-wrap: wrap;
+	align-items: center;
 	gap: 10px;
+	flex-wrap: wrap;
+	font-family: var(--font-sans);
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--text-secondary);
+	min-height: 0;
 }
-.config__apply-status .btn {
+.config__apply-result:empty {
+	display: none;
+}
+.config__apply-result .btn {
 	margin-left: auto;
 }
 
@@ -2441,8 +2461,39 @@ tr[data-scan-cat-row].is-off {
 .config__join-empty {
 	color: var(--text-faint);
 }
-.config__grid--2col-spaced > div:has(.config-input:disabled) > .config-label {
-	opacity: 0.55;
+/* host override rows */
+.config__hosts {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.config__hosts:empty {
+	display: none;
+}
+.config__host-row {
+	align-items: center;
+	display: grid;
+	gap: 8px;
+	grid-template-areas: 'host scm remove';
+	grid-template-columns: minmax(0, 1fr) 140px auto;
+}
+.config__host-input {
+	grid-area: host;
+}
+.config__host-scm {
+	grid-area: scm;
+}
+.config__host-remove {
+	grid-area: remove;
+	justify-self: start;
+}
+.config__host-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.config__join-note {
+	color: var(--text-faint);
 }
 .config-card .config__subhead {
 	border-top: 1px solid var(--border-default);
@@ -2460,21 +2511,9 @@ tr[data-scan-cat-row].is-off {
 	margin-top: 6px;
 	padding-top: 0;
 }
-.config__ignore-card > summary {
-	align-items: center;
-	gap: 8px;
-}
-.config__ignore-card > summary h3 {
-	font-size: 13px;
-	font-weight: 700;
-}
-.config__ignore-count {
-	margin-left: auto;
-}
-.config__ignore-body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--config-label-gap);
+.modal-box:has(.config__apply-modal) {
+	max-height: calc(100vh - 12vh);
+	overflow-y: auto;
 }
 @media (max-width: 640px) {
 	.config__grid--2col,
@@ -2493,5 +2532,27 @@ tr[data-scan-cat-row].is-off {
 	}
 	.config__join-root {
 		justify-content: flex-start;
+	}
+	.config__host-row {
+		grid-template-areas:
+			'host remove'
+			'scm scm';
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+}
+@media (pointer: coarse) {
+	.config-card input.config-input,
+	.config-card select.config-input {
+		min-height: 44px;
+	}
+	.config-card .switch::after {
+		content: '';
+		inset: -12px -6px;
+		position: absolute;
+	}
+	details.config-card > summary,
+	.config-advanced summary,
+	.config__advanced > summary {
+		min-height: 44px;
 	}
 }
