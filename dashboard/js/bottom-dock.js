@@ -21,7 +21,10 @@ function _els() {
 function _isIntersecting(el) {
 	if (!el) return false;
 	const r = el.getBoundingClientRect();
-	return r.bottom > window.innerHeight - 2 && r.top < window.innerHeight;
+	const inset = parseFloat(getComputedStyle(el).bottom) || 0;
+	return (
+		r.bottom > window.innerHeight - 2 - inset && r.top < window.innerHeight
+	);
 }
 
 export function updateDock() {

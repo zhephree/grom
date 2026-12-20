@@ -53,38 +53,23 @@
 		flex-direction: column;
 	}
 	.config-rail {
-		width: auto;
-		min-width: 0;
-		max-width: 100%;
-		position: static;
-		flex-direction: row;
-		align-items: center;
-		overflow-x: auto;
-		border-right: none;
-		border-bottom: 1px solid var(--border-default);
-		min-height: 0;
-		padding: 8px 36px 8px 8px;
-		scrollbar-width: thin;
-		scroll-snap-type: x proximity;
-		scroll-padding-inline: 8px 36px;
-		-webkit-overflow-scrolling: touch;
-		mask-image: linear-gradient(
-			to right,
-			var(--black) calc(100% - 32px),
-			transparent
-		);
-		-webkit-mask-image: linear-gradient(
-			to right,
-			var(--black) calc(100% - 32px),
-			transparent
-		);
-	}
-	.config-rail-group {
 		display: none;
 	}
-	.config-rail-item {
-		white-space: nowrap;
-		scroll-snap-align: start;
+	.config-rail-select-wrap {
+		display: block;
+		background: var(--config-rail-background);
+		border-bottom: 1px solid var(--border-default);
+		padding: 10px 16px;
+	}
+	.config-rail-select-wrap .config-label {
+		margin-bottom: 4px;
+	}
+	.config__advanced-links {
+		padding: 0 4px;
+	}
+	.config__advanced-links #cfg-field-keys-toggle,
+	.config__advanced-links > span {
+		display: none;
 	}
 	.config-overview {
 		flex-direction: column;

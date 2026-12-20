@@ -412,8 +412,9 @@ export function annotateFieldKeys() {
 		const b = document.createElement('button');
 		b.type = 'button';
 		b.className = 'field-key';
-		b.title = 'Copy config key';
 		b.dataset.key = key;
+		b.title = `Copy config key: ${key}`;
+		b.setAttribute('aria-label', `Copy config key ${key}`);
 		b.innerHTML = `<span>${esc(key)}</span>${icon('copy', { size: 12 })}`;
 		armCopyFeedback(b, { feedback: 'icon' });
 		b.addEventListener('click', async (e) => {
@@ -520,8 +521,12 @@ export async function renderConfig() {
 		renderConfigSection();
 	} catch (e) {
 		const pane = document.getElementById('configPane');
-		if (pane)
-			pane.innerHTML = `<div class="config__load-error">Failed to load config: ${esc(e.message)}</div>`;
+		if (pane) {
+			pane.innerHTML = `<div class="config__load-error">Failed to load config: ${esc(e.message)} — <button type="button" class="btn" id="cfgConfigRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgConfigRetry')
+				?.addEventListener('click', () => renderConfig());
+		}
 	}
 }
 
@@ -616,6 +621,14 @@ export function renderConfigRail() {
 			iconName: 'trash',
 			label: 'Cleanup',
 		});
+		const isRaw = S.configSection === 'raw' && S.view !== 'tasks';
+		h += railTab({
+			attrs: 'data-config-section="raw"',
+			active: isRaw,
+			id: 'config-tab-raw',
+			iconName: 'file',
+			label: 'Raw JSON',
+		});
 	}
 	h += `<div class="config-rail-group">Repos</div>`;
 	const counts = {};
@@ -623,16 +636,14 @@ export function renderConfigRail() {
 		for (const r of S.overview.repos)
 			counts[r.repo] =
 				(r.pendingBugs || []).length + (r.openPRs || []).length;
-	const allKeys = S.overview
-		? S.overview.repos.map((r) => r.repo)
-		: Object.keys(S.configData.repos || {});
-	const top = [...new Set(allKeys)]
+	const overviewKeys = S.overview ? S.overview.repos.map((r) => r.repo) : [];
+	const configKeys = Object.keys(S.configData.repos || {});
+	const allKeys = [...new Set([...overviewKeys, ...configKeys])];
+	const top = [...allKeys]
 		.sort(
 			(a, b) =>
 				(counts[b] || 0) - (counts[a] || 0) ||
-				(S.overview
-					? a.localeCompare(b)
-					: String(a).localeCompare(String(b))),
+				String(a).localeCompare(String(b)),
 		)
 		.slice(0, 5);
 	for (const [i, repo] of top.entries()) {
@@ -646,19 +657,89 @@ export function renderConfigRail() {
 			title: repo,
 		});
 	}
-	const total = S.overview
-		? S.overview.repos.length
-		: Object.keys(S.configData.repos || {}).length;
 	const listActive = S.configSection === 'repos' && !S.configRepo;
 	h += railTab({
 		attrs: 'data-config-section="repos"',
 		active: listActive,
 		id: 'config-tab-repos',
 		iconName: 'folder',
-		label: total > 5 ? 'More… →' : 'All repos →',
+		label: 'All repos →',
 	});
 	rail.removeAttribute('aria-hidden');
 	rail.innerHTML = h;
+	let selWrap = document.getElementById('configRailSelectWrap');
+	if (!selWrap) {
+		selWrap = document.createElement('div');
+		selWrap.id = 'configRailSelectWrap';
+		selWrap.className = 'config-rail-select-wrap';
+		rail.parentElement?.insertBefore(selWrap, rail);
+	}
+	const groups = [];
+	for (const child of rail.children) {
+		if (child.classList.contains('config-rail-group')) {
+			groups.push({ label: child.textContent, items: [] });
+		} else if (child.getAttribute('role') === 'tab') {
+			if (!groups.length) groups.push({ label: 'Config', items: [] });
+			groups[groups.length - 1].items.push(child);
+		}
+	}
+	const valueOf = (el) => {
+		if (el.hasAttribute('data-config-tasks')) return 'tasks';
+		if (el.hasAttribute('data-config-shell')) return 'shell';
+		if (el.hasAttribute('data-config-cleanup')) return 'cleanup';
+		if (el.dataset.configSection === 'repos')
+			return `repo:${el.dataset.configRepo || ''}`;
+		if (el.dataset.configSection)
+			return `section:${el.dataset.configSection}`;
+		return '';
+	};
+	const activeTab = rail.querySelector('[role="tab"][aria-selected="true"]');
+	const activeVal = activeTab ? valueOf(activeTab) : '';
+	selWrap.innerHTML = `<label class="config-label" for="configRailSelect">Config section</label><select id="configRailSelect" class="config-input config-rail-select">${groups
+		.filter((g) => g.items.length)
+		.map(
+			(g) =>
+				`<optgroup label="${esc(g.label)}">${g.items
+					.map((item) => {
+						const v = valueOf(item);
+						const text = item.textContent
+							.replace(/\s+/g, ' ')
+							.trim();
+						return `<option value="${esc(v)}"${v === activeVal ? ' selected' : ''}>${esc(text)}</option>`;
+					})
+					.join('')}</optgroup>`,
+		)
+		.join('')}</select>`;
+	const railSelect = selWrap.querySelector('#configRailSelect');
+	if (railSelect) {
+		railSelect.value = activeVal;
+		railSelect.onchange = () => {
+			const v = railSelect.value;
+			if (v === 'tasks') {
+				stopShellPoll();
+				stopCleanupPoll();
+				S.view = 'tasks';
+				pushUrl();
+				render();
+			} else if (v === 'shell') {
+				S.view = 'config';
+				S.configSection = 'shell';
+				S.configRepo = null;
+				replaceUrl();
+				renderConfig();
+			} else if (v === 'cleanup') {
+				S.view = 'config';
+				S.configSection = 'cleanup';
+				S.configRepo = null;
+				replaceUrl();
+				renderConfig();
+			} else if (v.startsWith('repo:')) {
+				configNavigate('repos', v.slice(5) || null);
+			} else if (v.startsWith('section:')) {
+				configNavigate(v.slice(8), null);
+			}
+		};
+	}
 	const tabs = () => [...rail.querySelectorAll('[role="tab"]')];
 	tabs().forEach((el) => {
 		el.addEventListener('click', () => {
@@ -752,6 +833,7 @@ function setPolicyOrigin(repo) {
 	} catch {}
 }
 let policyOriginRepo = loadPolicyOrigin();
+let fieldKeysVisible = false;
 
 export function configNavigate(section, repo, automationTab, opts = {}) {
 	if (section === 'repos' && repo) S.configTab = 'overview';
@@ -775,7 +857,7 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 			(opts.focusHeading
 				? section === 'automation' && targetTab === 'policy'
 					? '#automation-tab-policy'
-					: '.config-section-head h2, .config-section-head h3, .config__repo-detail-head'
+					: '.config-section-head h1, .config-section-head h2, .config-section-head h3, .config__repo-detail-name, .config__repo-detail-head'
 				: null);
 		const urlFn = opts.push ? pushUrl : replaceUrl;
 		urlFn();
@@ -916,6 +998,7 @@ function configSectionLabel() {
 	if (s === 'network') return 'Network';
 	if (s === 'appearance') return 'Appearance';
 	if (s === 'cleanup') return 'Cleanup';
+	if (s === 'raw') return 'Raw JSON';
 	return 'Config';
 }
 
@@ -1097,13 +1180,15 @@ function matchedOverviewForRoots(roots) {
 function discoverySummaryText(draftRoots) {
 	const saved = parseRootLines(savedScanRoots().join('\n'));
 	let text = `Saved: ${saved.length} root${saved.length === 1 ? '' : 's'}`;
+	const queue = S.overview ? (S.overview.queue || []).length : 0;
 	if (S.overview) {
 		const { matched, outside } = matchedOverviewForRoots(saved);
-		const queue = (S.overview.queue || []).length;
 		text += ` · ${matched.length} repo${matched.length === 1 ? '' : 's'} in roots`;
 		if (outside.length) text += ` · ${outside.length} outside`;
-		text += ` · ${queue} queue item${queue === 1 ? '' : 's'}`;
 	}
+	const configured = Object.keys(S.configData?.repos || {}).length;
+	if (configured) text += ` · ${configured} configured`;
+	if (S.overview) text += ` · ${queue} queue item${queue === 1 ? '' : 's'}`;
 	if (draftRoots.join('\n') !== saved.join('\n')) {
 		text += ` · Draft differs from saved — preview below, save to rescan`;
 	}
@@ -1244,7 +1329,7 @@ function discoveryJoinHtml(rawRoots) {
 		: [];
 	if (!draft.length) {
 		if (saved.length)
-			return `<div class="config__join-head"><h4 class="config__join-title">Matched repos</h4><span class="meta">live preview · draft not saved</span></div><div class="config__join-empty meta">No roots in the draft — the current overview still lists ${overviewRepos.length} repo${overviewRepos.length === 1 ? '' : 's'} until saved.</div>`;
+			return `<div class="config__join-head"><h3 class="config__join-title">Matched repos</h3><span class="meta">live preview · draft not saved</span></div><div class="config__join-empty meta">No roots in the draft — the current overview still lists ${overviewRepos.length} repo${overviewRepos.length === 1 ? '' : 's'} until saved.</div>`;
 		return `<div class="config__join-empty meta">Add a root above to see the repos it matches.</div>`;
 	}
 	const byRoot = new Map(draft.map((r) => [r, []]));
@@ -1288,7 +1373,7 @@ function discoveryJoinHtml(rawRoots) {
 				}`;
 		return `<div class="config__join-group"><div class="config__join-root"><span class="${mono ? 'mono ' : ''}config__join-path">${esc(label)}</span><span class="meta config__join-count">${esc(count)}</span></div>${note ? `<div class="meta config__join-note">${esc(note)}</div>` : ''}${listHtml}</div>`;
 	};
-	let html = `<div class="config__join-head"><h4 class="config__join-title">Matched repos</h4><span class="meta">${isDraft ? 'live preview of draft roots · save to rescan' : 'from saved roots · live overview'}</span></div>`;
+	let html = `<div class="config__join-head"><h3 class="config__join-title">Matched repos</h3><span class="meta">${isDraft ? 'live preview of draft roots · save to rescan' : 'from saved roots · live overview'}</span></div>`;
 	for (const root of draft)
 		html += group(root, byRoot.get(root), { mono: true });
 	if (outside.length)
@@ -1359,6 +1444,252 @@ function fillDiscoveryForm(frag) {
 	q('#cfg-defaults-max').value = String(d.maxAutoDiscovered ?? 50);
 }
 
+const POLICY_GROUP_KEYS = {
+	autonomy: ['autonomy'],
+	chaperone: ['chaperone'],
+	merge: ['merge'],
+	sources: ['includeScmIssues', 'includeGromIssues'],
+	sync: ['issueSync'],
+	deploy: ['environments'],
+};
+
+function policyRepoHasOverride(repo, group) {
+	if (!repo || typeof repo !== 'object') return false;
+	switch (group) {
+		case 'autonomy':
+			return repo.autonomy != null && repo.autonomy !== '';
+		case 'chaperone': {
+			const c = repo.chaperone;
+			return (
+				!!c &&
+				typeof c === 'object' &&
+				(c.enabled != null ||
+					c.maxRounds != null ||
+					(Array.isArray(c.flakyChecks) && c.flakyChecks.length > 0))
+			);
+		}
+		case 'merge': {
+			const m = repo.merge;
+			if (typeof m === 'string') return m !== '';
+			return (
+				!!m &&
+				typeof m === 'object' &&
+				(m.strategy != null ||
+					m.blockOnChangesRequested != null ||
+					(m.autoMergeRisk != null && m.autoMergeRisk !== ''))
+			);
+		}
+		case 'sources':
+			return (
+				repo.includeScmIssues != null || repo.includeGromIssues != null
+			);
+		case 'sync': {
+			const s = repo.issueSync;
+			return (
+				!!s &&
+				typeof s === 'object' &&
+				(s.mode != null ||
+					(s.repo != null && s.repo !== '') ||
+					s.intervalMinutes != null)
+			);
+		}
+		case 'deploy':
+			return (
+				Array.isArray(repo.environments) && repo.environments.length > 0
+			);
+		default:
+			return false;
+	}
+}
+
+function policyRepoOverrideDetails(repo) {
+	const out = [];
+	if (!repo || typeof repo !== 'object') return out;
+	if (repo.autonomy != null && repo.autonomy !== '')
+		out.push(`autonomy: ${repo.autonomy}`);
+	const c = repo.chaperone;
+	if (c && typeof c === 'object') {
+		if (c.enabled != null)
+			out.push(`chaperone: ${c.enabled ? 'on' : 'off'}`);
+		if (Number.isInteger(c.maxRounds))
+			out.push(`max rounds: ${c.maxRounds}`);
+		if (Array.isArray(c.flakyChecks) && c.flakyChecks.length)
+			out.push(`flaky checks: ${c.flakyChecks.join(', ')}`);
+	}
+	const m = repo.merge;
+	if (typeof m === 'string' && m) out.push(`merge strategy: ${m}`);
+	else if (m && typeof m === 'object') {
+		if (m.strategy) out.push(`merge strategy: ${m.strategy}`);
+		if (m.blockOnChangesRequested != null)
+			out.push(`merge gate: ${m.blockOnChangesRequested ? 'on' : 'off'}`);
+		if (m.autoMergeRisk != null && m.autoMergeRisk !== '')
+			out.push(`auto-merge risk: ${m.autoMergeRisk}`);
+	}
+	if (repo.includeScmIssues != null)
+		out.push(`code-host issues: ${repo.includeScmIssues ? 'on' : 'off'}`);
+	if (repo.includeGromIssues != null)
+		out.push(`grom issues: ${repo.includeGromIssues ? 'on' : 'off'}`);
+	const s = repo.issueSync;
+	if (s && typeof s === 'object') {
+		if (s.mode) out.push(`issue sync: ${s.mode}`);
+		if (s.repo) out.push(`sync repo: ${s.repo}`);
+		if (s.intervalMinutes != null)
+			out.push(`sync every: ${s.intervalMinutes}m`);
+	}
+	if (Array.isArray(repo.environments) && repo.environments.length)
+		out.push(`deploy environments: ${repo.environments.join(', ')}`);
+	return out;
+}
+
+function policyCoverageText(names, total) {
+	if (!names.length) return `0 overrides · ${total} inherit`;
+	return `${names.length} override${names.length === 1 ? '' : 's'}: ${names.join(', ')} · ${total - names.length} inherit`;
+}
+
+function updatePolicyLiveSummary(root) {
+	if (!root) return;
+	const repos = S.configData?.repos || {};
+	const names = Object.keys(repos);
+	const total = names.length;
+	const q = (sel) => root.querySelector(sel);
+	for (const group of Object.keys(POLICY_GROUP_KEYS)) {
+		const overriders = names.filter((name) =>
+			policyRepoHasOverride(repos[name], group),
+		);
+		const el = q(`#cfg-policy-coverage-${group}`);
+		if (el) el.textContent = policyCoverageText(overriders, total);
+	}
+	const overriding = names.filter((name) =>
+		Object.keys(POLICY_GROUP_KEYS).some((group) =>
+			policyRepoHasOverride(repos[name], group),
+		),
+	).length;
+	const effectEl = q('#cfg-policy-effect');
+	if (effectEl) {
+		effectEl.textContent = total
+			? `${total} configured repo${total === 1 ? '' : 's'} · ${total - overriding} inherit these defaults · ${overriding} override`
+			: 'No repos configured yet';
+	}
+	const draftEl = q('#cfg-policy-draft');
+	if (draftEl) {
+		const saved =
+			S.configSnapshot?.defaults || S.configData?.defaults || {};
+		const draft = [];
+		const impact = (group) => {
+			const n = names.filter((name) =>
+				policyRepoHasOverride(repos[name], group),
+			).length;
+			return `affects ${total - n} repo${total - n === 1 ? '' : 's'}${n ? ` (${n} override${n === 1 ? '' : 's'})` : ''}`;
+		};
+		const savedMerge = normalizeMergeConfigClient(saved.merge);
+		const autonomyEl = q('#cfg-defaults-autonomy');
+		const savedAutonomy = saved.autonomy || 'assist';
+		if (autonomyEl && autonomyEl.value !== savedAutonomy)
+			draft.push(
+				`Autonomy ${savedAutonomy} → ${autonomyEl.value} ${impact('autonomy')}`,
+			);
+		const savedCh =
+			saved.chaperone && typeof saved.chaperone === 'object'
+				? saved.chaperone
+				: {};
+		const savedChOn = savedCh.enabled === true;
+		const chOnEl = q('#cfg-defaults-chaperoneEnabled');
+		if (chOnEl && chOnEl.checked !== savedChOn)
+			draft.push(
+				`Chaperone ${savedChOn ? 'on' : 'off'} → ${chOnEl.checked ? 'on' : 'off'} ${impact('chaperone')}`,
+			);
+		const savedRounds = Number.isInteger(savedCh.maxRounds)
+			? savedCh.maxRounds
+			: 3;
+		const roundsEl = q('#cfg-defaults-chaperoneMaxRounds');
+		if (roundsEl) {
+			const draftRounds = parseInt(roundsEl.value, 10);
+			if (Number.isInteger(draftRounds) && draftRounds !== savedRounds)
+				draft.push(
+					`Max rounds ${savedRounds} → ${draftRounds} ${impact('chaperone')}`,
+				);
+		}
+		const savedFlaky = Array.isArray(savedCh.flakyChecks)
+			? savedCh.flakyChecks.join(', ')
+			: '';
+		const flakyEl = q('#cfg-defaults-chaperoneFlakyChecks');
+		if (flakyEl) {
+			const draftFlaky = parseFlakyChecks(flakyEl.value).join(', ');
+			if (draftFlaky !== savedFlaky)
+				draft.push(
+					`Flaky checks ${savedFlaky || 'none'} → ${draftFlaky || 'none'} ${impact('chaperone')}`,
+				);
+		}
+		const mergeBlockEl = q('#cfg-defaults-mergeBlock');
+		if (
+			mergeBlockEl &&
+			mergeBlockEl.checked !== savedMerge.blockOnChangesRequested
+		)
+			draft.push(
+				`Merge gate ${savedMerge.blockOnChangesRequested ? 'on' : 'off'} → ${mergeBlockEl.checked ? 'on' : 'off'} ${impact('merge')}`,
+			);
+		const mergeRiskEl = q('#cfg-defaults-autoMergeRisk');
+		if (mergeRiskEl && mergeRiskEl.value !== savedMerge.autoMergeRisk)
+			draft.push(
+				`Auto-merge risk ${savedMerge.autoMergeRisk} → ${mergeRiskEl.value} ${impact('merge')}`,
+			);
+		const scmIssuesEl = q('#cfg-defaults-includeScmIssues');
+		const savedScmIssues = saved.includeScmIssues === true;
+		if (scmIssuesEl && scmIssuesEl.checked !== savedScmIssues)
+			draft.push(
+				`Code-host issues ${savedScmIssues ? 'on' : 'off'} → ${scmIssuesEl.checked ? 'on' : 'off'} ${impact('sources')}`,
+			);
+		const gromIssuesEl = q('#cfg-defaults-includeGromIssues');
+		const savedGromIssues = saved.includeGromIssues !== false;
+		if (gromIssuesEl && gromIssuesEl.checked !== savedGromIssues)
+			draft.push(
+				`Local grom issues ${savedGromIssues ? 'on' : 'off'} → ${gromIssuesEl.checked ? 'on' : 'off'} ${impact('sources')}`,
+			);
+		const savedSync =
+			saved.issueSync && typeof saved.issueSync === 'object'
+				? saved.issueSync
+				: {};
+		const syncModeEl = q('#cfg-defaults-issueSyncMode');
+		const savedSyncMode = savedSync.mode || 'local';
+		if (syncModeEl && syncModeEl.value !== savedSyncMode)
+			draft.push(
+				`Issue sync ${savedSyncMode} → ${syncModeEl.value} ${impact('sync')}`,
+			);
+		const syncRepoEl = q('#cfg-defaults-issueSyncRepo');
+		const savedSyncRepo = savedSync.repo || '';
+		if (syncRepoEl && syncRepoEl.value.trim() !== savedSyncRepo)
+			draft.push(
+				`Sync repo ${savedSyncRepo || 'none'} → ${syncRepoEl.value.trim() || 'none'} ${impact('sync')}`,
+			);
+		const syncIntEl = q('#cfg-defaults-issueSyncInterval');
+		const savedSyncInt =
+			savedSync.intervalMinutes != null
+				? String(savedSync.intervalMinutes)
+				: '15';
+		if (syncIntEl && String(syncIntEl.value).trim() !== savedSyncInt)
+			draft.push(
+				`Sync every ${savedSyncInt}m → ${String(syncIntEl.value).trim() || 'inherit'} ${impact('sync')}`,
+			);
+		const envEl = q('#cfg-defaults-environments');
+		const savedEnvs = Array.isArray(saved.environments)
+			? saved.environments.join(', ')
+			: '';
+		if (envEl) {
+			const draftEnvs = String(envEl.value || '')
+				.split('\n')
+				.map((s) => s.trim())
+				.filter(Boolean)
+				.join(', ');
+			if (draftEnvs !== savedEnvs)
+				draft.push(
+					`Deploy environments ${savedEnvs || 'single deploy'} → ${draftEnvs || 'single deploy'} ${impact('deploy')}`,
+				);
+		}
+		draftEl.textContent = draft.length ? `Draft: ${draft.join(' · ')}` : '';
+		draftEl.classList.toggle('is-hidden', !draft.length);
+	}
+}
+
 function fillPolicyDefaults(frag) {
 	const d = S.configData.defaults || {};
 	const q = (sel) => frag.querySelector(sel);
@@ -1367,55 +1698,31 @@ function fillPolicyDefaults(frag) {
 		const show = !!policyOriginRepo;
 		originRow.classList.toggle('is-hidden', !show);
 		if (show) {
-			const btn = q('#cfg-policy-origin-back');
-			if (btn) btn.textContent = `← Back to ${policyOriginRepo}`;
+			const link = q('#cfg-policy-origin-back');
+			if (link) {
+				link.textContent = `← Back to ${policyOriginRepo}`;
+				link.href = `/config/repos/${encodeURIComponent(policyOriginRepo)}?tab=overview`;
+			}
 		}
 	}
-	const effectEl = q('#cfg-policy-effect');
 	const overridesEl = q('#cfg-policy-overrides');
-	if (effectEl) {
-		const repos = S.configData.repos || {};
-		const names = Object.keys(repos);
-		const policyKeys = [
-			['autonomy', 'autonomy'],
-			['chaperone', 'chaperone'],
-			['merge', 'merge'],
-			['includeScmIssues', 'issue sources'],
-			['includeGromIssues', 'issue sources'],
-			['issueSync', 'issue sync'],
-			['environments', 'deploy'],
-		];
-		const overrides = names
-			.map((name) => {
-				const v = repos[name] || {};
-				const kinds = [];
-				for (const [k, label] of policyKeys) {
-					if (
-						v[k] != null &&
-						v[k] !== '' &&
-						!(Array.isArray(v[k]) && v[k].length === 0) &&
-						!kinds.includes(label)
+	const repos = S.configData.repos || {};
+	const overrides = Object.keys(repos)
+		.sort()
+		.map((name) => ({
+			name,
+			details: policyRepoOverrideDetails(repos[name] || {}),
+		}))
+		.filter((o) => o.details.length);
+	if (overridesEl)
+		overridesEl.innerHTML = overrides.length
+			? `<details class="config__policy-overrides-details"><summary>Show ${overrides.length} overriding repo${overrides.length === 1 ? '' : 's'}</summary><ul class="config__policy-overrides-list">${overrides
+					.map(
+						({ name, details }) =>
+							`<li><a class="config__policy-repo-link" href="/config/repos/${encodeURIComponent(name)}?tab=overview" data-policy-repo="${esc(name)}">${esc(name)}</a> <span class="meta">${esc(details.join(' · '))}</span></li>`,
 					)
-						kinds.push(label);
-				}
-				return { name, kinds };
-			})
-			.filter((o) => o.kinds.length);
-		const overriding = overrides.length;
-		const inheriting = names.length - overriding;
-		effectEl.textContent = names.length
-			? `${inheriting} repo${inheriting === 1 ? '' : 's'} inherit these defaults${overriding ? ` · ${overriding} override` : ''}`
-			: 'No repos configured yet';
-		if (overridesEl)
-			overridesEl.innerHTML = overriding
-				? `<details class="config__policy-overrides-details"><summary>Show ${overriding} overriding repo${overriding === 1 ? '' : 's'}</summary><ul class="config__policy-overrides-list">${overrides
-						.map(
-							({ name, kinds }) =>
-								`<li><a class="config__policy-repo-link" href="/config/repos/${encodeURIComponent(name)}?tab=overview" data-policy-repo="${esc(name)}">${esc(name)}</a><span class="meta">${esc(kinds.join(' · '))}</span></li>`,
-						)
-						.join('')}</ul></details>`
-				: '';
-	}
+					.join('')}</ul></details>`
+			: '';
 	q('#cfg-defaults-mergeBlock').checked = normalizeMergeConfigClient(
 		d.merge,
 	).blockOnChangesRequested;
@@ -1444,6 +1751,7 @@ function fillPolicyDefaults(frag) {
 		dSync.intervalMinutes ?? 15,
 	);
 	q('#cfg-defaults-environments').value = (d.environments || []).join('\n');
+	updatePolicyLiveSummary(frag);
 }
 
 function fillNetworkForm(frag) {
@@ -1845,13 +2153,24 @@ function fillScanningForm(frag) {
 }
 
 function fillReposListForm(frag) {
-	const allRepos = S.overview
-		? S.overview.repos.map((r) => r.repo).sort()
-		: Object.keys(S.configData.repos || {}).sort();
+	const overviewList = S.overview?.repos || [];
+	const overviewMap = new Map(overviewList.map((r) => [r.repo, r]));
+	const configRepos = Object.keys(S.configData.repos || {});
+	const allRepos = [
+		...new Set([...overviewList.map((r) => r.repo), ...configRepos]),
+	].sort();
 	const q = S.configReposSearch.toLowerCase();
 	const filtered = allRepos.filter((r) => r.toLowerCase().includes(q));
-	frag.querySelector('[data-bind="count"]').textContent =
-		`${filtered.length}${filtered.length !== allRepos.length ? ' / ' + allRepos.length : ''} repos`;
+	const countEl = frag.querySelector('[data-bind="count"]');
+	const configuredCount = configRepos.length;
+	const discoveredOnly = allRepos.filter(
+		(r) => !configRepos.includes(r),
+	).length;
+	countEl.textContent =
+		filtered.length === allRepos.length
+			? `${allRepos.length} repos · ${configuredCount} configured${discoveredOnly ? ` · ${discoveredOnly} discovered` : ''}`
+			: `${filtered.length} / ${allRepos.length} repos`;
+	countEl.title = `${configuredCount} configured in config.json · ${discoveredOnly} discovered from overview`;
 	frag.querySelector('#config-repos-search').value = S.configReposSearch;
 	const hint = frag.querySelector('[data-bind="hint"]');
 	if (S.globalRepo != null)
@@ -1880,13 +2199,15 @@ function fillReposListForm(frag) {
 		rows = `<div class="config__table-wrap"><table class="config__table config__repos-table"><thead><tr class="config__table-head-row"><th class="config__table-head" scope="col">Repo</th><th class="config__table-head" scope="col">Path</th><th class="config__table-head" scope="col">Deploy</th><th class="config__table-head" scope="col">Enabled</th><th class="config__table-head" scope="col"><span class="meta">Open</span></th></tr></thead><tbody>`;
 		for (const repo of filtered) {
 			const v = (S.configData.repos || {})[repo] || {};
+			const ov = overviewMap.get(repo);
+			const repoPath = v.path || ov?.path || '';
 			const enabled = v.enabled !== false;
 			const isFocus = S.globalRepo != null && repo === S.globalRepo;
 			const dep =
 				v.deploy && v.deploy.type && v.deploy.type !== 'none'
 					? `<span class="pr__pill--success">deploy</span>`
 					: `<span class="config__pill--muted">no deploy</span>`;
-			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span></td><td class="config__table-cell" data-label="Path"><span class="mono config__repo-path">${esc(v.path || '')}</span></td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
+			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span></td><td class="config__table-cell" data-label="Path"><span class="mono config__repo-path">${esc(repoPath)}</span></td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
 		}
 		rows += '</tbody></table></div>';
 	}
@@ -2263,14 +2584,14 @@ function fillRepoDetailForm(frag, repo) {
 
 async function buildRepoDetailNode(pane, section, repo) {
 	const myData = S.configData;
-	const allRepos = S.overview
-		? S.overview.repos.map((r) => r.repo).sort()
-		: Object.keys(S.configData.repos || {}).sort();
+	const overviewKeys = S.overview ? S.overview.repos.map((r) => r.repo) : [];
+	const configKeys = Object.keys(S.configData.repos || {});
+	const allRepos = [...new Set([...overviewKeys, ...configKeys])].sort();
 	if (!allRepos.includes(repo) && !(S.configData.repos || {})[repo]) {
 		const frag = document.createDocumentFragment();
 		frag.appendChild(
 			fragFromHtml(
-				`<div class="config-card"><h4>Repo not found</h4><div class="meta config__repo-missing">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div><label class="config-label">Local path</label><input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div class="config__section--spaced"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`,
+				`<div class="config-card"><h2>Repo not found</h2><div class="meta config__repo-missing">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div><label class="config-label">Local path</label><input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div class="config__section--spaced"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`,
 			),
 		);
 		return frag;
@@ -2462,6 +2783,33 @@ async function buildNetworkNode(pane, section) {
 	return frag;
 }
 
+async function buildRawNode(pane, section) {
+	const myData = S.configData;
+	if (!isViewReady('config/raw')) {
+		try {
+			await ensureView('config/raw');
+		} catch (e) {
+			try {
+				console.warn('[config] raw view load failed', e);
+			} catch {}
+			if (S.configSection !== section || S.configData !== myData)
+				return null;
+			pane.innerHTML = `<div class="config__load-error">Failed to load raw JSON view (${esc(e?.message || 'unknown error')}) — <button class="btn" id="cfgRawRetry">Retry</button></div>`;
+			document
+				.getElementById('cfgRawRetry')
+				?.addEventListener('click', () => renderConfigSection());
+			return null;
+		}
+		if (
+			S.configSection !== section ||
+			S.configData !== myData ||
+			!pane.isConnected
+		)
+			return null;
+	}
+	return clone('config-raw');
+}
+
 async function buildDiscoveryNode(pane, section) {
 	const myData = S.configData;
 	if (!isViewReady('config-discovery')) {
@@ -2505,7 +2853,7 @@ export async function renderConfigSection() {
 		const titleTarget =
 			S.configSection === 'repos' && S.configRepo
 				? S.configRepo
-				: S.configSection || 'config';
+				: configSectionLabel();
 		document.title = `grom — ${titleTarget}`;
 	} catch {}
 	const prevY = window.scrollY;
@@ -2555,6 +2903,7 @@ export async function renderConfigSection() {
 	let body = '';
 	let bodyNode = null;
 	if (
+		S.configSection === 'raw' ||
 		S.configSection === 'discovery' ||
 		S.configSection === 'network' ||
 		S.configSection === 'appearance' ||
@@ -2567,26 +2916,31 @@ export async function renderConfigSection() {
 	) {
 		// unknown sections fall back to discovery, same as before
 		bodyNode =
-			S.configSection === 'network'
-				? await buildNetworkNode(pane, S.configSection)
-				: S.configSection === 'appearance'
-					? await buildAppearanceNode(pane, S.configSection)
-					: S.configSection === 'notifications' ||
-						  S.configSection === 'notify'
-						? await buildNotifyNode(pane, S.configSection)
-						: S.configSection === 'scanning'
-							? await buildScanningNode(pane, S.configSection)
-							: S.configSection === 'shell'
-								? await buildShellNode(pane, S.configSection)
-								: S.configSection === 'cleanup'
-									? await buildCleanupNode(
+			S.configSection === 'raw'
+				? await buildRawNode(pane, S.configSection)
+				: S.configSection === 'network'
+					? await buildNetworkNode(pane, S.configSection)
+					: S.configSection === 'appearance'
+						? await buildAppearanceNode(pane, S.configSection)
+						: S.configSection === 'notifications' ||
+							  S.configSection === 'notify'
+							? await buildNotifyNode(pane, S.configSection)
+							: S.configSection === 'scanning'
+								? await buildScanningNode(pane, S.configSection)
+								: S.configSection === 'shell'
+									? await buildShellNode(
 											pane,
 											S.configSection,
 										)
-									: await buildDiscoveryNode(
-											pane,
-											S.configSection,
-										);
+									: S.configSection === 'cleanup'
+										? await buildCleanupNode(
+												pane,
+												S.configSection,
+											)
+										: await buildDiscoveryNode(
+												pane,
+												S.configSection,
+											);
 		if (!bodyNode) return;
 	} else if (S.configSection === 'automation') {
 		bodyNode = await buildAutomationNode(pane, S.configSection);
@@ -2621,9 +2975,9 @@ export async function renderConfigSection() {
 		addIsland(focusHtml);
 		pane.appendChild(bodyNode);
 		addIsland(
-			S.configSection === 'shell' || S.configSection === 'cleanup'
+			['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
-				: cfgAdvancedHtml(),
+				: configAdvancedLinksHtml(),
 		);
 		const out = document.createElement('div');
 		out.id = 'config-pane-out';
@@ -2635,9 +2989,9 @@ export async function renderConfigSection() {
 			errorsHtml +
 			focusHtml +
 			body +
-			(S.configSection === 'shell' || S.configSection === 'cleanup'
+			(['shell', 'cleanup', 'raw'].includes(S.configSection)
 				? ''
-				: cfgAdvancedHtml()) +
+				: configAdvancedLinksHtml()) +
 			`<div id="config-pane-out" role="status" aria-live="polite"></div>`;
 	}
 	updateConfigSaveBar();
@@ -2651,10 +3005,7 @@ export async function renderConfigSection() {
 		const dt = document.getElementById(id);
 		if (dt) dt.open = wasOpen;
 	});
-	pane.classList.toggle(
-		'show-field-keys',
-		!!document.getElementById('config-advanced')?.open,
-	);
+	pane.classList.toggle('show-field-keys', fieldKeysVisible);
 	if (dirtySnapshot) {
 		pane.querySelectorAll('input, select, textarea').forEach((el) => {
 			const key =
@@ -2981,16 +3332,16 @@ export function cfgSoundsHtml() {
 		)
 		.join('');
 	return (
-		`<div class="config-card theme-card sounds-card"><div class="sounds-head"><h3>Sounds</h3><label class="switch"><input type="checkbox" id="cfg-sounds-enabled" ${p.enabled ? 'checked' : ''} aria-label="Enable UI sounds"><span class="switch-slider"></span></label></div><div class="meta theme-caption" id="sounds-caption">${p.enabled ? 'On — subtle synthesized alerts (no audio files)' : 'Off'}</div>` +
+		`<div class="config-card theme-card sounds-card"><div class="sounds-head"><h2>Sounds</h2><label class="switch"><input type="checkbox" id="cfg-sounds-enabled" ${p.enabled ? 'checked' : ''} aria-label="Enable UI sounds"><span class="switch-slider"></span></label></div><div class="meta theme-caption" id="sounds-caption">${p.enabled ? 'On — subtle synthesized alerts (no audio files)' : 'Off'}</div>` +
 		`<div class="theme-seg" role="radiogroup" aria-label="Sound style">${packSeg}</div>` +
 		`<div>${cfgLabel('Volume', 'cfg-sounds-volume')}<div class="config__inline-row"><input id="cfg-sounds-volume" class="sounds-volume" type="range" min="0" max="1" step="0.05" value="${esc(String(p.volume))}"><span class="mono" id="cfg-volume-pct" aria-live="polite">${Math.round(p.volume * 100)}%</span><button class="btn btn--slim" id="cfg-volume-mute" type="button">${p.volume > 0 ? 'Mute' : 'Unmute'}</button></div></div>` +
 		`<div class="meta" id="sounds-note" aria-live="polite">Silent when the tab is hidden. With reduced motion on, sounds stay off until you turn the master switch on.</div>` +
-		`<div class="sounds-divider" role="separator"></div><h4 class="config__table-title">Sound events</h4><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div>`
+		`<div class="sounds-divider" role="separator"></div><h3 class="config__table-title">Sound events</h3><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div>`
 	);
 }
 
-export function cfgAdvancedHtml() {
-	return `<details class="config-advanced" id="config-advanced"><summary>Raw JSON (whole config) — optional, overrides the form on save</summary><div class="config-advanced-body"><div class="config__raw-banner hint-conditional" id="cfg-raw-banner">Raw JSON is the whole config (all sections and repos) — non-empty overrides form values on save.</div>${cfgLabel('Raw JSON', 'cfg-raw')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input config__raw-textarea"></textarea></div></details>`;
+export function configAdvancedLinksHtml() {
+	return `<div class="config__advanced-links"><button type="button" class="config__text-link" id="cfg-field-keys-toggle" aria-pressed="false">Show config keys</button><span aria-hidden="true">·</span><a class="config__text-link" href="/config/raw" data-goto-raw>Edit whole config JSON (advanced)</a></div>`;
 }
 
 export function updateConfigSaveBar() {
@@ -3015,7 +3366,7 @@ export function updateConfigSaveBar() {
 	bar = document.createElement('div');
 	bar.id = 'config-global-save';
 	bar.className = 'config-global-save';
-	pane.appendChild(bar);
+	pane.insertBefore(bar, pane.firstChild);
 	bar.innerHTML = `<span class="config__save-label">Unsaved changes</span><span class="config__save-status" id="config-save-status" role="status" aria-live="polite"></span><button class="btn config__save-discard" id="config-discard">Discard</button><button class="btn primary config__save-confirm" id="config-save-global">Save config</button><span class="config__save-hint">${typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform || '') ? '⌘S' : 'Ctrl+S'}</span>`;
 	scheduleDockUpdate();
 	bar.querySelector('#config-discard').onclick = () => {
@@ -3045,15 +3396,33 @@ export function updateConfigSaveBar() {
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
-	const adv = document.getElementById('config-advanced');
-	if (adv) {
-		const syncAdv = () =>
-			document
-				.getElementById('configPane')
-				?.classList.toggle('show-field-keys', adv.open);
-		adv.addEventListener('toggle', syncAdv);
-		syncAdv();
+	const fieldKeysToggle = document.getElementById('cfg-field-keys-toggle');
+	if (fieldKeysToggle) {
+		fieldKeysToggle.setAttribute('aria-pressed', String(fieldKeysVisible));
+		fieldKeysToggle.textContent = fieldKeysVisible
+			? 'Hide config keys'
+			: 'Show config keys';
+		fieldKeysToggle.addEventListener('click', () => {
+			fieldKeysVisible = !fieldKeysVisible;
+			pane.classList.toggle('show-field-keys', fieldKeysVisible);
+			fieldKeysToggle.setAttribute(
+				'aria-pressed',
+				String(fieldKeysVisible),
+			);
+			fieldKeysToggle.textContent = fieldKeysVisible
+				? 'Hide config keys'
+				: 'Show config keys';
+		});
 	}
+	pane.querySelectorAll('[data-goto-raw]').forEach((link) => {
+		link.addEventListener('click', (e) => {
+			e.preventDefault();
+			configNavigate('raw', null, null, {
+				push: true,
+				focusHeading: true,
+			});
+		});
+	});
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
 		// template boxes save through their own button — keep them out of global dirty
 		if (
@@ -3078,6 +3447,13 @@ export function wireConfigSection() {
 		});
 	}
 	wireNotifyExtras(pane);
+	const policyPane = pane.querySelector('[data-automation-tabpane="policy"]');
+	if (policyPane) {
+		const syncPolicyLive = () => updatePolicyLiveSummary(policyPane);
+		policyPane.addEventListener('input', syncPolicyLive);
+		policyPane.addEventListener('change', syncPolicyLive);
+		syncPolicyLive();
+	}
 	const search = document.getElementById('config-repos-search');
 	if (search) {
 		search.addEventListener('input', (e) => {
@@ -3186,23 +3562,26 @@ export function wireConfigSection() {
 	});
 	document
 		.getElementById('cfg-policy-goto-repos')
-		?.addEventListener('click', () =>
+		?.addEventListener('click', (e) => {
+			e.preventDefault();
 			configNavigate('repos', null, null, {
 				push: true,
 				focusSelector: '#config-repos-search',
-			}),
-		);
+			});
+		});
 	document
 		.getElementById('cfg-policy-goto-sourcing')
-		?.addEventListener('click', () =>
+		?.addEventListener('click', (e) => {
+			e.preventDefault();
 			configNavigate('discovery', null, null, {
 				push: true,
 				focusHeading: true,
-			}),
-		);
+			});
+		});
 	document
 		.getElementById('cfg-policy-origin-back')
-		?.addEventListener('click', () => {
+		?.addEventListener('click', (e) => {
+			e.preventDefault();
 			const repo = policyOriginRepo;
 			configNavigate('repos', repo, null, {
 				push: true,
@@ -3210,7 +3589,8 @@ export function wireConfigSection() {
 			});
 		});
 	pane.querySelectorAll('[data-goto-policy]').forEach((btn) => {
-		btn.addEventListener('click', () => {
+		btn.addEventListener('click', (e) => {
+			e.preventDefault();
 			const originRepo =
 				S.configSection === 'repos' && S.configRepo
 					? S.configRepo
@@ -4704,16 +5084,31 @@ function wireDiscoveryValidation(pane) {
 	const hostsEl = pane.querySelector('#cfg-hosts');
 	const hostsNote = pane.querySelector('#cfg-hosts-note');
 	const addHostBtn = pane.querySelector('#cfg-add-host');
-	const updateRoots = () => {
+	let summaryTimer = null;
+	const updateRoots = (immediate = true) => {
 		if (!rootsEl || !rootsNote) return;
 		const lines = parseRootLines(rootsEl.value);
 		rootsNote.textContent = lines.length
 			? `${lines.length} root${lines.length === 1 ? '' : 's'}`
 			: 'No roots yet — add one per line, e.g. ~/code';
-		const out = pane.querySelector('#cfg-discovery-output');
-		if (out) updateDiscoverySummary(out, rootsEl.value);
 		const join = pane.querySelector('#cfg-discovery-join');
 		if (join) renderDiscoveryJoin(join, rootsEl.value);
+		const out = pane.querySelector('#cfg-discovery-output');
+		if (!out) return;
+		if (summaryTimer) {
+			clearTimeout(summaryTimer);
+			summaryTimer = null;
+		}
+		if (immediate) {
+			updateDiscoverySummary(out, rootsEl.value);
+			return;
+		}
+		summaryTimer = setTimeout(() => {
+			summaryTimer = null;
+			if (!pane.isConnected) return;
+			const liveOut = pane.querySelector('#cfg-discovery-output');
+			if (liveOut) updateDiscoverySummary(liveOut, rootsEl.value);
+		}, 550);
 	};
 	const updateHosts = () => {
 		if (!hostsEl || !hostsNote) return;
@@ -4769,7 +5164,11 @@ function wireDiscoveryValidation(pane) {
 		syncHostsDraftFromDom(hostsEl);
 		updateHosts();
 	};
-	if (rootsEl) rootsEl.addEventListener('input', updateRoots);
+	if (rootsEl) {
+		rootsEl.addEventListener('input', () => updateRoots(false));
+		rootsEl.addEventListener('change', () => updateRoots(true));
+		rootsEl.addEventListener('blur', () => updateRoots(true));
+	}
 	if (hostsEl) {
 		hostsEl.addEventListener('input', onHostsChanged);
 		hostsEl.addEventListener('change', onHostsChanged);
@@ -4855,7 +5254,7 @@ export function wireApplyAll() {
 				.join('')}</ul></div>`
 		: '';
 	const summary = names.length
-		? `${names.length} repo${names.length === 1 ? '' : 's'} total · ${applyPlanCountText(plan)}`
+		? `${names.length} configured repo${names.length === 1 ? '' : 's'} total · ${applyPlanCountText(plan)}`
 		: 'No repos configured yet.';
 	const hint =
 		!explicitChanges.length && inheriting.length
@@ -5909,6 +6308,10 @@ export async function saveConfigGlobal(opts = {}) {
 		} catch {}
 		refreshDiscoveryDom();
 		document.getElementById('cfg-apply-result')?.replaceChildren();
+		updatePolicyLiveSummary(
+			document.querySelector('[data-automation-tabpane="policy"]') ||
+				pane,
+		);
 		const nextAuth = !!S.configData.serve?.token;
 		const savedMsg =
 			`Saved ${configSectionLabel()} settings` +

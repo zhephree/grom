@@ -380,6 +380,7 @@ export function parseUrl() {
 				'appearance',
 				'shell',
 				'cleanup',
+				'raw',
 			].includes(seg)
 		) {
 			S.configSection = seg === 'notify' ? 'notifications' : seg;

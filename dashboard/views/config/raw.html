@@ -1,0 +1,10 @@
+<template id="config-raw">
+  <div class="config-section-head"><h1>Raw JSON</h1></div>
+  <div class="config-card">
+    <h2>Whole config JSON</h2>
+    <div class="meta config__prose">Edit the complete config as JSON. This replaces every section and repo on save — use the form pages for scoped edits.</div>
+    <div class="config__raw-banner config__raw-banner--static" id="cfg-raw-banner">Paste a complete config object. Non-empty JSON overrides all form values on save; leave blank to save the form values instead.</div>
+    <label class="config-label" for="cfg-raw">Raw JSON</label>
+    <textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input config__raw-textarea"></textarea>
+  </div>
+</template>

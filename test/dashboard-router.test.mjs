@@ -17,7 +17,7 @@ describe('dashboard router config round-trip', () => {
 	});
 
 	it('each section survives buildUrl -> parseUrl', () => {
-		const sections = ['discovery', 'automation', 'scanning', 'notifications', 'network', 'repos', 'appearance', 'shell', 'cleanup'];
+		const sections = ['discovery', 'automation', 'scanning', 'notifications', 'network', 'repos', 'appearance', 'shell', 'cleanup', 'raw'];
 		for (const section of sections) {
 			S.view = 'config'; S.configSection = section; S.configRepo = null;
 			const url = buildUrl();

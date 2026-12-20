@@ -1,17 +1,17 @@
 <template id="config-discovery">
-  <div class="config-section-head"><h2>Discovery</h2><div class="meta config__discovery-output" id="cfg-discovery-output" role="status" aria-live="polite"></div></div>
+  <div class="config-section-head"><h1>Discovery</h1><div class="meta config__discovery-output" id="cfg-discovery-output" role="status" aria-live="polite"></div></div>
   <div class="config-card config-card--primary">
-    <h3>Scan roots</h3>
+    <h2>Scan roots</h2>
     <div class="meta config__prose">One root per line — searched four levels deep.</div>
     <div class="config__field">
       <label class="config-label" for="cfg-scanRoots">Roots</label>
       <textarea id="cfg-scanRoots" class="config-input config__textarea--tall" aria-describedby="cfg-roots-note"></textarea>
-      <div class="meta config__field-note" id="cfg-roots-note" aria-live="polite"></div>
+      <div class="meta config__field-note" id="cfg-roots-note"></div>
     </div>
     <div class="config__join" id="cfg-discovery-join"></div>
   </div>
   <div class="config-card">
-    <h3>Hosts</h3>
+    <h2>Hosts</h2>
     <div class="meta config__prose">Self-hosted code hosts need a provider mapping. github.com, gitlab.com and bitbucket.org work automatically.</div>
     <div class="config__field">
       <div class="config__host-head"><div class="config-label" id="cfg-hosts-label" data-config-key="hosts">Host overrides</div><button type="button" class="btn btn--slim" id="cfg-add-host">Add host</button></div>
@@ -20,7 +20,7 @@
     </div>
   </div>
   <div class="config-card">
-    <h3>Sourcing defaults</h3>
+    <h2>Sourcing defaults</h2>
     <div class="meta config__prose">Bug tracker and code host used by any repo without its own override.</div>
     <div class="config__grid--2col">
       <div>
@@ -34,7 +34,7 @@
     </div>
     <div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button type="button" class="btn btn--edge" id="cfg-apply-all">Review bulk edit…</button></div>
     <div class="config__apply-result" id="cfg-apply-result" role="status" aria-live="polite"></div>
-    <h4 class="config__subhead">Auto-discovery</h4>
+    <h3 class="config__subhead">Auto-discovery</h3>
     <div class="config__grid--2col-spaced">
       <div>
         <div class="config__toggle-row">
@@ -49,6 +49,6 @@
         <div class="meta config__field-note" id="cfg-defaults-max-note">Ignore new repos past this count.</div>
       </div>
     </div>
-    <div class="meta config__prose config__cross-links"><span>Autonomy, chaperone, merge, issue sources, sync and deploy defaults live in <button type="button" class="btn btn--slim" data-goto-policy>Automation → Policy defaults</button></span></div>
+    <div class="meta config__prose config__cross-links"><span>Autonomy, chaperone, merge, issue sources, sync and deploy defaults live in <a class="config__text-link" href="/config/automation?tab=policy" data-goto-policy>Automation → Policy defaults</a></span></div>
   </div>
 </template>
