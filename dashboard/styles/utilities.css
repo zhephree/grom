@@ -20,7 +20,7 @@
 	align-items: center;
 	gap: 10px;
 	flex-wrap: wrap;
-	font-size: 12px;
+	font-size: 13px;
 }
 .diagnostics-banner.is-visible {
 	display: flex;
@@ -53,26 +53,19 @@
 		flex-direction: column;
 	}
 	.config-rail {
-		width: auto;
-		min-width: 0;
-		max-width: 100%;
-		position: static;
-		flex-direction: row;
-		align-items: center;
-		overflow-x: auto;
-		border-right: none;
-		border-bottom: 1px solid var(--border-default);
-		min-height: 0;
-		padding: 8px;
-	}
-	.config-rail-group {
 		display: none;
 	}
-	.config-rail-item {
-		white-space: nowrap;
+	.config-rail-select-wrap {
+		display: block;
+		background: var(--config-rail-background);
+		border-bottom: 1px solid var(--border-default);
+		padding: 10px 16px;
 	}
-	.config-rail-item.active {
-		background: var(--black);
+	.config-rail-select-wrap .config-label {
+		margin-bottom: 4px;
+	}
+	.config__advanced-links {
+		padding: 0 4px;
 	}
 	.config-overview {
 		flex-direction: column;
@@ -108,14 +101,14 @@
 
 /* generated fallbacks — exact declarations moved from inline style="" */
 .auth__login-btn {
-	font-size: 12px;
+	font-size: 13px;
 	padding: 6px 14px;
 }
 .shared__hidden-note {
 	color: var(--text-muted);
 	display: none;
 	font-family: Space Grotesk;
-	font-size: 10px;
+	font-size: 11px;
 	font-weight: 500;
 }
 .shared__muted-note {

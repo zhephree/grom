@@ -12,12 +12,12 @@ describe('merge config + review gate', () => {
 		assert.deepEqual(normalizeMergeConfig({ strategy: 'rebase', blockOnChangesRequested: true }), { strategy: 'rebase', blockOnChangesRequested: true, autoMergeRisk: 'off' });
 		assert.equal(normalizeMergeConfig({ autoMergeRisk: ' Low ' }).autoMergeRisk, 'low');
 		assert.equal(normalizeMergeConfig({ autoMergeRisk: 'bogus' }).autoMergeRisk, 'off');
-		const cfg = { defaults: { merge: { strategy: 'rebase', blockOnChangesRequested: true } }, repos: { 'o/r': { merge: 'merge' } } };
-		assert.deepEqual(getMergeConfig('o/r', cfg), { strategy: 'merge', blockOnChangesRequested: false, autoMergeRisk: 'off' });
-		assert.deepEqual(getMergeConfig('o/other', cfg), { strategy: 'rebase', blockOnChangesRequested: true, autoMergeRisk: 'off' });
+		const cfg = { defaults: { merge: { strategy: 'rebase', blockOnChangesRequested: true, autoMergeRisk: 'medium' } }, repos: { 'o/r': { merge: 'merge' } } };
+		assert.deepEqual(getMergeConfig('o/r', cfg), { strategy: 'merge', blockOnChangesRequested: true, autoMergeRisk: 'medium' });
+		assert.deepEqual(getMergeConfig('o/other', cfg), { strategy: 'rebase', blockOnChangesRequested: true, autoMergeRisk: 'medium' });
 		assert.deepEqual(getMergeConfig('o/r', { defaults: {}, repos: {} }), DEF);
-		const cfg2 = { defaults: { merge: { autoMergeRisk: 'medium' } }, repos: { 'o/r': { merge: { autoMergeRisk: 'low' } } } };
-		assert.equal(getMergeConfig('o/r', cfg2).autoMergeRisk, 'low');
+		const cfg2 = { defaults: { merge: { autoMergeRisk: 'medium', strategy: 'rebase', blockOnChangesRequested: true } }, repos: { 'o/r': { merge: { autoMergeRisk: 'off', strategy: 'squash' } } } };
+		assert.deepEqual(getMergeConfig('o/r', cfg2), { strategy: 'squash', blockOnChangesRequested: true, autoMergeRisk: 'off' });
 		assert.equal(getMergeConfig('o/other', cfg2).autoMergeRisk, 'medium');
 		for (const [d, o, want] of [
 			['CHANGES_REQUESTED', { blockOnChangesRequested: true }, true],

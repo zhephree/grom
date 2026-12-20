@@ -502,18 +502,41 @@ export function normalizeMergeConfigClient(v) {
 		autoMergeRisk: 'off',
 	};
 }
+export function mergeConfigWithDefaultsClient(baseRaw, overrideRaw) {
+	const base = normalizeMergeConfigClient(baseRaw);
+	if (overrideRaw == null || overrideRaw === '') return base;
+	if (typeof overrideRaw === 'string') {
+		if (['squash', 'merge', 'rebase'].includes(overrideRaw))
+			return { ...base, strategy: overrideRaw };
+		return base;
+	}
+	if (typeof overrideRaw === 'object' && !Array.isArray(overrideRaw)) {
+		const out = { ...base };
+		if (['squash', 'merge', 'rebase'].includes(overrideRaw.strategy))
+			out.strategy = overrideRaw.strategy;
+		if (typeof overrideRaw.blockOnChangesRequested === 'boolean')
+			out.blockOnChangesRequested = overrideRaw.blockOnChangesRequested;
+		if (
+			overrideRaw.autoMergeRisk != null &&
+			overrideRaw.autoMergeRisk !== ''
+		) {
+			const risk = String(overrideRaw.autoMergeRisk).trim().toLowerCase();
+			if (['off', 'low', 'medium', 'high'].includes(risk))
+				out.autoMergeRisk = risk;
+		}
+		return out;
+	}
+	return base;
+}
 export function getMergeCfg(repo) {
 	try {
 		const cfg = S.configData || {};
-		const per = cfg.repos?.[repo]?.merge;
-		if (per != null && per !== '') return normalizeMergeConfigClient(per);
-		return normalizeMergeConfigClient(cfg.defaults?.merge);
+		return mergeConfigWithDefaultsClient(
+			cfg.defaults?.merge,
+			cfg.repos?.[repo]?.merge,
+		);
 	} catch {
-		return {
-			strategy: 'squash',
-			blockOnChangesRequested: false,
-			autoMergeRisk: 'off',
-		};
+		return normalizeMergeConfigClient(null);
 	}
 }
 export function closeResultSummaryHtml(cr) {

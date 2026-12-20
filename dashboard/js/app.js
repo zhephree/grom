@@ -238,6 +238,21 @@ function renderInner() {
 	S._lastRenderRepo = S.selectedRepo;
 	// per-view styling hook (e.g. bug view slims the global topbar)
 	document.body.dataset.view = S.view;
+	try {
+		const label =
+			S.view === 'config'
+				? S.configSection || 'config'
+				: S.view === 'repo' && S.selectedRepo
+					? S.selectedRepo
+					: S.view === 'pr' && S.selectedPR
+						? `PR #${S.selectedPR}`
+						: S.view === 'bug' && S.selectedBugId
+							? S.selectedBugId
+							: S.view === 'prs'
+								? 'PRs'
+								: S.view;
+		document.title = `grom — ${label}`;
+	} catch {}
 	// GROM-19: filter disclosure is queue-only and must not survive navigation
 	if (navChanged)
 		document.getElementById('filterPanel')?.classList.remove('is-visible');
@@ -325,6 +340,7 @@ window.addEventListener('popstate', (e) => {
 		S.fileReturnTo = e.state.fileReturnTo || null;
 		applyPrFilterFromQuery(location.search);
 		applyQueueSortFromQuery(location.search);
+		if (S.view === 'config') parseUrl();
 	} else parseUrl();
 	syncGlobalRepoFromLocation();
 	render();

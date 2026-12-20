@@ -1084,10 +1084,10 @@
 	font-size: 11px;
 }
 .strip-ci-item--pass {
-	color: var(--green-600);
+	color: var(--green-800);
 }
 .strip-ci-item--pending {
-	color: var(--amber-500);
+	color: var(--amber-800);
 }
 .strip-ci-item--fail {
 	color: var(--red-600);
@@ -1237,7 +1237,8 @@
 		display: none;
 	}
 	#navStats.is-nonqueue .strip-ci-item--pass,
-	#navStats.is-nonqueue .strip-ci-item--pending {
+	#navStats.is-nonqueue .strip-ci-item--pending,
+	#navStats.is-nonqueue .strip-ci-item--fail.is-zero {
 		display: none;
 	}
 	#navStats.is-nonqueue .strip-next {

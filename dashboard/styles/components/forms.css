@@ -21,8 +21,14 @@
 }
 
 .field-hint {
-	font-size: 10px;
+	font-size: 11px;
 	color: var(--text-faint);
+}
+
+input::placeholder,
+textarea::placeholder {
+	color: var(--text-faint);
+	opacity: 1;
 }
 
 /* tag-release form — compact by design, inherits card type scale */
@@ -30,10 +36,10 @@
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	font-size: 12px;
+	font-size: 13px;
 }
 .tag-form .config-input {
-	font-size: 12px;
+	font-size: 13px;
 }
 .tag-form__sub {
 	font-size: 11px;
@@ -101,7 +107,7 @@ select.config-input:focus-visible {
 	background: var(--surface-background);
 	color: var(--text-primary);
 	font: inherit;
-	font-size: 12px;
+	font-size: 13px;
 	line-height: 1.5;
 	padding: 8px 10px;
 }

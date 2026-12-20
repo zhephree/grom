@@ -7,7 +7,7 @@ let _bugIntersect = false;
 let _observed = new Set();
 // last written lift values — updateDock runs every scroll frame, so skip
 // redundant writes (see updateDock).
-let _lastDock = { task: -1, toast: -1, pad: -1, notif: -1 };
+let _lastDock = { task: -1, toast: -1, pad: -1, notif: -1, focus: -1 };
 
 function _els() {
 	return {
@@ -21,7 +21,10 @@ function _els() {
 function _isIntersecting(el) {
 	if (!el) return false;
 	const r = el.getBoundingClientRect();
-	return r.bottom > window.innerHeight - 2 && r.top < window.innerHeight;
+	const inset = parseFloat(getComputedStyle(el).bottom) || 0;
+	return (
+		r.bottom > window.innerHeight - 2 - inset && r.top < window.innerHeight
+	);
 }
 
 export function updateDock() {
@@ -52,13 +55,18 @@ export function updateDock() {
 		} catch {}
 	}
 	const bottomPad = taskLift ? taskLift + 32 : 32;
+	const focusPad = Math.max(
+		narrow ? 80 : 0,
+		barH ? (narrow ? 80 : 16) + taskLift + barH + 16 : 0,
+	);
 	// same values every scroll frame — skip the writes so no style
 	// invalidation (and no padding transition) runs while scrolling.
 	if (
 		taskLift === _lastDock.task &&
 		toastLift === _lastDock.toast &&
 		bottomPad === _lastDock.pad &&
-		notifLift === _lastDock.notif
+		notifLift === _lastDock.notif &&
+		focusPad === _lastDock.focus
 	)
 		return;
 	_lastDock = {
@@ -66,6 +74,7 @@ export function updateDock() {
 		toast: toastLift,
 		pad: bottomPad,
 		notif: notifLift,
+		focus: focusPad,
 	};
 	try {
 		document.documentElement.style.setProperty(
@@ -83,6 +92,10 @@ export function updateDock() {
 		document.documentElement.style.setProperty(
 			'--notif-lift',
 			notifLift + 'px',
+		);
+		document.documentElement.style.setProperty(
+			'--focus-pad',
+			focusPad + 'px',
 		);
 	} catch {}
 }

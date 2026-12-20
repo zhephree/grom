@@ -98,7 +98,7 @@ export function updateChrome() {
 	document.getElementById('stripPrioText').title = prioLabel;
 	const ciItem = (state, n) => {
 		const span = document.createElement('span');
-		span.className = `strip-ci-item strip-ci-item--${state}`;
+		span.className = `strip-ci-item strip-ci-item--${state}${n ? '' : ' is-zero'}`;
 		span.setAttribute('aria-hidden', 'true');
 		const dot = document.createElement('span');
 		dot.className = `ci-dot ci-dot--${state}`;

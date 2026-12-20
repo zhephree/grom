@@ -17,7 +17,7 @@ describe('dashboard router config round-trip', () => {
 	});
 
 	it('each section survives buildUrl -> parseUrl', () => {
-		const sections = ['discovery', 'automation', 'scanning', 'notifications', 'network', 'repos', 'appearance', 'shell', 'cleanup'];
+		const sections = ['discovery', 'automation', 'scanning', 'notifications', 'network', 'repos', 'appearance', 'shell', 'cleanup', 'raw'];
 		for (const section of sections) {
 			S.view = 'config'; S.configSection = section; S.configRepo = null;
 			const url = buildUrl();
@@ -27,6 +27,11 @@ describe('dashboard router config round-trip', () => {
 			parseUrl();
 			assert.equal(S.view, 'config', `${section}: view lost`);
 			assert.equal(S.configSection, section, `${section}: fell back to ${S.configSection}`);
+		}
+		for (const tab of ['agents', 'policy', 'templates', 'scan']) {
+			S.view = 'config'; S.configSection = 'automation'; S.automationTab = tab; const u = buildUrl(); const q = u.indexOf('?');
+			globalThis.location = { pathname: q === -1 ? u : u.slice(0, q), search: q === -1 ? '' : u.slice(q) };
+			parseUrl(); assert.equal(S.automationTab, tab, `${tab}: automation tab lost`); delete globalThis.location;
 		}
 		globalThis.location = { pathname: '/config/nope', search: '' };
 		parseUrl();

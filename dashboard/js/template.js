@@ -30,6 +30,7 @@ const VIEW_PARTS = {
 	'config/automation': { view: 'config-automation', partials: [] },
 	'config/scanning': { view: 'config-scanning', partials: [] },
 	'config/cleanup': { view: 'config-cleanup', partials: [] },
+	'config/raw': { view: 'config-raw', partials: [] },
 	'config/shell': { view: 'config-shell', partials: [] },
 	'config/repos-list': { view: 'config-repos-list', partials: [] },
 	'config/repo-detail': { view: 'config-repo-detail', partials: [] },
