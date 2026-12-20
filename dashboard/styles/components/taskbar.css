@@ -241,7 +241,7 @@
 
 .task-bar__err {
 	font-size: 11px;
-	color: var(--red-600);
+	color: var(--banner-error-text-color);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -352,6 +352,8 @@
 	cursor: pointer;
 	user-select: none;
 	border: 1px solid transparent;
+	font-size: 11px;
+	padding: 4px 9px;
 }
 .tasks-filter__pills .pill--muted {
 	background: var(--surface-background);

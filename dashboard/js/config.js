@@ -547,7 +547,7 @@ export function renderConfigRail() {
 		title = '',
 	}) =>
 		`<button type="button" class="config-rail-item${active ? ' active' : ''}" ${attrs} role="tab" aria-selected="${active}" aria-controls="configPane"${id ? ` id="${id}"` : ''}${title ? ` title="${esc(title)}"` : ''} tabindex="${active ? '0' : '-1'}">${icon(iconName, { size: 16 })}${label}</button>`;
-	let h = `<div class="config-rail-group">Source</div>`;
+	let h = `<div class="config-rail-group" role="presentation">Source</div>`;
 	h += railTab({
 		attrs: 'data-config-section="discovery"',
 		active: S.configSection === 'discovery' && !S.configRepo,
@@ -555,7 +555,7 @@ export function renderConfigRail() {
 		iconName: 'compass',
 		label: 'Discovery',
 	});
-	h += `<div class="config-rail-group">Intelligence</div>`;
+	h += `<div class="config-rail-group" role="presentation">Intelligence</div>`;
 	h += railTab({
 		attrs: 'data-config-section="automation"',
 		active: S.configSection === 'automation' && !S.configRepo,
@@ -570,7 +570,7 @@ export function renderConfigRail() {
 		iconName: 'scan',
 		label: 'Scanning',
 	});
-	h += `<div class="config-rail-group">Platform</div>`;
+	h += `<div class="config-rail-group" role="presentation">Platform</div>`;
 	h += railTab({
 		attrs: 'data-config-section="notifications"',
 		active: S.configSection === 'notifications' && !S.configRepo,
@@ -585,7 +585,7 @@ export function renderConfigRail() {
 		iconName: 'globe',
 		label: 'Network',
 	});
-	h += `<div class="config-rail-group">Display</div>`;
+	h += `<div class="config-rail-group" role="presentation">Display</div>`;
 	h += railTab({
 		attrs: 'data-config-section="appearance"',
 		active: S.configSection === 'appearance' && !S.configRepo,
@@ -593,7 +593,7 @@ export function renderConfigRail() {
 		iconName: 'moon',
 		label: 'Appearance',
 	});
-	h += `<div class="config-rail-group">System</div>`;
+	h += `<div class="config-rail-group" role="presentation">System</div>`;
 	{
 		const activeTasks = (S.tasksCache || []).filter(
 			(t) => t.status === 'running' || t.status === 'queued',
@@ -632,7 +632,7 @@ export function renderConfigRail() {
 			label: 'Raw JSON',
 		});
 	}
-	h += `<div class="config-rail-group">Repos</div>`;
+	h += `<div class="config-rail-group" role="presentation">Repos</div>`;
 	const counts = {};
 	if (S.overview)
 		for (const r of S.overview.repos)
@@ -704,7 +704,7 @@ export function renderConfigRail() {
 			: activeTab
 				? valueOf(activeTab)
 				: '';
-	selWrap.innerHTML = `<label class="config-label" for="configRailSelect">Config section</label><select id="configRailSelect" class="config-input config-rail-select">${groups
+	selWrap.innerHTML = `<label class="config-label" for="configRailSelect">Section</label><select id="configRailSelect" class="config-input config-rail-select">${groups
 		.filter((g) => g.items.length)
 		.map(
 			(g) =>
@@ -734,13 +734,13 @@ export function renderConfigRail() {
 				S.view = 'config';
 				S.configSection = 'shell';
 				S.configRepo = null;
-				replaceUrl();
+				pushUrl();
 				renderConfig();
 			} else if (v === 'cleanup') {
 				S.view = 'config';
 				S.configSection = 'cleanup';
 				S.configRepo = null;
-				replaceUrl();
+				pushUrl();
 				renderConfig();
 			} else if (v.startsWith('repo:')) {
 				configNavigate('repos', v.slice(5) || null);
@@ -768,13 +768,13 @@ export function renderConfigRail() {
 				S.view = 'config';
 				S.configSection = 'shell';
 				S.configRepo = null;
-				replaceUrl();
+				pushUrl();
 				renderConfig();
 			} else if (el.hasAttribute('data-config-cleanup')) {
 				S.view = 'config';
 				S.configSection = 'cleanup';
 				S.configRepo = null;
-				replaceUrl();
+				pushUrl();
 				renderConfig();
 			}
 		});
@@ -869,7 +869,7 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 					? '#automation-tab-policy'
 					: '.config-section-head h1, .config-section-head h2, .config-section-head h3, .config__repo-detail-name, .config__repo-detail-head'
 				: null);
-		const urlFn = opts.push ? pushUrl : replaceUrl;
+		const urlFn = opts.replace ? replaceUrl : pushUrl;
 		urlFn();
 		renderConfig();
 	};
@@ -960,7 +960,7 @@ export function showDirtyModal(onDiscard) {
 	box.querySelector('#dm-save').onclick = async () => {
 		const out = document.getElementById('dm-out');
 		out.textContent = 'Saving…';
-		const ok = await saveConfigGlobal();
+		const ok = await saveConfigGlobal({ rawConfirmed: true });
 		if (ok) {
 			cleanup(false);
 			onDiscard();
@@ -1200,7 +1200,7 @@ function discoverySummaryText(draftRoots) {
 	if (configured) text += ` · ${configured} configured`;
 	if (S.overview) text += ` · ${queue} queue item${queue === 1 ? '' : 's'}`;
 	if (draftRoots.join('\n') !== saved.join('\n')) {
-		text += ` · Draft differs from saved — preview below, save to rescan`;
+		text += `\nDraft differs from saved — preview below, save to rescan`;
 	}
 	return text;
 }
@@ -1259,7 +1259,12 @@ function applyPlanCountText(plan) {
 	const parts = [];
 	if (plan.explicitChanges.length) {
 		const n = plan.explicitChanges.length;
-		parts.push(`${n} override${n === 1 ? '' : 's'} will change`);
+		const alsoInherit = plan.explicitChanges.filter(
+			(change) => change.alsoInherited?.length,
+		).length;
+		parts.push(
+			`${n} override${n === 1 ? '' : 's'} will change${alsoInherit ? ` (${alsoInherit} also inherit${alsoInherit === 1 ? 's' : ''} a field)` : ''}`,
+		);
 	} else {
 		parts.push('no overrides change');
 	}
@@ -1387,13 +1392,9 @@ function discoveryJoinHtml(rawRoots) {
 	for (const root of draft)
 		html += group(root, byRoot.get(root), { mono: true });
 	if (outside.length)
-		html += group(
-			isDraft ? 'Outside these roots' : 'Outside scan roots',
-			outside,
-			{
-				note: 'Not under any listed root — configured explicitly or discovered elsewhere.',
-			},
-		);
+		html += group('Outside scan roots', outside, {
+			note: 'Not under any listed root — configured explicitly or discovered elsewhere.',
+		});
 	return html;
 }
 
@@ -1454,56 +1455,115 @@ function fillDiscoveryForm(frag) {
 	q('#cfg-defaults-max').value = String(d.maxAutoDiscovered ?? 50);
 }
 
-const POLICY_GROUP_KEYS = {
+const POLICY_GROUP_FIELDS = {
 	autonomy: ['autonomy'],
-	chaperone: ['chaperone'],
-	merge: ['merge'],
+	chaperone: [
+		'chaperone.enabled',
+		'chaperone.maxRounds',
+		'chaperone.flakyChecks',
+	],
+	merge: [
+		'merge.strategy',
+		'merge.blockOnChangesRequested',
+		'merge.autoMergeRisk',
+	],
 	sources: ['includeScmIssues', 'includeGromIssues'],
-	sync: ['issueSync'],
+	sync: ['issueSync.mode', 'issueSync.repo', 'issueSync.intervalMinutes'],
 	deploy: ['environments'],
 };
 
-function policyRepoHasOverride(repo, group) {
+const POLICY_GROUP_LABELS = {
+	autonomy: 'autonomy',
+	chaperone: 'chaperone',
+	merge: 'merge',
+	sources: 'issue-source',
+	sync: 'sync',
+	deploy: 'deploy',
+};
+
+const POLICY_FIELD_GROUP = Object.fromEntries(
+	Object.entries(POLICY_GROUP_FIELDS).flatMap(([group, fields]) =>
+		fields.map((field) => [field, group]),
+	),
+);
+
+function policyRepoHasFieldOverride(repo, field) {
 	if (!repo || typeof repo !== 'object') return false;
-	switch (group) {
+	switch (field) {
 		case 'autonomy':
 			return repo.autonomy != null && repo.autonomy !== '';
-		case 'chaperone': {
+		case 'chaperone.enabled': {
+			const c = repo.chaperone;
+			return !!c && typeof c === 'object' && c.enabled != null;
+		}
+		case 'chaperone.maxRounds': {
 			const c = repo.chaperone;
 			return (
 				!!c &&
 				typeof c === 'object' &&
-				(c.enabled != null ||
-					c.maxRounds != null ||
-					(Array.isArray(c.flakyChecks) && c.flakyChecks.length > 0))
+				c.maxRounds != null &&
+				c.maxRounds !== ''
 			);
 		}
-		case 'merge': {
+		case 'chaperone.flakyChecks': {
+			const c = repo.chaperone;
+			return (
+				!!c && Array.isArray(c.flakyChecks) && c.flakyChecks.length > 0
+			);
+		}
+		case 'merge.strategy': {
 			const m = repo.merge;
 			if (typeof m === 'string') return m !== '';
 			return (
 				!!m &&
 				typeof m === 'object' &&
-				(m.strategy != null ||
-					m.blockOnChangesRequested != null ||
-					(m.autoMergeRisk != null && m.autoMergeRisk !== ''))
+				m.strategy != null &&
+				m.strategy !== ''
 			);
 		}
-		case 'sources':
+		case 'merge.blockOnChangesRequested': {
+			const m = repo.merge;
 			return (
-				repo.includeScmIssues != null || repo.includeGromIssues != null
-			);
-		case 'sync': {
-			const s = repo.issueSync;
-			return (
-				!!s &&
-				typeof s === 'object' &&
-				(s.mode != null ||
-					(s.repo != null && s.repo !== '') ||
-					s.intervalMinutes != null)
+				!!m &&
+				typeof m === 'object' &&
+				m.blockOnChangesRequested != null
 			);
 		}
-		case 'deploy':
+		case 'merge.autoMergeRisk': {
+			const m = repo.merge;
+			return (
+				!!m &&
+				typeof m === 'object' &&
+				m.autoMergeRisk != null &&
+				m.autoMergeRisk !== ''
+			);
+		}
+		case 'includeScmIssues':
+			return repo.includeScmIssues != null;
+		case 'includeGromIssues':
+			return repo.includeGromIssues != null;
+		case 'issueSync.mode': {
+			const sync = repo.issueSync;
+			return !!sync && typeof sync === 'object' && sync.mode != null;
+		}
+		case 'issueSync.repo': {
+			const sync = repo.issueSync;
+			return (
+				!!sync &&
+				typeof sync === 'object' &&
+				sync.repo != null &&
+				sync.repo !== ''
+			);
+		}
+		case 'issueSync.intervalMinutes': {
+			const sync = repo.issueSync;
+			return (
+				!!sync &&
+				typeof sync === 'object' &&
+				sync.intervalMinutes != null
+			);
+		}
+		case 'environments':
 			return (
 				Array.isArray(repo.environments) && repo.environments.length > 0
 			);
@@ -1512,48 +1572,83 @@ function policyRepoHasOverride(repo, group) {
 	}
 }
 
-function policyRepoOverrideDetails(repo) {
+function policyRepoHasOverride(repo, group) {
+	const fields = POLICY_GROUP_FIELDS[group] || [];
+	return fields.some((field) => policyRepoHasFieldOverride(repo, field));
+}
+
+function policyRepoOverrideDetails(repo, group = null) {
 	const out = [];
 	if (!repo || typeof repo !== 'object') return out;
-	if (repo.autonomy != null && repo.autonomy !== '')
+	const include = (field) => !group || POLICY_FIELD_GROUP[field] === group;
+	if (include('autonomy') && policyRepoHasFieldOverride(repo, 'autonomy'))
 		out.push(`autonomy: ${repo.autonomy}`);
 	const c = repo.chaperone;
 	if (c && typeof c === 'object') {
-		if (c.enabled != null)
+		if (include('chaperone.enabled') && c.enabled != null)
 			out.push(`chaperone: ${c.enabled ? 'on' : 'off'}`);
-		if (Number.isInteger(c.maxRounds))
+		if (
+			include('chaperone.maxRounds') &&
+			c.maxRounds != null &&
+			c.maxRounds !== ''
+		)
 			out.push(`max rounds: ${c.maxRounds}`);
-		if (Array.isArray(c.flakyChecks) && c.flakyChecks.length)
+		if (
+			include('chaperone.flakyChecks') &&
+			Array.isArray(c.flakyChecks) &&
+			c.flakyChecks.length
+		)
 			out.push(`flaky checks: ${c.flakyChecks.join(', ')}`);
 	}
 	const m = repo.merge;
-	if (typeof m === 'string' && m) out.push(`merge strategy: ${m}`);
-	else if (m && typeof m === 'object') {
-		if (m.strategy) out.push(`merge strategy: ${m.strategy}`);
-		if (m.blockOnChangesRequested != null)
+	if (typeof m === 'string' && m) {
+		if (include('merge.strategy')) out.push(`merge strategy: ${m}`);
+	} else if (m && typeof m === 'object') {
+		if (include('merge.strategy') && m.strategy)
+			out.push(`merge strategy: ${m.strategy}`);
+		if (
+			include('merge.blockOnChangesRequested') &&
+			m.blockOnChangesRequested != null
+		)
 			out.push(`merge gate: ${m.blockOnChangesRequested ? 'on' : 'off'}`);
-		if (m.autoMergeRisk != null && m.autoMergeRisk !== '')
+		if (
+			include('merge.autoMergeRisk') &&
+			m.autoMergeRisk != null &&
+			m.autoMergeRisk !== ''
+		)
 			out.push(`auto-merge risk: ${m.autoMergeRisk}`);
 	}
-	if (repo.includeScmIssues != null)
+	if (include('includeScmIssues') && repo.includeScmIssues != null)
 		out.push(`code-host issues: ${repo.includeScmIssues ? 'on' : 'off'}`);
-	if (repo.includeGromIssues != null)
+	if (include('includeGromIssues') && repo.includeGromIssues != null)
 		out.push(`grom issues: ${repo.includeGromIssues ? 'on' : 'off'}`);
-	const s = repo.issueSync;
-	if (s && typeof s === 'object') {
-		if (s.mode) out.push(`issue sync: ${s.mode}`);
-		if (s.repo) out.push(`sync repo: ${s.repo}`);
-		if (s.intervalMinutes != null)
-			out.push(`sync every: ${s.intervalMinutes}m`);
+	const sync = repo.issueSync;
+	if (sync && typeof sync === 'object') {
+		if (include('issueSync.mode') && sync.mode)
+			out.push(`issue sync: ${sync.mode}`);
+		if (include('issueSync.repo') && sync.repo)
+			out.push(`sync repo: ${sync.repo}`);
+		if (
+			include('issueSync.intervalMinutes') &&
+			sync.intervalMinutes != null
+		)
+			out.push(`sync every: ${sync.intervalMinutes}m`);
 	}
-	if (Array.isArray(repo.environments) && repo.environments.length)
+	if (
+		include('environments') &&
+		Array.isArray(repo.environments) &&
+		repo.environments.length
+	)
 		out.push(`deploy environments: ${repo.environments.join(', ')}`);
 	return out;
 }
 
-function policyCoverageText(names, total) {
-	if (!names.length) return `0 overrides · ${total} inherit`;
-	return `${names.length} override${names.length === 1 ? '' : 's'}: ${names.join(', ')} · ${total - names.length} inherit`;
+function policyCoverageText(entries, total) {
+	if (!entries.length) return `0 overrides · ${total} inherit`;
+	const names = entries.map(({ name, values }) =>
+		values.length ? `${name} (${values.join(' · ')})` : name,
+	);
+	return `${entries.length} override${entries.length === 1 ? '' : 's'}: ${names.join(', ')} · ${total - entries.length} inherit`;
 }
 
 function updatePolicyLiveSummary(root) {
@@ -1567,40 +1662,53 @@ function updatePolicyLiveSummary(root) {
 	).length;
 	const effectiveTotal = total + discoveredOnly;
 	const q = (sel) => root.querySelector(sel);
-	for (const group of Object.keys(POLICY_GROUP_KEYS)) {
-		const overriders = names.filter((name) =>
-			policyRepoHasOverride(repos[name], group),
-		);
+	for (const group of Object.keys(POLICY_GROUP_FIELDS)) {
+		const entries = names
+			.filter((name) => policyRepoHasOverride(repos[name], group))
+			.map((name) => ({
+				name,
+				values: policyRepoOverrideDetails(repos[name], group),
+			}));
 		const el = q(`#cfg-policy-coverage-${group}`);
 		if (el) {
-			el.textContent = overriders.length
-				? policyCoverageText(overriders, effectiveTotal)
-				: '';
-			el.classList.toggle('is-hidden', !overriders.length);
+			el.textContent = policyCoverageText(entries, effectiveTotal);
+			el.classList.remove('is-hidden');
 		}
 	}
 	const overriding = names.filter((name) =>
-		Object.keys(POLICY_GROUP_KEYS).some((group) =>
+		Object.keys(POLICY_GROUP_FIELDS).some((group) =>
 			policyRepoHasOverride(repos[name], group),
 		),
 	).length;
 	const effectEl = q('#cfg-policy-effect');
 	if (effectEl) {
-		effectEl.textContent = total
-			? `${total} configured repo${total === 1 ? '' : 's'} · ${total - overriding} inherit these defaults · ${overriding} override${discoveredOnly ? ` · ${discoveredOnly} discovered-only also follow defaults` : ''}`
-			: 'No repos configured yet';
+		const population = `${total} configured${discoveredOnly ? ` + ${discoveredOnly} discovered-only` : ''}`;
+		effectEl.textContent = effectiveTotal
+			? `${effectiveTotal} repos follow defaults: ${population} · ${effectiveTotal - overriding} inherit all of them · ${overriding} override at least one`
+			: 'No repos yet';
 	}
 	const draftEl = q('#cfg-policy-draft');
 	if (draftEl) {
 		const saved =
 			S.configSnapshot?.defaults || S.configData?.defaults || {};
 		const draft = [];
-		const impact = (group) => {
-			const n = names.filter((name) =>
-				policyRepoHasOverride(repos[name], group),
+		const impact = (field) => {
+			const group = POLICY_FIELD_GROUP[field];
+			const own = names.filter((name) =>
+				policyRepoHasFieldOverride(repos[name], field),
+			);
+			const n = own.length;
+			const siblings = names.filter(
+				(name) =>
+					!own.includes(name) &&
+					policyRepoHasOverride(repos[name], group),
 			).length;
 			const affected = effectiveTotal - n;
-			return `affects ${affected} repo${affected === 1 ? '' : 's'}${n ? ` (${n} override${n === 1 ? '' : 's'})` : ''}`;
+			let text = `affects ${affected} repo${affected === 1 ? '' : 's'}`;
+			if (n) text += ` (${n} override${n === 1 ? '' : 's'} this field)`;
+			if (siblings)
+				text += ` · ${siblings} override${siblings === 1 ? '' : 's'} another ${POLICY_GROUP_LABELS[group] || group} field (not this field)`;
+			return text;
 		};
 		const savedMerge = normalizeMergeConfigClient(saved.merge);
 		const autonomyEl = q('#cfg-defaults-autonomy');
@@ -1617,7 +1725,7 @@ function updatePolicyLiveSummary(root) {
 		const chOnEl = q('#cfg-defaults-chaperoneEnabled');
 		if (chOnEl && chOnEl.checked !== savedChOn)
 			draft.push(
-				`Chaperone ${savedChOn ? 'on' : 'off'} → ${chOnEl.checked ? 'on' : 'off'} ${impact('chaperone')}`,
+				`Chaperone ${savedChOn ? 'on' : 'off'} → ${chOnEl.checked ? 'on' : 'off'} ${impact('chaperone.enabled')}`,
 			);
 		const savedRounds = Number.isInteger(savedCh.maxRounds)
 			? savedCh.maxRounds
@@ -1627,7 +1735,7 @@ function updatePolicyLiveSummary(root) {
 			const draftRounds = parseInt(roundsEl.value, 10);
 			if (Number.isInteger(draftRounds) && draftRounds !== savedRounds)
 				draft.push(
-					`Max rounds ${savedRounds} → ${draftRounds} ${impact('chaperone')}`,
+					`Max rounds ${savedRounds} → ${draftRounds} ${impact('chaperone.maxRounds')}`,
 				);
 		}
 		const savedFlaky = Array.isArray(savedCh.flakyChecks)
@@ -1638,7 +1746,7 @@ function updatePolicyLiveSummary(root) {
 			const draftFlaky = parseFlakyChecks(flakyEl.value).join(', ');
 			if (draftFlaky !== savedFlaky)
 				draft.push(
-					`Flaky checks ${savedFlaky || 'none'} → ${draftFlaky || 'none'} ${impact('chaperone')}`,
+					`Flaky checks ${savedFlaky || 'none'} → ${draftFlaky || 'none'} ${impact('chaperone.flakyChecks')}`,
 				);
 		}
 		const mergeBlockEl = q('#cfg-defaults-mergeBlock');
@@ -1647,24 +1755,24 @@ function updatePolicyLiveSummary(root) {
 			mergeBlockEl.checked !== savedMerge.blockOnChangesRequested
 		)
 			draft.push(
-				`Merge gate ${savedMerge.blockOnChangesRequested ? 'on' : 'off'} → ${mergeBlockEl.checked ? 'on' : 'off'} ${impact('merge')}`,
+				`Merge gate ${savedMerge.blockOnChangesRequested ? 'on' : 'off'} → ${mergeBlockEl.checked ? 'on' : 'off'} ${impact('merge.blockOnChangesRequested')}`,
 			);
 		const mergeRiskEl = q('#cfg-defaults-autoMergeRisk');
 		if (mergeRiskEl && mergeRiskEl.value !== savedMerge.autoMergeRisk)
 			draft.push(
-				`Auto-merge risk ${savedMerge.autoMergeRisk} → ${mergeRiskEl.value} ${impact('merge')}`,
+				`Auto-merge risk ${savedMerge.autoMergeRisk} → ${mergeRiskEl.value} ${impact('merge.autoMergeRisk')}`,
 			);
 		const scmIssuesEl = q('#cfg-defaults-includeScmIssues');
 		const savedScmIssues = saved.includeScmIssues === true;
 		if (scmIssuesEl && scmIssuesEl.checked !== savedScmIssues)
 			draft.push(
-				`Code-host issues ${savedScmIssues ? 'on' : 'off'} → ${scmIssuesEl.checked ? 'on' : 'off'} ${impact('sources')}`,
+				`Code-host issues ${savedScmIssues ? 'on' : 'off'} → ${scmIssuesEl.checked ? 'on' : 'off'} ${impact('includeScmIssues')}`,
 			);
 		const gromIssuesEl = q('#cfg-defaults-includeGromIssues');
 		const savedGromIssues = saved.includeGromIssues !== false;
 		if (gromIssuesEl && gromIssuesEl.checked !== savedGromIssues)
 			draft.push(
-				`Local grom issues ${savedGromIssues ? 'on' : 'off'} → ${gromIssuesEl.checked ? 'on' : 'off'} ${impact('sources')}`,
+				`Local grom issues ${savedGromIssues ? 'on' : 'off'} → ${gromIssuesEl.checked ? 'on' : 'off'} ${impact('includeGromIssues')}`,
 			);
 		const savedSync =
 			saved.issueSync && typeof saved.issueSync === 'object'
@@ -1674,13 +1782,13 @@ function updatePolicyLiveSummary(root) {
 		const savedSyncMode = savedSync.mode || 'local';
 		if (syncModeEl && syncModeEl.value !== savedSyncMode)
 			draft.push(
-				`Issue sync ${savedSyncMode} → ${syncModeEl.value} ${impact('sync')}`,
+				`Issue sync ${savedSyncMode} → ${syncModeEl.value} ${impact('issueSync.mode')}`,
 			);
 		const syncRepoEl = q('#cfg-defaults-issueSyncRepo');
 		const savedSyncRepo = savedSync.repo || '';
 		if (syncRepoEl && syncRepoEl.value.trim() !== savedSyncRepo)
 			draft.push(
-				`Sync repo ${savedSyncRepo || 'none'} → ${syncRepoEl.value.trim() || 'none'} ${impact('sync')}`,
+				`Sync repo ${savedSyncRepo || 'none'} → ${syncRepoEl.value.trim() || 'none'} ${impact('issueSync.repo')}`,
 			);
 		const syncIntEl = q('#cfg-defaults-issueSyncInterval');
 		const savedSyncInt =
@@ -1689,7 +1797,7 @@ function updatePolicyLiveSummary(root) {
 				: '15';
 		if (syncIntEl && String(syncIntEl.value).trim() !== savedSyncInt)
 			draft.push(
-				`Sync every ${savedSyncInt}m → ${String(syncIntEl.value).trim() || 'inherit'} ${impact('sync')}`,
+				`Sync every ${savedSyncInt}m → ${String(syncIntEl.value).trim() || 'inherit'} ${impact('issueSync.intervalMinutes')}`,
 			);
 		const envEl = q('#cfg-defaults-environments');
 		const savedEnvs = Array.isArray(saved.environments)
@@ -1703,7 +1811,7 @@ function updatePolicyLiveSummary(root) {
 				.join(', ');
 			if (draftEnvs !== savedEnvs)
 				draft.push(
-					`Deploy environments ${savedEnvs || 'single deploy'} → ${draftEnvs || 'single deploy'} ${impact('deploy')}`,
+					`Deploy environments ${savedEnvs || 'single deploy'} → ${draftEnvs || 'single deploy'} ${impact('environments')}`,
 				);
 		}
 		draftEl.textContent = draft.length
@@ -2193,6 +2301,10 @@ function fillReposListForm(frag) {
 	countEl.textContent = countText;
 	countEl.title = `${configuredCount} configured in config.json · ${discoveredOnly} discovered from overview`;
 	frag.querySelector('#config-repos-search').value = S.configReposSearch;
+	frag.querySelector('#config-repos-clear')?.classList.toggle(
+		'is-hidden',
+		!S.configReposSearch,
+	);
 	const hint = frag.querySelector('[data-bind="hint"]');
 	if (S.globalRepo != null)
 		hint.replaceChildren(
@@ -2222,7 +2334,7 @@ function fillReposListForm(frag) {
 		for (const repo of filtered) {
 			const v = (S.configData.repos || {})[repo] || {};
 			const ov = overviewMap.get(repo);
-			const repoPath = v.path || ov?.path || '';
+			const repoPath = ov?.path || v.path || '';
 			const enabled = v.enabled !== false;
 			const isFocus = S.globalRepo != null && repo === S.globalRepo;
 			const dep =
@@ -2230,11 +2342,11 @@ function fillReposListForm(frag) {
 					? `<span class="pr__pill--success">deploy</span>`
 					: `<span class="config__pill--muted">no deploy</span>`;
 			const pathHtml = repoPath
-				? `<span class="mono config__repo-path">${esc(repoPath)}</span>`
+				? `<span class="mono config__repo-path" title="${esc(repoPath)}">${esc(repoPath)}</span>`
 				: `<span class="config__repo-path config__repo-path--missing">not found locally</span>`;
 			const sourceTag = configuredSet.has(repo)
 				? ''
-				: `<span class="config__repo-tag">discovered</span>`;
+				: ` <span class="config__repo-tag">discovered</span>`;
 			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span>${sourceTag}</td><td class="config__table-cell" data-label="Path">${pathHtml}</td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
 		}
 		rows += '</tbody></table></div>';
@@ -2373,6 +2485,47 @@ function setSelectText(sel, value, inheritLabel) {
 	sel.value = value;
 }
 
+function syncRepoMergeBlockHint(scope) {
+	const sel = scope?.querySelector?.('[data-f="mergeBlock"]');
+	const hint = scope?.querySelector?.('[data-bind="mergeBlockHint"]');
+	if (!sel || !hint) return;
+	const dm = normalizeMergeConfigClient(S.configData?.defaults?.merge);
+	hint.textContent =
+		sel.value === ''
+			? `inherit (global ${dm.blockOnChangesRequested ? 'on' : 'off'})`
+			: '';
+}
+
+function syncRepoChaperoneDeps(scope) {
+	const sel = scope?.querySelector?.('[data-f="chaperoneEnabled"]');
+	if (!sel) return;
+	const globalCh =
+		S.configData?.defaults?.chaperone &&
+		typeof S.configData.defaults.chaperone === 'object'
+			? S.configData.defaults.chaperone
+			: {};
+	const off =
+		sel.value === 'false' ||
+		(sel.value === '' && globalCh.enabled !== true);
+	const rounds = scope.querySelector('[data-f="chaperoneMaxRounds"]');
+	const flaky = scope.querySelector('[data-f="chaperoneFlakyChecks"]');
+	const globalRounds = Number.isInteger(globalCh.maxRounds)
+		? globalCh.maxRounds
+		: 3;
+	if (rounds) {
+		rounds.disabled = off;
+		rounds.placeholder = off ? 'off' : String(globalRounds);
+	}
+	if (flaky) flaky.disabled = off;
+	const note = scope.querySelector('[data-bind="repoChaperoneOffNote"]');
+	if (note) {
+		note.textContent = off
+			? 'PR chaperone is off for this repo: max rounds and flaky checks are disabled.'
+			: '';
+		note.classList.toggle('is-hidden', !off);
+	}
+}
+
 function fillRepoDetailForm(frag, repo) {
 	const q = (s) => frag.querySelector(s);
 	const v = (S.configData.repos || {})[repo] || {};
@@ -2413,13 +2566,15 @@ function fillRepoDetailForm(frag, repo) {
 		['squash', 'merge', 'rebase'].includes(mergeStr) ? mergeStr : '',
 		`inherit (global ${dmStrategy})`,
 	);
-	const explicitBlock = mergeObj && mergeObj.blockOnChangesRequested === true;
-	q('[data-f="mergeBlock"]').checked = explicitBlock;
-	const blockHint = q('[data-bind="mergeBlockHint"]');
-	if (blockHint)
-		blockHint.textContent = explicitBlock
-			? ''
-			: `inherit (global ${dmMerge.blockOnChangesRequested ? 'on' : 'off'})`;
+	const explicitBlock =
+		mergeObj && typeof mergeObj.blockOnChangesRequested === 'boolean'
+			? String(mergeObj.blockOnChangesRequested)
+			: '';
+	setSelectText(
+		q('[data-f="mergeBlock"]'),
+		explicitBlock,
+		`inherit (global ${dmMerge.blockOnChangesRequested ? 'on' : 'off'})`,
+	);
 	const dmRisk = dmMerge.autoMergeRisk || 'off';
 	let riskVal = '';
 	if (
@@ -2449,7 +2604,7 @@ function fillRepoDetailForm(frag, repo) {
 	setSelectText(
 		q('[data-f="chaperoneEnabled"]'),
 		stewV.enabled == null ? '' : String(stewV.enabled),
-		`inherit (${dChaperone.enabled ? 'on' : 'off'})`,
+		`inherit (global ${dChaperone.enabled ? 'on' : 'off'})`,
 	);
 	q('[data-f="chaperoneMaxRounds"]').value =
 		stewV.maxRounds != null ? String(stewV.maxRounds) : '';
@@ -2605,6 +2760,8 @@ function fillRepoDetailForm(frag, repo) {
 	const _deUi = deployEnvUiFor(repo, v, S.configData.defaults || {});
 	deployEnvWriteFields(frag, _deUi.vals[_deUi.sel] || { type: 'none' });
 	deployEnvRefresh(frag, _deUi);
+	syncRepoMergeBlockHint(frag);
+	syncRepoChaperoneDeps(frag);
 }
 
 async function buildRepoDetailNode(pane, section, repo) {
@@ -3370,60 +3527,357 @@ export function cfgSoundsHtml() {
 	);
 }
 
-function rawJsonErrorText(e) {
+function canonicalJsonValue(value) {
+	if (Array.isArray(value))
+		return '[' + value.map(canonicalJsonValue).join(',') + ']';
+	if (value && typeof value === 'object')
+		return (
+			'{' +
+			Object.keys(value)
+				.sort()
+				.map(
+					(k) =>
+						JSON.stringify(k) + ':' + canonicalJsonValue(value[k]),
+				)
+				.join(',') +
+			'}'
+		);
+	return JSON.stringify(value);
+}
+
+function configJsonEquals(a, b) {
+	return canonicalJsonValue(a) === canonicalJsonValue(b);
+}
+
+function jsonErrorPosition(text) {
+	const s = String(text || '');
+	const n = s.length;
+	let i = 0;
+	const fail = () => {
+		throw i;
+	};
+	const ws = () => {
+		while (i < n && /\s/.test(s[i])) i++;
+	};
+	const parseString = () => {
+		if (s[i] !== '"') fail();
+		i++;
+		while (i < n) {
+			const c = s[i++];
+			if (c === '\\') {
+				if (i >= n) fail();
+				i++;
+				continue;
+			}
+			if (c === '"') return;
+			if (c.charCodeAt(0) < 32) fail();
+		}
+		fail();
+	};
+	const parseNumber = () => {
+		const m = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(
+			s.slice(i),
+		);
+		if (!m) fail();
+		i += m[0].length;
+	};
+	const parseLiteral = () => {
+		for (const lit of ['true', 'false', 'null']) {
+			if (s.startsWith(lit, i)) {
+				i += lit.length;
+				return;
+			}
+		}
+		fail();
+	};
+	const parseValue = () => {
+		ws();
+		if (i >= n) fail();
+		const c = s[i];
+		if (c === '{') return parseObject();
+		if (c === '[') return parseArray();
+		if (c === '"') return parseString();
+		if (c === '-' || (c >= '0' && c <= '9')) return parseNumber();
+		return parseLiteral();
+	};
+	const parseObject = () => {
+		i++;
+		ws();
+		if (s[i] === '}') {
+			i++;
+			return;
+		}
+		for (;;) {
+			ws();
+			parseString();
+			ws();
+			if (s[i] !== ':') fail();
+			i++;
+			parseValue();
+			ws();
+			if (s[i] === ',') {
+				i++;
+				ws();
+				if (s[i] === '}') fail();
+				continue;
+			}
+			if (s[i] === '}') {
+				i++;
+				return;
+			}
+			fail();
+		}
+	};
+	const parseArray = () => {
+		i++;
+		ws();
+		if (s[i] === ']') {
+			i++;
+			return;
+		}
+		for (;;) {
+			parseValue();
+			ws();
+			if (s[i] === ',') {
+				i++;
+				ws();
+				if (s[i] === ']') fail();
+				continue;
+			}
+			if (s[i] === ']') {
+				i++;
+				return;
+			}
+			fail();
+		}
+	};
+	try {
+		parseValue();
+		ws();
+		if (i < n) fail();
+		return null;
+	} catch (pos) {
+		return typeof pos === 'number' && pos >= 0 ? Math.min(pos, n) : i;
+	}
+}
+
+function lineColAt(text, pos) {
+	const upto = String(text || '').slice(0, Math.max(0, pos));
+	const lines = upto.split('\n');
+	return { line: lines.length, column: lines[lines.length - 1].length + 1 };
+}
+
+function rawJsonErrorText(e, text) {
 	const msg = String(e?.message || e || 'Invalid JSON');
+	if (/^Top-level config/.test(msg)) return msg;
+	let line = null;
+	let column = null;
 	const at = msg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
+	if (at) {
+		line = Number(at[1]);
+		column = Number(at[2]);
+	} else {
+		let pos = null;
+		const posMatch = msg.match(/position\s+(\d+)/i);
+		if (posMatch) pos = Number(posMatch[1]);
+		else if (text) pos = jsonErrorPosition(text);
+		if (pos != null && text) {
+			const lc = lineColAt(text, pos);
+			line = lc.line;
+			column = lc.column;
+		}
+	}
 	const reason = msg
 		.replace(/\s+in JSON at position\s+\d+.*$/i, '')
+		.replace(/,?\s+".*"\s+is not valid JSON\s*$/s, '')
 		.replace(/^JSON\.parse:\s*/i, '')
 		.trim();
-	const where = at ? ` at line ${at[1]}, column ${at[2]}` : '';
-	return `Invalid JSON${where}${reason ? ` — ${reason}` : ''}`;
+	return `Invalid JSON${line != null ? ` at line ${line}, column ${column}` : ''} — ${reason || 'Invalid JSON'}`;
+}
+
+function rawJsonState() {
+	const rawEl = document.getElementById('cfg-raw');
+	if (!rawEl) return null;
+	const text = rawEl.value;
+	if (!text.trim())
+		return {
+			text,
+			empty: true,
+			invalid: false,
+			changed: false,
+			parsed: null,
+			repoCount: 0,
+			error: null,
+		};
+	try {
+		const parsed = JSON.parse(text);
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+			throw new Error('Top-level config must be a JSON object');
+		const repoCount =
+			parsed.repos && typeof parsed.repos === 'object'
+				? Object.keys(parsed.repos).length
+				: 0;
+		const changed = !configJsonEquals(
+			parsed,
+			S.configSnapshot || S.configData || {},
+		);
+		return {
+			text,
+			empty: false,
+			invalid: false,
+			changed,
+			parsed,
+			repoCount,
+			error: null,
+		};
+	} catch (e) {
+		return {
+			text,
+			empty: false,
+			invalid: true,
+			changed: false,
+			parsed: null,
+			repoCount: 0,
+			error: e,
+		};
+	}
+}
+
+function rawConfigDiff(parsed, current) {
+	const next =
+		parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+			? parsed
+			: {};
+	const cur =
+		current && typeof current === 'object' && !Array.isArray(current)
+			? current
+			: {};
+	const keys = [
+		...new Set([...Object.keys(cur), ...Object.keys(next)]),
+	].sort();
+	const lines = [];
+	for (const key of keys) {
+		const inNext = Object.prototype.hasOwnProperty.call(next, key);
+		const inCur = Object.prototype.hasOwnProperty.call(cur, key);
+		if (inNext && !inCur) lines.push(`added: ${key}`);
+		else if (!inNext && inCur) lines.push(`removed: ${key}`);
+		else if (!configJsonEquals(next[key], cur[key])) {
+			if (
+				key === 'repos' &&
+				next.repos &&
+				cur.repos &&
+				typeof next.repos === 'object' &&
+				typeof cur.repos === 'object'
+			) {
+				const nextNames = Object.keys(next.repos || {});
+				const curNames = Object.keys(cur.repos || {});
+				const added = nextNames.filter((r) => !curNames.includes(r));
+				const removed = curNames.filter((r) => !nextNames.includes(r));
+				const changed = nextNames.filter(
+					(r) =>
+						curNames.includes(r) &&
+						!configJsonEquals(next.repos[r], cur.repos[r]),
+				);
+				const bits = [];
+				const list = (items) =>
+					items.length <= 3 ? ` (${items.join(', ')})` : '';
+				if (added.length)
+					bits.push(`+${added.length} added${list(added)}`);
+				if (removed.length)
+					bits.push(`-${removed.length} removed${list(removed)}`);
+				if (changed.length)
+					bits.push(`${changed.length} changed${list(changed)}`);
+				lines.push(`repos: ${bits.join(' · ') || 'changed'}`);
+			} else lines.push(`changed: ${key}`);
+		}
+	}
+	return lines;
+}
+
+function hideRawReplaceConfirm() {
+	const el = document.getElementById('cfg-raw-confirm');
+	if (!el) return;
+	el.classList.add('is-hidden');
+	el.replaceChildren();
+}
+
+function renderRawReplaceConfirm(parsed) {
+	const el = document.getElementById('cfg-raw-confirm');
+	if (!el) return;
+	const diff = rawConfigDiff(parsed, S.configSnapshot || S.configData || {});
+	if (!diff.length) {
+		hideRawReplaceConfirm();
+		return;
+	}
+	el.replaceChildren(
+		fragFromHtml(
+			`<div class="config__raw-confirm-title" id="cfg-raw-confirm-title">Replace the whole config?</div><div class="meta config__prose">This replaces every section and repo. Differences from the saved config:</div><ul class="config__raw-confirm-list">${diff.map((line) => `<li>${esc(line)}</li>`).join('')}</ul><div class="config__raw-confirm-actions"><button type="button" class="btn btn--slim" id="cfg-raw-confirm-cancel">Back to editing</button><button type="button" class="btn primary btn--slim" id="cfg-raw-confirm-go">Replace config</button></div>`,
+		),
+	);
+	el.classList.remove('is-hidden');
+	el.scrollIntoView?.({ block: 'center' });
+	el.querySelector('#cfg-raw-confirm-cancel')?.addEventListener(
+		'click',
+		() => {
+			hideRawReplaceConfirm();
+			document.getElementById('cfg-raw')?.focus();
+		},
+	);
+	el.querySelector('#cfg-raw-confirm-go')?.addEventListener(
+		'click',
+		async () => {
+			const go = document.getElementById('cfg-raw-confirm-go');
+			if (!go || go.disabled) return;
+			go.disabled = true;
+			go.textContent = 'Saving…';
+			const ok = await saveConfigGlobal({ rawConfirmed: true });
+			if (!ok && document.body.contains(go)) {
+				go.disabled = false;
+				go.textContent = 'Replace config';
+			}
+		},
+	);
+	el.querySelector('#cfg-raw-confirm-go')?.focus({ preventScroll: true });
 }
 
 function updateRawEditorStatus() {
 	const rawEl = document.getElementById('cfg-raw');
 	const statusEl = document.getElementById('cfg-raw-status');
 	if (!rawEl || !statusEl) return;
-	const text = rawEl.value.trim();
+	const state = rawJsonState();
+	if (!state) return;
 	const barStatus = document.getElementById('config-save-status');
 	if (barStatus?.classList.contains('is-error')) {
 		barStatus.textContent = '';
 		barStatus.classList.remove('is-error');
 	}
-	let invalid = false;
-	if (!text) {
-		statusEl.textContent = 'Empty — saving keeps the current config as-is.';
-		statusEl.classList.remove('is-error', 'is-ok');
-	} else {
-		try {
-			const parsed = JSON.parse(text);
-			if (
-				parsed === null ||
-				typeof parsed !== 'object' ||
-				Array.isArray(parsed)
-			)
-				throw new Error('Top-level config must be a JSON object');
-			const repoCount =
-				parsed.repos && typeof parsed.repos === 'object'
-					? Object.keys(parsed.repos).length
-					: 0;
-			const changed =
-				JSON.stringify(parsed) !== JSON.stringify(S.configData || {});
-			statusEl.textContent = `Valid JSON · ${repoCount} repo${repoCount === 1 ? '' : 's'} · ${changed ? 'differs from current config' : 'matches current config'}`;
-			statusEl.classList.remove('is-error');
-			statusEl.classList.add('is-ok');
+	statusEl.classList.remove('is-error', 'is-ok');
+	if (state.empty) {
+		statusEl.textContent =
+			'Nothing to save — paste JSON or click Load current config.';
+		rawJsonInvalid = false;
+		if (S.configSection === 'raw') {
+			S.configDirty = false;
 			S.configErrors = [];
-		} catch (e) {
-			invalid = true;
-			const reason = rawJsonErrorText(e);
-			statusEl.textContent = reason;
-			statusEl.classList.remove('is-ok');
-			statusEl.classList.add('is-error');
-			S.configErrors = [reason];
+		}
+		hideRawReplaceConfirm();
+	} else if (state.invalid) {
+		const reason = rawJsonErrorText(state.error, state.text);
+		statusEl.textContent = reason;
+		statusEl.classList.add('is-error');
+		S.configErrors = [reason];
+		rawJsonInvalid = true;
+		if (S.configSection === 'raw') S.configDirty = true;
+	} else {
+		statusEl.textContent = `Valid JSON · ${state.repoCount} repo${state.repoCount === 1 ? '' : 's'} · ${state.changed ? 'differs from current config' : 'matches current config'}`;
+		statusEl.classList.add('is-ok');
+		rawJsonInvalid = false;
+		S.configErrors = [];
+		if (S.configSection === 'raw') {
+			S.configDirty = state.changed;
+			if (!state.changed) hideRawReplaceConfirm();
 		}
 	}
-	rawJsonInvalid = invalid;
 	updateConfigSaveBar();
 }
 
@@ -3446,9 +3900,13 @@ export function updateConfigSaveBar() {
 		}
 		return;
 	}
+	const syncSaveBtn = (btn) => {
+		if (!btn) return;
+		btn.disabled = !!rawJsonInvalid;
+		btn.title = rawJsonInvalid ? 'Fix the JSON before saving' : '';
+	};
 	if (bar) {
-		const saveBtn = bar.querySelector('#config-save-global');
-		if (saveBtn) saveBtn.disabled = !!rawJsonInvalid;
+		syncSaveBtn(bar.querySelector('#config-save-global'));
 		return;
 	}
 	bar = document.createElement('div');
@@ -3457,7 +3915,7 @@ export function updateConfigSaveBar() {
 	pane.insertBefore(bar, pane.firstChild);
 	bar.innerHTML = `<span class="config__save-label">Unsaved changes</span><span class="config__save-status" id="config-save-status" role="status" aria-live="polite"></span><button class="btn config__save-discard" id="config-discard">Discard</button><button class="btn primary config__save-confirm" id="config-save-global">Save config</button><span class="config__save-hint">${typeof navigator !== 'undefined' && /^Mac/.test(navigator.platform || '') ? '⌘S' : 'Ctrl+S'}</span>`;
 	const saveBarBtn = bar.querySelector('#config-save-global');
-	if (saveBarBtn) saveBarBtn.disabled = !!rawJsonInvalid;
+	syncSaveBtn(saveBarBtn);
 	scheduleDockUpdate();
 	bar.querySelector('#config-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
@@ -3518,6 +3976,7 @@ export function wireConfigSection() {
 		if (
 			el.id === 'config-repos-search' ||
 			el.id === 'cfg-add-repo' ||
+			el.id === 'cfg-raw' ||
 			el.id === 'cfg-tpl-pr' ||
 			el.id === 'cfg-tpl-issues' ||
 			el.id === 'cfg-inst-pr' ||
@@ -3573,6 +4032,13 @@ export function wireConfigSection() {
 			}
 		});
 	}
+	document
+		.getElementById('config-repos-clear')
+		?.addEventListener('click', async () => {
+			S.configReposSearch = '';
+			await renderConfigSection();
+			document.getElementById('config-repos-search')?.focus();
+		});
 	pane.querySelectorAll('[data-config-repo-row]').forEach((row) => {
 		row.addEventListener('click', (e) => {
 			if (e.target.closest('[data-config-repo-switch]')) return;
@@ -3603,7 +4069,7 @@ export function wireConfigSection() {
 				if (tb === S.configTab) return;
 				const go = async () => {
 					S.configTab = tb;
-					replaceUrl();
+					pushUrl();
 					await renderConfigSection();
 					if (
 						btn.hasAttribute('data-config-tab') ||
@@ -4008,7 +4474,7 @@ export function wireConfigSection() {
 					p.dataset.automationTabpane !== tb,
 				);
 			});
-			replaceUrl();
+			pushUrl();
 		};
 		btn.addEventListener('click', goHubTab);
 		btn.addEventListener('keydown', (e) => {
@@ -4334,19 +4800,24 @@ export function wireConfigSection() {
 	const raw = document.getElementById('cfg-raw');
 	if (raw) {
 		raw.addEventListener('input', () => {
+			hideRawReplaceConfirm();
 			updateRawEditorStatus();
-			markConfigDirty();
 		});
 		document
 			.getElementById('cfg-raw-load')
 			?.addEventListener('click', () => {
 				raw.value = JSON.stringify(S.configData || {}, null, 2);
+				hideRawReplaceConfirm();
 				updateRawEditorStatus();
-				markConfigDirty();
-				raw.focus();
+				raw.focus({ preventScroll: true });
 				try {
 					raw.setSelectionRange(0, 0);
 				} catch {}
+				raw.scrollTop = 0;
+				if (typeof requestAnimationFrame === 'function')
+					requestAnimationFrame(() => {
+						raw.scrollTop = 0;
+					});
 			});
 		updateRawEditorStatus();
 	}
@@ -4895,6 +5366,14 @@ export function wireConfigSection() {
 				sel.classList.toggle('input--inherit', !sel.value),
 			);
 	});
+	const mergeBlockSel = pane.querySelector('[data-f="mergeBlock"]');
+	mergeBlockSel?.addEventListener('change', () =>
+		syncRepoMergeBlockHint(pane),
+	);
+	const repoChaperoneSel = pane.querySelector('[data-f="chaperoneEnabled"]');
+	repoChaperoneSel?.addEventListener('change', () =>
+		syncRepoChaperoneDeps(pane),
+	);
 	const en = pane.querySelector('[data-f="enabled"]');
 	if (en) {
 		en.addEventListener('change', () => {
@@ -5319,7 +5798,7 @@ export function wireApplyAll() {
 				.join('')}</ul>`
 		: `<div class="config__apply-empty meta">${names.length ? 'No explicit overrides change.' : 'No repos configured yet.'}</div>`;
 	const inheritHtml = inheriting.length
-		? `<div class="config__apply-inherit"><label class="modal-check"><input type="checkbox" id="aa-pin"> Pin ${inheriting.length} repo${inheriting.length === 1 ? '' : 's'} with inherited fields to these values (unchecked keeps them following the default)${alsoChangingCount ? ` — ${alsoChangingCount} also in Changes` : ''}</label><ul class="config__apply-list config__apply-list--inheriting">${inheriting
+		? `<div class="config__apply-inherit"><label class="modal-check"><input type="checkbox" id="aa-pin"> Also pin ${inheriting.length} inheriting repo${inheriting.length === 1 ? '' : 's'} to these values${alsoChangingCount ? ` — ${alsoChangingCount} also in Changes` : ''}</label><div class="meta config__apply-hint">Unchecked leaves inheriting repos on the defaults.</div><ul class="config__apply-list config__apply-list--inheriting">${inheriting
 				.map(
 					({ name, inherited, alsoChanges }) =>
 						`<li><span class="mono">${esc(name)}</span><span class="meta">${alsoChanges ? 'also changes · ' : ''}inherits ${esc(inherited.join(' + '))}</span></li>`,
@@ -5499,9 +5978,15 @@ export async function saveConfigGlobal(opts = {}) {
 	if (raw) {
 		try {
 			payload = JSON.parse(raw);
+			if (
+				!payload ||
+				typeof payload !== 'object' ||
+				Array.isArray(payload)
+			)
+				throw new Error('Top-level config must be a JSON object');
 			rawJsonInvalid = false;
 		} catch (e) {
-			const reason = rawJsonErrorText(e);
+			const reason = rawJsonErrorText(e, rawEl?.value || raw);
 			S.configErrors = [reason];
 			rawJsonInvalid = true;
 			updateRawEditorStatus();
@@ -5515,6 +6000,27 @@ export async function saveConfigGlobal(opts = {}) {
 			rawEl?.scrollIntoView?.({ block: 'center' });
 			return false;
 		}
+		if (S.configSection === 'raw' && rawEl && !opts.rawConfirmed) {
+			const diff = rawConfigDiff(
+				payload,
+				S.configSnapshot || S.configData || {},
+			);
+			if (diff.length) {
+				renderRawReplaceConfirm(payload);
+				if (out) out.innerHTML = '';
+				const barStatus = document.getElementById('config-save-status');
+				if (barStatus) {
+					barStatus.textContent =
+						'Confirm the replacement before saving.';
+					barStatus.classList.remove('is-error');
+				}
+				return false;
+			}
+		}
+	} else if (S.configSection === 'raw' && rawEl) {
+		rawJsonInvalid = false;
+		updateRawEditorStatus();
+		return false;
 	} else {
 		const scanRootsEl = document.getElementById('cfg-scanRoots');
 		const scanRoots = scanRootsEl
@@ -5721,9 +6227,8 @@ export async function saveConfigGlobal(opts = {}) {
 			const e = {};
 			if (pathVal) e.path = pathVal;
 			if (keyVal) e.key = keyVal;
-			const mergeBlock = card.querySelector(
-				'[data-f="mergeBlock"]',
-			)?.checked;
+			const mergeBlock =
+				card.querySelector('[data-f="mergeBlock"]')?.value.trim() || '';
 			const mergeRisk =
 				card
 					.querySelector('[data-f="mergeRisk"]')
@@ -5732,7 +6237,10 @@ export async function saveConfigGlobal(opts = {}) {
 			if (merge || mergeBlock || mergeRisk) {
 				const mergeOut = {};
 				if (merge) mergeOut.strategy = merge;
-				if (mergeBlock) mergeOut.blockOnChangesRequested = true;
+				if (mergeBlock === 'true')
+					mergeOut.blockOnChangesRequested = true;
+				else if (mergeBlock === 'false')
+					mergeOut.blockOnChangesRequested = false;
 				if (mergeRisk) mergeOut.autoMergeRisk = mergeRisk;
 				e.merge = mergeOut;
 			}

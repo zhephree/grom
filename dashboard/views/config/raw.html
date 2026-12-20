@@ -2,13 +2,13 @@
   <div class="config-section-head"><h1>Raw JSON</h1></div>
   <div class="config-card">
     <h2>Whole config JSON</h2>
-    <div class="meta config__prose">Edit the complete config as JSON. Saving replaces every section and repo. Leave blank to keep the current config unchanged.</div>
-    <div class="config__raw-banner config__raw-banner--static" id="cfg-raw-banner">Whole-config editor — saving non-empty JSON replaces the entire config (all sections and every repo). Use the form pages for scoped edits.</div>
+    <div class="config__raw-banner config__raw-banner--static" id="cfg-raw-banner">Saving replaces every section and repo. Use the form pages for scoped edits.</div>
     <div class="config__raw-toolbar">
       <button type="button" class="btn btn--slim" id="cfg-raw-load">Load current config</button>
       <span class="meta config__field-note config__raw-status" id="cfg-raw-status" role="status" aria-live="polite"></span>
     </div>
     <label class="config-label" for="cfg-raw">Raw JSON</label>
-    <textarea id="cfg-raw" placeholder="Paste a complete config object, or click Load current config" class="config-input config__raw-textarea" spellcheck="false"></textarea>
+    <textarea id="cfg-raw" placeholder="Paste a complete config object, or click Load current config" class="config-input config__raw-textarea" spellcheck="false" aria-describedby="cfg-raw-banner cfg-raw-status"></textarea>
+    <div class="config__raw-confirm is-hidden" id="cfg-raw-confirm" role="group" aria-label="Confirm replacing config"></div>
   </div>
 </template>
