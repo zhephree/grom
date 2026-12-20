@@ -38,6 +38,10 @@ Fix: explicit `line-height: 1.5` on the clipped text boxes — `.repo-select-btn
 
 Verified against the dashboard with a mocked overview in headless Chromium at 1100px and 390px: ink-row scans show descenders inside the label box with room below (space-grotesk 12px label box 16px → 18px), button heights unchanged, dropdown name box 17.55px → 19.5px, and `format:check` clean. `npm test` 833 pass. No test added: CSS-only visual fix and the repo policy rules out static CSS pins. (`npm test` needs `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` unset in this shell — the exported `GIT_EDITOR=false` breaks stale-base's `git rebase --continue`.)
 
+### follow-up — descenders still clipped once the list overflows
+
+`line-height: 1.5` wasn't the whole story. `.repo-select-wrap .dropdown` is a flex column capped at `max-height: min(60vh, 420px)` with `overflow-y: auto`, and its `[role='menuitem']` buttons are flex items with default `flex-shrink: 1`. With 8+ repos the menu can't fit, so flex squeezes every row from its natural 55px to ~46px; the inner `__name`/`__detail` spans (also shrinkable flex items, `overflow: hidden`) compress below their line box and clip `g`/`p` tails on every row. The fix is `flex-shrink: 0` on the rows, the name/detail spans and the filter block — the menu now scrolls at its natural row height instead of compressing content.
+
 ## 2026-12-14 — copy buttons had no click feedback besides the toast (GROM-GR-121)
 
 `#bugCopyBtn` was a bare pill with no `:hover`, `:active` or `:focus-visible` styling and its click handler only wrote to the clipboard and toasted `Copied ✓`. Repo path copy hand-swapped `textContent` to `Copied!` with a timer; the eight other copy-ish buttons had four different ad-hoc feedback approaches (or none — two file-view menu items didn't even await `writeText`, so a denied clipboard still toasted success).

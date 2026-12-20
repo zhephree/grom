@@ -105,6 +105,7 @@
 /* menu-local repo filter — mirrors the repos-list repoFilter input */
 .repo-select-menu__filter {
 	padding: 8px 12px 4px;
+	flex-shrink: 0;
 }
 
 .repo-select-menu__filter-input {
@@ -142,7 +143,9 @@
 	border-radius: 0;
 	border-bottom: 1px solid var(--border-soft);
 	padding: 8px 12px;
-	min-height: 0;
+	/* flex column item inside the capped, scrolling menu: without this the
+	   rows shrink below their line box and overflow:hidden clips descenders */
+	flex-shrink: 0;
 	text-align: left;
 	background: none;
 	border-left: none;
@@ -183,6 +186,7 @@
 	font-size: 13px;
 	font-weight: 600;
 	line-height: 1.5;
+	flex-shrink: 0;
 	color: var(--text-primary);
 	white-space: nowrap;
 	overflow: hidden;
@@ -198,6 +202,7 @@
 	font-size: 11px;
 	font-weight: 500;
 	line-height: 1.5;
+	flex-shrink: 0;
 	color: var(--text-muted);
 	white-space: nowrap;
 	overflow: hidden;
