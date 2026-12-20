@@ -25,6 +25,12 @@
 	color: var(--text-faint);
 }
 
+input::placeholder,
+textarea::placeholder {
+	color: var(--text-faint);
+	opacity: 1;
+}
+
 /* tag-release form — compact by design, inherits card type scale */
 .tag-form {
 	display: flex;

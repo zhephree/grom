@@ -514,21 +514,67 @@ export async function renderConfig() {
 	}
 }
 
+let railRefocusPending = false;
+
 export function renderConfigRail() {
 	const rail = document.getElementById('configRail');
 	if (!rail || !S.configData) return;
-	const railItem = (id, name, label) =>
-		`<div class="config-rail-item ${S.configSection === id && !S.configRepo ? 'active' : ''}" data-config-section="${id}" role="tab" aria-selected="${S.configSection === id && !S.configRepo}" tabindex="0">${icon(name, { size: 16 })}${label}</div>`;
+	const pane = document.getElementById('configPane');
+	const railTab = ({
+		attrs = '',
+		active = false,
+		id = '',
+		iconName,
+		label,
+		title = '',
+	}) =>
+		`<button type="button" class="config-rail-item${active ? ' active' : ''}" ${attrs} role="tab" aria-selected="${active}" aria-controls="configPane"${id ? ` id="${id}"` : ''}${title ? ` title="${esc(title)}"` : ''} tabindex="${active ? '0' : '-1'}">${icon(iconName, { size: 16 })}${label}</button>`;
 	let h = `<div class="config-rail-group">Source</div>`;
-	h += railItem('discovery', 'compass', 'Discovery');
+	h += railTab({
+		attrs: 'data-config-section="discovery"',
+		active: S.configSection === 'discovery' && !S.configRepo,
+		id: 'config-tab-discovery',
+		iconName: 'compass',
+		label: 'Discovery',
+	});
 	h += `<div class="config-rail-group">Intelligence</div>`;
-	h += railItem('automation', 'bolt', 'Automation');
-	h += railItem('scanning', 'scan', 'Scanning');
+	h += railTab({
+		attrs: 'data-config-section="automation"',
+		active: S.configSection === 'automation' && !S.configRepo,
+		id: 'config-tab-automation',
+		iconName: 'bolt',
+		label: 'Automation',
+	});
+	h += railTab({
+		attrs: 'data-config-section="scanning"',
+		active: S.configSection === 'scanning' && !S.configRepo,
+		id: 'config-tab-scanning',
+		iconName: 'scan',
+		label: 'Scanning',
+	});
 	h += `<div class="config-rail-group">Platform</div>`;
-	h += railItem('notifications', 'bell', 'Notifications');
-	h += railItem('network', 'globe', 'Network');
+	h += railTab({
+		attrs: 'data-config-section="notifications"',
+		active: S.configSection === 'notifications' && !S.configRepo,
+		id: 'config-tab-notifications',
+		iconName: 'bell',
+		label: 'Notifications',
+	});
+	h += railTab({
+		attrs: 'data-config-section="network"',
+		active: S.configSection === 'network' && !S.configRepo,
+		id: 'config-tab-network',
+		iconName: 'globe',
+		label: 'Network',
+	});
 	h += `<div class="config-rail-group">Display</div>`;
-	h += railItem('appearance', 'moon', 'Appearance');
+	h += railTab({
+		attrs: 'data-config-section="appearance"',
+		active: S.configSection === 'appearance' && !S.configRepo,
+		id: 'config-tab-appearance',
+		iconName: 'moon',
+		label: 'Appearance',
+	});
 	h += `<div class="config-rail-group">System</div>`;
 	{
 		const activeTasks = (S.tasksCache || []).filter(
@@ -536,11 +582,29 @@ export function renderConfigRail() {
 		).length;
 		const badge = `<span class="rail-count${activeTasks ? '' : ' is-dim'}">${activeTasks}</span>`;
 		const isTasks = S.view === 'tasks';
-		h += `<div class="config-rail-item ${isTasks ? 'active' : ''}" data-config-tasks role="tab" aria-selected="${isTasks}" tabindex="0">${icon('stack', { size: 16 })}Tasks ${badge}</div>`;
+		h += railTab({
+			attrs: 'data-config-tasks',
+			active: isTasks,
+			id: 'config-tab-tasks',
+			iconName: 'stack',
+			label: `Tasks ${badge}`,
+		});
 		const isShell = S.configSection === 'shell' && S.view !== 'tasks';
-		h += `<div class="config-rail-item ${isShell ? 'active' : ''}" data-config-shell role="tab" aria-selected="${isShell}" tabindex="0">${icon('terminal', { size: 16 })}Shell log</div>`;
+		h += railTab({
+			attrs: 'data-config-shell',
+			active: isShell,
+			id: 'config-tab-shell',
+			iconName: 'terminal',
+			label: 'Shell log',
+		});
 		const isCleanup = S.configSection === 'cleanup' && S.view !== 'tasks';
-		h += `<div class="config-rail-item ${isCleanup ? 'active' : ''}" data-config-cleanup role="tab" aria-selected="${isCleanup}" tabindex="0">${icon('trash', { size: 16 })}Cleanup</div>`;
+		h += railTab({
+			attrs: 'data-config-cleanup',
+			active: isCleanup,
+			id: 'config-tab-cleanup',
+			iconName: 'trash',
+			label: 'Cleanup',
+		});
 	}
 	h += `<div class="config-rail-group">Repos</div>`;
 	const counts = {};
@@ -560,81 +624,103 @@ export function renderConfigRail() {
 					: String(a).localeCompare(String(b))),
 		)
 		.slice(0, 5);
-	for (const repo of top) {
+	for (const [i, repo] of top.entries()) {
 		const active = S.configSection === 'repos' && S.configRepo === repo;
-		h += `<div class="config-rail-item ${active ? 'active' : ''}" data-config-section="repos" data-config-repo="${esc(repo)}" role="tab" aria-selected="${active}" tabindex="0" title="${esc(repo)}">${icon('folder', { size: 16 })}<span class="config__repo-name config__repo-name--ellipsis">${esc(repo)}</span></div>`;
+		h += railTab({
+			attrs: `data-config-section="repos" data-config-repo="${esc(repo)}"`,
+			active,
+			id: `config-tab-repo-${i}`,
+			iconName: 'folder',
+			label: `<span class="config__repo-name config__repo-name--ellipsis">${esc(repo)}</span>`,
+			title: repo,
+		});
 	}
 	const total = S.overview
 		? S.overview.repos.length
 		: Object.keys(S.configData.repos || {}).length;
 	const listActive = S.configSection === 'repos' && !S.configRepo;
-	if (total > 5)
-		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">${icon('folder', { size: 16 })}More… →</div>`;
-	else
-		h += `<div class="config-rail-item ${listActive ? 'active' : ''}" data-config-section="repos" role="tab" aria-selected="${listActive}" tabindex="0">${icon('folder', { size: 16 })}All repos →</div>`;
+	h += railTab({
+		attrs: 'data-config-section="repos"',
+		active: listActive,
+		id: 'config-tab-repos',
+		iconName: 'folder',
+		label: total > 5 ? 'More… →' : 'All repos →',
+	});
+	rail.removeAttribute('aria-hidden');
 	rail.innerHTML = h;
-	rail.querySelectorAll('[data-config-section]').forEach((el) => {
-		const go = () =>
-			configNavigate(
-				el.dataset.configSection,
-				el.dataset.configRepo || null,
-			);
-		el.addEventListener('click', go);
-		el.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				go();
+	const tabs = () => [...rail.querySelectorAll('[role="tab"]')];
+	tabs().forEach((el) => {
+		el.addEventListener('click', () => {
+			railRefocusPending = true;
+			if (el.dataset.configSection) {
+				configNavigate(
+					el.dataset.configSection,
+					el.dataset.configRepo || null,
+				);
+			} else if (el.hasAttribute('data-config-tasks')) {
+				stopShellPoll();
+				stopCleanupPoll();
+				S.view = 'tasks';
+				pushUrl();
+				render();
+			} else if (el.hasAttribute('data-config-shell')) {
+				S.view = 'config';
+				S.configSection = 'shell';
+				S.configRepo = null;
+				replaceUrl();
+				renderConfig();
+			} else if (el.hasAttribute('data-config-cleanup')) {
+				S.view = 'config';
+				S.configSection = 'cleanup';
+				S.configRepo = null;
+				replaceUrl();
+				renderConfig();
 			}
 		});
 	});
-	rail.querySelectorAll('[data-config-tasks]').forEach((el) => {
-		const go = () => {
-			stopShellPoll();
-			stopCleanupPoll();
-			S.view = 'tasks';
-			pushUrl();
-			render();
-		};
-		el.addEventListener('click', go);
-		el.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				go();
-			}
-		});
-	});
-	rail.querySelectorAll('[data-config-shell]').forEach((el) => {
-		const go = () => {
-			S.view = 'config';
-			S.configSection = 'shell';
-			S.configRepo = null;
-			replaceUrl();
-			renderConfig();
-		};
-		el.addEventListener('click', go);
-		el.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				go();
-			}
-		});
-	});
-	rail.querySelectorAll('[data-config-cleanup]').forEach((el) => {
-		const go = () => {
-			S.view = 'config';
-			S.configSection = 'cleanup';
-			S.configRepo = null;
-			replaceUrl();
-			renderConfig();
-		};
-		el.addEventListener('click', go);
-		el.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				go();
-			}
-		});
-	});
+	rail.onkeydown = (e) => {
+		if (
+			![
+				'ArrowDown',
+				'ArrowUp',
+				'ArrowLeft',
+				'ArrowRight',
+				'Home',
+				'End',
+			].includes(e.key)
+		)
+			return;
+		const list = tabs();
+		const i = list.indexOf(document.activeElement);
+		if (i < 0) return;
+		e.preventDefault();
+		let next = i;
+		if (e.key === 'Home') next = 0;
+		else if (e.key === 'End') next = list.length - 1;
+		else {
+			const delta =
+				e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1;
+			next = (i + delta + list.length) % list.length;
+		}
+		const target = list[next];
+		if (!target) return;
+		list.forEach((t) =>
+			t.setAttribute('tabindex', t === target ? '0' : '-1'),
+		);
+		target.focus();
+	};
+	if (pane) {
+		pane.setAttribute('role', 'tabpanel');
+		const activeTab = rail.querySelector(
+			'[role="tab"][aria-selected="true"]',
+		);
+		if (activeTab?.id) pane.setAttribute('aria-labelledby', activeTab.id);
+		else pane.removeAttribute('aria-labelledby');
+	}
+	if (railRefocusPending) {
+		railRefocusPending = false;
+		rail.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+	}
 }
 
 export function configNavigate(section, repo) {
@@ -687,21 +773,149 @@ export function markConfigDirty() {
 	updateConfigSaveBar();
 }
 
+function parseRootLines(raw) {
+	return String(raw || '')
+		.split(/\n+/)
+		.map((s) => s.trim())
+		.filter(Boolean);
+}
+
+function savedScanRoots() {
+	const cfg = S.configSnapshot || S.configData || {};
+	return Array.isArray(cfg.scanRoots) ? cfg.scanRoots : [];
+}
+
+function discoverySummaryText(draftRoots) {
+	const saved = savedScanRoots();
+	let text = `Saved: ${saved.length} root${saved.length === 1 ? '' : 's'}`;
+	if (S.overview) {
+		const matched = (S.overview.repos || []).length;
+		const queue = (S.overview.queue || []).length;
+		text += ` → ${matched} repo${matched === 1 ? '' : 's'} matched · ${queue} queue item${queue === 1 ? '' : 's'}`;
+	}
+	if (draftRoots.join('\n') !== saved.join('\n')) {
+		text += ` · Draft: ${draftRoots.length} root${draftRoots.length === 1 ? '' : 's'} — save to rescan`;
+	}
+	return text;
+}
+
+function updateDiscoverySummary(el, rawRoots) {
+	if (!el) return;
+	el.textContent = discoverySummaryText(parseRootLines(rawRoots));
+}
+
+function rootMatchesRepoPath(root, repoPath) {
+	const r = String(root || '')
+		.trim()
+		.replace(/\/+$/, '');
+	const p = String(repoPath || '');
+	if (!r || !p) return false;
+	if (r === '~' || r.startsWith('~/')) {
+		const rest = r === '~' ? '' : r.slice(2).replace(/\/+$/, '');
+		if (!rest) return true;
+		return p.includes('/' + rest + '/') || p.endsWith('/' + rest);
+	}
+	if (r.startsWith('/')) return p === r || p.startsWith(r + '/');
+	return p.includes('/' + r + '/') || p.startsWith(r + '/') || p === r;
+}
+
+function repoOpenCounts(r) {
+	const bugs = Array.isArray(r?.pendingBugs) ? r.pendingBugs.length : 0;
+	const prs = Array.isArray(r?.openPRs)
+		? r.openPRs.filter(
+				(p) => String(p?.state || 'OPEN').toUpperCase() === 'OPEN',
+			).length
+		: 0;
+	return { bugs, prs, total: bugs + prs };
+}
+
+function repoQueueLabel(r) {
+	const { bugs, prs } = repoOpenCounts(r);
+	const parts = [];
+	if (bugs) parts.push(`${bugs} bug${bugs === 1 ? '' : 's'}`);
+	if (prs) parts.push(`${prs} PR${prs === 1 ? '' : 's'}`);
+	return parts.length ? parts.join(' · ') : 'quiet';
+}
+
+function discoveryJoinHtml() {
+	const saved = savedScanRoots()
+		.map((s) => String(s).trim())
+		.filter(Boolean);
+	if (!S.overview) {
+		return `<div class="config__join-empty meta">Waiting for the overview — matched repos appear here once it loads.</div>`;
+	}
+	if (!saved.length) {
+		return `<div class="config__join-empty meta">Add a folder above to see the repos it matches.</div>`;
+	}
+	const repos = Array.isArray(S.overview.repos) ? [...S.overview.repos] : [];
+	const byRoot = new Map(saved.map((r) => [r, []]));
+	const outside = [];
+	for (const r of repos) {
+		const hit = saved.find((root) => rootMatchesRepoPath(root, r.path));
+		if (hit) byRoot.get(hit).push(r);
+		else outside.push(r);
+	}
+	const sortRepos = (a, b) =>
+		repoOpenCounts(b).total - repoOpenCounts(a).total ||
+		String(a.repo || '').localeCompare(String(b.repo || ''));
+	const repoItem = (r) => {
+		const scm = r.scm || 'github';
+		const host = r.host || '';
+		const meta = !host
+			? scm
+			: host === 'github.com' && scm === 'github'
+				? host
+				: `${host} → ${scm}`;
+		const label = repoQueueLabel(r);
+		return `<li class="config__join-repo" title="${esc([r.path || r.repo || '', meta].filter(Boolean).join(' · '))}"><span class="mono config__join-name">${esc(r.repo || '')}</span><span class="config__join-meta">${esc(meta)}</span><span class="config__join-queue${label === 'quiet' ? ' is-quiet' : ''}">${esc(label)}</span></li>`;
+	};
+	const group = (label, list, { mono = false } = {}) => {
+		const listSorted = [...list].sort(sortRepos);
+		const active = listSorted.filter(
+			(r) => repoOpenCounts(r).total > 0,
+		).length;
+		const count = `${listSorted.length} repo${listSorted.length === 1 ? '' : 's'}${active ? ` · ${active} with open work` : ''}`;
+		return `<div class="config__join-group"><div class="config__join-root"><span class="${mono ? 'mono ' : ''}config__join-path">${esc(label)}</span><span class="meta config__join-count">${esc(count)}</span></div>${
+			listSorted.length
+				? `<ul class="config__join-list">${listSorted.map(repoItem).join('')}</ul>`
+				: `<div class="config__join-empty meta">${label === 'Outside scan roots' ? 'None.' : 'No repos matched under this root yet.'}</div>`
+		}</div>`;
+	};
+	let html = `<div class="config__join-head"><h4 class="config__join-title">Matched repos</h4><span class="meta">from saved roots · live overview</span></div>`;
+	for (const root of saved)
+		html += group(root, byRoot.get(root), { mono: true });
+	if (outside.length) html += group('Outside scan roots', outside);
+	return html;
+}
+
+function renderDiscoveryJoin(host) {
+	if (!host) return;
+	host.replaceChildren(fragFromHtml(discoveryJoinHtml()));
+}
+
+function refreshDiscoveryDom() {
+	const rootsEl = document.getElementById('cfg-scanRoots');
+	const out = document.getElementById('cfg-discovery-output');
+	if (out && rootsEl) updateDiscoverySummary(out, rootsEl.value);
+	const join = document.getElementById('cfg-discovery-join');
+	if (join) renderDiscoveryJoin(join);
+}
+
 // GROM-GR-68 slice 6: discovery fills views/config/discovery.html via DOM
 // instead of string concat. Ids and data-f attributes are unchanged, so dirty
 // tracking, field keys, validation, and save all work untouched.
 function fillDiscoveryForm(frag) {
 	const d = S.configData.defaults || {};
 	const q = (sel) => frag.querySelector(sel);
-	const rootCount = (S.configData.scanRoots || []).length;
-	const repoCount = Object.keys(S.configData.repos || {}).length;
-	const queueRepoCount = (S.overview?.repos || []).length;
-	q('#cfg-discovery-output').textContent =
-		`Scanning ${rootCount} root${rootCount === 1 ? '' : 's'} → ${repoCount} repo${repoCount === 1 ? '' : 's'} configured · ${queueRepoCount} in queue`;
-	q('#cfg-scanRoots').value = (S.configData.scanRoots || []).join('\n');
+	const rootsVal = (S.configData.scanRoots || []).join('\n');
+	q('#cfg-discovery-output').textContent = discoverySummaryText(
+		parseRootLines(rootsVal),
+	);
+	q('#cfg-scanRoots').value = rootsVal;
 	q('#cfg-hosts').value = Object.entries(S.configData.hosts || {})
 		.map(([h, scm]) => `${h}=${scm}`)
 		.join('\n');
+	renderDiscoveryJoin(q('#cfg-discovery-join'));
 	q('#cfg-defaults-bugs').value = d.bugs || 'github';
 	q('#cfg-defaults-scm').value = d.scm || 'github';
 	const dAuto = d.autoDiscover !== false;
@@ -741,10 +955,17 @@ function fillDiscoveryForm(frag) {
 	q('#cfg-scan-ignore').value = (
 		S.configData.scan?.ignorePatterns || []
 	).join('\n');
-	q('[data-bind="ignoreCard"]').classList.toggle(
-		'is-empty',
-		!(S.configData.scan?.ignorePatterns || []).length,
-	);
+	const ignorePatterns = S.configData.scan?.ignorePatterns || [];
+	const ignoreCard = q('[data-bind="ignoreCard"]');
+	if (ignoreCard) {
+		ignoreCard.classList.toggle('is-empty', !ignorePatterns.length);
+		ignoreCard.open = ignorePatterns.length > 0;
+	}
+	const ignoreCount = q('[data-bind="ignoreCount"]');
+	if (ignoreCount)
+		ignoreCount.textContent = ignorePatterns.length
+			? `${ignorePatterns.length} pattern${ignorePatterns.length === 1 ? '' : 's'}`
+			: 'none — add patterns';
 }
 
 function fillNetworkForm(frag) {
@@ -1903,11 +2124,12 @@ export async function renderConfigSection() {
 	annotateFieldKeys();
 	detailsOpen.forEach((wasOpen, id) => {
 		const dt = document.getElementById(id);
-		if (dt && wasOpen) {
-			dt.open = true;
-			if (id === 'config-advanced') pane.classList.add('show-field-keys');
-		}
+		if (dt) dt.open = wasOpen;
 	});
+	pane.classList.toggle(
+		'show-field-keys',
+		!!document.getElementById('config-advanced')?.open,
+	);
 	if (dirtySnapshot) {
 		pane.querySelectorAll('input, select, textarea').forEach((el) => {
 			const key =
@@ -2227,7 +2449,7 @@ export function cfgSoundsHtml() {
 }
 
 export function cfgAdvancedHtml() {
-	return `<details class="config-advanced" id="config-advanced"><summary>Advanced — Raw JSON (optional, overrides form on save)</summary><div class="config-advanced-body"><div class="config__raw-banner hint-conditional" id="cfg-raw-banner">Raw JSON is non-empty — it will override form values on save.</div>${cfgLabel('Raw JSON')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input config__raw-textarea"></textarea></div></details>`;
+	return `<details class="config-advanced" id="config-advanced"><summary>Advanced — Raw JSON (optional, overrides form on save)</summary><div class="config-advanced-body"><div class="config__raw-banner hint-conditional" id="cfg-raw-banner">Raw JSON is non-empty — it will override form values on save.</div>${cfgLabel('Raw JSON', 'cfg-raw')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input config__raw-textarea"></textarea></div></details>`;
 }
 
 export function updateConfigSaveBar() {
@@ -3839,6 +4061,8 @@ function wireDiscoveryValidation(pane) {
 			rootsNote.textContent = lines.length
 				? `${lines.length} root${lines.length === 1 ? '' : 's'} · depth 4`
 				: 'No roots yet — add one per line, e.g. ~/code';
+			const out = pane.querySelector('#cfg-discovery-output');
+			if (out) updateDiscoverySummary(out, rootsEl.value);
 		}
 		if (hostsEl && hostsNote) {
 			const lines = hostsEl.value
@@ -3848,27 +4072,63 @@ function wireDiscoveryValidation(pane) {
 			if (!lines.length) {
 				hostsNote.textContent =
 					'No host overrides — github.com works by default';
+				hostsNote.classList.remove('is-error');
+				hostsEl.removeAttribute('aria-invalid');
+				hostsEl.removeAttribute('aria-errormessage');
+				hostsEl.classList.remove('is-error');
 				return;
 			}
-			let bad = 0;
-			for (const line of lines) {
+			const bad = [];
+			lines.forEach((line, i) => {
 				const parts = line.split('=').map((x) => x.trim());
 				if (
 					parts.length !== 2 ||
 					!parts[0] ||
 					!validScm.has((parts[1] || '').toLowerCase())
 				)
-					bad++;
+					bad.push(i + 1);
+			});
+			const good = lines.length - bad.length;
+			if (bad.length) {
+				const names =
+					bad
+						.slice(0, 3)
+						.map((n) => `line ${n}`)
+						.join(', ') +
+					(bad.length > 3 ? ` (+${bad.length - 3} more)` : '');
+				hostsNote.textContent = `${good}/${lines.length} valid — ${names} need${bad.length === 1 ? 's' : ''} host=scm (e.g. gitlab.myco.com=gitlab; github, gitlab, bitbucket or forgejo)`;
+				hostsEl.setAttribute('aria-invalid', 'true');
+				hostsEl.setAttribute('aria-errormessage', 'cfg-hosts-note');
+				hostsEl.classList.add('is-error');
+			} else {
+				hostsNote.textContent = `${lines.length} host${lines.length === 1 ? '' : 's'} valid`;
+				hostsEl.removeAttribute('aria-invalid');
+				hostsEl.removeAttribute('aria-errormessage');
+				hostsEl.classList.remove('is-error');
 			}
-			const good = lines.length - bad;
-			hostsNote.textContent = bad
-				? `${good}/${lines.length} valid — ${bad} line${bad === 1 ? '' : 's'} need host=scm (github, gitlab, bitbucket, forgejo)`
-				: `${lines.length} host${lines.length === 1 ? '' : 's'} valid`;
-			hostsNote.classList.toggle('is-error', bad > 0);
+			hostsNote.classList.toggle('is-error', bad.length > 0);
 		}
 	};
 	if (rootsEl) rootsEl.addEventListener('input', update);
 	if (hostsEl) hostsEl.addEventListener('input', update);
+	const ignoreEl = pane.querySelector('#cfg-scan-ignore');
+	const ignoreCard = pane.querySelector('#config-ignore');
+	const ignoreCount = pane.querySelector('[data-bind="ignoreCount"]');
+	if (ignoreEl) {
+		const syncIgnore = () => {
+			const n = ignoreEl.value
+				.split(/\n+/)
+				.map((s) => s.trim())
+				.filter(Boolean).length;
+			if (ignoreCount)
+				ignoreCount.textContent = n
+					? `${n} pattern${n === 1 ? '' : 's'}`
+					: 'none — add patterns';
+			if (ignoreCard) ignoreCard.classList.toggle('is-empty', !n);
+		};
+		ignoreEl.addEventListener('input', syncIgnore);
+		syncIgnore();
+	}
 	update();
 }
 
@@ -4759,6 +5019,7 @@ export async function saveConfigGlobal(opts = {}) {
 		try {
 			applyTheme(resolveTheme());
 		} catch {}
+		refreshDiscoveryDom();
 		setStatus(
 			'Saved ✓ — auth ' +
 				(S.configData.serve?.token ? 'enabled' : 'disabled') +

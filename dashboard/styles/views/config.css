@@ -42,6 +42,11 @@
 .config-rail-item:hover {
 	background: var(--surface-raised-background);
 }
+button.config-rail-item {
+	background: transparent;
+	font-family: inherit;
+	text-align: left;
+}
 .config-rail-item .icon {
 	flex: none;
 }
@@ -375,6 +380,9 @@ input.config-input {
 .config__toggle-label {
 	font-size: 13px;
 	font-weight: 600;
+	flex: 1;
+	min-width: 0;
+	cursor: pointer;
 }
 .config__toggle-note {
 	font-size: 11px;
@@ -401,9 +409,6 @@ input.config-input {
 }
 .config__textarea--ignore {
 	min-height: 56px;
-}
-.config-card:has(#cfg-scan-ignore) {
-	min-height: 150px;
 }
 .config__field-note {
 	font-size: 11px;
@@ -1955,7 +1960,7 @@ details.config-card > summary:hover {
 	color: var(--text-muted);
 }
 .config-card--primary {
-	border-color: var(--border-default);
+	border-color: var(--text-faint);
 }
 .config__card-sub {
 	margin: -2px 0 8px;
@@ -2288,5 +2293,147 @@ tr[data-scan-cat-row].is-off {
 	.config__per-repo-more > summary::before,
 	.shell-legend__summary::before {
 		transition: none;
+	}
+}
+/* discovery: matched-repo join, ignore disclosure, mobile stack */
+.config__join {
+	border-top: 1px solid var(--border-default);
+	padding-top: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+}
+.config__join-head {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.config__join-title {
+	color: var(--text-faint);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	margin: 0;
+	text-transform: uppercase;
+}
+.config__join-group {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+.config__join-root {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: space-between;
+	min-width: 0;
+}
+.config__join-path {
+	color: var(--text-primary);
+	font-size: 13px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.config__join-count {
+	flex-shrink: 0;
+}
+.config__join-list {
+	display: grid;
+	gap: 4px 14px;
+	grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.config__join-repo {
+	align-items: center;
+	display: flex;
+	font-size: 13px;
+	gap: 6px;
+	min-width: 0;
+}
+.config__join-name {
+	color: var(--text-primary);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.config__join-meta {
+	color: var(--text-faint);
+	font-size: 11px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.config__join-queue {
+	color: var(--text-secondary);
+	flex-shrink: 0;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	margin-left: auto;
+	white-space: nowrap;
+}
+.config__join-queue.is-quiet {
+	color: var(--text-faint);
+}
+.config__join-empty {
+	color: var(--text-faint);
+}
+.config-card .config__subhead {
+	border-top: 1px solid var(--border-default);
+	color: var(--text-faint);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	margin: 12px 0 4px;
+	padding-top: 10px;
+	text-transform: uppercase;
+}
+.config-card .config__subhead:first-of-type {
+	border-top: none;
+	margin-top: 6px;
+	padding-top: 0;
+}
+.config__ignore-card > summary {
+	align-items: center;
+	gap: 8px;
+}
+.config__ignore-card > summary h3 {
+	font-size: 13px;
+	font-weight: 700;
+}
+.config__ignore-count {
+	margin-left: auto;
+}
+.config__ignore-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--config-label-gap);
+}
+@media (max-width: 640px) {
+	.config__grid--2col,
+	.config__grid--2col-spaced,
+	.config__grid--2col-roomy {
+		grid-template-columns: 1fr;
+	}
+	.field-key {
+		display: none;
+	}
+	.config__join-list {
+		grid-template-columns: 1fr;
+	}
+	.config__join-meta {
+		display: none;
+	}
+	.config__join-root {
+		justify-content: flex-start;
 	}
 }
