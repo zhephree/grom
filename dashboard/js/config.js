@@ -780,10 +780,18 @@ export function markConfigDirty() {
 }
 
 function parseRootLines(raw) {
-	return String(raw || '')
+	const seen = new Set();
+	const out = [];
+	for (const line of String(raw || '')
 		.split(/\n+/)
 		.map((s) => s.trim())
-		.filter(Boolean);
+		.filter(Boolean)) {
+		const key = line.replace(/\/+$/, '') || '/';
+		if (seen.has(key)) continue;
+		seen.add(key);
+		out.push(line);
+	}
+	return out;
 }
 
 const HOST_SCM_VALUES = ['github', 'gitlab', 'bitbucket', 'forgejo'];
@@ -803,7 +811,7 @@ function configSectionLabel() {
 	return 'Config';
 }
 
-function hostRowHtml(host, scm) {
+function hostRowHtml(host, scm, opts = {}) {
 	const cur = HOST_SCM_VALUES.includes(String(scm || '').toLowerCase())
 		? String(scm).toLowerCase()
 		: 'github';
@@ -811,7 +819,28 @@ function hostRowHtml(host, scm) {
 		(v) =>
 			`<option value="${v}"${v === cur ? ' selected' : ''}>${v}</option>`,
 	).join('');
-	return `<div class="config__host-row" data-host-row><input class="config-input config__host-input" data-host-field="host" value="${esc(host || '')}" placeholder="e.g. gitlab.myco.com" aria-label="Host domain" aria-describedby="cfg-hosts-note"><select class="config-input config__host-scm" data-host-field="scm" aria-label="Code host for this domain">${options}</select><button type="button" class="btn btn--slim config__host-remove" data-host-remove aria-label="Remove host override">Remove</button></div>`;
+	return `<div class="config__host-row" data-host-row${opts.pristine ? ' data-pristine="true"' : ''}><input class="config-input config__host-input" data-host-field="host" value="${esc(host || '')}" placeholder="e.g. gitlab.myco.com" aria-label="Host domain" aria-describedby="cfg-host-err"><select class="config-input config__host-scm" data-host-field="scm" aria-label="Code host for this domain">${options}</select><button type="button" class="btn btn--slim config__host-remove" data-host-remove aria-label="Remove host override">Remove</button><div class="meta config__host-error" data-host-error></div></div>`;
+}
+
+function syncHostRowAttributes(container) {
+	if (!container) return;
+	[...container.querySelectorAll('[data-host-row]')].forEach((row, i) => {
+		const n = i + 1;
+		const errEl = row.querySelector('[data-host-error]');
+		const errId = `cfg-host-err-${n}`;
+		if (errEl) errEl.id = errId;
+		const hostInput = row.querySelector('[data-host-field="host"]');
+		const scmInput = row.querySelector('[data-host-field="scm"]');
+		const removeBtn = row.querySelector('[data-host-remove]');
+		if (hostInput) {
+			hostInput.setAttribute('aria-label', `Host domain ${n}`);
+			hostInput.setAttribute('aria-describedby', errId);
+		}
+		if (scmInput)
+			scmInput.setAttribute('aria-label', `Code host for host ${n}`);
+		if (removeBtn)
+			removeBtn.setAttribute('aria-label', `Remove host override ${n}`);
+	});
 }
 
 function renderHostRowsInto(container, entries) {
@@ -823,6 +852,7 @@ function renderHostRowsInto(container, entries) {
 	container.replaceChildren(
 		fragFromHtml(entries.map(([h, s]) => hostRowHtml(h, s)).join('')),
 	);
+	syncHostRowAttributes(container);
 }
 
 function readHostRowsFromDom(container) {
@@ -863,6 +893,14 @@ function validateHostRows(rows) {
 			});
 			continue;
 		}
+		if (/:\/\//.test(r.host) || r.host.includes('/')) {
+			invalid.push({
+				row: r.row,
+				input: r.hostInput,
+				reason: 'use a hostname only — no scheme or / (e.g. gitlab.myco.com)',
+			});
+			continue;
+		}
 		if (!HOST_SCM_VALUES.includes(r.scm)) {
 			invalid.push({
 				row: r.row,
@@ -899,6 +937,12 @@ function syncDiscoveryDependencies(scope) {
 	const auto = scope.querySelector('#cfg-defaults-autoDiscover');
 	const max = scope.querySelector('#cfg-defaults-max');
 	if (max) max.disabled = !!(auto && !auto.checked);
+	const maxNote = scope.querySelector('#cfg-defaults-max-note');
+	if (maxNote)
+		maxNote.textContent =
+			auto && !auto.checked
+				? 'Auto-discover is off — this cap is ignored until it is back on.'
+				: 'Ignore new repos past this count.';
 	const chap = scope.querySelector('#cfg-defaults-chaperoneEnabled');
 	const chapOff = !!(chap && !chap.checked);
 	for (const id of [
@@ -908,6 +952,21 @@ function syncDiscoveryDependencies(scope) {
 		const el = scope.querySelector(`#${id}`);
 		if (el) el.disabled = chapOff;
 	}
+	scope
+		.querySelector('#cfg-chaperone-off-note')
+		?.classList.toggle('is-hidden', !chapOff);
+	const syncMode = scope.querySelector('#cfg-defaults-issueSyncMode');
+	const syncOff = !!(syncMode && syncMode.value === 'local');
+	for (const id of [
+		'cfg-defaults-issueSyncRepo',
+		'cfg-defaults-issueSyncInterval',
+	]) {
+		const el = scope.querySelector(`#${id}`);
+		if (el) el.disabled = syncOff;
+	}
+	scope
+		.querySelector('#cfg-issueSync-off-note')
+		?.classList.toggle('is-hidden', !syncOff);
 }
 
 function savedScanRoots() {
@@ -928,9 +987,7 @@ function matchedOverviewForRoots(roots) {
 }
 
 function discoverySummaryText(draftRoots) {
-	const saved = savedScanRoots()
-		.map((s) => String(s).trim())
-		.filter(Boolean);
+	const saved = parseRootLines(savedScanRoots().join('\n'));
 	let text = `Saved: ${saved.length} root${saved.length === 1 ? '' : 's'}`;
 	if (S.overview) {
 		const { matched, outside } = matchedOverviewForRoots(saved);
@@ -940,9 +997,36 @@ function discoverySummaryText(draftRoots) {
 		text += ` · ${queue} queue item${queue === 1 ? '' : 's'}`;
 	}
 	if (draftRoots.join('\n') !== saved.join('\n')) {
-		text += ` · Draft: ${draftRoots.length} root${draftRoots.length === 1 ? '' : 's'} — preview below, save to rescan`;
+		text += ` · Draft differs from saved — preview below, save to rescan`;
 	}
 	return text;
+}
+
+function describeApplyPlan(dB, dS) {
+	const defaults = S.configData?.defaults || {};
+	const defaultsBefore = {
+		bugs: defaults.bugs || 'github',
+		scm: defaults.scm || 'github',
+	};
+	const repos = S.configData?.repos || {};
+	const names = Object.keys(repos).sort();
+	const explicitChanges = [];
+	const inheriting = [];
+	for (const name of names) {
+		const cur = repos[name] || {};
+		const bExplicit = cur.bugs != null && cur.bugs !== '';
+		const sExplicit = cur.scm != null && cur.scm !== '';
+		const parts = [];
+		if (bExplicit && cur.bugs !== dB)
+			parts.push(`bugs ${cur.bugs} → ${dB}`);
+		if (sExplicit && cur.scm !== dS) parts.push(`scm ${cur.scm} → ${dS}`);
+		if (parts.length) explicitChanges.push({ name, parts });
+		const inherited = [];
+		if (!bExplicit) inherited.push('bug tracker');
+		if (!sExplicit) inherited.push('code host');
+		if (inherited.length) inheriting.push({ name, inherited });
+	}
+	return { names, explicitChanges, inheriting, defaultsBefore };
 }
 
 function updateDiscoveryApplyScope() {
@@ -950,18 +1034,19 @@ function updateDiscoveryApplyScope() {
 	if (!scopeEl) return;
 	const dB = document.getElementById('cfg-defaults-bugs')?.value || 'github';
 	const dS = document.getElementById('cfg-defaults-scm')?.value || 'github';
-	const repos = S.configData?.repos || {};
-	const names = Object.keys(repos);
+	const { names, explicitChanges, inheriting } = describeApplyPlan(dB, dS);
 	if (!names.length) {
 		scopeEl.textContent = 'No repos configured yet';
 		return;
 	}
-	let changed = 0;
-	for (const r of names) {
-		const c = repos[r] || {};
-		if (c.bugs !== dB || c.scm !== dS) changed++;
-	}
-	scopeEl.textContent = `Sets bug tracker to ${dB} and code host to ${dS} for all ${names.length} repo${names.length === 1 ? '' : 's'}${changed ? ` · ${changed} will change` : ' · no values change'}`;
+	const parts = [
+		explicitChanges.length
+			? `${explicitChanges.length} override${explicitChanges.length === 1 ? '' : 's'} will change`
+			: 'no overrides change',
+	];
+	if (inheriting.length)
+		parts.push(`${inheriting.length} inherit the default`);
+	scopeEl.textContent = `Sets bug tracker to ${dB} and code host to ${dS} · ${parts.join(' · ')}`;
 }
 
 function updateDiscoverySummary(el, rawRoots) {
@@ -1000,13 +1085,11 @@ function repoQueueLabel(r) {
 	const parts = [];
 	if (bugs) parts.push(`${bugs} bug${bugs === 1 ? '' : 's'}`);
 	if (prs) parts.push(`${prs} PR${prs === 1 ? '' : 's'}`);
-	return parts.length ? parts.join(' · ') : 'quiet';
+	return parts.length ? parts.join(' · ') : '';
 }
 
 function discoveryJoinHtml(rawRoots) {
-	const saved = savedScanRoots()
-		.map((s) => String(s).trim())
-		.filter(Boolean);
+	const saved = parseRootLines(savedScanRoots().join('\n'));
 	const draft = rawRoots == null ? saved : parseRootLines(rawRoots);
 	const isDraft = draft.join('\n') !== saved.join('\n');
 	if (!S.overview) {
@@ -1039,7 +1122,10 @@ function discoveryJoinHtml(rawRoots) {
 				? host
 				: `${host} → ${scm}`;
 		const label = repoQueueLabel(r);
-		return `<li class="config__join-repo" title="${esc([r.path || r.repo || '', meta].filter(Boolean).join(' · '))}"><span class="mono config__join-name">${esc(r.repo || '')}</span><span class="config__join-meta">${esc(meta)}</span><span class="config__join-queue${label === 'quiet' ? ' is-quiet' : ''}">${esc(label)}</span></li>`;
+		const queue = label
+			? `<span class="config__join-queue">${esc(label)}</span>`
+			: '';
+		return `<li class="config__join-repo" title="${esc([r.path || r.repo || '', meta].filter(Boolean).join(' · '))}"><span class="mono config__join-name">${esc(r.repo || '')}</span><span class="config__join-meta">${esc(meta)}</span>${queue}</li>`;
 	};
 	const group = (label, list, { mono = false, note = '' } = {}) => {
 		const listSorted = [...list].sort(sortRepos);
@@ -1047,11 +1133,16 @@ function discoveryJoinHtml(rawRoots) {
 			(r) => repoOpenCounts(r).total > 0,
 		).length;
 		const count = `${listSorted.length} repo${listSorted.length === 1 ? '' : 's'}${active ? ` · ${active} with open work` : ''}`;
-		return `<div class="config__join-group"><div class="config__join-root"><span class="${mono ? 'mono ' : ''}config__join-path">${esc(label)}</span><span class="meta config__join-count">${esc(count)}</span></div>${note ? `<div class="meta config__join-note">${esc(note)}</div>` : ''}${
-			listSorted.length
-				? `<ul class="config__join-list">${listSorted.map(repoItem).join('')}</ul>`
-				: `<div class="config__join-empty meta">No repos matched under this root yet.</div>`
-		}</div>`;
+		const top = listSorted.slice(0, 4);
+		const rest = listSorted.slice(4);
+		const listHtml = !listSorted.length
+			? `<div class="config__join-empty meta">Not in the current overview yet — save to rescan this root.</div>`
+			: `<ul class="config__join-list">${top.map(repoItem).join('')}</ul>${
+					rest.length
+						? `<details class="config__join-more"><summary>Show all ${listSorted.length} repos</summary><ul class="config__join-list">${rest.map(repoItem).join('')}</ul></details>`
+						: ''
+				}`;
+		return `<div class="config__join-group"><div class="config__join-root"><span class="${mono ? 'mono ' : ''}config__join-path">${esc(label)}</span><span class="meta config__join-count">${esc(count)}</span></div>${note ? `<div class="meta config__join-note">${esc(note)}</div>` : ''}${listHtml}</div>`;
 	};
 	let html = `<div class="config__join-head"><h4 class="config__join-title">Matched repos</h4><span class="meta">${isDraft ? 'live preview of draft roots · save to rescan' : 'from saved roots · live overview'}</span></div>`;
 	for (const root of draft)
@@ -4248,6 +4339,8 @@ function wireDiscoveryValidation(pane) {
 		if (!hostsEl || !hostsNote) return;
 		const rows = readHostRowsFromDom(hostsEl);
 		for (const r of rows) {
+			const errEl = r.rowEl.querySelector('[data-host-error]');
+			if (errEl) errEl.textContent = '';
 			for (const el of [r.hostInput, r.scmInput]) {
 				if (!el) continue;
 				el.classList.remove('is-error');
@@ -4255,30 +4348,41 @@ function wireDiscoveryValidation(pane) {
 				el.removeAttribute('aria-errormessage');
 			}
 		}
-		if (!rows.length) {
+		const checkRows = rows.filter(
+			(r) => !r.rowEl.hasAttribute('data-pristine'),
+		);
+		if (!checkRows.length) {
 			hostsNote.textContent = 'No host overrides added yet.';
 			hostsNote.classList.remove('is-error');
 			return;
 		}
-		const invalid = validateHostRows(rows);
+		const invalid = validateHostRows(checkRows);
+		const invalidRows = new Set();
 		for (const item of invalid) {
+			const rowEl = item.input?.closest('[data-host-row]');
+			if (rowEl) invalidRows.add(rowEl);
+			const errEl = rowEl?.querySelector('[data-host-error]');
+			if (errEl)
+				errEl.textContent =
+					item.reason.charAt(0).toUpperCase() + item.reason.slice(1);
 			if (!item.input) continue;
 			item.input.classList.add('is-error');
 			item.input.setAttribute('aria-invalid', 'true');
-			item.input.setAttribute('aria-errormessage', 'cfg-hosts-note');
+			if (errEl?.id)
+				item.input.setAttribute('aria-errormessage', errEl.id);
 		}
-		if (invalid.length) {
-			const parts = invalid
-				.slice(0, 3)
-				.map((item) => `Row ${item.row} ${item.reason}`)
-				.join('; ');
-			hostsNote.textContent = `${parts}${invalid.length > 3 ? ` (+${invalid.length - 3} more)` : ''}`;
+		const validCount = checkRows.length - invalidRows.size;
+		if (invalidRows.size) {
+			hostsNote.textContent = `${validCount}/${checkRows.length} valid — fix the highlighted row${invalidRows.size === 1 ? '' : 's'}.`;
 		} else {
-			hostsNote.textContent = `${rows.length} host override${rows.length === 1 ? '' : 's'} valid`;
+			hostsNote.textContent = `${checkRows.length} host override${checkRows.length === 1 ? '' : 's'} valid`;
 		}
-		hostsNote.classList.toggle('is-error', invalid.length > 0);
+		hostsNote.classList.toggle('is-error', invalidRows.size > 0);
 	};
-	const onHostsChanged = () => {
+	const onHostsChanged = (e) => {
+		const row = e?.target?.closest?.('[data-host-row]');
+		if (row && row.hasAttribute('data-pristine'))
+			row.removeAttribute('data-pristine');
 		markConfigDirty();
 		syncHostsDraftFromDom(hostsEl);
 		updateHosts();
@@ -4287,11 +4391,24 @@ function wireDiscoveryValidation(pane) {
 	if (hostsEl) {
 		hostsEl.addEventListener('input', onHostsChanged);
 		hostsEl.addEventListener('change', onHostsChanged);
+		hostsEl.addEventListener('focusout', (e) => {
+			const row = e.target.closest?.('[data-host-row]');
+			if (!row || !row.hasAttribute('data-pristine')) return;
+			if (e.relatedTarget && row.contains(e.relatedTarget)) return;
+			row.removeAttribute('data-pristine');
+			updateHosts();
+		});
 		hostsEl.addEventListener('click', (e) => {
 			const removeBtn = e.target.closest('[data-host-remove]');
 			if (!removeBtn) return;
-			removeBtn.closest('[data-host-row]')?.remove();
-			onHostsChanged();
+			const row = removeBtn.closest('[data-host-row]');
+			const before = JSON.stringify(S.configData.hosts || {});
+			row?.remove();
+			syncHostRowAttributes(hostsEl);
+			syncHostsDraftFromDom(hostsEl);
+			updateHosts();
+			if (before !== JSON.stringify(S.configData.hosts || {}))
+				markConfigDirty();
 			addHostBtn?.focus();
 		});
 	}
@@ -4302,22 +4419,25 @@ function wireDiscoveryValidation(pane) {
 				pane.querySelector('#cfg-defaults-scm')?.value ||
 				S.configData.defaults?.scm ||
 				'github';
-			const wrap = fragFromHtml(hostRowHtml('', defScm));
+			const wrap = fragFromHtml(
+				hostRowHtml('', defScm, { pristine: true }),
+			);
 			const rowEl = wrap.querySelector('[data-host-row]') || wrap;
 			hostsEl.appendChild(wrap);
-			onHostsChanged();
+			syncHostRowAttributes(hostsEl);
+			syncHostsDraftFromDom(hostsEl);
+			updateHosts();
 			rowEl?.querySelector('[data-host-field="host"]')?.focus();
 		});
 	const autoDiscoverEl = pane.querySelector('#cfg-defaults-autoDiscover');
 	const chaperoneEl = pane.querySelector('#cfg-defaults-chaperoneEnabled');
-	if (autoDiscoverEl)
-		autoDiscoverEl.addEventListener('change', () =>
-			syncDiscoveryDependencies(pane),
-		);
-	if (chaperoneEl)
-		chaperoneEl.addEventListener('change', () =>
-			syncDiscoveryDependencies(pane),
-		);
+	const issueSyncModeEl = pane.querySelector('#cfg-defaults-issueSyncMode');
+	for (const el of [autoDiscoverEl, chaperoneEl, issueSyncModeEl]) {
+		if (el)
+			el.addEventListener('change', () =>
+				syncDiscoveryDependencies(pane),
+			);
+	}
 	for (const id of ['#cfg-defaults-bugs', '#cfg-defaults-scm']) {
 		pane.querySelector(id)?.addEventListener('change', () =>
 			updateDiscoveryApplyScope(),
@@ -4332,29 +4452,27 @@ function wireDiscoveryValidation(pane) {
 export function wireApplyAll() {
 	const dB = document.getElementById('cfg-defaults-bugs')?.value || 'github';
 	const dS = document.getElementById('cfg-defaults-scm')?.value || 'github';
+	const { names, explicitChanges, inheriting, defaultsBefore } =
+		describeApplyPlan(dB, dS);
 	const repos = S.configData.repos || {};
-	const names = Object.keys(repos).sort();
-	const changes = names.map((name) => {
-		const cur = repos[name] || {};
-		const bChanged = cur.bugs !== dB;
-		const sChanged = cur.scm !== dS;
-		return { name, cur, bChanged, sChanged };
-	});
-	const changed = changes.filter((c) => c.bChanged || c.sChanged);
-	const changeList = changed.length
-		? `<div class="config__apply-list-title">Changes</div><ul class="config__apply-list">${changed
-				.map(({ name, cur, bChanged, sChanged }) => {
-					const parts = [];
-					if (bChanged)
-						parts.push(`bugs ${cur.bugs || 'inherit'} → ${dB}`);
-					if (sChanged)
-						parts.push(`scm ${cur.scm || 'inherit'} → ${dS}`);
-					return `<li><span class="mono">${esc(name)}</span><span class="meta">${esc(parts.join(' · '))}</span></li>`;
-				})
+	const changeListHtml = explicitChanges.length
+		? `<div class="config__apply-list-title">Changes</div><ul class="config__apply-list">${explicitChanges
+				.map(
+					({ name, parts }) =>
+						`<li><span class="mono">${esc(name)}</span><span class="meta">${esc(parts.join(' · '))}</span></li>`,
+				)
 				.join('')}</ul>`
+		: `<div class="config__apply-empty meta">${names.length ? 'No explicit overrides change.' : 'No repos configured yet.'}</div>`;
+	const inheritHtml = inheriting.length
+		? `<div class="config__apply-inherit"><label class="modal-check"><input type="checkbox" id="aa-pin"> Pin ${inheriting.length} inheriting repo${inheriting.length === 1 ? '' : 's'} to these values (unchecked keeps them following the default)</label><ul class="config__apply-list config__apply-list--inheriting">${inheriting
+				.map(
+					({ name, inherited }) =>
+						`<li><span class="mono">${esc(name)}</span><span class="meta">inherits ${esc(inherited.join(' + '))}</span></li>`,
+				)
+				.join('')}</ul></div>`
 		: '';
 	const summary = names.length
-		? `${names.length} repo${names.length === 1 ? '' : 's'} will be set to these values${changed.length ? ` · ${changed.length} change${changed.length === 1 ? '' : 's'}` : ' · no values change'}`
+		? `${names.length} repo${names.length === 1 ? '' : 's'} total · ${explicitChanges.length ? `${explicitChanges.length} override${explicitChanges.length === 1 ? '' : 's'} will change` : 'no overrides change'}${inheriting.length ? ` · ${inheriting.length} inherit the default` : ''}`
 		: 'No repos configured yet.';
 	const box = document.getElementById('modalBox');
 	const modal = document.getElementById('modal');
@@ -4362,7 +4480,7 @@ export function wireApplyAll() {
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: document.getElementById('cfg-apply-all');
-	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div>${changeList}<div class="config__apply-note">Per-repo settings such as priority labels are kept.</div><div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply"${names.length ? '' : ' disabled'}>Apply to all</button></div></div>`;
+	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> on repos that override them. Inheriting repos stay on the default unless you pin them. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div>${changeListHtml}${inheritHtml}<div class="config__apply-note">Per-repo settings such as priority labels are kept.</div><div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply"${names.length ? '' : ' disabled'}>Apply to all</button></div></div>`;
 	modal.classList.add('open');
 	let closed = false;
 	const focusables = () =>
@@ -4421,11 +4539,34 @@ export function wireApplyAll() {
 	modal.addEventListener('click', onBackdrop);
 	document.getElementById('aa-cancel').onclick = () => cleanup();
 	document.getElementById('aa-apply').onclick = () => {
+		const pin = box.querySelector('#aa-pin')?.checked === true;
 		const prevRepos = JSON.parse(JSON.stringify(repos));
-		let n = 0;
-		for (const r of Object.keys(repos)) {
-			repos[r] = { ...repos[r], bugs: dB, scm: dS };
-			n++;
+		let changedCount = 0;
+		let pinnedCount = 0;
+		for (const name of Object.keys(repos)) {
+			const cur = repos[name] || {};
+			const bExplicit = cur.bugs != null && cur.bugs !== '';
+			const sExplicit = cur.scm != null && cur.scm !== '';
+			const effBeforeB = bExplicit ? cur.bugs : defaultsBefore.bugs;
+			const effBeforeS = sExplicit ? cur.scm : defaultsBefore.scm;
+			const next = { ...repos[name] };
+			let pinnedThis = false;
+			if (pin || bExplicit) {
+				if (pin && !bExplicit) pinnedThis = true;
+				next.bugs = dB;
+			}
+			if (pin || sExplicit) {
+				if (pin && !sExplicit) pinnedThis = true;
+				next.scm = dS;
+			}
+			repos[name] = next;
+			const effAfterB =
+				next.bugs != null && next.bugs !== '' ? next.bugs : effBeforeB;
+			const effAfterS =
+				next.scm != null && next.scm !== '' ? next.scm : effBeforeS;
+			if (effAfterB !== effBeforeB || effAfterS !== effBeforeS)
+				changedCount++;
+			if (pinnedThis) pinnedCount++;
 		}
 		markConfigDirty();
 		cleanup();
@@ -4434,12 +4575,12 @@ export function wireApplyAll() {
 		const renderResult = (msg, withUndo) => {
 			if (resultEl)
 				resultEl.innerHTML = `<span class="config__apply-result-text">${esc(msg)}</span>${withUndo ? '<button type="button" class="btn btn--slim" id="cfg-apply-undo">Undo</button>' : ''}`;
-			if (out)
+			else if (out)
 				out.innerHTML = `<div class="status-note">${esc(msg)}</div>`;
 			updateDiscoveryApplyScope();
 		};
 		renderResult(
-			`Applied bugs=${dB}, scm=${dS} to ${n} repos — click Save config.`,
+			`Applied bugs=${dB}, scm=${dS} — ${changedCount} changed${pinnedCount ? `, ${pinnedCount} pinned` : ''}. Click Save config.`,
 			true,
 		);
 		const undo = resultEl?.querySelector('#cfg-apply-undo');
@@ -4448,7 +4589,7 @@ export function wireApplyAll() {
 				S.configData.repos = prevRepos;
 				markConfigDirty();
 				renderResult(
-					`Apply to all undone — ${n} repo${n === 1 ? '' : 's'} restored.`,
+					`Apply to all undone — ${names.length} repo${names.length === 1 ? '' : 's'} restored.`,
 					false,
 				);
 				document
@@ -4487,10 +4628,7 @@ export async function saveConfigGlobal(opts = {}) {
 	} else {
 		const scanRootsEl = document.getElementById('cfg-scanRoots');
 		const scanRoots = scanRootsEl
-			? scanRootsEl.value
-					.split(/\n+/)
-					.map((s) => s.trim())
-					.filter(Boolean)
+			? parseRootLines(scanRootsEl.value)
 			: S.configData.scanRoots || [];
 		const defaults = { ...(S.configData.defaults || {}) };
 		const dBugsEl = document.getElementById('cfg-defaults-bugs');
@@ -4975,6 +5113,13 @@ export async function saveConfigGlobal(opts = {}) {
 		let hosts = { ...(S.configData.hosts || {}) };
 		const hostsEl = document.getElementById('cfg-hosts');
 		if (hostsEl) {
+			const pristine = hostsEl.querySelectorAll(
+				'[data-host-row][data-pristine]',
+			);
+			if (pristine.length) {
+				pristine.forEach((r) => r.removeAttribute('data-pristine'));
+				hostsEl.dispatchEvent(new Event('input', { bubbles: true }));
+			}
 			const rows = readHostRowsFromDom(hostsEl);
 			const invalid = validateHostRows(rows);
 			if (invalid.length) {

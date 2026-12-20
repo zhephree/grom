@@ -134,6 +134,7 @@ button.config-rail-item {
 	border-color: var(--border-soft);
 	background: var(--surface-muted-background);
 	cursor: not-allowed;
+	opacity: 0.55;
 }
 select.config-input {
 	font-family:
@@ -378,6 +379,7 @@ input.config-input {
 .config__toggle-row {
 	align-items: center;
 	display: flex;
+	flex-wrap: wrap;
 	gap: 10px;
 	margin-bottom: 10px;
 }
@@ -389,8 +391,9 @@ input.config-input {
 	cursor: pointer;
 }
 .config__toggle-note {
+	flex-basis: 100%;
 	font-size: 11px;
-	margin-left: auto;
+	margin-left: 0;
 }
 .config__inline-field {
 	display: inline-block;
@@ -450,6 +453,32 @@ input.config-input {
 	overflow: hidden;
 	width: 100%;
 }
+.config__table--cats {
+	table-layout: fixed;
+}
+.config__table--cats th:nth-child(1) {
+	width: 32%;
+}
+.config__table--cats th:nth-child(2) {
+	width: 18%;
+}
+.config__table--cats th:nth-child(3) {
+	width: 20%;
+}
+.config__table--cats th:nth-child(4) {
+	width: 14%;
+}
+.config__table--cats th:nth-child(5) {
+	width: 16%;
+}
+.config__table--cats th,
+.config__table--cats td {
+	min-width: 0;
+}
+.config__table--cats .config-input {
+	min-width: 0;
+	width: 100%;
+}
 .config__table-head-row {
 	background: var(--surface-muted-background);
 }
@@ -468,6 +497,7 @@ input.config-input {
 .config__table-note {
 	font-size: 11px;
 	margin-top: 6px;
+	max-width: 72ch;
 }
 /* GROM-g-93: wide tables become stacked cards on phones — the 5-column
    category table rendered 1250px+ inside a ~386px card, hiding most
@@ -944,7 +974,7 @@ input.config-input {
 	border: 1px solid var(--border-default);
 	color: var(--text-secondary);
 	font-family: var(--font-sans);
-	font-size: 11px;
+	font-size: 13px;
 	line-height: 1.5;
 	margin-top: 10px;
 	padding: 8px;
@@ -952,9 +982,30 @@ input.config-input {
 .config__apply-scope {
 	color: var(--text-muted);
 	font-family: var(--font-sans);
-	font-size: 11px;
+	font-size: 13px;
 	line-height: 1.5;
 	margin-top: 8px;
+}
+.config__apply-empty {
+	color: var(--text-muted);
+	margin-top: 8px;
+}
+.config__apply-inherit {
+	border-top: 1px solid var(--border-default);
+	margin-top: 10px;
+	padding-top: 8px;
+}
+.config__apply-inherit .modal-check {
+	align-items: flex-start;
+	display: flex;
+	font-family: var(--font-sans);
+	font-size: 13px;
+	gap: 6px;
+	line-height: 1.45;
+}
+.config__apply-list--inheriting {
+	border-top: none;
+	margin-top: 6px;
 }
 .config__apply-list-title {
 	color: var(--text-muted);
@@ -2455,8 +2506,38 @@ tr[data-scan-cat-row].is-off {
 	margin-left: auto;
 	white-space: nowrap;
 }
-.config__join-queue.is-quiet {
-	color: var(--text-faint);
+.config__join-more > summary {
+	align-items: center;
+	color: var(--text-muted);
+	cursor: pointer;
+	display: inline-flex;
+	font-family: var(--font-sans);
+	font-size: 11px;
+	font-weight: 600;
+	gap: 6px;
+	list-style: none;
+}
+.config__join-more > summary::-webkit-details-marker {
+	display: none;
+}
+.config__join-more > summary::before {
+	border-bottom: 1.5px solid currentColor;
+	border-right: 1.5px solid currentColor;
+	content: '';
+	display: inline-block;
+	height: 6px;
+	transform: rotate(-45deg);
+	transition: transform 150ms ease;
+	width: 6px;
+}
+.config__join-more[open] > summary::before {
+	transform: rotate(45deg);
+}
+.config__join-more > summary:hover {
+	color: var(--text-primary);
+}
+.config__join-more > .config__join-list {
+	margin-top: 6px;
 }
 .config__join-empty {
 	color: var(--text-faint);
@@ -2470,11 +2551,23 @@ tr[data-scan-cat-row].is-off {
 .config__hosts:empty {
 	display: none;
 }
+.config__host-head {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: space-between;
+}
+.config__host-head .config-label {
+	margin: 0;
+}
 .config__host-row {
 	align-items: center;
 	display: grid;
 	gap: 8px;
-	grid-template-areas: 'host scm remove';
+	grid-template-areas:
+		'host scm remove'
+		'error error error';
 	grid-template-columns: minmax(0, 1fr) 140px auto;
 }
 .config__host-input {
@@ -2487,24 +2580,29 @@ tr[data-scan-cat-row].is-off {
 	grid-area: remove;
 	justify-self: start;
 }
-.config__host-actions {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+.config__host-error {
+	color: var(--banner-error-text-color);
+	font-family: var(--font-sans);
+	font-size: 11px;
+	grid-area: error;
+	line-height: 1.45;
+}
+.config__host-error:empty {
+	display: none;
 }
 .config__join-note {
 	color: var(--text-faint);
 }
 .config-card .config__subhead {
 	border-top: 1px solid var(--border-default);
-	color: var(--text-faint);
-	font-family: var(--font-mono);
-	font-size: 11px;
+	color: var(--text-primary);
+	font-family: var(--font-sans);
+	font-size: 13px;
 	font-weight: 700;
-	letter-spacing: 0.06em;
+	letter-spacing: 0;
 	margin: 12px 0 4px;
 	padding-top: 10px;
-	text-transform: uppercase;
+	text-transform: none;
 }
 .config-card .config__subhead:first-of-type {
 	border-top: none;
@@ -2528,7 +2626,15 @@ tr[data-scan-cat-row].is-off {
 		grid-template-columns: 1fr;
 	}
 	.config__join-meta {
-		display: none;
+		border: 0;
+		clip: rect(0, 0, 0, 0);
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		padding: 0;
+		position: absolute;
+		white-space: nowrap;
+		width: 1px;
 	}
 	.config__join-root {
 		justify-content: flex-start;
@@ -2536,7 +2642,8 @@ tr[data-scan-cat-row].is-off {
 	.config__host-row {
 		grid-template-areas:
 			'host remove'
-			'scm scm';
+			'scm scm'
+			'error error';
 		grid-template-columns: minmax(0, 1fr) auto;
 	}
 }

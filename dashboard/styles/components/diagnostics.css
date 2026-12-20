@@ -14,13 +14,16 @@
 	border-radius: var(--radius-input);
 	padding: 6px 10px;
 	font-family: 'JetBrains Mono';
-	font-size: 12px;
+	font-size: 13px;
 	flex: 1;
 	max-width: 360px;
 }
+.auth-banner .auth-input::placeholder {
+	color: var(--text-muted);
+}
 
 .auth-banner .auth-msg {
-	font-size: 12px;
+	font-size: 13px;
 	color: var(--banner-error-text-color);
 }
 

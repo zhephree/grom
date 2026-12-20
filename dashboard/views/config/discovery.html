@@ -14,9 +14,8 @@
     <h3>Hosts</h3>
     <div class="meta config__prose">Self-hosted code hosts need a provider mapping. github.com, gitlab.com and bitbucket.org work automatically.</div>
     <div class="config__field">
-      <div class="config-label" id="cfg-hosts-label" data-config-key="hosts">Host overrides</div>
+      <div class="config__host-head"><div class="config-label" id="cfg-hosts-label" data-config-key="hosts">Host overrides</div><button type="button" class="btn btn--slim" id="cfg-add-host">Add host</button></div>
       <div class="config__hosts" id="cfg-hosts" role="group" aria-labelledby="cfg-hosts-label"></div>
-      <div class="config__host-actions"><button type="button" class="btn btn--slim" id="cfg-add-host">Add host</button></div>
       <div class="meta config__field-note" id="cfg-hosts-note" aria-live="polite"></div>
     </div>
   </div>
@@ -77,6 +76,7 @@
         <div class="meta config__field-note" id="cfg-chaperone-flaky-note">Comma-separated check-name patterns — matching failing checks are rerun once before an agent starts.</div>
       </div>
     </div>
+    <div class="meta config__field-note is-hidden" id="cfg-chaperone-off-note">PR chaperone is off — max rounds and flaky checks are disabled.</div>
     <details class="config__advanced">
       <summary>Advanced defaults — merge, issue sources, sync, deploy</summary>
       <h4 class="config__subhead">Merge</h4>
@@ -118,6 +118,7 @@
           <input id="cfg-defaults-issueSyncInterval" type="number" min="5" class="config-input">
         </div>
       </div>
+      <div class="meta config__field-note is-hidden" id="cfg-issueSync-off-note">Local mode keeps issues on this machine — sync repo and interval are disabled.</div>
       <h4 class="config__subhead">Deploy</h4>
       <div class="config__field">
         <label class="config-label" for="cfg-defaults-environments">Deploy environments (one per line, blank = single deploy)</label>
