@@ -801,6 +801,22 @@ function parseHostOverrides(raw) {
 	return { lines, entries, invalid };
 }
 
+function syncDiscoveryDependencies(scope) {
+	if (!scope) return;
+	const auto = scope.querySelector('#cfg-defaults-autoDiscover');
+	const max = scope.querySelector('#cfg-defaults-max');
+	if (max) max.disabled = !!(auto && !auto.checked);
+	const chap = scope.querySelector('#cfg-defaults-chaperoneEnabled');
+	const chapOff = !!(chap && !chap.checked);
+	for (const id of [
+		'cfg-defaults-chaperoneMaxRounds',
+		'cfg-defaults-chaperoneFlakyChecks',
+	]) {
+		const el = scope.querySelector(`#${id}`);
+		if (el) el.disabled = chapOff;
+	}
+}
+
 function savedScanRoots() {
 	const cfg = S.configSnapshot || S.configData || {};
 	return Array.isArray(cfg.scanRoots) ? cfg.scanRoots : [];
@@ -2209,6 +2225,7 @@ export async function renderConfigSection() {
 			}
 		}
 	}
+	if (S.configSection === 'discovery') syncDiscoveryDependencies(pane);
 	if (window.scrollY !== prevY) window.scrollTo(0, prevY);
 }
 
@@ -4120,6 +4137,17 @@ function wireDiscoveryValidation(pane) {
 	};
 	if (rootsEl) rootsEl.addEventListener('input', update);
 	if (hostsEl) hostsEl.addEventListener('input', update);
+	const autoDiscoverEl = pane.querySelector('#cfg-defaults-autoDiscover');
+	const chaperoneEl = pane.querySelector('#cfg-defaults-chaperoneEnabled');
+	if (autoDiscoverEl)
+		autoDiscoverEl.addEventListener('change', () =>
+			syncDiscoveryDependencies(pane),
+		);
+	if (chaperoneEl)
+		chaperoneEl.addEventListener('change', () =>
+			syncDiscoveryDependencies(pane),
+		);
+	syncDiscoveryDependencies(pane);
 	const ignoreEl = pane.querySelector('#cfg-scan-ignore');
 	const ignoreCard = pane.querySelector('#config-ignore');
 	const ignoreCount = pane.querySelector('[data-bind="ignoreCount"]');
@@ -4144,13 +4172,37 @@ function wireDiscoveryValidation(pane) {
 export function wireApplyAll() {
 	const dB = document.getElementById('cfg-defaults-bugs')?.value || 'github';
 	const dS = document.getElementById('cfg-defaults-scm')?.value || 'github';
+	const repos = S.configData.repos || {};
+	const names = Object.keys(repos).sort();
+	const changes = names.map((name) => {
+		const cur = repos[name] || {};
+		const bChanged = cur.bugs !== dB;
+		const sChanged = cur.scm !== dS;
+		return { name, cur, bChanged, sChanged };
+	});
+	const changed = changes.filter((c) => c.bChanged || c.sChanged);
+	const changeList = changed.length
+		? `<ul class="config__apply-list">${changed
+				.map(({ name, cur, bChanged, sChanged }) => {
+					const parts = [];
+					if (bChanged)
+						parts.push(`bugs ${cur.bugs || 'inherit'} → ${dB}`);
+					if (sChanged)
+						parts.push(`scm ${cur.scm || 'inherit'} → ${dS}`);
+					return `<li><span class="mono">${esc(name)}</span><span class="meta">${esc(parts.join(' · '))}</span></li>`;
+				})
+				.join('')}</ul>`
+		: '';
+	const summary = names.length
+		? `${names.length} repo${names.length === 1 ? '' : 's'} will be set to these values${changed.length ? ` · ${changed.length} change${changed.length === 1 ? '' : 's'}` : ' · no values change'}`
+		: 'No repos configured yet.';
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="pr__bulk-modal"><h3 class="config__modal-title">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div class="config__apply-note"><span class="mono">priorityLabels</span> and other keys are kept.</div><div class="repo__modal-actions"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
+	box.innerHTML = `<div class="pr__bulk-modal"><h3 class="config__modal-title">Apply defaults to all repos?</h3><div class="meta">Sets <span class="mono">bugs=${esc(dB)}</span> and <span class="mono">scm=${esc(dS)}</span> for every repo, overwriting per-repo overrides. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div>${changeList}<div class="config__apply-note"><span class="mono">priorityLabels</span> and other keys are kept.</div><div class="repo__modal-actions"><button class="btn" id="aa-cancel">Cancel</button><button class="btn primary" id="aa-apply"${names.length ? '' : ' disabled'}>Apply to all</button></div></div>`;
 	document.getElementById('modal').classList.add('open');
 	document.getElementById('aa-cancel').onclick = () =>
 		document.getElementById('modal').classList.remove('open');
 	document.getElementById('aa-apply').onclick = () => {
-		const repos = S.configData.repos || {};
+		const prevRepos = JSON.parse(JSON.stringify(repos));
 		let n = 0;
 		for (const r of Object.keys(repos)) {
 			repos[r] = { ...repos[r], bugs: dB, scm: dS };
@@ -4159,8 +4211,16 @@ export function wireApplyAll() {
 		markConfigDirty();
 		document.getElementById('modal').classList.remove('open');
 		const out = document.getElementById('config-pane-out');
-		if (out)
-			out.innerHTML = `<div class="status-note">Applied bugs=${esc(dB)}, scm=${esc(dS)} to ${n} repos — click Save config.</div>`;
+		if (out) {
+			out.innerHTML = `<div class="status-note config__apply-status">Applied bugs=${esc(dB)}, scm=${esc(dS)} to ${n} repos — click Save config. <button type="button" class="btn btn--slim" id="cfg-apply-undo">Undo</button></div>`;
+			const undo = document.getElementById('cfg-apply-undo');
+			if (undo)
+				undo.onclick = () => {
+					S.configData.repos = prevRepos;
+					markConfigDirty();
+					out.innerHTML = `<div class="status-note">Apply to all undone — ${n} repo${n === 1 ? '' : 's'} restored.</div>`;
+				};
+		}
 	};
 }
 
