@@ -5,6 +5,11 @@
 .copy-swap {
 	--copy-ease: cubic-bezier(0.23, 1, 0.32, 1);
 	--copy-state: 0;
+	--copy-in-duration: 220ms;
+	--copy-out-duration: 160ms;
+	--copy-duration: var(--copy-out-duration);
+	--copy-blur: 5px;
+	--copy-shift: 120%;
 	display: inline-grid;
 	align-items: center;
 	justify-items: center;
@@ -13,6 +18,7 @@
 
 .is-copied .copy-swap {
 	--copy-state: 1;
+	--copy-duration: var(--copy-in-duration);
 }
 
 .copy-swap__layer {
@@ -25,21 +31,21 @@
 	text-align: center;
 	transition-property: opacity, transform, filter;
 	/* 220ms toward "Copied!", 160ms back */
-	transition-duration: calc(160ms + var(--copy-state) * 60ms);
+	transition-duration: var(--copy-duration);
 	transition-timing-function: var(--copy-ease);
 }
 
 .copy-swap__layer--idle {
 	opacity: calc(1 - var(--copy-state));
-	filter: blur(calc(var(--copy-state) * 5px));
-	transform: translateY(calc(var(--copy-state) * 120%));
+	filter: blur(calc(var(--copy-state) * var(--copy-blur)));
+	transform: translateY(calc(var(--copy-state) * var(--copy-shift)));
 }
 
 .copy-swap__layer--done {
 	color: var(--copy-done-color);
 	opacity: var(--copy-state);
-	filter: blur(calc((1 - var(--copy-state)) * 5px));
-	transform: translateY(calc((var(--copy-state) - 1) * 120%));
+	filter: blur(calc((1 - var(--copy-state)) * var(--copy-blur)));
+	transform: translateY(calc((var(--copy-state) - 1) * var(--copy-shift)));
 }
 
 @media (prefers-reduced-motion: reduce) {

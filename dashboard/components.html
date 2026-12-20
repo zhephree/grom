@@ -54,14 +54,26 @@
 			href="/styles/components/buttons-secondary.css"
 		/>
 		<link rel="stylesheet" href="/styles/components/buttons-danger.css" />
+		<link rel="stylesheet" href="/styles/components/hold-confirm.css" />
+		<link rel="stylesheet" href="/styles/components/copy-feedback.css" />
+		<link rel="stylesheet" href="/styles/components/drag-select.css" />
 		<link rel="stylesheet" href="/styles/components/forms.css" />
 		<link rel="stylesheet" href="/styles/components/selects.css" />
 		<link rel="stylesheet" href="/styles/components/badges.css" />
 		<link rel="stylesheet" href="/styles/components/cards.css" />
 		<link rel="stylesheet" href="/styles/components/modals.css" />
+		<link rel="stylesheet" href="/styles/components/feedback.css" />
+		<link rel="stylesheet" href="/styles/components/skeleton.css" />
+		<link rel="stylesheet" href="/styles/components/notifications.css" />
+		<link rel="stylesheet" href="/styles/components/row-actions.css" />
 		<link rel="stylesheet" href="/styles/components/banners.css" />
 		<link rel="stylesheet" href="/styles/components/misc.css" />
 		<link rel="stylesheet" href="/styles/components/rattle.css" />
+		<link rel="stylesheet" href="/styles/components/components-lab.css" />
+		<link rel="stylesheet" href="/styles/views/queue.css" />
+		<link rel="stylesheet" href="/styles/views/pr.css" />
+		<link rel="stylesheet" href="/styles/views/file.css" />
+		<link rel="stylesheet" href="/styles/views/config.css" />
 		<link rel="stylesheet" href="/styles/utilities.css" />
 		<style>
 			.tester-wrap {
@@ -212,6 +224,14 @@
 				>
 					<option value="modal">modal lab</option>
 					<option value="rattle">rattle lab</option>
+					<option value="hold">hold lab</option>
+					<option value="copy">copy feedback lab</option>
+					<option value="drag">drag-select lab</option>
+					<option value="notifications">notifications lab</option>
+					<option value="toast">toast lab</option>
+					<option value="skeleton">skeleton lab</option>
+					<option value="refresh">refresh ring lab</option>
+					<option value="motion">row motion lab</option>
 				</select>
 			</div>
 			<div class="topbar-right">
@@ -228,7 +248,7 @@
 			</div>
 		</header>
 
-		<div class="tester-wrap">
+		<div class="tester-wrap" id="baseLabsWrap">
 			<aside class="tester-controls" id="modalControls">
 				<div>
 					<div class="tester-head"><h1>Modal lab</h1></div>
@@ -346,6 +366,17 @@
 
 				<div class="control-group">
 					<div class="control-group__title">Drawer</div>
+					<label class="field-col"
+						><span class="field-label">Variant</span>
+						<select id="ctlDrawerMode" class="filter-select">
+							<option value="drop" selected>
+								Drop-down chrome (above box)
+							</option>
+							<option value="side">
+								Side panel (docked right)
+							</option>
+						</select>
+					</label>
 					<label class="field-col"
 						><span class="field-label"
 							>Status on primary click</span
@@ -843,6 +874,46 @@ a1b2c3d → f7e8d9c</textarea>
 					<div id="rattleGallery" class="rattle-lab-grid"></div>
 				</div>
 			</main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="hold">
+			<aside class="tester-controls" id="holdControls"></aside>
+			<main class="tester-preview" id="holdPreview"></main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="copy">
+			<aside class="tester-controls" id="copyControls"></aside>
+			<main class="tester-preview" id="copyPreview"></main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="drag">
+			<aside class="tester-controls" id="dragControls"></aside>
+			<main class="tester-preview" id="dragPreview"></main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="notifications">
+			<aside class="tester-controls" id="notifControls"></aside>
+			<main class="tester-preview" id="notifPreview"></main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="toast">
+			<aside class="tester-controls" id="toastControls"></aside>
+			<main class="tester-preview" id="toastPreview"></main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="skeleton">
+			<aside class="tester-controls" id="skelControls"></aside>
+			<main class="tester-preview" id="skelPreview"></main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="refresh">
+			<aside class="tester-controls" id="refControls"></aside>
+			<main class="tester-preview" id="refPreview"></main>
+		</div>
+
+		<div class="tester-wrap is-hidden" data-lab="motion">
+			<aside class="tester-controls" id="motionControls"></aside>
+			<main class="tester-preview" id="motionPreview"></main>
 		</div>
 
 		<div class="modal" id="modal">

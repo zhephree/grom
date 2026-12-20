@@ -1,8 +1,16 @@
-// components-tester.js — modal lab for /components (fake, no API)
+// components-tester.js — component sandbox for /components (fake, no API)
 import { esc, ansiToHtml, statusBadge } from './utils.js';
 import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { PRESET_NAMES, getPreset } from './rattle-presets.js';
 import './rattle.js';
+import { initHoldLab } from './labs/hold.js';
+import { initCopyLab } from './labs/copy.js';
+import { initDragLab } from './labs/drag.js';
+import { initNotificationsLab } from './labs/notifications.js';
+import { initToastLab } from './labs/toast.js';
+import { initSkeletonLab } from './labs/skeleton.js';
+import { initRefreshLab } from './labs/refresh.js';
+import { initMotionLab } from './labs/motion.js';
 
 const $ = (s) => document.getElementById(s);
 
@@ -59,24 +67,64 @@ function openModalWith(html) {
 	$('labDo')?.addEventListener('click', onLabDo);
 }
 
+function drawerMode() {
+	return $('ctlDrawerMode')?.value === 'side' ? 'side' : 'drop';
+}
+
+function drawerPayload() {
+	const st = statusText();
+	const lg = logText();
+	if (drawerMode() === 'side') {
+		const provider = $('ctlProvider')?.value
+			? `provider: ${$('ctlProvider').value}`
+			: '';
+		return {
+			opts: { side: true },
+			html:
+				`<div class="modal-pad">${modalHeaderHtml('Side drawer', provider)}` +
+				`<div class="meta">Docked right variant — slides in from the edge.</div>` +
+				`<pre class="stream">${esc(st)}${lg ? '\n' + esc(lg) : ''}</pre>` +
+				`<div class="modal-row modal-row--spaced"><button class="btn" type="button" data-drawer-close>Close</button></div></div>`,
+		};
+	}
+	let html = ansiToHtml(st);
+	if (lg) html += '<br>' + ansiToHtml(lg);
+	return { opts: { log: true }, html };
+}
+
+function wireDrawerClose() {
+	document
+		.querySelectorAll('#modalDrawerInner [data-drawer-close]')
+		.forEach((btn) =>
+			btn.addEventListener('click', closeModal, { once: true }),
+		);
+}
+
 function onLabDo() {
 	const btn = $('labDo');
 	if (!btn) return;
 	btn.disabled = true;
 	const orig = btn.textContent;
 	btn.textContent = 'Working…';
-	const st = statusText();
 	const lg = logText();
-	let html = ansiToHtml(st);
-	if (lg) html += '<br>' + ansiToHtml(lg);
 	// show drawer now — hidden until this moment
-	openDrawer(html, { log: true });
+	const payload = drawerPayload();
+	openDrawer(payload.html, payload.opts);
+	wireDrawerClose();
 	// fake completion after a beat: replace with Done if short, keep log if long
 	setTimeout(() => {
 		const done = document.querySelector('#modalDrawerInner');
 		if (!done) return;
-		// append a tick for demo
-		if (lg && lg.length > 20) {
+		const side = done
+			.closest('.modal-drawer')
+			?.classList.contains('modal-drawer--side');
+		const target = side ? done.querySelector('.modal-pad') || done : done;
+		if (side) {
+			target.insertAdjacentHTML(
+				'beforeend',
+				'<div class="meta">✓ Done — side panel slid in from the right</div>',
+			);
+		} else if (lg && lg.length > 20) {
 			done.insertAdjacentHTML(
 				'beforeend',
 				'<br>' +
@@ -161,7 +209,9 @@ $('btnOpen')?.addEventListener('click', () => {
 });
 $('btnClose')?.addEventListener('click', closeModal);
 $('ctlShowDrawer')?.addEventListener('click', () => {
-	openDrawer(ansiToHtml(statusText() + '\n' + logText()), { log: true });
+	const payload = drawerPayload();
+	openDrawer(payload.html, payload.opts);
+	wireDrawerClose();
 	const m = $('modal');
 	if (m && !m.classList.contains('open')) {
 		m.classList.add('is-drawer');
@@ -306,12 +356,34 @@ function syncRattleInterval() {
 	if (slider) slider.value = String(p.interval);
 }
 
+const LAB_IDS = [
+	'modal',
+	'rattle',
+	'hold',
+	'copy',
+	'drag',
+	'notifications',
+	'toast',
+	'skeleton',
+	'refresh',
+	'motion',
+];
+
 function setLab(lab) {
-	const isRattle = lab === 'rattle';
-	$('modalControls')?.classList.toggle('is-hidden', isRattle);
-	$('modalPreview')?.classList.toggle('is-hidden', isRattle);
-	$('rattleControls')?.classList.toggle('is-hidden', !isRattle);
-	$('rattlePreview')?.classList.toggle('is-hidden', !isRattle);
+	if (!LAB_IDS.includes(lab)) lab = 'modal';
+	const base = lab === 'modal' || lab === 'rattle';
+	$('baseLabsWrap')?.classList.toggle('is-hidden', !base);
+	if (base) {
+		$('modalControls')?.classList.toggle('is-hidden', lab !== 'modal');
+		$('modalPreview')?.classList.toggle('is-hidden', lab !== 'modal');
+		$('rattleControls')?.classList.toggle('is-hidden', lab !== 'rattle');
+		$('rattlePreview')?.classList.toggle('is-hidden', lab !== 'rattle');
+	}
+	document
+		.querySelectorAll('.tester-wrap[data-lab]')
+		.forEach((wrap) =>
+			wrap.classList.toggle('is-hidden', wrap.dataset.lab !== lab),
+		);
 	const sel = $('labSwitch');
 	if (sel && sel.value !== lab) sel.value = lab;
 	try {
@@ -335,9 +407,7 @@ $('rctlPreset')?.addEventListener('change', () => {
 	syncRattleInterval();
 	updateRattlePreview();
 });
-$('labSwitch')?.addEventListener('change', (e) =>
-	setLab(e.target.value === 'rattle' ? 'rattle' : 'modal'),
-);
+$('labSwitch')?.addEventListener('change', (e) => setLab(e.target.value));
 
 // rattle lab init
 (function initRattleLab() {
@@ -357,8 +427,16 @@ $('labSwitch')?.addEventListener('change', (e) =>
 	let lab = 'modal';
 	try {
 		const q = new URLSearchParams(location.search).get('lab');
-		if (q === 'rattle') lab = 'rattle';
+		if (q && LAB_IDS.includes(q)) lab = q;
 	} catch {}
+	initHoldLab();
+	initCopyLab();
+	initDragLab();
+	initNotificationsLab();
+	initToastLab();
+	initSkeletonLab();
+	initRefreshLab();
+	initMotionLab();
 	setLab(lab);
 })();
 

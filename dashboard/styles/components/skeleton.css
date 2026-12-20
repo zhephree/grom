@@ -113,7 +113,7 @@
 }
 
 .skel-box::after {
-	animation: skel-sweep 2.4s ease-in-out infinite;
+	animation: skel-sweep var(--skel-sweep-duration, 2.4s) ease-in-out infinite;
 	background: linear-gradient(
 		90deg,
 		transparent,
@@ -233,7 +233,8 @@
 }
 
 .toast.is-visible {
-	animation: app-enter var(--ease-premium) both;
+	animation: app-enter var(--toast-enter-duration, 140ms)
+		var(--toast-enter-ease, ease) both;
 }
 
 :root[data-theme='dark'] .skel-box {

@@ -15,6 +15,11 @@ const CANCEL_CLICK_SWALLOW_MS = 500;
 // arm delay so a plain click never flashes the holding state.
 const ARM_DELAY_MS = 120;
 
+function finiteNonNegative(value) {
+	const n = Number(value);
+	return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 let uid = 0;
 
 const CHECK_SVG =
@@ -46,6 +51,8 @@ function escText(s) {
  *   idleLabel?: string,
  *   waitingLabel?: string,
  *   confirmedLabel?: string,
+ *   holdMs?: number,
+ *   armDelayMs?: number,
  *   describe?: string,
  *   isDisabled?: () => boolean,
  *   onConfirm: () => void|Promise<void>,
@@ -57,6 +64,14 @@ export function attachHoldConfirm(button, opts = {}) {
 	const idle = opts.idleLabel || button.textContent.trim() || 'Confirm';
 	const waiting = opts.waitingLabel || 'Keep holding…';
 	const confirmed = opts.confirmedLabel || 'Confirmed';
+	const customHold = finiteNonNegative(opts.holdMs);
+	const holdMs = customHold && customHold > 0 ? customHold : HOLD_DURATION;
+	const customArm = finiteNonNegative(opts.armDelayMs);
+	const armDelayMs = Math.min(
+		customArm ?? ARM_DELAY_MS,
+		Math.max(0, holdMs - 1),
+	);
+	const fillMs = Math.max(0, holdMs - armDelayMs);
 	const isDisabled = () => !!button.disabled || !!opts.isDisabled?.();
 
 	const controller = new AbortController();
@@ -66,10 +81,7 @@ export function attachHoldConfirm(button, opts = {}) {
 	button.classList.add('btn--hold');
 	button.dataset.state = 'idle';
 	button.innerHTML = layersHtml(idle, waiting, confirmed);
-	button.style.setProperty(
-		'--hold-fill-duration',
-		`${HOLD_DURATION - ARM_DELAY_MS}ms`,
-	);
+	button.style.setProperty('--hold-fill-duration', `${fillMs}ms`);
 
 	const prevAriaLabel = button.getAttribute('aria-label');
 	if (!prevAriaLabel) button.setAttribute('aria-label', idle);
@@ -83,7 +95,7 @@ export function attachHoldConfirm(button, opts = {}) {
 	const help = document.createElement('span');
 	help.className = 'hold-sr';
 	help.id = `hold-help-${id}`;
-	help.textContent = `${opts.describe ? opts.describe + '. ' : ''}Press and hold for ${HOLD_DURATION / 1000} second to run it right away in the background; release to cancel. A normal click opens the confirmation dialog.`;
+	help.textContent = `${opts.describe ? opts.describe + '. ' : ''}Press and hold for ${Number((holdMs / 1000).toFixed(2))} second to run it right away in the background; release to cancel. A normal click opens the confirmation dialog.`;
 	button.setAttribute('aria-describedby', help.id);
 
 	const status = document.createElement('span');
@@ -203,10 +215,10 @@ export function attachHoldConfirm(button, opts = {}) {
 		armTimer = setTimeout(() => {
 			blurArmed = true;
 			if (activePointer === pointerId) button.dataset.state = 'holding';
-		}, ARM_DELAY_MS);
+		}, armDelayMs);
 		holdTimer = setTimeout(() => {
 			confirmHold().catch(() => {});
-		}, HOLD_DURATION);
+		}, holdMs);
 	};
 
 	button.addEventListener(
