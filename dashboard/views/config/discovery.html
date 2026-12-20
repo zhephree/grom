@@ -2,7 +2,7 @@
   <div class="config-section-head"><h2>Discovery</h2><div class="meta config__discovery-output" id="cfg-discovery-output"></div></div>
   <div class="config-card config-card--primary">
     <h3>Scan roots</h3>
-    <div class="meta">one per line · depth 4</div>
+    <div class="meta config__prose">one per line · depth 4</div>
     <div class="config__field">
       <label class="config-label" for="cfg-scanRoots">Folders to scan</label>
       <textarea id="cfg-scanRoots" class="config-input config__textarea--tall" aria-describedby="cfg-roots-note"></textarea>
@@ -12,16 +12,16 @@
   </div>
   <div class="config-card">
     <h3>Hosts</h3>
-    <div class="meta">one per line as <span class="mono">host=scm</span> · scm is github, gitlab, bitbucket or forgejo</div>
+    <div class="meta config__prose">one per line as <span class="mono">host=scm</span> · scm is github, gitlab, bitbucket or forgejo</div>
     <div class="config__field">
       <label class="config-label" for="cfg-hosts">Host overrides</label>
-      <textarea id="cfg-hosts" placeholder="gitlab.myco.com=gitlab&#10;codeberg.org=forgejo" class="config-input config__textarea--tall" aria-describedby="cfg-hosts-note"></textarea>
+      <textarea id="cfg-hosts" placeholder="e.g. gitlab.myco.com=gitlab" class="config-input config__textarea--tall" aria-describedby="cfg-hosts-note"></textarea>
       <div class="meta config__field-note" id="cfg-hosts-note" aria-live="polite"></div>
     </div>
   </div>
   <div class="config-card">
     <h3>Discovery defaults</h3>
-    <div class="meta">New repos inherit these when they show up.</div>
+    <div class="meta config__prose">New repos inherit these when they show up.</div>
     <div class="config__grid--2col">
       <div>
         <label class="config-label" for="cfg-defaults-bugs">Bug tracker</label>
@@ -46,7 +46,7 @@
   </div>
   <div class="config-card">
     <h3>Automation defaults</h3>
-    <div class="meta">Chain behaviour for new repos. Merge policy, issue sources, sync and deploy environments live under Advanced.</div>
+    <div class="meta config__prose">Chain behaviour for new repos. Merge policy, issue sources, sync and deploy environments live under Advanced.</div>
     <div class="config__grid--2col-spaced">
       <div>
         <label class="config-label" for="cfg-defaults-autonomy">Autonomy profile</label>
@@ -67,7 +67,7 @@
       </div>
       <div>
         <label class="config-label" for="cfg-defaults-chaperoneFlakyChecks">Chaperone flaky checks</label>
-        <input id="cfg-defaults-chaperoneFlakyChecks" class="config-input" placeholder="*flaky*" aria-describedby="cfg-chaperone-flaky-note">
+        <input id="cfg-defaults-chaperoneFlakyChecks" class="config-input" placeholder="e.g. *flaky*" aria-describedby="cfg-chaperone-flaky-note">
         <div class="meta config__field-note" id="cfg-chaperone-flaky-note">Comma-separated check-name patterns — matching failing checks rerun once before an agent runs.</div>
       </div>
     </div>
@@ -104,7 +104,7 @@
         </div>
         <div>
           <label class="config-label" for="cfg-defaults-issueSyncRepo">Team sync repo</label>
-          <input id="cfg-defaults-issueSyncRepo" placeholder="acme/grom-issues" class="config-input">
+          <input id="cfg-defaults-issueSyncRepo" placeholder="e.g. acme/grom-issues" class="config-input">
         </div>
         <div>
           <label class="config-label" for="cfg-defaults-issueSyncInterval">Sync every (minutes)</label>
@@ -114,7 +114,7 @@
       <h4 class="config__subhead">Deploy</h4>
       <div class="config__field">
         <label class="config-label" for="cfg-defaults-environments">Deploy environments (one per line, blank = single deploy)</label>
-        <textarea id="cfg-defaults-environments" class="config-input config__textarea--ignore" placeholder="staging&#10;production"></textarea>
+        <textarea id="cfg-defaults-environments" class="config-input config__textarea--ignore" placeholder="e.g. staging&#10;production"></textarea>
         <div class="meta config__field-note">Global env list — repos can override it. Per-env targets live on each repo Deploy tab.</div>
       </div>
       <div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div>

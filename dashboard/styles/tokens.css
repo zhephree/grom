@@ -826,8 +826,7 @@
 	border-color: var(--amber-800);
 }
 :root[data-theme='dark'] .config__load-error,
-:root[data-theme='dark'] .config__validation-errors,
-:root[data-theme='dark'] .config__apply-note {
+:root[data-theme='dark'] .config__validation-errors {
 	background: var(--diff-del-dark);
 	border-color: var(--red-800);
 }

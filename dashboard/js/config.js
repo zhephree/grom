@@ -780,6 +780,27 @@ function parseRootLines(raw) {
 		.filter(Boolean);
 }
 
+function parseHostOverrides(raw) {
+	const lines = String(raw || '')
+		.split(/\n+/)
+		.map((s) => s.trim())
+		.filter(Boolean);
+	const validScm = new Set(['github', 'gitlab', 'bitbucket', 'forgejo']);
+	const entries = [];
+	const invalid = [];
+	lines.forEach((line, i) => {
+		const parts = line.split('=').map((s) => s.trim());
+		if (
+			parts.length === 2 &&
+			parts[0] &&
+			validScm.has((parts[1] || '').toLowerCase())
+		)
+			entries.push([parts[0], parts[1].toLowerCase()]);
+		else invalid.push(i + 1);
+	});
+	return { lines, entries, invalid };
+}
+
 function savedScanRoots() {
 	const cfg = S.configSnapshot || S.configData || {};
 	return Array.isArray(cfg.scanRoots) ? cfg.scanRoots : [];
@@ -2104,6 +2125,8 @@ export async function renderConfigSection() {
 		);
 		const out = document.createElement('div');
 		out.id = 'config-pane-out';
+		out.setAttribute('role', 'status');
+		out.setAttribute('aria-live', 'polite');
 		pane.appendChild(out);
 	} else {
 		pane.innerHTML =
@@ -2113,7 +2136,7 @@ export async function renderConfigSection() {
 			(S.configSection === 'shell' || S.configSection === 'cleanup'
 				? ''
 				: cfgAdvancedHtml()) +
-			`<div id="config-pane-out"></div>`;
+			`<div id="config-pane-out" role="status" aria-live="polite"></div>`;
 	}
 	updateConfigSaveBar();
 	wireConfigSection();
@@ -4051,7 +4074,6 @@ function wireDiscoveryValidation(pane) {
 			? `Will touch ${n} repo${n === 1 ? '' : 's'}`
 			: 'No repos configured yet';
 	}
-	const validScm = new Set(['github', 'gitlab', 'bitbucket', 'forgejo']);
 	const update = () => {
 		if (rootsEl && rootsNote) {
 			const lines = rootsEl.value
@@ -4065,10 +4087,7 @@ function wireDiscoveryValidation(pane) {
 			if (out) updateDiscoverySummary(out, rootsEl.value);
 		}
 		if (hostsEl && hostsNote) {
-			const lines = hostsEl.value
-				.split('\n')
-				.map((l) => l.trim())
-				.filter(Boolean);
+			const { lines, invalid: bad } = parseHostOverrides(hostsEl.value);
 			if (!lines.length) {
 				hostsNote.textContent =
 					'No host overrides — github.com works by default';
@@ -4078,16 +4097,6 @@ function wireDiscoveryValidation(pane) {
 				hostsEl.classList.remove('is-error');
 				return;
 			}
-			const bad = [];
-			lines.forEach((line, i) => {
-				const parts = line.split('=').map((x) => x.trim());
-				if (
-					parts.length !== 2 ||
-					!parts[0] ||
-					!validScm.has((parts[1] || '').toLowerCase())
-				)
-					bad.push(i + 1);
-			});
 			const good = lines.length - bad.length;
 			if (bad.length) {
 				const names =
@@ -4657,15 +4666,24 @@ export async function saveConfigGlobal(opts = {}) {
 		let hosts = { ...(S.configData.hosts || {}) };
 		const hostsEl = document.getElementById('cfg-hosts');
 		if (hostsEl) {
-			hosts = {};
-			const lines = hostsEl.value
-				.split(/\n+/)
-				.map((l) => l.trim())
-				.filter(Boolean);
-			for (const line of lines) {
-				const [h, scm] = line.split('=').map((x) => x.trim());
-				if (h && scm) hosts[h] = scm.toLowerCase();
+			const parsed = parseHostOverrides(hostsEl.value);
+			if (parsed.invalid.length) {
+				const names =
+					parsed.invalid
+						.slice(0, 3)
+						.map((n) => `line ${n}`)
+						.join(', ') +
+					(parsed.invalid.length > 3
+						? ` (+${parsed.invalid.length - 3} more)`
+						: '');
+				setStatus(
+					`<b>Host overrides:</b> ${names} need${parsed.invalid.length === 1 ? 's' : ''} host=scm — e.g. gitlab.myco.com=gitlab.`,
+					true,
+				);
+				return false;
 			}
+			hosts = {};
+			for (const [h, scm] of parsed.entries) hosts[h] = scm;
 		}
 		let serve = {
 			...(S.configData.serve || { host: '127.0.0.1', port: 4747 }),

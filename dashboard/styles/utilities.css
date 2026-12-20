@@ -71,9 +71,6 @@
 	.config-rail-item {
 		white-space: nowrap;
 	}
-	.config-rail-item.active {
-		background: var(--black);
-	}
 	.config-overview {
 		flex-direction: column;
 	}
