@@ -28,6 +28,11 @@ describe('dashboard router config round-trip', () => {
 			assert.equal(S.view, 'config', `${section}: view lost`);
 			assert.equal(S.configSection, section, `${section}: fell back to ${S.configSection}`);
 		}
+		for (const tab of ['agents', 'policy', 'templates', 'scan']) {
+			S.view = 'config'; S.configSection = 'automation'; S.automationTab = tab; const u = buildUrl(); const q = u.indexOf('?');
+			globalThis.location = { pathname: q === -1 ? u : u.slice(0, q), search: q === -1 ? '' : u.slice(q) };
+			parseUrl(); assert.equal(S.automationTab, tab, `${tab}: automation tab lost`); delete globalThis.location;
+		}
 		globalThis.location = { pathname: '/config/nope', search: '' };
 		parseUrl();
 		assert.equal(S.configSection, 'discovery');

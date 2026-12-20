@@ -221,9 +221,9 @@ export function buildUrl() {
 	if (
 		S.view === 'config' &&
 		S.configSection === 'automation' &&
-		S.automationTab === 'policy'
+		['policy', 'templates', 'scan'].includes(S.automationTab)
 	)
-		p.set('tab', 'policy');
+		p.set('tab', S.automationTab);
 	const s = p.toString();
 	return path + (s ? '?' + s : '');
 }
@@ -387,7 +387,14 @@ export function parseUrl() {
 			S.configTab = 'overview';
 			if (seg === 'automation') {
 				const at = new URLSearchParams(search).get('tab');
-				S.automationTab = at === 'policy' ? 'policy' : 'agents';
+				S.automationTab = [
+					'agents',
+					'policy',
+					'templates',
+					'scan',
+				].includes(at)
+					? at
+					: 'agents';
 			}
 			return;
 		}

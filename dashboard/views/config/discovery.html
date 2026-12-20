@@ -21,7 +21,7 @@
   </div>
   <div class="config-card">
     <h3>Sourcing defaults</h3>
-    <div class="meta config__prose">Used by any repo without its own override.</div>
+    <div class="meta config__prose">Bug tracker and code host used by any repo without its own override.</div>
     <div class="config__grid--2col">
       <div>
         <label class="config-label" for="cfg-defaults-bugs">Bug tracker</label>
@@ -32,6 +32,9 @@
         <select id="cfg-defaults-scm" class="config-input"><option value="github">github</option><option value="gitlab">gitlab</option><option value="bitbucket">bitbucket</option><option value="forgejo">forgejo</option></select>
       </div>
     </div>
+    <div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button type="button" class="btn btn--edge" id="cfg-apply-all">Review bulk edit…</button></div>
+    <div class="config__apply-result" id="cfg-apply-result" role="status" aria-live="polite"></div>
+    <h4 class="config__subhead">Auto-discovery</h4>
     <div class="config__grid--2col-spaced">
       <div>
         <div class="config__toggle-row">
@@ -46,8 +49,6 @@
         <div class="meta config__field-note" id="cfg-defaults-max-note">Ignore new repos past this count.</div>
       </div>
     </div>
-    <div class="config-card__footer"><span class="meta" id="cfg-apply-scope"></span><button type="button" class="btn btn--edge" id="cfg-apply-all">Apply to all repos</button></div>
-    <div class="config__apply-result" id="cfg-apply-result" role="status" aria-live="polite"></div>
     <div class="meta config__prose config__cross-links"><span>Autonomy, chaperone, merge, issue sources, sync and deploy defaults live in <button type="button" class="btn btn--slim" data-goto-policy>Automation → Policy defaults</button></span></div>
   </div>
 </template>

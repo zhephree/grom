@@ -12,6 +12,10 @@ body {
 		sans-serif;
 	-webkit-font-smoothing: antialiased;
 }
+html {
+	scroll-padding-top: calc(var(--header-height, 64px) + 16px);
+	scroll-padding-bottom: var(--focus-pad, 0px);
+}
 a {
 	color: var(--link-color);
 	text-decoration: none;

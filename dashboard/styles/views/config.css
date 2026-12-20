@@ -423,6 +423,9 @@ input.config-input {
 	line-height: 1.5;
 	margin-top: 4px;
 }
+.config__field-note:empty {
+	display: none;
+}
 .config__prose {
 	font-family: var(--font-sans);
 	font-size: 13px;
@@ -914,11 +917,6 @@ input.config-input {
 	margin: 0;
 	padding: 3px 6px;
 }
-.config__save-out {
-	color: var(--text-muted);
-	font-size: 11px;
-	margin-top: 6px;
-}
 .config__raw-banner {
 	background: var(--amber-50);
 	border-radius: 8px;
@@ -978,6 +976,10 @@ input.config-input {
 	line-height: 1.5;
 	margin-top: 10px;
 	padding: 8px;
+}
+.config__apply-hint {
+	color: var(--text-muted);
+	margin-top: 8px;
 }
 .config__apply-scope {
 	color: var(--text-muted);
@@ -1202,8 +1204,39 @@ details.config-card:not([open]) {
 	flex: 1;
 	min-width: 0;
 }
+.config__link-title {
+	color: var(--text-primary);
+	font-size: 13px;
+	font-weight: 700;
+}
+.config__link-value {
+	color: var(--text-secondary);
+	display: block;
+	font-family: var(--font-mono);
+	font-size: 13px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+	padding: 4px 0;
+}
+.config__link-value.input--inherit {
+	border: 0;
+	border-bottom: 1px dashed var(--border-default);
+	color: var(--text-muted);
+}
 .config-card--link {
 	cursor: pointer;
+}
+button.config-card--link {
+	appearance: none;
+	background: var(--surface-background);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	width: 100%;
+}
+button.config-card--link:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
 }
 details.config-card > summary:hover {
 	color: var(--text-primary);
@@ -1216,7 +1249,7 @@ details.config-card > summary:hover {
 }
 .config-section-head h2 {
 	margin: 0;
-	font-size: 18px;
+	font-size: 20px;
 	font-weight: 700;
 	color: var(--text-primary);
 }
@@ -1348,6 +1381,8 @@ details.config-card > summary:hover {
 	align-items: center;
 	gap: 6px;
 	margin-left: auto;
+	max-width: 100%;
+	min-width: 0;
 	font-family: var(--font-mono);
 	font-size: 11px;
 	font-weight: 500;
@@ -1357,8 +1392,10 @@ details.config-card > summary:hover {
 	border-radius: var(--radius-pill);
 	padding: 2px 8px;
 	cursor: pointer;
-	white-space: nowrap;
-	flex-shrink: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: left;
+	flex: 0 1 auto;
 	transition:
 		border-color 120ms ease,
 		color 120ms ease,
@@ -2516,6 +2553,8 @@ tr[data-scan-cat-row].is-off {
 	font-weight: 600;
 	gap: 6px;
 	list-style: none;
+	min-height: 24px;
+	padding: 4px 0;
 }
 .config__join-more > summary::-webkit-details-marker {
 	display: none;
@@ -2557,12 +2596,30 @@ tr[data-scan-cat-row].is-off {
 .config__origin-row {
 	display: flex;
 }
+.config__policy-row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+	justify-content: space-between;
+	margin: 0 0 2px;
+}
+.config__repo-save-status {
+	margin-left: auto;
+}
+.config__repo-save-status:empty {
+	display: none;
+}
 .config__policy-overrides-details > summary {
+	align-items: center;
 	color: var(--text-muted);
 	cursor: pointer;
+	display: inline-flex;
 	font-family: var(--font-sans);
 	font-size: 11px;
 	font-weight: 600;
+	min-height: 24px;
+	padding: 4px 0;
 }
 .config__policy-overrides-list {
 	display: flex;
@@ -2571,6 +2628,12 @@ tr[data-scan-cat-row].is-off {
 	list-style: none;
 	margin: 6px 0 0;
 	padding: 0;
+}
+.config__policy-overrides-list li {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 }
 .config__policy-repo-link {
 	color: var(--link-color);
@@ -2630,14 +2693,14 @@ tr[data-scan-cat-row].is-off {
 }
 .config-card .config__subhead {
 	border-top: 1px solid var(--border-default);
-	color: var(--text-primary);
-	font-family: var(--font-sans);
-	font-size: 13px;
+	color: var(--text-muted);
+	font-family: var(--font-mono);
+	font-size: 12px;
 	font-weight: 700;
-	letter-spacing: 0;
+	letter-spacing: 0.06em;
 	margin: 12px 0 4px;
 	padding-top: 10px;
-	text-transform: none;
+	text-transform: uppercase;
 }
 .config-card .config__subhead:first-of-type {
 	border-top: none;
@@ -2678,19 +2741,39 @@ tr[data-scan-cat-row].is-off {
 	.config__join-list {
 		grid-template-columns: 1fr;
 	}
+	.config__join-repo {
+		flex-wrap: wrap;
+	}
 	.config__join-meta {
-		border: 0;
-		clip: rect(0, 0, 0, 0);
-		height: 1px;
-		margin: -1px;
-		overflow: hidden;
-		padding: 0;
-		position: absolute;
-		white-space: nowrap;
-		width: 1px;
+		flex: 1 1 100%;
+		order: 3;
+		overflow: visible;
+		overflow-wrap: anywhere;
+		text-overflow: clip;
+		white-space: normal;
 	}
 	.config__join-root {
 		justify-content: flex-start;
+	}
+	.config__repo-detail-head {
+		gap: 6px;
+	}
+	.config__repo-nav-btn {
+		flex-shrink: 0;
+		font-size: 12px;
+		padding: 5px 8px;
+	}
+	.config__repo-detail-name {
+		flex: 1 1 80px;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.config__repo-save-status {
+		flex-basis: 100%;
+		margin-left: 0;
+		order: 5;
 	}
 	.config__host-row {
 		grid-template-areas:
@@ -2712,7 +2795,9 @@ tr[data-scan-cat-row].is-off {
 	}
 	details.config-card > summary,
 	.config-advanced summary,
-	.config__advanced > summary {
+	.config__advanced > summary,
+	.config__join-more > summary,
+	.config__policy-overrides-details > summary {
 		min-height: 44px;
 	}
 }

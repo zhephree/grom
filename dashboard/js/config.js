@@ -1,6 +1,11 @@
 // config.js — config views (rail, sections, save) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { esc, mdToHtml, normalizeMergeConfigClient } from './utils.js';
+import {
+	esc,
+	mdToHtml,
+	normalizeMergeConfigClient,
+	mergeConfigWithDefaultsClient,
+} from './utils.js';
 import { highlightCodeBlocks } from './highlight.js';
 import { icon } from './icons.js';
 import {
@@ -730,14 +735,31 @@ export function renderConfigRail() {
 }
 
 let pendingConfigFocus = null;
-let policyOriginRepo = null;
+const POLICY_ORIGIN_KEY = 'grom:policyOriginRepo';
+function loadPolicyOrigin() {
+	try {
+		return sessionStorage.getItem(POLICY_ORIGIN_KEY) || null;
+	} catch {
+		return null;
+	}
+}
+function setPolicyOrigin(repo) {
+	policyOriginRepo = repo || null;
+	try {
+		if (policyOriginRepo)
+			sessionStorage.setItem(POLICY_ORIGIN_KEY, policyOriginRepo);
+		else sessionStorage.removeItem(POLICY_ORIGIN_KEY);
+	} catch {}
+}
+let policyOriginRepo = loadPolicyOrigin();
 
 export function configNavigate(section, repo, automationTab, opts = {}) {
 	if (section === 'repos' && repo) S.configTab = 'overview';
+	const allowedTabs = ['agents', 'policy', 'templates', 'scan'];
 	const targetTab =
 		section === 'automation' && !repo
-			? automationTab === 'policy'
-				? 'policy'
+			? allowedTabs.includes(automationTab)
+				? automationTab
 				: 'agents'
 			: null;
 	const doNavigate = () => {
@@ -746,12 +768,14 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 		S.configRepo = repo;
 		if (targetTab) S.automationTab = targetTab;
 		if (section === 'automation' && targetTab === 'policy')
-			policyOriginRepo = opts.originRepo || null;
-		else policyOriginRepo = null;
+			setPolicyOrigin(opts.originRepo || null);
+		else setPolicyOrigin(null);
 		pendingConfigFocus =
 			opts.focusSelector ||
 			(opts.focusHeading
-				? '.config-section-head h2, .config-section-head h3, .config__repo-detail-head'
+				? section === 'automation' && targetTab === 'policy'
+					? '#automation-tab-policy'
+					: '.config-section-head h2, .config-section-head h3, .config__repo-detail-head'
 				: null);
 		const urlFn = opts.push ? pushUrl : replaceUrl;
 		urlFn();
@@ -835,6 +859,9 @@ export function showDirtyModal(onDiscard) {
 	modal.addEventListener('click', onBackdrop);
 	box.querySelector('#dm-cancel').onclick = () => cleanup(true);
 	box.querySelector('#dm-discard').onclick = () => {
+		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
+		S.configErrors = [];
+		revertAppearanceTrial();
 		cleanup(false);
 		onDiscard();
 	};
@@ -845,7 +872,12 @@ export function showDirtyModal(onDiscard) {
 		if (ok) {
 			cleanup(false);
 			onDiscard();
-		} else out.textContent = 'Save failed — fix errors first';
+		} else {
+			const first = S.configErrors?.[0];
+			out.textContent = first
+				? `Save failed: ${first}`
+				: 'Save failed — see errors below.';
+		}
 	};
 	box.querySelector('#dm-title')?.focus({ preventScroll: true });
 }
@@ -1068,8 +1100,8 @@ function discoverySummaryText(draftRoots) {
 	if (S.overview) {
 		const { matched, outside } = matchedOverviewForRoots(saved);
 		const queue = (S.overview.queue || []).length;
-		text += ` → ${matched.length} repo${matched.length === 1 ? '' : 's'} matched`;
-		if (outside.length) text += ` (${outside.length} outside roots)`;
+		text += ` · ${matched.length} repo${matched.length === 1 ? '' : 's'} in roots`;
+		if (outside.length) text += ` · ${outside.length} outside`;
 		text += ` · ${queue} queue item${queue === 1 ? '' : 's'}`;
 	}
 	if (draftRoots.join('\n') !== saved.join('\n')) {
@@ -1088,6 +1120,9 @@ function describeApplyPlan(dB, dS) {
 	const names = Object.keys(repos).sort();
 	const explicitChanges = [];
 	const inheriting = [];
+	let bothInherit = 0;
+	let oneInherit = 0;
+	let alreadyMatch = 0;
 	for (const name of names) {
 		const cur = repos[name] || {};
 		const bExplicit = cur.bugs != null && cur.bugs !== '';
@@ -1097,13 +1132,52 @@ function describeApplyPlan(dB, dS) {
 			parts.push(`bug tracker ${cur.bugs} → ${dB}`);
 		if (sExplicit && cur.scm !== dS)
 			parts.push(`code host ${cur.scm} → ${dS}`);
-		if (parts.length) explicitChanges.push({ name, parts });
 		const inherited = [];
 		if (!bExplicit) inherited.push('bug tracker');
 		if (!sExplicit) inherited.push('code host');
-		if (inherited.length) inheriting.push({ name, inherited });
+		if (parts.length)
+			explicitChanges.push({ name, parts, alsoInherited: inherited });
+		if (inherited.length)
+			inheriting.push({
+				name,
+				inherited,
+				alsoChanges: parts.length > 0,
+			});
+		if (!parts.length) {
+			if (inherited.length === 2) bothInherit++;
+			else if (inherited.length === 1) oneInherit++;
+			else alreadyMatch++;
+		}
 	}
-	return { names, explicitChanges, inheriting, defaultsBefore };
+	return {
+		names,
+		explicitChanges,
+		inheriting,
+		bothInherit,
+		oneInherit,
+		alreadyMatch,
+		defaultsBefore,
+	};
+}
+
+function applyPlanCountText(plan) {
+	const parts = [];
+	if (plan.explicitChanges.length) {
+		const n = plan.explicitChanges.length;
+		parts.push(`${n} override${n === 1 ? '' : 's'} will change`);
+	} else {
+		parts.push('no overrides change');
+	}
+	if (plan.bothInherit)
+		parts.push(
+			`${plan.bothInherit} inherit both default${plan.bothInherit === 1 ? '' : 's'}`,
+		);
+	if (plan.oneInherit)
+		parts.push(
+			`${plan.oneInherit} inherit one field${plan.oneInherit === 1 ? '' : ' each'}`,
+		);
+	if (plan.alreadyMatch) parts.push(`${plan.alreadyMatch} already match`);
+	return parts.join(' · ');
 }
 
 function updateDiscoveryApplyScope() {
@@ -1111,26 +1185,12 @@ function updateDiscoveryApplyScope() {
 	if (!scopeEl) return;
 	const dB = document.getElementById('cfg-defaults-bugs')?.value || 'github';
 	const dS = document.getElementById('cfg-defaults-scm')?.value || 'github';
-	const { names, explicitChanges, inheriting } = describeApplyPlan(dB, dS);
-	if (!names.length) {
+	const plan = describeApplyPlan(dB, dS);
+	if (!plan.names.length) {
 		scopeEl.textContent = 'No repos configured yet';
 		return;
 	}
-	let text;
-	if (explicitChanges.length) {
-		const parts = [
-			`${explicitChanges.length} override${explicitChanges.length === 1 ? '' : 's'} will change`,
-		];
-		if (inheriting.length)
-			parts.push(`${inheriting.length} inherit the default`);
-		text = `Sets bug tracker to ${dB} and code host to ${dS} · ${parts.join(' · ')}`;
-	} else {
-		const extra = inheriting.length
-			? `${inheriting.length} inherit the default`
-			: `all ${names.length} repos already set`;
-		text = `Bug tracker ${dB} and code host ${dS} · no overrides change · ${extra}`;
-	}
-	scopeEl.textContent = text;
+	scopeEl.textContent = `Default: bug tracker ${dB} + code host ${dS} · ${applyPlanCountText(plan)}`;
 }
 
 function updateDiscoverySummary(el, rawRoots) {
@@ -1316,33 +1376,42 @@ function fillPolicyDefaults(frag) {
 	if (effectEl) {
 		const repos = S.configData.repos || {};
 		const names = Object.keys(repos);
-		const overriding = names.filter((name) => {
-			const v = repos[name] || {};
-			return [
-				'autonomy',
-				'chaperone',
-				'merge',
-				'includeScmIssues',
-				'includeGromIssues',
-				'issueSync',
-				'environments',
-			].some(
-				(k) =>
-					v[k] != null &&
-					v[k] !== '' &&
-					!(Array.isArray(v[k]) && v[k].length === 0),
-			);
-		});
-		const inheriting = names.length - overriding.length;
+		const policyKeys = [
+			['autonomy', 'autonomy'],
+			['chaperone', 'chaperone'],
+			['merge', 'merge'],
+			['includeScmIssues', 'issue sources'],
+			['includeGromIssues', 'issue sources'],
+			['issueSync', 'issue sync'],
+			['environments', 'deploy'],
+		];
+		const overrides = names
+			.map((name) => {
+				const v = repos[name] || {};
+				const kinds = [];
+				for (const [k, label] of policyKeys) {
+					if (
+						v[k] != null &&
+						v[k] !== '' &&
+						!(Array.isArray(v[k]) && v[k].length === 0) &&
+						!kinds.includes(label)
+					)
+						kinds.push(label);
+				}
+				return { name, kinds };
+			})
+			.filter((o) => o.kinds.length);
+		const overriding = overrides.length;
+		const inheriting = names.length - overriding;
 		effectEl.textContent = names.length
-			? `${inheriting} repo${inheriting === 1 ? '' : 's'} inherit these defaults${overriding.length ? ` · ${overriding.length} override` : ''}`
+			? `${inheriting} repo${inheriting === 1 ? '' : 's'} inherit these defaults${overriding ? ` · ${overriding} override` : ''}`
 			: 'No repos configured yet';
 		if (overridesEl)
-			overridesEl.innerHTML = overriding.length
-				? `<details class="config__policy-overrides-details"><summary>Show ${overriding.length} overriding repo${overriding.length === 1 ? '' : 's'}</summary><ul class="config__policy-overrides-list">${overriding
+			overridesEl.innerHTML = overriding
+				? `<details class="config__policy-overrides-details"><summary>Show ${overriding} overriding repo${overriding === 1 ? '' : 's'}</summary><ul class="config__policy-overrides-list">${overrides
 						.map(
-							(name) =>
-								`<li><a class="config__policy-repo-link" href="/config/repos/${encodeURIComponent(name)}?tab=overview" data-policy-repo="${esc(name)}">${esc(name)}</a></li>`,
+							({ name, kinds }) =>
+								`<li><a class="config__policy-repo-link" href="/config/repos/${encodeURIComponent(name)}?tab=overview" data-policy-repo="${esc(name)}">${esc(name)}</a><span class="meta">${esc(kinds.join(' · '))}</span></li>`,
 						)
 						.join('')}</ul></details>`
 				: '';
@@ -1976,23 +2045,45 @@ function fillRepoDetailForm(frag, repo) {
 	});
 	const openRepoBtn = q('[data-bind="openRepoBtn"]');
 	if (openRepoBtn) openRepoBtn.dataset.repo = repo;
+	const saveBtn = q('[data-bind="saveBtn"]');
+	if (saveBtn) saveBtn.disabled = !S.configDirty;
 	q('[data-f="path"]').value = v.path || '';
 	q('[data-f="key"]').value = v.key || '';
-	const _mCfg = normalizeMergeConfigClient(v.merge);
-	const _mStrat =
-		typeof v.merge === 'string' && v.merge !== ''
-			? v.merge
-			: _mCfg.strategy === 'squash' && !v.merge
-				? ''
-				: _mCfg.strategy;
-	q('[data-f="merge"]').value = _mStrat;
-	q('[data-f="mergeBlock"]').checked = _mCfg.blockOnChangesRequested;
-	const dmRisk =
-		normalizeMergeConfigClient(dflts.merge).autoMergeRisk || 'off';
-	const riskVal =
-		_mCfg.autoMergeRisk && _mCfg.autoMergeRisk !== 'off'
-			? _mCfg.autoMergeRisk
-			: '';
+	const mergeRaw = v.merge;
+	const mergeObj =
+		mergeRaw && typeof mergeRaw === 'object' && !Array.isArray(mergeRaw)
+			? mergeRaw
+			: null;
+	const mergeStr =
+		typeof mergeRaw === 'string'
+			? mergeRaw
+			: mergeObj && typeof mergeObj.strategy === 'string'
+				? mergeObj.strategy
+				: '';
+	const dmMerge = normalizeMergeConfigClient(dflts.merge);
+	const dmStrategy = dmMerge.strategy || 'squash';
+	setSelectText(
+		q('[data-f="merge"]'),
+		['squash', 'merge', 'rebase'].includes(mergeStr) ? mergeStr : '',
+		`inherit (global ${dmStrategy})`,
+	);
+	const explicitBlock = mergeObj && mergeObj.blockOnChangesRequested === true;
+	q('[data-f="mergeBlock"]').checked = explicitBlock;
+	const blockHint = q('[data-bind="mergeBlockHint"]');
+	if (blockHint)
+		blockHint.textContent = explicitBlock
+			? ''
+			: `inherit (global ${dmMerge.blockOnChangesRequested ? 'on' : 'off'})`;
+	const dmRisk = dmMerge.autoMergeRisk || 'off';
+	let riskVal = '';
+	if (
+		mergeObj &&
+		mergeObj.autoMergeRisk != null &&
+		mergeObj.autoMergeRisk !== ''
+	) {
+		const risk = String(mergeObj.autoMergeRisk).trim().toLowerCase();
+		if (['off', 'low', 'medium', 'high'].includes(risk)) riskVal = risk;
+	}
 	setSelectText(
 		q('[data-f="mergeRisk"]'),
 		riskVal,
@@ -2082,8 +2173,8 @@ function fillRepoDetailForm(frag, repo) {
 		autoN === 1 && v.autofixModel
 			? 'only this field is overridden'
 			: autoN
-				? 'overridden fields show values — rest inherits the hub'
-				: 'inherits Automation hub';
+				? 'overridden fields show values — rest inherits Automation defaults'
+				: 'inherits Automation defaults';
 	const scanV = v.scan || null;
 	const scanN = scanV
 		? (scanV.enabled != null ? 1 : 0) +
@@ -2411,7 +2502,11 @@ export async function renderConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane || !S.configData) return;
 	try {
-		document.title = `grom — ${S.configSection || 'config'}`;
+		const titleTarget =
+			S.configSection === 'repos' && S.configRepo
+				? S.configRepo
+				: S.configSection || 'config';
+		document.title = `grom — ${titleTarget}`;
 	} catch {}
 	const prevY = window.scrollY;
 	const detailsOpen = new Map();
@@ -2617,6 +2712,7 @@ export async function renderConfigSection() {
 		}
 	}
 	if (S.configSection === 'discovery') syncDiscoveryDependencies(pane);
+	const hadPendingFocus = !!pendingConfigFocus;
 	if (pendingConfigFocus) {
 		const sel = pendingConfigFocus;
 		pendingConfigFocus = null;
@@ -2631,7 +2727,7 @@ export async function renderConfigSection() {
 			target.scrollIntoView?.({ block: 'start' });
 		}
 	}
-	if (window.scrollY !== prevY) window.scrollTo(0, prevY);
+	if (!hadPendingFocus && window.scrollY !== prevY) window.scrollTo(0, prevY);
 }
 
 export function getNotifyFormValues() {
@@ -2894,12 +2990,19 @@ export function cfgSoundsHtml() {
 }
 
 export function cfgAdvancedHtml() {
-	return `<details class="config-advanced" id="config-advanced"><summary>Raw JSON — optional, overrides the form on save</summary><div class="config-advanced-body"><div class="config__raw-banner hint-conditional" id="cfg-raw-banner">Raw JSON is non-empty — it will override form values on save.</div>${cfgLabel('Raw JSON', 'cfg-raw')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input config__raw-textarea"></textarea></div></details>`;
+	return `<details class="config-advanced" id="config-advanced"><summary>Raw JSON (whole config) — optional, overrides the form on save</summary><div class="config-advanced-body"><div class="config__raw-banner hint-conditional" id="cfg-raw-banner">Raw JSON is the whole config (all sections and repos) — non-empty overrides form values on save.</div>${cfgLabel('Raw JSON', 'cfg-raw')}<textarea id="cfg-raw" placeholder="Leave empty to use form values" class="config-input config__raw-textarea"></textarea></div></details>`;
 }
 
 export function updateConfigSaveBar() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
+		btn.disabled = !S.configDirty;
+	});
+	if (S.configDirty) {
+		const saveOut = pane.querySelector('[data-save-out]');
+		if (saveOut) saveOut.textContent = '';
+	}
 	let bar = document.getElementById('config-global-save');
 	if (!S.configDirty) {
 		if (bar) {
@@ -2997,34 +3100,18 @@ export function wireConfigSection() {
 	});
 	pane.querySelectorAll('[data-config-repo-enabled]').forEach((cb) => {
 		cb.addEventListener('click', (e) => e.stopPropagation());
-		cb.addEventListener('change', async () => {
+		cb.addEventListener('change', () => {
 			const repo = cb.dataset.configRepoEnabled;
-			const had = repo in (S.configData.repos || {});
-			const prev = had
-				? JSON.parse(JSON.stringify(S.configData.repos[repo]))
-				: null;
 			S.configData.repos = S.configData.repos || {};
-			const cur = S.configData.repos[repo] || {};
-			if (cb.checked) {
-				delete cur.enabled;
-			} else {
-				cur.enabled = false;
-			}
+			const cur = { ...(S.configData.repos[repo] || {}) };
+			if (cb.checked) delete cur.enabled;
+			else cur.enabled = false;
 			if (Object.keys(cur).length === 0) {
 				delete S.configData.repos[repo];
 			} else {
 				S.configData.repos[repo] = cur;
 			}
-			cb.disabled = true;
-			const ok = await saveConfigGlobal({ stay: true });
-			cb.disabled = false;
-			if (ok) {
-				renderConfigSection();
-			} else {
-				if (had) S.configData.repos[repo] = prev;
-				else delete S.configData.repos[repo];
-				cb.checked = !cb.checked;
-			}
+			markConfigDirty();
 		});
 	});
 	const configTabs = [...pane.querySelectorAll('[data-config-tab]')];
@@ -3037,7 +3124,10 @@ export function wireConfigSection() {
 					S.configTab = tb;
 					replaceUrl();
 					await renderConfigSection();
-					if (btn.hasAttribute('data-config-tab')) {
+					if (
+						btn.hasAttribute('data-config-tab') ||
+						btn.hasAttribute('data-goto-tab')
+					) {
 						document
 							.querySelector(`[data-config-tab="${tb}"]`)
 							?.focus({ preventScroll: true });
@@ -3055,6 +3145,7 @@ export function wireConfigSection() {
 			btn.addEventListener('click', goTab);
 			btn.addEventListener('keydown', (e) => {
 				if (e.key === 'Enter' || e.key === ' ') {
+					if (btn.tagName === 'BUTTON') return;
 					e.preventDefault();
 					goTab();
 					return;
@@ -3416,7 +3507,7 @@ export function wireConfigSection() {
 			if (!['agents', 'policy', 'templates', 'scan'].includes(tb)) return;
 			if (tb === S.automationTab) return;
 			S.automationTab = tb;
-			policyOriginRepo = null;
+			setPolicyOrigin(null);
 			document
 				.getElementById('cfg-policy-origin-row')
 				?.classList.add('is-hidden');
@@ -3724,6 +3815,7 @@ export function wireConfigSection() {
 	}
 	pane.querySelectorAll('[data-save-repo]').forEach((btn) => {
 		btn.addEventListener('click', async () => {
+			if (!S.configDirty) return;
 			const card = btn.closest('[data-repo]');
 			const out =
 				card?.querySelector('[data-save-out]') ||
@@ -3749,13 +3841,17 @@ export function wireConfigSection() {
 			btn.textContent = 'Saving…';
 			if (out) out.textContent = '';
 			const ok = await saveConfigGlobal({ stay: true });
-			btn.disabled = false;
+			btn.disabled = !S.configDirty;
 			btn.textContent = old;
 			if (ok) {
 				if (out) out.textContent = 'Saved';
-				if (card) {
-					card.classList.add('save-flash');
-					setTimeout(() => card.classList.remove('save-flash'), 800);
+				const flashCard = pane.querySelector('[data-bind="repoWrap"]');
+				if (flashCard) {
+					flashCard.classList.add('save-flash');
+					setTimeout(
+						() => flashCard.classList.remove('save-flash'),
+						800,
+					);
 				}
 			} else if (out) out.textContent = 'Save failed — see errors above';
 		});
@@ -4738,36 +4834,57 @@ function wireDiscoveryValidation(pane) {
 export function wireApplyAll() {
 	const dB = document.getElementById('cfg-defaults-bugs')?.value || 'github';
 	const dS = document.getElementById('cfg-defaults-scm')?.value || 'github';
-	const { names, explicitChanges, inheriting, defaultsBefore } =
-		describeApplyPlan(dB, dS);
+	const plan = describeApplyPlan(dB, dS);
+	const { names, explicitChanges, inheriting, defaultsBefore } = plan;
 	const repos = S.configData.repos || {};
+	const alsoChangingCount = inheriting.filter((r) => r.alsoChanges).length;
 	const changeListHtml = explicitChanges.length
 		? `<div class="config__apply-list-title">Changes</div><ul class="config__apply-list">${explicitChanges
 				.map(
-					({ name, parts }) =>
-						`<li><span class="mono">${esc(name)}</span><span class="meta">${esc(parts.join(' · '))}</span></li>`,
+					({ name, parts, alsoInherited }) =>
+						`<li><span class="mono">${esc(name)}</span><span class="meta">${esc(parts.join(' · '))}${alsoInherited?.length ? ` · also inherits ${esc(alsoInherited.join(' + '))}` : ''}</span></li>`,
 				)
 				.join('')}</ul>`
 		: `<div class="config__apply-empty meta">${names.length ? 'No explicit overrides change.' : 'No repos configured yet.'}</div>`;
 	const inheritHtml = inheriting.length
-		? `<div class="config__apply-inherit"><label class="modal-check"><input type="checkbox" id="aa-pin"> Pin ${inheriting.length} inheriting repo${inheriting.length === 1 ? '' : 's'} to these values (unchecked keeps them following the default)</label><ul class="config__apply-list config__apply-list--inheriting">${inheriting
+		? `<div class="config__apply-inherit"><label class="modal-check"><input type="checkbox" id="aa-pin"> Pin ${inheriting.length} repo${inheriting.length === 1 ? '' : 's'} with inherited fields to these values (unchecked keeps them following the default)${alsoChangingCount ? ` — ${alsoChangingCount} also in Changes` : ''}</label><ul class="config__apply-list config__apply-list--inheriting">${inheriting
 				.map(
-					({ name, inherited }) =>
-						`<li><span class="mono">${esc(name)}</span><span class="meta">inherits ${esc(inherited.join(' + '))}</span></li>`,
+					({ name, inherited, alsoChanges }) =>
+						`<li><span class="mono">${esc(name)}</span><span class="meta">${alsoChanges ? 'also changes · ' : ''}inherits ${esc(inherited.join(' + '))}</span></li>`,
 				)
 				.join('')}</ul></div>`
 		: '';
 	const summary = names.length
-		? `${names.length} repo${names.length === 1 ? '' : 's'} total · ${explicitChanges.length ? `${explicitChanges.length} override${explicitChanges.length === 1 ? '' : 's'} will change` : 'no overrides change'}${inheriting.length ? ` · ${inheriting.length} inherit the default` : ''}`
+		? `${names.length} repo${names.length === 1 ? '' : 's'} total · ${applyPlanCountText(plan)}`
 		: 'No repos configured yet.';
+	const hint =
+		!explicitChanges.length && inheriting.length
+			? `<div class="meta config__apply-hint" id="aa-hint">Nothing changes unless you pin the ${inheriting.length} repo${inheriting.length === 1 ? '' : 's'} with inherited fields.</div>`
+			: '';
 	const box = document.getElementById('modalBox');
 	const modal = document.getElementById('modal');
 	const prevFocus =
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: document.getElementById('cfg-apply-all');
-	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to all repos?</h3><div class="meta">Sets bug tracker to <span class="mono">${esc(dB)}</span> and code host to <span class="mono">${esc(dS)}</span> on repos that override them. Inheriting repos stay on the default unless you pin them. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div>${changeListHtml}${inheritHtml}<div class="config__apply-note">Per-repo settings such as priority labels are kept.</div><div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply"${names.length ? '' : ' disabled'}>Apply to all</button></div></div>`;
+	box.innerHTML = `<div class="pr__bulk-modal config__apply-modal" role="dialog" aria-modal="true" aria-labelledby="aa-title"><h3 class="config__modal-title" id="aa-title" tabindex="-1">Apply defaults to repos?</h3><div class="meta">Applies bug tracker <span class="mono">${esc(dB)}</span> and code host <span class="mono">${esc(dS)}</span> to existing overrides. Repos with inherited fields stay on the default unless you pin them. Then click Save config.</div><div class="config__apply-scope">${esc(summary)}</div><div class="config__apply-note">Per-repo settings such as priority labels are kept.</div>${changeListHtml}${inheritHtml}${hint}<div class="repo__modal-actions"><button type="button" class="btn" id="aa-cancel">Cancel</button><button type="button" class="btn primary" id="aa-apply">Apply to all</button></div></div>`;
 	modal.classList.add('open');
+	const pinBox = box.querySelector('#aa-pin');
+	const applyBtn = box.querySelector('#aa-apply');
+	const updateApplyButton = () => {
+		const pin = pinBox?.checked === true;
+		const count = explicitChanges.length;
+		applyBtn.disabled = !(count > 0 || (pin && inheriting.length > 0));
+		applyBtn.textContent = pin
+			? count
+				? `Apply changes + pin ${inheriting.length}`
+				: `Pin ${inheriting.length} repo${inheriting.length === 1 ? '' : 's'}`
+			: count
+				? `Change ${count} override${count === 1 ? '' : 's'}`
+				: 'No changes to apply';
+	};
+	pinBox?.addEventListener('change', updateApplyButton);
+	updateApplyButton();
 	let closed = false;
 	const focusables = () =>
 		[
@@ -4824,8 +4941,8 @@ export function wireApplyAll() {
 	document.addEventListener('keydown', onKey, true);
 	modal.addEventListener('click', onBackdrop);
 	document.getElementById('aa-cancel').onclick = () => cleanup();
-	document.getElementById('aa-apply').onclick = () => {
-		const pin = box.querySelector('#aa-pin')?.checked === true;
+	applyBtn.onclick = () => {
+		const pin = pinBox?.checked === true;
 		const prevRepos = JSON.parse(JSON.stringify(repos));
 		let changedCount = 0;
 		let pinnedCount = 0;
@@ -4854,6 +4971,10 @@ export function wireApplyAll() {
 				changedCount++;
 			if (pinnedThis) pinnedCount++;
 		}
+		if (!changedCount && !pinnedCount) {
+			cleanup();
+			return;
+		}
 		markConfigDirty();
 		cleanup();
 		const out = document.getElementById('config-pane-out');
@@ -4866,7 +4987,7 @@ export function wireApplyAll() {
 			updateDiscoveryApplyScope();
 		};
 		renderResult(
-			`Applied bug tracker=${dB}, code host=${dS} — ${changedCount} changed${pinnedCount ? `, ${pinnedCount} pinned` : ''}. Click Save config.`,
+			`Applied default (bug tracker ${dB}, code host ${dS}) — ${changedCount} changed${pinnedCount ? `, ${pinnedCount} pinned` : ''}. Click Save config.`,
 			true,
 		);
 		const undo = resultEl?.querySelector('#cfg-apply-undo');
@@ -4875,7 +4996,7 @@ export function wireApplyAll() {
 				S.configData.repos = prevRepos;
 				markConfigDirty();
 				renderResult(
-					`Apply to all undone — ${names.length} repo${names.length === 1 ? '' : 's'} restored.`,
+					`Bulk edit undone — ${names.length} repo${names.length === 1 ? '' : 's'} restored.`,
 					false,
 				);
 				document
@@ -4899,6 +5020,7 @@ export async function saveConfigGlobal(opts = {}) {
 		}
 	};
 	setStatus('Saving…');
+	S.configErrors = [];
 	const rawEl = document.getElementById('cfg-raw');
 	const raw = rawEl?.value.trim() || '';
 	let payload;
@@ -4906,6 +5028,7 @@ export async function saveConfigGlobal(opts = {}) {
 		try {
 			payload = JSON.parse(raw);
 		} catch (e) {
+			S.configErrors = [e.message || String(e)];
 			setStatus(`<b>Raw JSON invalid:</b> ${esc(e.message)}`, true);
 			rawEl?.focus();
 			rawEl?.scrollIntoView?.({ block: 'center' });
@@ -5094,7 +5217,7 @@ export async function saveConfigGlobal(opts = {}) {
 			} else defaults.agent = 'opencode';
 		}
 		const base = { ...(S.configData.repos || {}) };
-		const card = pane ? pane.querySelector('[data-repo]') : null;
+		const card = pane ? pane.querySelector('[data-bind="repoWrap"]') : null;
 		if (card) {
 			const repo = card.dataset.repo;
 			const pathVal = card.querySelector('[data-f="path"]')?.value.trim();
@@ -5125,15 +5248,13 @@ export async function saveConfigGlobal(opts = {}) {
 					.querySelector('[data-f="mergeRisk"]')
 					?.value.trim()
 					.toLowerCase() || '';
-			if (mergeBlock || (mergeRisk && mergeRisk !== 'off'))
-				e.merge = {
-					...(merge ? { strategy: merge } : {}),
-					...(mergeBlock ? { blockOnChangesRequested: true } : {}),
-					...(mergeRisk && mergeRisk !== 'off'
-						? { autoMergeRisk: mergeRisk }
-						: {}),
-				};
-			else if (merge) e.merge = merge;
+			if (merge || mergeBlock || mergeRisk) {
+				const mergeOut = {};
+				if (merge) mergeOut.strategy = merge;
+				if (mergeBlock) mergeOut.blockOnChangesRequested = true;
+				if (mergeRisk) mergeOut.autoMergeRisk = mergeRisk;
+				e.merge = mergeOut;
+			}
 			const autonomyVal = card
 				.querySelector('[data-f="autonomy"]')
 				?.value.trim();
@@ -5416,6 +5537,7 @@ export async function saveConfigGlobal(opts = {}) {
 						'; ',
 					)}${invalid.length > 3 ? ` (+${invalid.length - 3} more)` : ''}`;
 				setStatus(`<b>Host overrides:</b> ${esc(msg)}`, true);
+				S.configErrors = [msg];
 				const firstInput = invalid[0]?.input;
 				if (firstInput) {
 					firstInput.focus();
@@ -5766,8 +5888,9 @@ export async function saveConfigGlobal(opts = {}) {
 		});
 		const j = await r.json();
 		if (!r.ok) {
+			S.configErrors = j.errors || [j.error || 'Validation failed'];
 			setStatus(
-				`<b>Validation failed:</b><br>${(j.errors || [j.error]).map(esc).join('<br>')}`,
+				`<b>Validation failed:</b><br>${S.configErrors.map(esc).join('<br>')}`,
 				true,
 			);
 			const errBox = document.getElementById('config-validation-errors');
@@ -5798,6 +5921,7 @@ export async function saveConfigGlobal(opts = {}) {
 		checkAuth();
 		return true;
 	} catch (e) {
+		S.configErrors = [e.message || String(e)];
 		setStatus(`Save failed: ${esc(e.message)}`, true);
 		return false;
 	}

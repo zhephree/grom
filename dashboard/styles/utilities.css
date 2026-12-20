@@ -63,17 +63,19 @@
 		border-right: none;
 		border-bottom: 1px solid var(--border-default);
 		min-height: 0;
-		padding: 8px 28px 8px 8px;
+		padding: 8px 36px 8px 8px;
 		scrollbar-width: thin;
+		scroll-snap-type: x proximity;
+		scroll-padding-inline: 8px 36px;
 		-webkit-overflow-scrolling: touch;
 		mask-image: linear-gradient(
 			to right,
-			var(--black) calc(100% - 20px),
+			var(--black) calc(100% - 32px),
 			transparent
 		);
 		-webkit-mask-image: linear-gradient(
 			to right,
-			var(--black) calc(100% - 20px),
+			var(--black) calc(100% - 32px),
 			transparent
 		);
 	}
@@ -82,6 +84,7 @@
 	}
 	.config-rail-item {
 		white-space: nowrap;
+		scroll-snap-align: start;
 	}
 	.config-overview {
 		flex-direction: column;
