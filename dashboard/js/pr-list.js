@@ -46,6 +46,7 @@ import {
 	stackedChildPrs,
 	stackedChildPrText,
 } from './branches.js';
+import { prStackInfo, stackShortText, stackFullText } from './stacked.js';
 import { attachDragSelect } from './drag-select.js';
 import { trackRowPress, isRowOpenClick, openShortcutOverlay } from './queue.js';
 import { skeletonFor } from './skeleton.js';
@@ -892,7 +893,7 @@ export function prStatusPill(pr, f = prRowFlags(pr)) {
 			: '';
 	// single status cluster, worst-of: state > failed CI > notable risk > passing CI > low risk
 	// (in-flight merge beats everything — it is the freshest signal)
-	return f.isMerging
+	const pill = f.isMerging
 		? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Merging…</span>`
 		: f.isQueued
 			? `<span class="pill pill--ci" title="Queued behind the current bulk merge"><span class="ci-dot ci-dot--pending"></span>queued</span>`
@@ -924,6 +925,16 @@ export function prStatusPill(pr, f = prRowFlags(pr)) {
 												: riskVal === 'low' && isScanPr
 													? riskPill
 													: `<span class="pr-empty" title="No failing signals">—</span>`;
+	const stack = prStackInfo(
+		pr,
+		(S.overview?.repos || []).find((r) => r.repo === pr.repo)?.openPRs ||
+			[],
+	);
+	const stackText = stackShortText(stack);
+	const stackHtml = stackText
+		? `<span class="pr-status__stack" title="${esc(stackFullText(stack))}">${icon('stack', { size: 11 })}<span>${esc(stackText)}</span></span>`
+		: '';
+	return `<span class="pr-status__body">${pill}${stackHtml}</span>`;
 }
 export function prStatusDetail(pr, f = prRowFlags(pr)) {
 	const headName = pr.headRefName || pr.branch || '';
@@ -998,6 +1009,16 @@ export function prStatusDetail(pr, f = prRowFlags(pr)) {
 				: `<span class="status-pop-lead">${pill}</span>`,
 			!!riskTip,
 		);
+	}
+	const stack = prStackInfo(
+		pr,
+		(S.overview?.repos || []).find((r) => r.repo === pr.repo)?.openPRs ||
+			[],
+	);
+	const stackText = stackFullText(stack);
+	if (stackText) {
+		dRow('Stack', stackText);
+		rich = true;
 	}
 	return { html, count, rich };
 }

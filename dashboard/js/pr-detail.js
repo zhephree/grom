@@ -101,6 +101,7 @@ import {
 } from './quick-actions.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
+import { prStackInfo, stackFullText } from './stacked.js';
 
 // survives the full re-render renderPR() does on every update (grom-114) —
 // keyed per PR so navigating to another one doesn't inherit the open state
@@ -844,6 +845,7 @@ export async function renderPR() {
 		const _linkedIssues = prLinkedIssueIdsOf(pr);
 		const _deleteBranch = pr.headRefName || pr.branch || '';
 		const _deleteChildren = stackedChildPrs(repo, _deleteBranch, prNum);
+		const _stackInfo = prStackInfo(pr, repoState?.openPRs || []);
 		// GROM-GR-68 slice 3: the shell stamps views/pr-detail.html. Plain-text
 		// fields use textContent (no esc needed); conditional cards and the rail
 		// stay as already-escaped string islands via fragFromHtml.
@@ -937,6 +939,31 @@ export async function renderPR() {
 		viewFrag
 			.querySelector('[data-bind="linkedBadge"]')
 			.replaceChildren(fragFromHtml(linkedBadgeHtml));
+		{
+			const stackMeta = viewFrag.querySelector('#prStackMeta');
+			if (stackMeta) {
+				const chips = [];
+				const pushChip = (p, label, prefix) => {
+					const num = String(p.number ?? '');
+					if (!num) return;
+					chips.push(
+						`<button type="button" class="pr-stack-chip" data-nav-pr="${esc(num)}" data-nav-repo="${esc(repo)}" title="${esc(`${label} #${num}${p.title ? ` — ${p.title}` : ''}`)}">${icon('stack', { size: 11 })}<span>${esc(`${prefix} #${num}`)}</span></button>`,
+					);
+				};
+				if (_stackInfo.parent)
+					pushChip(_stackInfo.parent, 'Stacked on PR', 'child of');
+				const kids = _stackInfo.children || [];
+				for (const kid of kids.slice(0, 4))
+					pushChip(kid, 'Parent of PR', 'parent of');
+				if (kids.length > 4) {
+					const extra = kids.length - 4;
+					chips.push(
+						`<span class="pr-stack-chip pr-stack-chip--more" title="${esc(stackFullText(_stackInfo))}">+${extra} more</span>`,
+					);
+				}
+				stackMeta.replaceChildren(fragFromHtml(chips.join('')));
+			}
+		}
 		viewFrag.querySelector('[data-bind="title"]').textContent =
 			pr.title || '';
 		const isMerged = String(pr.state || 'OPEN').toUpperCase() === 'MERGED';

@@ -12,6 +12,16 @@ Fixed across the merge path and dashboard:
 - Added one fake-provider test in `test/merge-gate.test.mjs` for blocked + confirmed merge; `test/BUDGET.json` 16000→16040 (+34 LOC, history entry, reviewer sign-off noted). No dashboard DOM test harness exists.
 - Verified headless Playwright with mocked overview + delayed `/api/merge`: rail warning toggles with the checkbox, modal prefill shows the same warning and sends the flag, a server-only 409 closes the drawer, shows the warning, labels the button `Merge anyway`, and the second click sends `allowDeleteParentBranch: true`; bulk warning + flag verified too. `format:check` clean, full suite 834 pass (with `GIT_EDITOR`/`GIT_SEQUENCE_EDITOR` unset).
 
+## 2026-12-19 — stacked PR relationships now visible on rows and detail
+
+A child PR stacked on another open PR's branch looked identical to any ordinary PR in the list and detail view; only the merge-warning work knew about the relationship.
+
+Added pure helper `dashboard/js/stacked.js` (`prStackInfo`, `stackShortText`, `stackFullText`): an open PR is a child when its `baseRefName` equals another open PR's `headRefName` in the same repo, and a parent when others base on its head. Merged/closed PRs are ignored.
+
+- **Row status** (`dashboard/js/pr-list.js`): `prStatusPill` wraps the existing pill plus a `.pr-status__stack` caption (`stack` icon + `child of #10` / `parent of #11`, both joined; multi-child parents read `parent of N PRs`) with a full `stackFullText` tooltip; `prStatusDetail` adds a rich `Stack` row listing parent/children with titles, so stacked rows get the status caret/popover even when that's their only detail. `views/pr.css` adds `.pr-status__body`/`.pr-status__stack` (132px column unchanged; mobile wraps fine).
+- **Detail view** (`dashboard/js/pr-detail.js`, `views/pr-detail.html`): header meta gets `#prStackMeta` with `.pr-stack-chip` buttons (`child of #10` linked to the parent, one `parent of #11` per child, capped at 4 + `+N more` with full title), styled in `views/pr.css`. `app.js` gained a `[data-nav-pr]` delegate so chips navigate SPA-style to the related PR.
+- Verified with headless Playwright mocked overview at desktop 1280px and phone 390px: parent row `pass` + `parent of #11`, child row `pass` + `child of #10`, solo row unaffected; child status popover shows `Stack · child of #10 — Parent work`; detail #10 chip navigates to #11 which shows `child of #10`; #12 has no chips. `format:check` clean; `npm test` 833 pass. No committed test (pure DOM display feature; no dashboard DOM harness).
+
 ## 2026-12-19 — queue Fix menu gave no feedback until autofix launched (GROM-GR-133)
 
 Picking a row's Fix ▾ action (`Fix & ship`, `Fix only`, `Fix — repo profile`, `Fix & deploy`) closed the menu and then awaited `POST /api/autofix`, which takes a second or two on the server. Nothing changed on the row until the response landed and `S.autofixRunning.add(bugId)` triggered a render, so the click read as a no-op.
