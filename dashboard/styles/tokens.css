@@ -807,6 +807,9 @@
 :root[data-theme='dark'] .bug-row.is-autofix {
 	background: var(--warn-dark-background);
 }
+:root[data-theme='dark'] .pr-row.is-merged {
+	background: var(--diff-add-dark);
+}
 :root[data-theme='dark'] .queue-row.is-conflict,
 :root[data-theme='dark'] .pr-row.is-conflict,
 :root[data-theme='dark'] .pr-inline-head.is-conflict {
