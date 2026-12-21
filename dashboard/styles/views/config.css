@@ -945,7 +945,7 @@ input.config-input {
 	font-family: var(--font-sans);
 	font-size: 12px;
 	gap: 4px 16px;
-	grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
 	line-height: 1.45;
 	list-style: none;
 	margin: 0;
@@ -967,6 +967,36 @@ input.config-input {
 .config__notify-hints,
 .config__notify-error {
 	max-width: 760px;
+}
+.config__notify-fields .config-input {
+	scroll-margin-bottom: 96px;
+}
+.config__notify-check {
+	min-height: 24px;
+}
+.config__notify-raw-link {
+	align-items: center;
+	align-self: flex-start;
+	display: inline-flex;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	min-height: 24px;
+}
+.field-err.config__notify-error {
+	color: var(--banner-error-text-color);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
+	margin-top: 4px;
+	overflow-wrap: anywhere;
+	scroll-margin-bottom: 96px;
+}
+.config-card .btn:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
+}
+.show-field-keys .config__notify-repo-grid .config-label {
+	min-height: 42px;
 }
 .config__notify-hints {
 	color: var(--text-muted);
@@ -1046,8 +1076,7 @@ input.config-input {
 :root[data-theme='dark'] #cfg-notify-test-note.is-ok {
 	color: var(--green-400);
 }
-#cfg-notify-test-note.is-error,
-#cfg-notify-error:not(.is-hidden) {
+#cfg-notify-test-note.is-error {
 	color: var(--banner-error-text-color);
 }
 .config__header-row {
@@ -4042,6 +4071,9 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 /* notify view: narrow webhook fields stack so header inputs stay usable,
    and touch targets meet 44px */
 @media (max-width: 640px) {
+	.config__placeholder-list {
+		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+	}
 	.config__webhook-grid {
 		grid-template-columns: 1fr;
 	}
@@ -4072,6 +4104,12 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	}
 	.config__notify-meta > summary {
 		min-height: 44px;
+	}
+	.config__notify-raw-link {
+		min-height: 44px;
+	}
+	.show-field-keys .config__notify-repo-grid .config-label {
+		min-height: 62px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {

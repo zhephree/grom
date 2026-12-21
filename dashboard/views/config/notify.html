@@ -29,7 +29,6 @@
     </div>
     <div id="cfg-notify-hints" class="config__notify-hints" aria-live="polite"></div>
     <div id="cfg-notify-fields" class="config__notify-fields"></div>
-    <div class="config__field-note config__notify-error is-hidden" id="cfg-notify-error" role="alert" aria-live="polite"></div>
     <div class="config__notify-test">
       <button type="button" class="btn btn--slim" id="cfg-notify-test" aria-describedby="cfg-notify-test-hint">Send test</button>
       <span class="config__notify-test-note" id="cfg-notify-test-note" aria-live="polite"></span>
@@ -39,13 +38,14 @@
   <div class="config-card config__card--spaced">
     <h2>Per-repo notify</h2>
     <div class="config__notify-task-hint">Pick a repo to preview its channel or set an override. Unchanged repos inherit the global channel above.</div>
-    <div class="config__grid--2col">
+    <div class="config__grid--2col config__notify-repo-grid">
       <div><label class="config-label" for="cfg-notify-repo-pick">Repo</label><select id="cfg-notify-repo-pick" class="config-input"></select></div>
       <div><label class="config-label" for="cfg-notify-repo-mode">Override</label><select id="cfg-notify-repo-mode" class="config-input"><option value="inherit">inherit global</option><option value="off">off for this repo</option><option value="mirror">copy global settings</option></select></div>
     </div>
     <div class="config__notify-summary" id="cfg-notify-repo-summary"></div>
     <div class="config__notify-current" id="cfg-notify-repo-preview" aria-live="polite"></div>
     <div class="config__notify-staged is-hidden" id="cfg-notify-repo-staged"></div>
+    <a class="config__text-link config__notify-raw-link is-hidden" id="cfg-notify-custom-raw-link" href="/config/raw" data-goto-raw>Edit custom override in Raw JSON</a>
     <div class="config-card__footer"><span class="config__notify-footer-note">Writes <span class="mono">repos[repo].notify</span> on save.</span><button type="button" class="btn btn--slim" id="cfg-notify-repo-apply">Stage override</button></div>
   </div>
 </template>

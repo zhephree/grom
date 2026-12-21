@@ -320,6 +320,7 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-notify-webhook-url': 'notify.url',
 	'cfg-notify-webhook-method': 'notify.method',
 	'cfg-notify-webhook-body': 'notify.body',
+	'cfg-notify-raw': 'notify',
 	'cfg-notify-script-path': 'notify.path',
 	'cfg-serve-host': 'serve.host',
 	'cfg-serve-port': 'serve.port',
@@ -3527,6 +3528,60 @@ function notifyModeForValue(v) {
 	return 'mirror';
 }
 
+function notifyShapeError(v) {
+	if (v == null) return null;
+	if (v === 'auto' || v === 'off') return null;
+	if (typeof v !== 'object' || Array.isArray(v))
+		return 'Raw JSON must be "auto", "off", null, or a notifier object';
+	const t = v.type;
+	if (t === 'command') {
+		if (typeof v.cmd !== 'string' || !v.cmd.trim())
+			return 'Raw JSON command notifier needs a non-empty string "cmd"';
+	} else if (t === 'exec') {
+		if (typeof v.command !== 'string' || !v.command.trim())
+			return 'Raw JSON exec notifier needs a non-empty string "command"';
+		if (
+			v.args != null &&
+			(!Array.isArray(v.args) ||
+				v.args.some((a) => typeof a !== 'string'))
+		)
+			return 'Raw JSON exec "args" must be an array of strings';
+	} else if (t === 'webhook') {
+		if (typeof v.url !== 'string' || !v.url.trim())
+			return 'Raw JSON webhook notifier needs a non-empty string "url"';
+		if (v.method != null && typeof v.method !== 'string')
+			return 'Raw JSON webhook "method" must be a string';
+		if (
+			v.headers != null &&
+			(typeof v.headers !== 'object' || Array.isArray(v.headers))
+		)
+			return 'Raw JSON webhook "headers" must be an object';
+		if (v.body != null && typeof v.body !== 'string')
+			return 'Raw JSON webhook "body" must be a string';
+	} else if (t === 'script') {
+		if (typeof v.path !== 'string' || !v.path.trim())
+			return 'Raw JSON script notifier needs a non-empty string "path"';
+	} else {
+		return 'Raw JSON notifier type must be "command", "exec", "webhook" or "script"';
+	}
+	return null;
+}
+
+function notifyTargetLabel(v) {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
+	const clip = (x) => {
+		const t = String(x ?? '')
+			.replace(/\s+/g, ' ')
+			.trim();
+		return t.length > 48 ? `${t.slice(0, 47)}…` : t;
+	};
+	if (v.type === 'webhook' && v.url) return clip(v.url);
+	if (v.type === 'exec' && v.command) return clip(v.command);
+	if (v.type === 'command' && v.cmd) return clip(v.cmd);
+	if (v.type === 'script' && v.path) return clip(v.path);
+	return '';
+}
+
 function collectRepoNotifyMap(config) {
 	const out = {};
 	const repos = config?.repos || {};
@@ -3546,19 +3601,39 @@ function readNotifyDraft() {
 	if (t === 'custom') {
 		const raw =
 			document.getElementById('cfg-notify-raw')?.value.trim() || '';
-		if (!raw) return { type: t, value: 'auto', error: null };
-		try {
-			return { type: t, value: JSON.parse(raw), error: null };
-		} catch {
+		if (!raw)
 			return {
 				type: t,
 				value: raw,
 				error: {
-					message: 'Check: raw JSON is invalid',
+					message: 'Raw JSON is empty — use "auto" or "off"',
 					fieldId: 'cfg-notify-raw',
 				},
 			};
+		let parsed;
+		try {
+			parsed = JSON.parse(raw);
+		} catch (e) {
+			let message = 'Raw JSON is invalid';
+			try {
+				const detail = rawJsonErrorText(e, raw);
+				if (detail)
+					message = `Raw JSON is invalid${detail.replace(/^Invalid JSON/, '')}`;
+			} catch {}
+			return {
+				type: t,
+				value: raw,
+				error: { message, fieldId: 'cfg-notify-raw' },
+			};
 		}
+		const shape = notifyShapeError(parsed);
+		if (shape)
+			return {
+				type: t,
+				value: parsed,
+				error: { message: shape, fieldId: 'cfg-notify-raw' },
+			};
+		return { type: t, value: parsed, error: null };
 	}
 	if (t === 'command') {
 		const cmd = document.getElementById('cfg-notify-cmd')?.value || '';
@@ -3569,7 +3644,8 @@ function readNotifyDraft() {
 			error: cmd.trim()
 				? null
 				: {
-						message: 'Check: shell command is empty',
+						message:
+							'Shell command is empty — enter a command to run',
 						fieldId: 'cfg-notify-cmd',
 					},
 		};
@@ -3594,7 +3670,8 @@ function readNotifyDraft() {
 			error: command
 				? null
 				: {
-						message: 'Check: program is empty',
+						message:
+							'Program is empty — enter a binary or script path',
 						fieldId: 'cfg-notify-exec-cmd',
 					},
 		};
@@ -3609,27 +3686,36 @@ function readNotifyDraft() {
 		const body =
 			document.getElementById('cfg-notify-webhook-body')?.value || '';
 		const headers = {};
+		let headerError = null;
 		document
 			.querySelectorAll('#cfg-notify-headers .config__header-row')
 			.forEach((row) => {
 				const [kEl, vEl] = row.querySelectorAll('input');
 				const k = kEl?.value.trim();
-				if (k) headers[k] = vEl?.value ?? '';
+				const val = vEl?.value ?? '';
+				if (!k && val.trim() && !headerError) {
+					headerError = {
+						message:
+							'This header value needs a name — fill Header name or clear the value',
+						fieldEl: vEl,
+					};
+				}
+				if (k) headers[k] = val;
 			});
 		const value = { type: 'webhook', url };
 		if (method && method !== 'POST') value.method = method;
 		if (Object.keys(headers).length) value.headers = headers;
 		if (body) value.body = body;
-		let error = null;
-		if (!url)
-			error = {
-				message: 'Check: endpoint URL is empty',
-				fieldId: 'cfg-notify-webhook-url',
-			};
-		else if (!/^https?:\/\//.test(url))
+		let error = headerError;
+		if (!error && !url)
 			error = {
 				message:
-					'Check: endpoint URL should start with http:// or https://',
+					'Endpoint URL is empty — paste the full http(s):// URL',
+				fieldId: 'cfg-notify-webhook-url',
+			};
+		else if (!error && !/^https?:\/\//.test(url))
+			error = {
+				message: 'Endpoint URL should start with http:// or https://',
 				fieldId: 'cfg-notify-webhook-url',
 			};
 		return { type: t, value, error };
@@ -3645,7 +3731,7 @@ function readNotifyDraft() {
 			error: p
 				? null
 				: {
-						message: 'Check: script path is empty',
+						message: 'Script path is empty — enter a file to run',
 						fieldId: 'cfg-notify-script-path',
 					},
 		};
@@ -3654,27 +3740,36 @@ function readNotifyDraft() {
 }
 
 function paintNotifyError(error) {
-	const errEl = document.getElementById('cfg-notify-error');
 	const container = document.getElementById('cfg-notify-fields');
 	container?.querySelectorAll('.config-input.is-error').forEach((el) => {
 		el.classList.remove('is-error');
 		el.removeAttribute('aria-invalid');
 		el.removeAttribute('aria-describedby');
 	});
-	if (errEl) {
-		errEl.textContent = error?.message || '';
-		errEl.classList.toggle('is-hidden', !error);
-	}
-	if (!error?.fieldId) return;
-	const field = document.getElementById(error.fieldId);
+	document.getElementById('cfg-notify-error')?.remove();
+	if (!error) return;
+	const field =
+		error.fieldEl ||
+		(error.fieldId ? document.getElementById(error.fieldId) : null);
 	if (!field) return;
 	field.classList.add('is-error');
 	field.setAttribute('aria-invalid', 'true');
 	field.setAttribute('aria-describedby', 'cfg-notify-error');
+	const errEl = document.createElement('div');
+	errEl.id = 'cfg-notify-error';
+	errEl.className = 'field-err config__notify-error';
+	errEl.setAttribute('role', 'alert');
+	errEl.textContent = error.message || '';
+	let host = field.closest?.('.config__header-row') || field;
+	if (host.classList?.contains('config__header-row'))
+		host = host.closest('#cfg-notify-headers') || host;
+	host.insertAdjacentElement('afterend', errEl);
 }
 
-function focusNotifyField(fieldId) {
-	const el = fieldId ? document.getElementById(fieldId) : null;
+function focusNotifyField(error) {
+	const el =
+		error?.fieldEl ||
+		(error?.fieldId ? document.getElementById(error.fieldId) : null);
 	if (!el) return;
 	el.focus({ preventScroll: true });
 	el.scrollIntoView?.({ block: 'nearest' });
@@ -3789,8 +3884,7 @@ function clearNotifyTestNote() {
 }
 
 function notifyErrorShown() {
-	const errEl = document.getElementById('cfg-notify-error');
-	return !!errEl && !errEl.classList.contains('is-hidden');
+	return !!document.getElementById('cfg-notify-error');
 }
 
 function showNotifyValidation() {
@@ -3858,7 +3952,7 @@ export function updateNotifyFields() {
 	else if (curType === 'off') hint = 'No notifications.';
 	else if (curType === 'command') {
 		const cmd = isObj && n.type === 'command' ? n.cmd || '' : '';
-		html = `${cfgLabel('Shell command', 'cfg-notify-cmd')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="config__hint">Runs via <span class="mono">bash -c</span> — prefer <span class="mono">run</span> above to avoid injection.</div>`;
+		html = `${cfgLabel('Shell command', 'cfg-notify-cmd')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="config__hint">Runs via <span class="mono">bash -c</span> — prefer <span class="mono">run</span> to avoid injection.</div>`;
 		hint =
 			"Example: <span class=\"mono\">notify-send '{title}' '{message}'</span> or <span class=\"mono\">curl -X POST ... '{repo}'</span>";
 	} else if (curType === 'exec') {
@@ -3894,7 +3988,7 @@ export function updateNotifyFields() {
 				: typeof n === 'string' && !['auto', 'off'].includes(n)
 					? JSON.stringify(n, null, 2)
 					: '';
-		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea><div class="config__hint">Valid JSON written to <span class="mono">config.notify</span> — one notifier object, or <span class="mono">"auto"</span> / <span class="mono">"off"</span>.</div>`;
+		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea><div class="config__hint">Valid JSON written to <span class="mono">config.notify</span> — one notifier object like <span class="mono">{"type":"webhook","url":"https://…"}</span>, or <span class="mono">"auto"</span> / <span class="mono">"off"</span>.</div>`;
 		hint = '';
 	}
 	container.innerHTML = html;
@@ -6633,6 +6727,22 @@ function wireNotifyExtras(pane) {
 		refreshNotifyExtras = null;
 		return;
 	}
+	const notifyTargetValidates = (target) => {
+		if (!target) return false;
+		if (NOTIFY_VALIDATED_IDS.has(target.id)) return true;
+		if (
+			target.closest?.('#cfg-notify-headers') &&
+			target.tagName === 'INPUT'
+		) {
+			if (notifyErrorShown()) return true;
+			const row = target.closest('.config__header-row');
+			const inputs = row?.querySelectorAll('input');
+			const key = inputs?.[0]?.value.trim() || '';
+			const val = inputs?.[1]?.value.trim() || '';
+			return !!val && !key;
+		}
+		return false;
+	};
 	const fields = pane.querySelector('#cfg-notify-fields');
 	if (fields && !fields.dataset.wired) {
 		fields.dataset.wired = '1';
@@ -6640,11 +6750,7 @@ function wireNotifyExtras(pane) {
 			if (e.target.closest?.('#cfg-notify-headers-show')) return;
 			stashNotifyBranch();
 			clearNotifyTestNote();
-			if (
-				NOTIFY_VALIDATED_IDS.has(e.target.id) &&
-				(notifyErrorShown() || e.target.classList.contains('is-error'))
-			)
-				showNotifyValidation();
+			if (notifyErrorShown()) showNotifyValidation();
 			syncNotifyDirty();
 		});
 		fields.addEventListener('change', (e) => {
@@ -6659,12 +6765,13 @@ function wireNotifyExtras(pane) {
 			}
 			stashNotifyBranch();
 			clearNotifyTestNote();
-			if (NOTIFY_VALIDATED_IDS.has(e.target.id)) showNotifyValidation();
+			if (notifyErrorShown() || notifyTargetValidates(e.target))
+				showNotifyValidation();
 			syncNotifyDirty();
 		});
 		fields.addEventListener('focusout', (e) => {
 			const t = e.target;
-			if (!t || !NOTIFY_VALIDATED_IDS.has(t.id)) return;
+			if (!notifyTargetValidates(t)) return;
 			stashNotifyBranch();
 			showNotifyValidation();
 		});
@@ -6691,6 +6798,10 @@ function wireNotifyExtras(pane) {
 				e.preventDefault();
 				const row = remove.closest('.config__header-row');
 				const box = row?.parentElement;
+				const before = box
+					? [...box.querySelectorAll('.config__header-row')]
+					: [];
+				const at = row ? before.indexOf(row) : -1;
 				row?.remove();
 				box?.querySelectorAll('.config__header-row').forEach((r, i) => {
 					const idx = i + 1;
@@ -6705,8 +6816,23 @@ function wireNotifyExtras(pane) {
 						`Header ${idx} value or environment variable`,
 					);
 				});
+				if (at >= 0) {
+					const left = box
+						? [...box.querySelectorAll('.config__header-row')]
+						: [];
+					const next = left[Math.min(at, left.length - 1)];
+					if (next)
+						next.querySelector('input')?.focus({
+							preventScroll: true,
+						});
+					else
+						pane.querySelector('#cfg-notify-headers-add')?.focus({
+							preventScroll: true,
+						});
+				}
 				clearNotifyTestNote();
 				stashNotifyBranch();
+				if (notifyErrorShown()) showNotifyValidation();
 				syncNotifyDirty();
 			}
 		});
@@ -6720,10 +6846,12 @@ function wireNotifyExtras(pane) {
 			paintNotifyError(draft.error);
 			if (draft.error) {
 				clearNotifyTestNote();
-				focusNotifyField(draft.error.fieldId);
+				focusNotifyField(draft.error);
 				return;
 			}
+			const idleLabel = testBtn.textContent;
 			testBtn.disabled = true;
+			testBtn.textContent = 'Sending…';
 			const seq = ++notifyTestSeq;
 			if (note) {
 				note.textContent = 'Sending test…';
@@ -6737,9 +6865,10 @@ function wireNotifyExtras(pane) {
 				});
 				const j = await r.json().catch(() => ({}));
 				if (note && seq === notifyTestSeq) {
+					const via = j.via || 'channel';
 					note.textContent = j.ok
-						? `Test ok via ${j.via || 'channel'} — ${j.detail || ''}`
-						: `Test failed (${j.via || 'channel'}): ${j.detail || r.status}`;
+						? `Test ok via ${via}${j.detail ? ` — ${j.detail}` : ''}`
+						: `Test failed (${via}): ${j.detail || r.status}`;
 					note.classList.toggle('is-error', !j.ok);
 					note.classList.toggle('is-ok', !!j.ok);
 				}
@@ -6749,7 +6878,10 @@ function wireNotifyExtras(pane) {
 					note.classList.add('is-error');
 				}
 			} finally {
-				if (testBtn.isConnected) testBtn.disabled = false;
+				if (testBtn.isConnected) {
+					testBtn.disabled = false;
+					testBtn.textContent = idleLabel;
+				}
 			}
 		});
 	}
@@ -6758,6 +6890,7 @@ function wireNotifyExtras(pane) {
 	const preview = pane.querySelector('#cfg-notify-repo-preview');
 	const summary = pane.querySelector('#cfg-notify-repo-summary');
 	const stagedNote = pane.querySelector('#cfg-notify-repo-staged');
+	const rawLink = pane.querySelector('#cfg-notify-custom-raw-link');
 	const applyBtn = pane.querySelector('#cfg-notify-repo-apply');
 	const repos = Object.keys(S.configData.repos || {}).sort();
 	pick.innerHTML = repos.length
@@ -6818,6 +6951,7 @@ function wireNotifyExtras(pane) {
 				stagedNote.classList.add('is-hidden');
 				stagedNote.textContent = '';
 			}
+			rawLink?.classList.add('is-hidden');
 			return;
 		}
 		if (mode) mode.disabled = false;
@@ -6830,20 +6964,32 @@ function wireNotifyExtras(pane) {
 			? !notifyEqual(draft.value, notifyBaseline.global)
 			: false;
 		const working = workingNotify(repo);
+		if (mode) {
+			const customOpt = mode.querySelector('option[value="custom"]');
+			if (
+				classifyMode(working) !== 'custom' &&
+				mode.value !== 'custom' &&
+				customOpt
+			)
+				customOpt.remove();
+		}
 		const selectedMode = mode?.value || notifyModeForValue(working);
+		if (rawLink)
+			rawLink.classList.toggle('is-hidden', selectedMode !== 'custom');
 		let sameAsWorking;
 		let display;
 		const notes = [];
 		if (selectedMode === 'custom') {
 			sameAsWorking = true;
-			display = notifyValueLabel(working);
+			const target = notifyTargetLabel(working);
+			display = `${notifyValueLabel(working)}${target ? ` → ${target}` : ''}`;
 			notes.push('override');
 		} else {
 			sameAsWorking =
 				selectedMode === 'inherit'
 					? working === undefined
 					: selectedMode === 'off'
-						? working === 'off'
+						? working === 'off' || working === null
 						: working !== undefined &&
 							notifyEqual(working, draft.value);
 			display = selectedMode === 'off' ? 'off' : globalLabel;
@@ -6871,7 +7017,7 @@ function wireNotifyExtras(pane) {
 		if (stagedNote) {
 			stagedNote.classList.toggle('is-hidden', !repoStaged);
 			stagedNote.textContent = repoStaged
-				? `Staged — Save changes to write repos["${repo}"].notify.`
+				? `Staged — Save changes to ${working === undefined ? 'remove' : 'write'} repos["${repo}"].notify.`
 				: '';
 		}
 	};
@@ -6920,7 +7066,7 @@ function wireNotifyExtras(pane) {
 			const draft = readNotifyDraft();
 			paintNotifyError(draft.error);
 			if (draft.error) {
-				focusNotifyField(draft.error.fieldId);
+				focusNotifyField(draft.error);
 				return;
 			}
 			next =
@@ -6933,7 +7079,7 @@ function wireNotifyExtras(pane) {
 			m === 'inherit'
 				? cur === undefined
 				: m === 'off'
-					? cur === 'off'
+					? cur === 'off' || cur === null
 					: cur !== undefined && notifyEqual(cur, next);
 		if (unchanged) {
 			syncExtras();
@@ -6951,8 +7097,11 @@ function wireNotifyExtras(pane) {
 		annotateFieldKeys();
 		showToast(
 			m === 'inherit'
-				? `Cleared ${repo} override — save to apply`
-				: `Staged ${repo} override — save to apply`,
+				? `Cleared ${repo} override`
+				: `Staged ${repo} override`,
+			4500,
+			null,
+			{ message: 'Save changes to apply.' },
 		);
 	});
 	if (!notifyBaseline) captureNotifyBaseline();
@@ -7745,10 +7894,7 @@ export async function saveConfigGlobal(opts = {}) {
 	if (document.getElementById('cfg-notify-fields')) {
 		const draft = readNotifyDraft();
 		paintNotifyError(draft.error);
-		if (draft.error)
-			clientErrors.push(
-				`Notify — ${draft.error.message.replace(/^Check:\s*/, '')}`,
-			);
+		if (draft.error) clientErrors.push(`Notify — ${draft.error.message}`);
 	}
 	if (clientErrors.length) {
 		S.configErrors = clientErrors;
