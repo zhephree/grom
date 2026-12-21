@@ -24,6 +24,7 @@ import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
+import { queueBatchSignature, queueBatchProgressed } from './queue-batch.js';
 
 export function taskTypeLabel(t) {
 	const m = {
@@ -143,6 +144,7 @@ export function trackBackgroundTask(taskId, type, label, opts = {}) {
 			status: 'queued',
 			progress: { total, done: 0, succeeded: 0, failed: 0 },
 			items: opts.items || [],
+			...(opts.payload ? { payload: opts.payload } : {}),
 			label,
 			startedAt: new Date().toISOString(),
 		},
@@ -154,6 +156,7 @@ export const TASK_BAR_RECENT_MS = 30000;
 // active bulk-merge progress changed (current PR or done count) — the PR
 // list reads Merging/Queued off S.tasksCache, so it has to repaint.
 let _lastBulkMergeSig = '';
+let _lastQueueBatchSig = '';
 let _lastChaperoneSig = '';
 function taskEndedRecently(t) {
 	if (!t || !t.endedAt) return false;
@@ -400,6 +403,10 @@ export async function refreshTasks() {
 				if (unmarkPrMergePending(t.repo, t.pr)) tasksSettled = true;
 			}
 		}
+		const batchProgressed = queueBatchProgressed(
+			S.tasksCache || [],
+			server,
+		);
 		if (tasksSettled) {
 			try {
 				updateChrome();
@@ -415,14 +422,31 @@ export async function refreshTasks() {
 			// (which a background runner can't invalidate) and GitHub's
 			// mergeable are both stale, so bypass the memory cache. The
 			// checking pill covers rows GitHub hasn't recomputed yet.
-			load({ isAuto: true, fresh: settledMerge }).then(() => {
+			load({ isAuto: true, fresh: settledMerge || batchProgressed }).then(
+				() => {
+					try {
+						updateChrome();
+						if (S.view === 'prs' || S.view === 'queue') render();
+					} catch {}
+				},
+			);
+		}
+		S.tasksCache = server;
+		const batchSig = queueBatchSignature(server);
+		if (batchSig !== _lastQueueBatchSig) {
+			_lastQueueBatchSig = batchSig;
+			if (S.view === 'queue') render();
+		}
+		if (batchProgressed && !tasksSettled) {
+			// a queued item just became current/completed — the queue's status
+			// pills read real bug state, so rebuild past the server cache.
+			load({ isAuto: true, fresh: true }).then(() => {
 				try {
 					updateChrome();
-					if (S.view === 'prs' || S.view === 'queue') render();
+					if (S.view === 'queue') render();
 				} catch {}
 			});
 		}
-		S.tasksCache = server;
 		const bulkSig = server
 			.filter((t) => t.type === 'bulk-merge' && isTaskActive(t))
 			.map(

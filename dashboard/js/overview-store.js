@@ -603,8 +603,9 @@ export function isPrMergePending(repo, prNum) {
 	return true;
 }
 // An active bulk-merge task owns the in-flight state of the PRs in its
-// payload: progress.current is the one merging now, the not-yet-settled
-// rest are queued behind it. Derived from /api/tasks so it survives reload.
+// payload: progress.current is the one merging now, settled done items are
+// merged (unless they only queued auto-merge), and the rest are queued
+// behind it. Derived from /api/tasks so it survives reload.
 export function prBulkMergeState(repo, prNum) {
 	if (!repo || prNum == null) return null;
 	for (const t of S.tasksCache || []) {
@@ -616,10 +617,14 @@ export function prBulkMergeState(repo, prNum) {
 			)
 		)
 			continue;
-		const settled = new Set(
-			(t.items || []).map((i) => `${i.repo}:${i.pr}`),
+		const settled = (t.items || []).find(
+			(i) => i.repo === repo && String(i.pr) === String(prNum),
 		);
-		if (settled.has(`${repo}:${prNum}`)) continue;
+		if (settled) {
+			if (settled.status === 'done' && !settled.autoQueued)
+				return 'merged';
+			continue;
+		}
 		const cur = t.progress?.current;
 		if (cur && cur.repo === repo && String(cur.pr) === String(prNum))
 			return 'merging';

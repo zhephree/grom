@@ -27,6 +27,10 @@
 	background: var(--amber-50);
 	--row-stripe: var(--amber-500);
 }
+.pr-row.is-merged {
+	background: var(--green-50);
+	--row-stripe: var(--green-600);
+}
 .pr-row.is-draft {
 	background: var(--amber-50);
 	--row-stripe: var(--amber-500);

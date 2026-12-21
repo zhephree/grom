@@ -208,7 +208,10 @@ export function reconcileAutofixView(apiJobs) {
 		// an explicit render — otherwise the PR list keeps showing the old
 		// CI/mergeable status after autofix completes (#125).
 		if (prevSize !== next.size)
-			load({ isAuto: true }).then(() => {
+			load({
+				isAuto: true,
+				...(prevSize > next.size ? { fresh: true } : {}),
+			}).then(() => {
 				try {
 					updateChrome();
 					if (S.view === 'prs' || S.view === 'queue') render();
