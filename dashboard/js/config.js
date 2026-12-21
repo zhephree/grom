@@ -319,7 +319,6 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-notify-exec-args': 'notify.args',
 	'cfg-notify-webhook-url': 'notify.url',
 	'cfg-notify-webhook-method': 'notify.method',
-	'cfg-notify-webhook-headers': 'notify.headers',
 	'cfg-notify-webhook-body': 'notify.body',
 	'cfg-notify-script-path': 'notify.path',
 	'cfg-serve-host': 'serve.host',
@@ -385,7 +384,7 @@ export function configKeyForEl(el) {
 	}
 	if (el.id && FIELD_KEY_BY_ID[el.id]) return FIELD_KEY_BY_ID[el.id];
 	// per-repo notify override UI: the edited path follows the repo picker
-	if (el.id === 'cfg-notify-repo-pick' || el.id === 'cfg-notify-repo-mode') {
+	if (el.id === 'cfg-notify-repo-pick') {
 		const pick =
 			typeof document !== 'undefined'
 				? document.getElementById('cfg-notify-repo-pick')
@@ -393,6 +392,7 @@ export function configKeyForEl(el) {
 		const repo = pick && pick.value;
 		return repo ? `repos["${repo}"].notify` : 'repos[<repo>].notify';
 	}
+	if (el.id === 'cfg-notify-repo-mode') return null;
 	// repos-list enable toggles write repos[repo].enabled (absent = enabled)
 	const repEnabled =
 		el.getAttribute && el.getAttribute('data-config-repo-enabled');
@@ -1086,7 +1086,7 @@ const VALID_BUG_TRACKERS = ['github', 'gitlab', 'forgejo', 'detail', 'grom'];
 function configSectionLabel() {
 	const s = S.configSection;
 	if (s === 'repos') return S.configRepo || 'Repo';
-	if (s === 'notify' || s === 'notifications') return 'Notification';
+	if (s === 'notify' || s === 'notifications') return 'Notifications';
 	if (s === 'shell') return 'Shell log';
 	if (s === 'discovery') return 'Discovery';
 	if (s === 'automation') return 'Automation';
@@ -3088,6 +3088,11 @@ async function buildNotifyNode(pane, section) {
 		)
 			return null;
 	}
+	if (!S.configDirty) {
+		for (const k of Object.keys(notifyDrafts)) delete notifyDrafts[k];
+		notifyBaseline = null;
+	}
+	lastNotifyType = null;
 	const frag = clone('config-notify');
 	fillNotifyForm(frag);
 	return frag;
@@ -3470,52 +3475,134 @@ export async function renderConfigSection() {
 	if (!hadPendingFocus && window.scrollY !== prevY) window.scrollTo(0, prevY);
 }
 
-export function getNotifyFormValues() {
+const NOTIFY_EDITABLE_TYPES = new Set([
+	'command',
+	'exec',
+	'webhook',
+	'script',
+	'custom',
+]);
+const NOTIFY_VALIDATED_IDS = new Set([
+	'cfg-notify-cmd',
+	'cfg-notify-exec-cmd',
+	'cfg-notify-webhook-url',
+	'cfg-notify-script-path',
+	'cfg-notify-raw',
+]);
+
+function notifyCanonical(v) {
+	if (Array.isArray(v)) return v.map(notifyCanonical);
+	if (v && typeof v === 'object') {
+		const out = {};
+		for (const k of Object.keys(v).sort()) out[k] = notifyCanonical(v[k]);
+		return out;
+	}
+	return v;
+}
+
+function notifyEqual(a, b) {
+	return (
+		JSON.stringify(notifyCanonical(a)) ===
+		JSON.stringify(notifyCanonical(b))
+	);
+}
+
+function notifyValueLabel(v) {
+	if (v === undefined) return 'auto';
+	if (v === null || v === 'off') return 'off';
+	if (v === 'auto') return 'auto';
+	if (typeof v === 'string') return v;
+	if (typeof v === 'object') {
+		if (v.type === 'exec') return 'run';
+		if (v.type === 'command') return 'shell';
+		if (v.type === 'webhook' || v.type === 'script') return v.type;
+		return typeof v.type === 'string' && v.type ? v.type : 'custom';
+	}
+	return String(v);
+}
+
+function notifyModeForValue(v) {
+	if (v === undefined) return 'inherit';
+	if (v === 'off' || v === null) return 'off';
+	return 'mirror';
+}
+
+function collectRepoNotifyMap(config) {
+	const out = {};
+	const repos = config?.repos || {};
+	for (const repo of Object.keys(repos).sort()) {
+		if (
+			repos[repo] &&
+			Object.prototype.hasOwnProperty.call(repos[repo], 'notify')
+		)
+			out[repo] = repos[repo].notify;
+	}
+	return out;
+}
+
+function readNotifyDraft() {
 	const t = document.getElementById('cfg-notify-type')?.value || 'auto';
-	if (t === 'auto') return 'auto';
-	if (t === 'off') return 'off';
+	if (t === 'auto' || t === 'off') return { type: t, value: t, error: null };
 	if (t === 'custom') {
-		const raw = document.getElementById('cfg-notify-raw')?.value.trim();
-		if (!raw) return 'auto';
+		const raw =
+			document.getElementById('cfg-notify-raw')?.value.trim() || '';
+		if (!raw) return { type: t, value: 'auto', error: null };
 		try {
-			return JSON.parse(raw);
+			return { type: t, value: JSON.parse(raw), error: null };
 		} catch {
-			return raw;
+			return {
+				type: t,
+				value: raw,
+				error: {
+					message: 'Check: raw JSON is invalid',
+					fieldId: 'cfg-notify-raw',
+				},
+			};
 		}
 	}
 	if (t === 'command') {
-		const cmdEl = document.getElementById('cfg-notify-cmd');
-		const cmd = cmdEl?.value || '';
-		const errEl = document.getElementById('cfg-notify-error');
-		if (cmdEl) cmdEl.classList.toggle('is-error', !cmd.trim());
-		if (errEl) {
-			errEl.textContent = cmd.trim()
-				? ''
-				: 'Check: shell command is empty';
-			errEl.classList.toggle('is-hidden', !!cmd.trim());
-		}
-		return { type: 'command', cmd };
+		const cmd = document.getElementById('cfg-notify-cmd')?.value || '';
+		const value = { type: 'command', cmd };
+		return {
+			type: t,
+			value,
+			error: cmd.trim()
+				? null
+				: {
+						message: 'Check: shell command is empty',
+						fieldId: 'cfg-notify-cmd',
+					},
+		};
 	}
 	if (t === 'exec') {
-		const cmdEl = document.getElementById('cfg-notify-exec-cmd');
-		const command = cmdEl?.value.trim() || '';
+		const command =
+			document.getElementById('cfg-notify-exec-cmd')?.value.trim() || '';
 		const args = (
 			document.getElementById('cfg-notify-exec-args')?.value || ''
 		)
 			.split(/\n/)
 			.map((s) => s.trim())
 			.filter(Boolean);
-		const errEl = document.getElementById('cfg-notify-error');
-		if (cmdEl) cmdEl.classList.toggle('is-error', !command);
-		if (errEl) {
-			errEl.textContent = command ? '' : 'Check: program is empty';
-			errEl.classList.toggle('is-hidden', !!command);
-		}
-		return { type: 'exec', command, ...(args.length ? { args } : {}) };
+		const value = {
+			type: 'exec',
+			command,
+			...(args.length ? { args } : {}),
+		};
+		return {
+			type: t,
+			value,
+			error: command
+				? null
+				: {
+						message: 'Check: program is empty',
+						fieldId: 'cfg-notify-exec-cmd',
+					},
+		};
 	}
 	if (t === 'webhook') {
-		const urlEl = document.getElementById('cfg-notify-webhook-url');
-		const url = urlEl?.value.trim() || '';
+		const url =
+			document.getElementById('cfg-notify-webhook-url')?.value.trim() ||
+			'';
 		const method =
 			document.getElementById('cfg-notify-webhook-method')?.value ||
 			'POST';
@@ -3529,90 +3616,221 @@ export function getNotifyFormValues() {
 				const k = kEl?.value.trim();
 				if (k) headers[k] = vEl?.value ?? '';
 			});
-		const errEl = document.getElementById('cfg-notify-error');
-		const problems = [];
-		if (!url) problems.push('endpoint URL is empty');
+		const value = { type: 'webhook', url };
+		if (method && method !== 'POST') value.method = method;
+		if (Object.keys(headers).length) value.headers = headers;
+		if (body) value.body = body;
+		let error = null;
+		if (!url)
+			error = {
+				message: 'Check: endpoint URL is empty',
+				fieldId: 'cfg-notify-webhook-url',
+			};
 		else if (!/^https?:\/\//.test(url))
-			problems.push('endpoint URL should start with https://');
-		if (urlEl) urlEl.classList.toggle('is-error', problems.length > 0);
-		if (errEl) {
-			errEl.textContent = problems.length
-				? `Check: ${problems.join('; ')}`
-				: '';
-			errEl.classList.toggle('is-hidden', problems.length === 0);
-		}
-		const out = { type: 'webhook', url };
-		if (method && method !== 'POST') out.method = method;
-		if (Object.keys(headers).length) out.headers = headers;
-		if (body) out.body = body;
-		return out;
+			error = {
+				message:
+					'Check: endpoint URL should start with http:// or https://',
+				fieldId: 'cfg-notify-webhook-url',
+			};
+		return { type: t, value, error };
 	}
 	if (t === 'script') {
-		const pathEl = document.getElementById('cfg-notify-script-path');
-		const p = pathEl?.value.trim() || '';
-		const errEl = document.getElementById('cfg-notify-error');
-		if (pathEl) pathEl.classList.toggle('is-error', !p);
-		if (errEl) {
-			errEl.textContent = p ? '' : 'Check: script path is empty';
-			errEl.classList.toggle('is-hidden', !!p);
-		}
-		return { type: 'script', path: p };
+		const p =
+			document.getElementById('cfg-notify-script-path')?.value.trim() ||
+			'';
+		const value = { type: 'script', path: p };
+		return {
+			type: t,
+			value,
+			error: p
+				? null
+				: {
+						message: 'Check: script path is empty',
+						fieldId: 'cfg-notify-script-path',
+					},
+		};
 	}
-	return 'auto';
+	return { type: 'auto', value: 'auto', error: null };
 }
+
+function paintNotifyError(error) {
+	const errEl = document.getElementById('cfg-notify-error');
+	const container = document.getElementById('cfg-notify-fields');
+	container?.querySelectorAll('.config-input.is-error').forEach((el) => {
+		el.classList.remove('is-error');
+		el.removeAttribute('aria-invalid');
+		el.removeAttribute('aria-describedby');
+	});
+	if (errEl) {
+		errEl.textContent = error?.message || '';
+		errEl.classList.toggle('is-hidden', !error);
+	}
+	if (!error?.fieldId) return;
+	const field = document.getElementById(error.fieldId);
+	if (!field) return;
+	field.classList.add('is-error');
+	field.setAttribute('aria-invalid', 'true');
+	field.setAttribute('aria-describedby', 'cfg-notify-error');
+}
+
+function focusNotifyField(fieldId) {
+	const el = fieldId ? document.getElementById(fieldId) : null;
+	if (!el) return;
+	el.focus({ preventScroll: true });
+	el.scrollIntoView?.({ block: 'nearest' });
+}
+
+export function getNotifyFormValues() {
+	const draft = readNotifyDraft();
+	paintNotifyError(draft.error);
+	return draft.value;
+}
+
 const notifyDrafts = {};
 let notifyShowSecrets = false;
-function stashNotifyBranch() {
-	const get = (id) => document.getElementById(id)?.value ?? null;
-	const cur = document.getElementById('cfg-notify-type')?.value;
-	if (!cur || cur === 'auto' || cur === 'off') return;
-	const snap = {};
-	for (const id of [
-		'cfg-notify-cmd',
-		'cfg-notify-exec-cmd',
-		'cfg-notify-exec-args',
-		'cfg-notify-webhook-url',
-		'cfg-notify-webhook-method',
-		'cfg-notify-webhook-body',
-		'cfg-notify-script-path',
-		'cfg-notify-raw',
-	]) {
-		const v = get(id);
-		if (v != null) snap[id] = v;
-	}
-	snap.headers = [
-		...document.querySelectorAll('#cfg-notify-headers .config__header-row'),
-	].map((row) => {
-		const [kEl, vEl] = row.querySelectorAll('input');
-		return [kEl?.value ?? '', vEl?.value ?? ''];
-	});
-	notifyDrafts[cur] = snap;
+let lastNotifyType = null;
+let notifyBaseline = null;
+let notifyTestSeq = 0;
+let refreshNotifyExtras = null;
+
+function notifyHeaderRowHtml(hk, hv, idx) {
+	const label = `Header ${idx}`;
+	return `<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="${label} name" class="config-input"><input value="${esc(hv)}" placeholder="value or $ENV_NAME" aria-label="${label} value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button type="button" class="btn btn--slim config__header-remove" aria-label="Remove header ${idx}">${icon('x')}</button></div>`;
 }
+
+function notifyHeaderRowsHtml(pairs) {
+	return [...(pairs || []), ['', '']]
+		.map(([k, v], i) => notifyHeaderRowHtml(k, v, i + 1))
+		.join('');
+}
+
+function readNotifyBranchFromDom(type) {
+	const val = (id) => document.getElementById(id)?.value;
+	const has = (id) => !!document.getElementById(id);
+	if (type === 'command')
+		return has('cfg-notify-cmd')
+			? { cmd: val('cfg-notify-cmd') || '' }
+			: null;
+	if (type === 'exec')
+		return has('cfg-notify-exec-cmd')
+			? {
+					command: val('cfg-notify-exec-cmd') || '',
+					args: val('cfg-notify-exec-args') || '',
+				}
+			: null;
+	if (type === 'script')
+		return has('cfg-notify-script-path')
+			? { path: val('cfg-notify-script-path') || '' }
+			: null;
+	if (type === 'custom')
+		return has('cfg-notify-raw')
+			? { raw: val('cfg-notify-raw') || '' }
+			: null;
+	if (type === 'webhook') {
+		if (!has('cfg-notify-webhook-url')) return null;
+		const headers = [
+			...document.querySelectorAll(
+				'#cfg-notify-headers .config__header-row',
+			),
+		]
+			.map((row) => {
+				const [kEl, vEl] = row.querySelectorAll('input');
+				return [kEl?.value ?? '', vEl?.value ?? ''];
+			})
+			.filter(([k, v]) => k !== '' || v !== '');
+		return {
+			url: val('cfg-notify-webhook-url') || '',
+			method: val('cfg-notify-webhook-method') || 'POST',
+			body: val('cfg-notify-webhook-body') || '',
+			headers,
+		};
+	}
+	return null;
+}
+
+function stashNotifyBranch(type = lastNotifyType) {
+	if (!type || !NOTIFY_EDITABLE_TYPES.has(type)) return;
+	const snap = readNotifyBranchFromDom(type);
+	if (snap) notifyDrafts[type] = snap;
+}
+
 function restoreNotifyDraft(type) {
 	const snap = notifyDrafts[type];
 	if (!snap) return false;
-	let restored = false;
-	for (const [id, v] of Object.entries(snap)) {
-		if (id === 'headers') continue;
+	const current = readNotifyBranchFromDom(type);
+	if (!current || notifyEqual(current, snap)) return false;
+	const setVal = (id, v) => {
 		const el = document.getElementById(id);
-		if (el && el.value !== v) {
-			el.value = v;
-			restored = true;
-		}
-	}
-	if (snap.headers && type === 'webhook') {
+		if (el && el.value !== v) el.value = v;
+	};
+	if (type === 'command') setVal('cfg-notify-cmd', snap.cmd || '');
+	else if (type === 'exec') {
+		setVal('cfg-notify-exec-cmd', snap.command || '');
+		setVal('cfg-notify-exec-args', snap.args || '');
+	} else if (type === 'script')
+		setVal('cfg-notify-script-path', snap.path || '');
+	else if (type === 'custom') setVal('cfg-notify-raw', snap.raw || '');
+	else if (type === 'webhook') {
+		setVal('cfg-notify-webhook-url', snap.url || '');
+		setVal('cfg-notify-webhook-method', snap.method || 'POST');
+		setVal('cfg-notify-webhook-body', snap.body || '');
 		const box = document.getElementById('cfg-notify-headers');
-		if (box) {
-			box.innerHTML = snap.headers
-				.map(
-					([hk, hv]) =>
-						`<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="Header name" class="config-input"><input value="${esc(hv)}" placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">\u2715</button></div>`,
-				)
-				.join('');
-			restored = true;
-		}
+		if (box) box.innerHTML = notifyHeaderRowsHtml(snap.headers || []);
 	}
-	return restored;
+	return true;
+}
+
+function clearNotifyTestNote() {
+	notifyTestSeq++;
+	const note = document.getElementById('cfg-notify-test-note');
+	if (!note) return;
+	note.textContent = '';
+	note.classList.remove('is-ok', 'is-error');
+}
+
+function notifyErrorShown() {
+	const errEl = document.getElementById('cfg-notify-error');
+	return !!errEl && !errEl.classList.contains('is-hidden');
+}
+
+function showNotifyValidation() {
+	const { error } = readNotifyDraft();
+	paintNotifyError(error);
+	return error;
+}
+
+function captureNotifyBaseline() {
+	if (!document.getElementById('cfg-notify-fields')) {
+		notifyBaseline = null;
+		return;
+	}
+	notifyBaseline = {
+		global: readNotifyDraft().value,
+		repos: collectRepoNotifyMap(S.configData),
+	};
+}
+
+function resetNotifyTrackingAfterSave() {
+	for (const k of Object.keys(notifyDrafts)) delete notifyDrafts[k];
+	lastNotifyType = document.getElementById('cfg-notify-type')?.value || null;
+	notifyBaseline = null;
+	captureNotifyBaseline();
+	refreshNotifyExtras?.();
+}
+
+export function syncNotifyDirty() {
+	const container = document.getElementById('cfg-notify-fields');
+	if (!container) return;
+	if (!notifyBaseline) captureNotifyBaseline();
+	const draft = readNotifyDraft();
+	const dirtyGlobal = !notifyEqual(draft.value, notifyBaseline?.global);
+	const dirtyRepos = !notifyEqual(
+		collectRepoNotifyMap(S.configData),
+		notifyBaseline?.repos,
+	);
+	S.configDirty = dirtyGlobal || dirtyRepos;
+	updateConfigSaveBar();
+	refreshNotifyExtras?.();
 }
 
 export function updateNotifyFields() {
@@ -3630,7 +3848,8 @@ export function updateNotifyFields() {
 	const container = document.getElementById('cfg-notify-fields');
 	const hints = document.getElementById('cfg-notify-hints');
 	if (!container) return;
-	stashNotifyBranch();
+	if (lastNotifyType && lastNotifyType !== curType)
+		stashNotifyBranch(lastNotifyType);
 	let html = '';
 	let hint = '';
 	if (curType === 'auto')
@@ -3639,7 +3858,7 @@ export function updateNotifyFields() {
 	else if (curType === 'off') hint = 'No notifications.';
 	else if (curType === 'command') {
 		const cmd = isObj && n.type === 'command' ? n.cmd || '' : '';
-		html = `${cfgLabel('Shell command', 'cfg-notify-cmd')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="meta config__hint">Runs via <span class="mono">bash -c</span> — prefer <span class="mono">run</span> above to avoid injection.</div>`;
+		html = `${cfgLabel('Shell command', 'cfg-notify-cmd')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="config__hint">Runs via <span class="mono">bash -c</span> — prefer <span class="mono">run</span> above to avoid injection.</div>`;
 		hint =
 			"Example: <span class=\"mono\">notify-send '{title}' '{message}'</span> or <span class=\"mono\">curl -X POST ... '{repo}'</span>";
 	} else if (curType === 'exec') {
@@ -3655,22 +3874,19 @@ export function updateNotifyFields() {
 		const method =
 			isObj && n.type === 'webhook' ? n.method || 'POST' : 'POST';
 		const body = isObj && n.type === 'webhook' ? n.body || '' : '';
-		const headers =
+		const headerPairs =
 			isObj && n.type === 'webhook' && n.headers
-				? Object.entries(n.headers)
+				? Object.entries(n.headers).map(([hk, hv]) => [
+						hk,
+						typeof hv === 'string' ? hv : JSON.stringify(hv ?? ''),
+					])
 				: [];
-		const headerRows = [...headers, ['', '']]
-			.map(
-				([hk, hv]) =>
-					`<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="Header name" class="config-input"><input value="${esc(typeof hv === 'string' ? hv : JSON.stringify(hv ?? ''))}" placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">${icon('x')}</button></div>`,
-			)
-			.join('');
-		html = `${cfgLabel('Endpoint URL', 'cfg-notify-webhook-url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="config__webhook-grid"><div>${cfgLabel('Method', 'cfg-notify-webhook-method')}<select id="cfg-notify-webhook-method" class="config-input">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => `<option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div>${cfgLabel('Headers', 'cfg-notify-headers-add')}<div id="cfg-notify-headers" role="group" aria-label="Webhook headers">${headerRows}</div><button class="btn btn--slim" id="cfg-notify-headers-add">Add header</button><label class="modal-check"><input type="checkbox" id="cfg-notify-headers-show"${notifyShowSecrets ? ' checked' : ''}> Show values</label></div></div><div class="repo__section--spaced">${cfgLabel('Body template (blank = JSON payload)', 'cfg-notify-webhook-body')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input config__textarea--short">${esc(body)}</textarea></div>`;
+		html = `${cfgLabel('Endpoint URL', 'cfg-notify-webhook-url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="config__webhook-grid"><div>${cfgLabel('Method', 'cfg-notify-webhook-method')}<select id="cfg-notify-webhook-method" class="config-input">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => `<option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div><div class="config-label" id="cfg-notify-headers-label" data-config-key="notify.headers">Headers</div><div id="cfg-notify-headers" role="group" aria-labelledby="cfg-notify-headers-label">${notifyHeaderRowsHtml(headerPairs)}</div><button type="button" class="btn btn--slim" id="cfg-notify-headers-add">Add header</button><label class="modal-check config__notify-check"><input type="checkbox" id="cfg-notify-headers-show"${notifyShowSecrets ? ' checked' : ''}> Show values</label></div></div><div class="repo__section--spaced">${cfgLabel('Body template (blank = JSON payload)', 'cfg-notify-webhook-body')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input config__textarea--short">${esc(body)}</textarea></div>`;
 		hint =
 			'5s timeout, failures → notify.log. Secrets belong in <span class="mono">$ENV_NAME</span>, expanded at send time — never paste a Bearer token.';
 	} else if (curType === 'script') {
 		const p = isObj && n.type === 'script' ? n.path || '' : '';
-		html = `${cfgLabel('Script path', 'cfg-notify-script-path')}<input id="cfg-notify-script-path" value="${esc(p)}" placeholder="~/bin/hook.sh" class="config-input"><div class="meta config__hint">Executed with no args. Placeholders expanded in path.</div>`;
+		html = `${cfgLabel('Script path', 'cfg-notify-script-path')}<input id="cfg-notify-script-path" value="${esc(p)}" placeholder="~/bin/hook.sh" class="config-input"><div class="config__hint">Executed with no args. Placeholders expanded in path.</div>`;
 	} else if (curType === 'custom') {
 		const raw =
 			isObj && !['command', 'exec', 'webhook', 'script'].includes(n.type)
@@ -3678,22 +3894,28 @@ export function updateNotifyFields() {
 				: typeof n === 'string' && !['auto', 'off'].includes(n)
 					? JSON.stringify(n, null, 2)
 					: '';
-		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea>`;
+		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea><div class="config__hint">Valid JSON written to <span class="mono">config.notify</span> — one notifier object, or <span class="mono">"auto"</span> / <span class="mono">"off"</span>.</div>`;
+		hint = '';
 	}
 	container.innerHTML = html;
 	const restored = restoreNotifyDraft(curType);
+	paintNotifyError(null);
+	clearNotifyTestNote();
+	document
+		.getElementById('cfg-notify-placeholders')
+		?.classList.toggle(
+			'is-hidden',
+			curType === 'auto' || curType === 'off',
+		);
 	if (hints)
 		hints.innerHTML =
 			hint +
 			(restored
-				? ' <span class="meta">(restored unsaved edits)</span>'
+				? ' <span class="config__notify-restored">(restored unsaved edits)</span>'
 				: '');
-	// wire new inputs to dirty
-	container.querySelectorAll('input, textarea, select').forEach((el) => {
-		el.addEventListener('input', markConfigDirty);
-		el.addEventListener('change', markConfigDirty);
-	});
+	lastNotifyType = curType;
 	annotateFieldKeys();
+	refreshNotifyExtras?.();
 }
 
 export function cfgSoundsHtml() {
@@ -4647,6 +4869,7 @@ function revealConfigTab(tab) {
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	refreshNotifyExtras = null;
 	pane.addEventListener('focusin', (e) => {
 		const t = e.target;
 		if (t && t.matches && t.matches('input, select, textarea'))
@@ -4689,7 +4912,10 @@ export function wireConfigSection() {
 			el.id === 'cfg-tpl-pr' ||
 			el.id === 'cfg-tpl-issues' ||
 			el.id === 'cfg-inst-pr' ||
-			el.id === 'cfg-inst-issues'
+			el.id === 'cfg-inst-issues' ||
+			el.id === 'cfg-notify-type' ||
+			el.id === 'cfg-notify-repo-pick' ||
+			el.id === 'cfg-notify-repo-mode'
 		)
 			return;
 		el.addEventListener('input', markConfigDirty);
@@ -4701,7 +4927,7 @@ export function wireConfigSection() {
 		updateNotifyFields();
 		notifyTypeEl.addEventListener('change', () => {
 			updateNotifyFields();
-			markConfigDirty();
+			syncNotifyDirty();
 		});
 	}
 	wireNotifyExtras(pane);
@@ -6403,68 +6629,114 @@ function wireScanRows(pane) {
 }
 
 function wireNotifyExtras(pane) {
+	if (!pane.querySelector('#cfg-notify-repo-pick')) {
+		refreshNotifyExtras = null;
+		return;
+	}
 	const fields = pane.querySelector('#cfg-notify-fields');
 	if (fields && !fields.dataset.wired) {
 		fields.dataset.wired = '1';
-		fields.addEventListener('input', () => {
+		fields.addEventListener('input', (e) => {
+			if (e.target.closest?.('#cfg-notify-headers-show')) return;
 			stashNotifyBranch();
-			markConfigDirty();
-		});
-		fields.addEventListener('change', () => {
-			stashNotifyBranch();
-			markConfigDirty();
-		});
-		fields.addEventListener('click', (e) => {
-			if (e.target.closest('#cfg-notify-headers-add')) {
-				e.preventDefault();
-				const box = pane.querySelector('#cfg-notify-headers');
-				if (!box) return;
-				const row = document.createElement('div');
-				row.className = 'config__header-row';
-				row.innerHTML =
-					'<input placeholder="Header name" aria-label="Header name" class="config-input"><input placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="' +
-					(notifyShowSecrets ? 'text' : 'password') +
-					'" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">' +
-					icon('x') +
-					'</button>';
-				box.appendChild(row);
-				stashNotifyBranch();
-				markConfigDirty();
-			}
-			if (e.target.closest('.config__header-remove')) {
-				e.preventDefault();
-				e.target.closest('.config__header-row')?.remove();
-				stashNotifyBranch();
-				markConfigDirty();
-			}
+			clearNotifyTestNote();
+			if (
+				NOTIFY_VALIDATED_IDS.has(e.target.id) &&
+				(notifyErrorShown() || e.target.classList.contains('is-error'))
+			)
+				showNotifyValidation();
+			syncNotifyDirty();
 		});
 		fields.addEventListener('change', (e) => {
-			if (e.target.closest('#cfg-notify-headers-show')) {
-				notifyShowSecrets = e.target.checked;
+			if (e.target.closest?.('#cfg-notify-headers-show')) {
+				notifyShowSecrets = !!e.target.checked;
 				pane.querySelectorAll(
 					'#cfg-notify-headers .config__header-row input:nth-child(2)',
 				).forEach((el) => {
 					el.type = notifyShowSecrets ? 'text' : 'password';
 				});
+				return;
+			}
+			stashNotifyBranch();
+			clearNotifyTestNote();
+			if (NOTIFY_VALIDATED_IDS.has(e.target.id)) showNotifyValidation();
+			syncNotifyDirty();
+		});
+		fields.addEventListener('focusout', (e) => {
+			const t = e.target;
+			if (!t || !NOTIFY_VALIDATED_IDS.has(t.id)) return;
+			stashNotifyBranch();
+			showNotifyValidation();
+		});
+		fields.addEventListener('click', (e) => {
+			if (e.target.closest?.('#cfg-notify-headers-add')) {
+				e.preventDefault();
+				const box = pane.querySelector('#cfg-notify-headers');
+				if (!box) return;
+				const count =
+					box.querySelectorAll('.config__header-row').length + 1;
+				const wrap = document.createElement('div');
+				wrap.innerHTML = notifyHeaderRowHtml('', '', count);
+				const newRow = wrap.firstElementChild;
+				if (!newRow) return;
+				box.appendChild(newRow);
+				clearNotifyTestNote();
+				stashNotifyBranch();
+				syncNotifyDirty();
+				newRow.querySelector('input')?.focus({ preventScroll: true });
+				return;
+			}
+			const remove = e.target.closest?.('.config__header-remove');
+			if (remove) {
+				e.preventDefault();
+				const row = remove.closest('.config__header-row');
+				const box = row?.parentElement;
+				row?.remove();
+				box?.querySelectorAll('.config__header-row').forEach((r, i) => {
+					const idx = i + 1;
+					r.querySelector('.config__header-remove')?.setAttribute(
+						'aria-label',
+						`Remove header ${idx}`,
+					);
+					const inputs = r.querySelectorAll('input');
+					inputs[0]?.setAttribute('aria-label', `Header ${idx} name`);
+					inputs[1]?.setAttribute(
+						'aria-label',
+						`Header ${idx} value or environment variable`,
+					);
+				});
+				clearNotifyTestNote();
+				stashNotifyBranch();
+				syncNotifyDirty();
 			}
 		});
 	}
-	pane.querySelector('#cfg-notify-test')?.addEventListener(
-		'click',
-		async () => {
+	const testBtn = pane.querySelector('#cfg-notify-test');
+	if (testBtn && !testBtn.dataset.wired) {
+		testBtn.dataset.wired = '1';
+		testBtn.addEventListener('click', async () => {
 			const note = pane.querySelector('#cfg-notify-test-note');
-			const btn = pane.querySelector('#cfg-notify-test');
-			if (btn) btn.disabled = true;
-			if (note) note.textContent = 'Sending test…';
+			const draft = readNotifyDraft();
+			paintNotifyError(draft.error);
+			if (draft.error) {
+				clearNotifyTestNote();
+				focusNotifyField(draft.error.fieldId);
+				return;
+			}
+			testBtn.disabled = true;
+			const seq = ++notifyTestSeq;
+			if (note) {
+				note.textContent = 'Sending test…';
+				note.classList.remove('is-ok', 'is-error');
+			}
 			try {
-				const notifier = getNotifyFormValues();
 				const r = await fetch('/api/notify/test', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ notifier }),
+					body: JSON.stringify({ notifier: draft.value }),
 				});
 				const j = await r.json().catch(() => ({}));
-				if (note) {
+				if (note && seq === notifyTestSeq) {
 					note.textContent = j.ok
 						? `Test ok via ${j.via || 'channel'} — ${j.detail || ''}`
 						: `Test failed (${j.via || 'channel'}): ${j.detail || r.status}`;
@@ -6472,71 +6744,221 @@ function wireNotifyExtras(pane) {
 					note.classList.toggle('is-ok', !!j.ok);
 				}
 			} catch (e) {
-				if (note) {
+				if (note && seq === notifyTestSeq) {
 					note.textContent = `Test failed: ${(e.message || String(e)).slice(0, 120)}`;
 					note.classList.add('is-error');
 				}
 			} finally {
-				if (btn) btn.disabled = false;
+				if (testBtn.isConnected) testBtn.disabled = false;
 			}
-		},
-	);
+		});
+	}
 	const pick = pane.querySelector('#cfg-notify-repo-pick');
 	const mode = pane.querySelector('#cfg-notify-repo-mode');
 	const preview = pane.querySelector('#cfg-notify-repo-preview');
-	if (pick && !pick.dataset.wired) {
-		pick.dataset.wired = '1';
-		const repos = Object.keys(S.configData.repos || {}).sort();
-		pick.innerHTML = repos.length
-			? repos
-					.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`)
-					.join('')
-			: '<option value="">No repos configured</option>';
-		const syncPreview = () => {
-			const repo = pick.value;
-			if (!repo || !preview) return;
-			const over = S.configData.repos?.[repo]?.notify;
-			const eff = over !== undefined ? over : S.configData.notify;
-			const label =
-				over === undefined ? 'inherits global' : 'override set';
-			preview.innerHTML = `${esc(repo)} → ${esc(typeof eff === 'string' ? eff : eff == null ? 'null (auto)' : JSON.stringify(eff))} <span class="meta">(${label})</span>`;
-		};
-		// the override key buttons embed the picked repo — refresh them too
-		pick.addEventListener('change', () => {
-			syncPreview();
-			annotateFieldKeys();
-		});
-		syncPreview();
-		pane.querySelector('#cfg-notify-repo-apply')?.addEventListener(
-			'click',
-			() => {
-				const repo = pick.value;
-				if (!repo) {
-					showToast('No repo selected');
-					return;
-				}
-				const m = mode?.value || 'inherit';
-				S.configData.repos = S.configData.repos || {};
-				S.configData.repos[repo] = S.configData.repos[repo] || {};
-				if (m === 'inherit') delete S.configData.repos[repo].notify;
-				else if (m === 'off') S.configData.repos[repo].notify = 'off';
-				else {
-					const g = S.configData.notify;
-					S.configData.repos[repo].notify =
-						g == null ? 'auto' : JSON.parse(JSON.stringify(g));
-				}
-				if (Object.keys(S.configData.repos[repo]).length === 0)
-					delete S.configData.repos[repo];
-				markConfigDirty();
-				syncPreview();
-				showToast(
-					m === 'inherit'
-						? `Cleared ${repo} override — save to apply`
-						: `Set ${repo} override — save to apply`,
-				);
-			},
+	const summary = pane.querySelector('#cfg-notify-repo-summary');
+	const stagedNote = pane.querySelector('#cfg-notify-repo-staged');
+	const applyBtn = pane.querySelector('#cfg-notify-repo-apply');
+	const repos = Object.keys(S.configData.repos || {}).sort();
+	pick.innerHTML = repos.length
+		? repos
+				.map((r) => {
+					const v = S.configData.repos?.[r]?.notify;
+					const suffix =
+						v !== undefined
+							? ` — ${notifyValueLabel(v)} override`
+							: '';
+					return `<option value="${esc(r)}">${esc(r + suffix)}</option>`;
+				})
+				.join('')
+		: '<option value="">No repos configured</option>';
+	const repoHasOverride = (repo) =>
+		!!S.configData.repos?.[repo] &&
+		Object.prototype.hasOwnProperty.call(
+			S.configData.repos[repo],
+			'notify',
 		);
-	}
+	const workingNotify = (repo) =>
+		repo && repoHasOverride(repo)
+			? S.configData.repos[repo].notify
+			: undefined;
+	const classifyMode = (working) => {
+		if (working === undefined) return 'inherit';
+		if (working === 'off' || working === null) return 'off';
+		return notifyEqual(working, readNotifyDraft().value)
+			? 'mirror'
+			: 'custom';
+	};
+	const syncExtras = () => {
+		if (!document.body.contains(pick)) return;
+		repos.forEach((r, i) => {
+			const opt = pick.options[i];
+			if (!opt) return;
+			const label = `${r}${
+				repoHasOverride(r)
+					? ` — ${notifyValueLabel(S.configData.repos[r].notify)} override`
+					: ''
+			}`;
+			if (opt.textContent !== label) opt.textContent = label;
+		});
+		let overrides = 0;
+		for (const r of repos) if (repoHasOverride(r)) overrides++;
+		if (summary) {
+			const inheritCount = repos.length - overrides;
+			summary.textContent = repos.length
+				? `${inheritCount} repo${inheritCount === 1 ? '' : 's'} inherit · ${overrides} override${overrides === 1 ? '' : 's'}`
+				: 'No repos configured';
+		}
+		const repo = pick.value;
+		if (!repo || repos.length === 0) {
+			if (mode) mode.disabled = true;
+			if (applyBtn) applyBtn.disabled = true;
+			if (preview) preview.textContent = 'No repos configured.';
+			if (stagedNote) {
+				stagedNote.classList.add('is-hidden');
+				stagedNote.textContent = '';
+			}
+			return;
+		}
+		if (mode) mode.disabled = false;
+		const draft = readNotifyDraft();
+		const globalLabel =
+			draft.type === 'custom' && draft.error
+				? 'custom'
+				: notifyValueLabel(draft.value);
+		const globalUnsaved = notifyBaseline
+			? !notifyEqual(draft.value, notifyBaseline.global)
+			: false;
+		const working = workingNotify(repo);
+		const selectedMode = mode?.value || notifyModeForValue(working);
+		let sameAsWorking;
+		let display;
+		const notes = [];
+		if (selectedMode === 'custom') {
+			sameAsWorking = true;
+			display = notifyValueLabel(working);
+			notes.push('override');
+		} else {
+			sameAsWorking =
+				selectedMode === 'inherit'
+					? working === undefined
+					: selectedMode === 'off'
+						? working === 'off'
+						: working !== undefined &&
+							notifyEqual(working, draft.value);
+			display = selectedMode === 'off' ? 'off' : globalLabel;
+			if (selectedMode === 'inherit') notes.push('inherits global');
+			else if (selectedMode === 'off') notes.push('override');
+			else notes.push('copy of global');
+			if (selectedMode !== 'off' && globalUnsaved)
+				notes.push(`unsaved: ${globalLabel}`);
+			if (!sameAsWorking) notes.push('not staged yet');
+		}
+		if (applyBtn) applyBtn.disabled = sameAsWorking;
+		if (preview) {
+			preview.innerHTML = `${esc(repo)} → ${esc(display)}${
+				notes.length
+					? ` <span class="config__notify-note">(${esc(notes.join(' · '))})</span>`
+					: ''
+			}`;
+		}
+		const baselineRepo = notifyBaseline?.repos?.[repo];
+		const repoStaged = notifyBaseline
+			? working === undefined
+				? baselineRepo !== undefined
+				: !notifyEqual(working, baselineRepo)
+			: false;
+		if (stagedNote) {
+			stagedNote.classList.toggle('is-hidden', !repoStaged);
+			stagedNote.textContent = repoStaged
+				? `Staged — Save changes to write repos["${repo}"].notify.`
+				: '';
+		}
+	};
+	refreshNotifyExtras = syncExtras;
+	const setCustomOption = (show) => {
+		if (!mode) return;
+		let opt = mode.querySelector('option[value="custom"]');
+		if (show) {
+			if (!opt) {
+				opt = document.createElement('option');
+				opt.value = 'custom';
+				opt.textContent = 'custom override';
+				mode.insertBefore(
+					opt,
+					mode.querySelector('option[value="mirror"]'),
+				);
+			}
+		} else if (opt) opt.remove();
+	};
+	const syncModeForPick = () => {
+		const repo = pick.value;
+		if (!mode) return;
+		const working = repo ? workingNotify(repo) : undefined;
+		const m = repo ? classifyMode(working) : 'inherit';
+		setCustomOption(m === 'custom');
+		mode.value = m;
+	};
+	pick.addEventListener('change', () => {
+		syncModeForPick();
+		syncExtras();
+		annotateFieldKeys();
+	});
+	mode?.addEventListener('change', () => syncExtras());
+	applyBtn?.addEventListener('click', () => {
+		const repo = pick.value;
+		if (!repo) {
+			showToast('No repo selected');
+			return;
+		}
+		const m = mode?.value || 'inherit';
+		if (m === 'custom') return;
+		let next;
+		if (m === 'inherit') next = undefined;
+		else if (m === 'off') next = 'off';
+		else {
+			const draft = readNotifyDraft();
+			paintNotifyError(draft.error);
+			if (draft.error) {
+				focusNotifyField(draft.error.fieldId);
+				return;
+			}
+			next =
+				draft.value == null
+					? 'auto'
+					: JSON.parse(JSON.stringify(draft.value));
+		}
+		const cur = workingNotify(repo);
+		const unchanged =
+			m === 'inherit'
+				? cur === undefined
+				: m === 'off'
+					? cur === 'off'
+					: cur !== undefined && notifyEqual(cur, next);
+		if (unchanged) {
+			syncExtras();
+			return;
+		}
+		S.configData.repos = S.configData.repos || {};
+		const repoEntry = { ...(S.configData.repos[repo] || {}) };
+		if (m === 'inherit') delete repoEntry.notify;
+		else repoEntry.notify = next;
+		if (Object.keys(repoEntry).length === 0)
+			delete S.configData.repos[repo];
+		else S.configData.repos[repo] = repoEntry;
+		clearNotifyTestNote();
+		syncNotifyDirty();
+		annotateFieldKeys();
+		showToast(
+			m === 'inherit'
+				? `Cleared ${repo} override — save to apply`
+				: `Staged ${repo} override — save to apply`,
+		);
+	});
+	if (!notifyBaseline) captureNotifyBaseline();
+	syncModeForPick();
+	syncExtras();
+	annotateFieldKeys();
 }
 
 function wireDiscoveryValidation(pane) {
@@ -7320,6 +7742,14 @@ export async function saveConfigGlobal(opts = {}) {
 		...collectClientConfigErrors(),
 		...collectTemplateLimitErrors(),
 	];
+	if (document.getElementById('cfg-notify-fields')) {
+		const draft = readNotifyDraft();
+		paintNotifyError(draft.error);
+		if (draft.error)
+			clientErrors.push(
+				`Notify — ${draft.error.message.replace(/^Check:\s*/, '')}`,
+			);
+	}
 	if (clientErrors.length) {
 		S.configErrors = clientErrors;
 		showValidationErrors(pane, clientErrors);
@@ -8297,6 +8727,8 @@ export async function saveConfigGlobal(opts = {}) {
 			return false;
 		}
 		S.configDirty = false;
+		if (S.configSection === 'notifications' || S.configSection === 'notify')
+			resetNotifyTrackingAfterSave();
 		try {
 			applyTheme(resolveTheme());
 		} catch {}

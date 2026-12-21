@@ -866,10 +866,6 @@ input.config-input {
 	display: inline-block;
 	margin-right: 14px;
 }
-.config__notify-desc {
-	font-size: 11px;
-	margin-bottom: 8px;
-}
 .config__code-note {
 	background: var(--surface-muted-background);
 	border-radius: var(--radius-input);
@@ -891,14 +887,149 @@ input.config-input {
 .config__automation-grid > .config-card {
 	min-width: 0;
 }
+.config__notify-task-hint {
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 13px;
+	line-height: 1.5;
+	margin-bottom: 2px;
+	max-width: 760px;
+	text-wrap: pretty;
+}
+.config__notify-meta {
+	margin: 0;
+}
+.config__notify-meta > summary {
+	align-items: center;
+	color: var(--text-secondary);
+	cursor: pointer;
+	display: inline-flex;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	font-weight: 600;
+	gap: 8px;
+	list-style: none;
+	padding: 4px 0;
+}
+.config__notify-meta > summary::-webkit-details-marker {
+	display: none;
+}
+.config__notify-meta > summary::before {
+	background: var(--chevron-muted) no-repeat center/contain;
+	content: '';
+	display: inline-block;
+	flex-shrink: 0;
+	height: 12px;
+	transform: rotate(-90deg);
+	transition: transform 150ms ease;
+	width: 12px;
+}
+.config__notify-meta[open] > summary::before {
+	transform: rotate(0);
+}
+.config__notify-meta > summary:hover {
+	color: var(--text-primary);
+}
+.config__notify-meta-body {
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.5;
+	max-width: 760px;
+	overflow-wrap: anywhere;
+	padding: 2px 0 4px 20px;
+}
+.config__placeholder-list {
+	color: var(--text-muted);
+	display: grid;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	gap: 4px 16px;
+	grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+	line-height: 1.45;
+	list-style: none;
+	margin: 0;
+	max-width: 760px;
+	padding: 2px 0 6px 20px;
+}
+.config__placeholder-list li {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 6px;
+	min-width: 0;
+}
+.config__placeholder-list .mono {
+	color: var(--text-primary);
+}
+.config__notify-field,
+.config__notify-fields,
+.config__notify-hints,
+.config__notify-error {
+	max-width: 760px;
+}
+.config__notify-hints {
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 13px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.config__notify-restored {
+	color: var(--text-faint);
+	font-family: var(--font-sans);
+	font-size: 12px;
+}
+.config__notify-test-note {
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+.config__notify-test-note:empty {
+	display: none;
+}
+.config__notify-test-hint {
+	color: var(--text-muted);
+	flex: 1 1 240px;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
+	min-width: 0;
+}
 .config__notify-current {
 	background: var(--surface-muted-background);
 	border-radius: var(--radius-input);
 	border: 0;
 	color: var(--text-muted);
-	font-size: 11px;
+	font-family: var(--font-mono);
+	font-size: 12px;
+	line-height: 1.5;
 	padding: 8px 10px;
 	overflow-wrap: anywhere;
+}
+.config__notify-note {
+	font-family: var(--font-sans);
+	font-size: 12px;
+}
+.config__notify-summary {
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
+}
+.config__notify-staged {
+	color: var(--text-secondary);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+.config__notify-footer-note {
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
 }
 .config__notify-test {
 	display: flex;
@@ -910,7 +1041,10 @@ input.config-input {
 	flex-wrap: wrap;
 }
 #cfg-notify-test-note.is-ok {
-	color: var(--green-600);
+	color: var(--green-800);
+}
+:root[data-theme='dark'] #cfg-notify-test-note.is-ok {
+	color: var(--green-400);
 }
 #cfg-notify-test-note.is-error,
 #cfg-notify-error:not(.is-hidden) {
@@ -3902,5 +4036,46 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	.config__policy-overrides-list li {
 		align-items: center;
 		min-height: 44px;
+	}
+}
+
+/* notify view: narrow webhook fields stack so header inputs stay usable,
+   and touch targets meet 44px */
+@media (max-width: 640px) {
+	.config__webhook-grid {
+		grid-template-columns: 1fr;
+	}
+	.config__header-row {
+		grid-template-columns: minmax(0, 1fr) 44px;
+		grid-template-rows: auto auto;
+	}
+	.config__header-row input:first-child {
+		grid-column: 1;
+		grid-row: 1;
+	}
+	.config__header-row input:nth-child(2) {
+		grid-column: 1;
+		grid-row: 2;
+	}
+	.config__header-row .config__header-remove {
+		align-self: stretch;
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		min-width: 0;
+		padding-left: 0;
+		padding-right: 0;
+	}
+}
+@media (pointer: coarse) {
+	.config__notify-check {
+		min-height: 44px;
+	}
+	.config__notify-meta > summary {
+		min-height: 44px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.config__notify-meta > summary::before {
+		transition: none;
 	}
 }
