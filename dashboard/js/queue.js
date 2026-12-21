@@ -1021,6 +1021,7 @@ export function openBulkBugModal(action) {
 		if (v.startsWith('gh-')) return 'github';
 		if (v.startsWith('gl-')) return 'gitlab';
 		if (v.startsWith('forgejo-')) return 'forgejo';
+		if (v.startsWith('monday-')) return 'monday';
 		if (v.startsWith('grom-')) return 'grom';
 		if (v.startsWith('scan-')) return 'scan';
 		if (v.startsWith('bug_')) return 'detail';

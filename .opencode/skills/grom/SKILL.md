@@ -1,6 +1,6 @@
 ---
 name: grom
-description: Use the grom MCP first (fallback to CLI) during bug triage — list, inspect, comment on, create, promote, close and reopen bugs across the grom|detail|github|gitlab|forgejo|scan sources, including local grom issues and scan findings. Load when the user asks to triage bugs, check the queue, or file/close issues with grom.
+description: Use the grom MCP first (fallback to CLI) during bug triage — list, inspect, comment on, create, promote, close and reopen bugs across the grom|detail|github|gitlab|forgejo|monday|scan sources, including local grom issues and scan findings. Load when the user asks to triage bugs, check the queue, or file/close issues with grom.
 ---
 
 # grom — bug triage
@@ -66,7 +66,7 @@ repo's primary source comes from config (`repos[<owner/repo>].bugs`, else
 - the id has no recognizable prefix;
 - a repo's configured primary differs from where the bug actually lives.
 
-Valid values: `detail|github|gitlab|forgejo|grom|scan` (`gitea` normalizes to
+Valid values: `detail|github|gitlab|forgejo|grom|monday|scan` (`gitea` normalizes to
 `forgejo`). Omit `--where` for the default: prefix inference, then the repo's
 primary source.
 

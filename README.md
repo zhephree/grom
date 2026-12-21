@@ -12,7 +12,7 @@ one place for bugs → fix → pr → merge → deploy → close. i was tired of
 
 ## why
 
-pick your bug source (`detail`, `github`, `gitlab`, or `forgejo` issues) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. grom joins them with your local checkouts and deploy and tells you the queue. most days i just run `grom next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a fresh clone works with just `gh`.
+pick your bug source (`detail`, `github`, `gitlab`, `forgejo`, `grom`, or `monday` boards) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. grom joins them with your local checkouts and deploy and tells you the queue. most days i just run `grom next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a fresh clone works with just `gh`.
 
 | bug source | scm | how it finds bugs | pr/mr | link convention |
 |---|---|---|---|---|

@@ -4,12 +4,13 @@ import { getBugSource, getBugSourceForRepo, listBugSources, BugProvider } from '
 import { GithubBugs } from '../lib/bugs/github.mjs';
 import { ForgejoBugs } from '../lib/bugs/forgejo.mjs';
 import { DetailBugs } from '../lib/bugs/detail.mjs';
+import { MondayBugs } from '../lib/bugs/monday.mjs';
 
 const CONTRACT = ['listBugs', 'getBug', 'closeBug', 'reopenBug', 'commentBug', 'listComments'];
 
 describe('bugs plugin architecture', () => {
 	it('lists every source', () => {
-		assert.deepEqual(listBugSources().sort(), ['detail', 'forgejo', 'github', 'gitlab', 'grom']);
+		assert.deepEqual(listBugSources().sort(), ['detail', 'forgejo', 'github', 'gitlab', 'grom', 'monday']);
 	});
 
 	it('every source implements the contract', () => {
@@ -26,6 +27,7 @@ describe('bugs plugin architecture', () => {
 		assert.equal(new GithubBugs().name, 'github');
 		assert.equal(new ForgejoBugs().name, 'forgejo');
 		assert.equal(new DetailBugs().name, 'detail');
+		assert.equal(new MondayBugs().name, 'monday');
 	});
 
 	it('getBugSourceForRepo respects per-repo overrides', () => {

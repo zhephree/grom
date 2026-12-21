@@ -20,6 +20,7 @@ export function inferBugSource(b) {
 	if (id.startsWith('gh-')) return 'github';
 	if (id.startsWith('gl-')) return 'gitlab';
 	if (id.startsWith('forgejo-')) return 'forgejo';
+	if (id.startsWith('monday-')) return 'monday';
 	if (id.startsWith('bug_')) return 'detail';
 	return 'detail';
 }
@@ -726,6 +727,7 @@ const QUEUE_SOURCE_ALL = [
 	'github',
 	'gitlab',
 	'forgejo',
+	'monday',
 	'scan',
 	'grom',
 ];
@@ -1312,6 +1314,7 @@ document.getElementById('filterClear')?.addEventListener('click', () => {
 			'github',
 			'gitlab',
 			'forgejo',
+			'monday',
 			'scan',
 			'grom',
 		]),

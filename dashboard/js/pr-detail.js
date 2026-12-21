@@ -4490,6 +4490,7 @@ export function openCloseModal(bugId, repo) {
 		if (id.startsWith('gh-')) return 'github';
 		if (id.startsWith('gl-')) return 'gitlab';
 		if (id.startsWith('forgejo-')) return 'forgejo';
+		if (id.startsWith('monday-')) return 'monday';
 		if (id.startsWith('scan-')) return 'scan';
 		return 'detail';
 	})();
@@ -4502,6 +4503,8 @@ export function openCloseModal(bugId, repo) {
 		_closeCmdClose = `glab issue close ${String(bugId).replace(/^gl-/, '')} --repo ${repo}`;
 	else if (_bugSrcClose === 'forgejo')
 		_closeCmdClose = `forgejo issue close ${String(bugId).replace(/^forgejo-/, '')} --repo ${repo}`;
+	else if (_bugSrcClose === 'monday')
+		_closeCmdClose = `monday item ${String(bugId).replace(/^monday-/, '')}: set status resolved`;
 	else if (_bugSrcClose === 'scan')
 		_closeCmdClose = `grom scan dismiss ${bugId} --repo ${repo}`;
 	const box = document.getElementById('modalBox');
