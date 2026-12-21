@@ -311,7 +311,7 @@
 	--badge-none-background-color: var(--white);
 	--badge-none-text-color: var(--gray-500);
 	--badge-sec-background-color: var(--red-50);
-	--badge-sec-text-color: var(--red-600);
+	--badge-sec-text-color: var(--red-800);
 	--badge-sec-border-color: var(--red-200);
 	--queue-sec-background: var(--red-50);
 	--banner-error-background: var(--red-50);
@@ -378,7 +378,7 @@
 	--badge-p1-background-color: var(--violet-800);
 	--badge-p1-text-color: var(--white);
 	--badge-sec-background-color: var(--rose-50);
-	--badge-sec-text-color: var(--rose-600);
+	--badge-sec-text-color: var(--rose-700);
 	--badge-sec-border-color: var(--rose-200);
 }
 :root[data-palette='violet'] .pill--p1 {
@@ -404,7 +404,7 @@
 	--badge-p1-background-color: var(--indigo-700);
 	--badge-p1-text-color: var(--white);
 	--badge-sec-background-color: var(--rose-50);
-	--badge-sec-text-color: var(--rose-600);
+	--badge-sec-text-color: var(--rose-700);
 	--badge-sec-border-color: var(--rose-200);
 }
 :root[data-palette='ocean'] .pill--p1 {
@@ -426,7 +426,7 @@
 	--badge-p3-text-color: var(--amber-800);
 	--badge-p3-border-color: var(--amber-200);
 	--badge-p2-background-color: var(--orange-500);
-	--badge-p2-text-color: var(--white);
+	--badge-p2-text-color: var(--black);
 	--badge-p1-background-color: var(--rose-700);
 	--badge-p1-text-color: var(--white);
 	--badge-sec-background-color: var(--rose-50);
@@ -440,7 +440,7 @@
 }
 :root[data-palette='ember'] .pill--p2 {
 	background: var(--orange-500);
-	color: var(--white);
+	color: var(--black);
 }
 :root[data-palette='ember'] .pill--p3 {
 	background: var(--amber-50);
@@ -610,7 +610,7 @@
 	--badge-p3-text-color: var(--amber-200);
 	--badge-p3-border-color: var(--amber-600);
 	--badge-p2-background-color: var(--orange-500);
-	--badge-p2-text-color: var(--white);
+	--badge-p2-text-color: var(--black);
 	--badge-p1-background-color: var(--rose-700);
 	--badge-p1-text-color: var(--white);
 	--badge-sec-background-color: var(--rose-950);
@@ -624,7 +624,7 @@
 }
 :root[data-palette='ember'][data-theme='dark'] .pill--p2 {
 	background: var(--orange-500);
-	color: var(--white);
+	color: var(--black);
 }
 :root[data-palette='ember'][data-theme='dark'] .pill--p3 {
 	background: var(--amber-800);
@@ -723,7 +723,7 @@
 		--badge-p3-text-color: var(--amber-200);
 		--badge-p3-border-color: var(--amber-600);
 		--badge-p2-background-color: var(--orange-500);
-		--badge-p2-text-color: var(--white);
+		--badge-p2-text-color: var(--black);
 		--badge-p1-background-color: var(--rose-700);
 		--badge-p1-text-color: var(--white);
 		--badge-sec-background-color: var(--rose-950);
@@ -737,7 +737,7 @@
 	}
 	:root:not([data-theme])[data-palette='ember'] .pill--p2 {
 		background: var(--orange-500);
-		color: var(--white);
+		color: var(--black);
 	}
 	:root:not([data-theme])[data-palette='ember'] .pill--p3 {
 		background: var(--amber-800);

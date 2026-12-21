@@ -237,11 +237,15 @@ function deployEnvRefresh(pane, ui) {
 
 // appearance trial state: picking a theme/palette previews it immediately
 // without touching localStorage; Save persists, Discard reverts.
-export function effTheme() {
+function currentThemePref() {
 	const t = S.themeTrial;
-	if (t === undefined) return resolveTheme();
-	if (t === 'system') return getSystemTheme();
-	return t;
+	if (t === 'light' || t === 'system' || t === 'dark') return t;
+	const stored = getStoredTheme();
+	if (stored === 'light' || stored === 'system' || stored === 'dark')
+		return stored;
+	const cfg = S.configData?.ui?.theme;
+	if (cfg === 'light' || cfg === 'dark') return cfg;
+	return 'system';
 }
 export function effPalette() {
 	const p = S.paletteTrial;
@@ -249,6 +253,7 @@ export function effPalette() {
 	if (p === '__config') return getConfigPalette();
 	return p;
 }
+let soundsLocalBaseline;
 function flushAppearanceTrial() {
 	try {
 		if (S.themeTrial !== undefined) {
@@ -263,10 +268,19 @@ function flushAppearanceTrial() {
 			S.paletteTrial = undefined;
 		}
 	} catch {}
+	soundsLocalBaseline = undefined;
 }
 function revertAppearanceTrial() {
 	S.themeTrial = undefined;
 	S.paletteTrial = undefined;
+	try {
+		if (soundsLocalBaseline !== undefined) {
+			if (soundsLocalBaseline === null)
+				localStorage.removeItem(SOUND_KEY);
+			else localStorage.setItem(SOUND_KEY, soundsLocalBaseline);
+		}
+	} catch {}
+	soundsLocalBaseline = undefined;
 	try {
 		applyTheme(resolveTheme());
 	} catch {}
@@ -2052,19 +2066,16 @@ function fillNetworkForm(frag) {
 
 function fillAppearanceForm(frag) {
 	const q = (sel) => frag.querySelector(sel);
-	const resolved = effTheme();
+	const pref = currentThemePref();
 	q('[data-bind="themeOpts"]').replaceChildren(
 		...['light', 'system', 'dark'].map((v) => {
-			const active =
-				resolved === v ||
-				(v === 'system' &&
-					(S.themeTrial === 'system' ||
-						(S.themeTrial === undefined && !getStoredTheme())));
+			const active = pref === v;
 			const b = document.createElement('button');
 			b.className = 'theme-opt' + (active ? ' active' : '');
 			b.dataset.themeOpt = v;
 			b.setAttribute('role', 'radio');
 			b.setAttribute('aria-checked', String(active));
+			b.setAttribute('tabindex', active ? '0' : '-1');
 			b.textContent =
 				v === 'light' ? 'Light' : v === 'system' ? 'System' : 'Dark';
 			return b;
@@ -2074,11 +2085,13 @@ function fillAppearanceForm(frag) {
 	const palette = effPalette();
 	q('[data-bind="paletteOpts"]').replaceChildren(
 		...['classic', 'violet', 'ocean', 'ember'].map((v) => {
+			const active = palette === v;
 			const b = document.createElement('button');
-			b.className = 'theme-opt' + (palette === v ? ' active' : '');
+			b.className = 'theme-opt' + (active ? ' active' : '');
 			b.dataset.paletteOpt = v;
 			b.setAttribute('role', 'radio');
-			b.setAttribute('aria-checked', String(palette === v));
+			b.setAttribute('aria-checked', String(active));
+			b.setAttribute('tabindex', active ? '0' : '-1');
 			b.textContent = paletteLabel(v);
 			return b;
 		}),
@@ -4143,33 +4156,35 @@ export function updateNotifyFields() {
 export function cfgSoundsHtml() {
 	const p = resolveSoundPrefs(null);
 	const kinds = [
-		['success', 'Successes', 'merges, closes, creates, deploys'],
-		['error', 'Failures', 'merge failures, task errors'],
-		['arrival', 'Arrivals', 'a new version banner appears'],
+		['success', 'Successes', 'merges, closes, creates, deploys', 'success'],
+		['error', 'Failures', 'merge failures, task errors', 'failure'],
+		['arrival', 'Arrivals', 'a new version banner appears', 'arrival'],
 		[
 			'task',
 			'Background tasks done',
 			'Autofix, watch and scan jobs finish',
+			'task done',
 		],
 	];
 	const kindRows = kinds
 		.map(
-			([k, name, desc]) =>
-				`<li class="sounds-row"><label class="switch"><input type="checkbox" id="cfg-sounds-${k}" ${p[k] ? 'checked' : ''} aria-label="${esc(name)} sounds, ${p[k] ? 'on' : 'off'}"><span class="switch-slider"></span></label><span class="sounds-row__text"><span class="sounds-row__name">${esc(name)}</span><span class="sounds-row__desc">${esc(desc)}</span></span><button class="btn btn--slim" data-sounds-preview="${k}" type="button">Preview</button></li>`,
+			([k, name, desc, previewName]) =>
+				`<li class="sounds-row"><label class="switch"><input type="checkbox" id="cfg-sounds-${k}" ${p[k] ? 'checked' : ''} aria-label="${esc(name)} sounds"><span class="switch-slider"></span></label><span class="sounds-row__text"><span class="sounds-row__name">${esc(name)}</span><span class="sounds-row__desc">${esc(desc)}</span></span><button class="btn btn--slim" data-sounds-preview="${k}" type="button" aria-label="Preview ${esc(previewName)} sound">Preview</button></li>`,
 		)
 		.join('');
 	const packSeg = ['subtle', 'playful']
 		.map(
 			(v) =>
-				`<button class="theme-opt${p.pack === v ? ' active' : ''}" data-sounds-pack="${v}" role="radio" aria-checked="${p.pack === v}">${v === 'subtle' ? 'Subtle' : 'Playful'}</button>`,
+				`<button class="theme-opt${p.pack === v ? ' active' : ''}" data-sounds-pack="${v}" role="radio" aria-checked="${p.pack === v}" tabindex="${p.pack === v ? '0' : '-1'}">${v === 'subtle' ? 'Subtle' : 'Playful'}</button>`,
 		)
 		.join('');
 	return (
 		`<div class="config-card theme-card sounds-card"><div class="sounds-head"><h2>Sounds</h2><label class="switch"><input type="checkbox" id="cfg-sounds-enabled" ${p.enabled ? 'checked' : ''} aria-label="Enable UI sounds"><span class="switch-slider"></span></label></div><div class="meta theme-caption" id="sounds-caption">${p.enabled ? 'On — subtle synthesized alerts (no audio files)' : 'Off'}</div>` +
+		`<div class="meta" id="sounds-note" aria-live="polite">Silent when the tab is hidden. With reduced motion on, sounds stay off until you turn the master switch on.</div>` +
+		`<div class="sounds-body${p.enabled ? '' : ' is-hidden'}" data-sounds-body>` +
 		`<div class="theme-seg" role="radiogroup" aria-label="Sound style">${packSeg}</div>` +
 		`<div>${cfgLabel('Volume', 'cfg-sounds-volume')}<div class="config__inline-row"><input id="cfg-sounds-volume" class="sounds-volume" type="range" min="0" max="1" step="0.05" value="${esc(String(p.volume))}"><span class="mono" id="cfg-volume-pct" aria-live="polite">${Math.round(p.volume * 100)}%</span><button class="btn btn--slim" id="cfg-volume-mute" type="button">${p.volume > 0 ? 'Mute' : 'Unmute'}</button></div></div>` +
-		`<div class="meta" id="sounds-note" aria-live="polite">Silent when the tab is hidden. With reduced motion on, sounds stay off until you turn the master switch on.</div>` +
-		`<div class="sounds-divider" role="separator"></div><h3 class="config__table-title">Sound events</h3><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div>`
+		`<div class="sounds-divider" role="separator"></div><h3 class="config__table-title">Sound events</h3><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div></div>`
 	);
 }
 
@@ -5381,10 +5396,10 @@ export function wireConfigSection() {
 			S.configData.ui = S.configData.ui || { theme: 'system' };
 			S.configData.ui.theme = v;
 			S.themeTrial = v;
-			applyTheme(v === 'system' ? getSystemTheme() : v);
 			markConfigDirty();
+			pendingConfigFocus = `[data-theme-opt="${v}"]`;
+			applyTheme(v === 'system' ? getSystemTheme() : v);
 			renderConfigSection();
-			pane.querySelector(`[data-theme-opt="${v}"]`)?.focus();
 		});
 	});
 	pane.querySelectorAll('[data-palette-opt]').forEach((btn) => {
@@ -5397,10 +5412,10 @@ export function wireConfigSection() {
 			};
 			S.configData.ui.priorityScheme = v;
 			S.paletteTrial = v;
-			applyPalette(v);
 			markConfigDirty();
+			pendingConfigFocus = `[data-palette-opt="${v}"]`;
+			applyPalette(v);
 			renderConfigSection();
-			pane.querySelector(`[data-palette-opt="${v}"]`)?.focus();
 		});
 	});
 	document.getElementById('palette-follow')?.addEventListener('click', () => {
@@ -5410,9 +5425,10 @@ export function wireConfigSection() {
 		};
 		delete S.configData.ui.priorityScheme;
 		S.paletteTrial = '__config';
+		markConfigDirty();
+		pendingConfigFocus = `[data-palette-opt="${effPalette()}"]`;
 		// follow config: if config is still classic default, keep it
 		applyPalette(getConfigPalette());
-		markConfigDirty();
 		renderConfigSection();
 	});
 	document
@@ -5438,6 +5454,8 @@ export function wireConfigSection() {
 			...next,
 		};
 		try {
+			if (soundsLocalBaseline === undefined)
+				soundsLocalBaseline = localStorage.getItem(SOUND_KEY);
 			const cur = JSON.parse(localStorage.getItem(SOUND_KEY) || '{}');
 			localStorage.setItem(
 				SOUND_KEY,
@@ -5474,21 +5492,16 @@ export function wireConfigSection() {
 			const cur = parseFloat(slider?.value);
 			const next = cur > 0 ? 0 : 0.5;
 			writeSounds({ volume: next });
+			if (slider) slider.value = String(next);
+			pendingConfigFocus = '#cfg-volume-mute';
 			renderConfigSection();
-			// renderConfigSection restores the pre-render (dirty) slider value
-			// over the fresh one — re-apply the intended value + label.
-			const fresh = document.getElementById('cfg-sounds-volume');
-			if (fresh) fresh.value = String(next);
-			const pct = document.getElementById('cfg-volume-pct');
-			if (pct) pct.textContent = `${Math.round(next * 100)}%`;
-			const mute = document.getElementById('cfg-volume-mute');
-			if (mute) mute.textContent = next > 0 ? 'Mute' : 'Unmute';
 		});
 	pane.querySelectorAll('[data-sounds-pack]').forEach((btn) => {
 		btn.addEventListener('click', () => {
 			const v = btn.dataset.soundsPack;
 			if (v !== 'subtle' && v !== 'playful') return;
 			writeSounds({ pack: v });
+			pendingConfigFocus = `[data-sounds-pack="${v}"]`;
 			renderConfigSection();
 		});
 	});
@@ -5577,16 +5590,7 @@ export function wireConfigSection() {
 						opts.length) %
 					opts.length;
 			const next = opts[i];
-			const attr = ['themeOpt', 'paletteOpt', 'soundsPack'].find(
-				(k) => next.dataset[k] !== undefined,
-			);
 			next.click();
-			// click handlers re-render the pane, replacing the focused node —
-			// move focus to the same option in the fresh DOM.
-			if (attr) {
-				const sel = `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${next.dataset[attr]}"]`;
-				pane.querySelector(sel)?.focus();
-			}
 		});
 	});
 	const appearanceDirty = document.getElementById('cfg-appearance-dirty');
@@ -5596,13 +5600,25 @@ export function wireConfigSection() {
 			: '';
 	if (S.themeTrial !== undefined) {
 		const tc = document.getElementById('theme-caption');
-		if (tc)
-			tc.textContent = `Previewing ${S.themeTrial === 'system' ? 'system' : S.themeTrial === 'dark' ? 'Dark' : 'Light'} — save below to share as the default, Discard to revert`;
+		if (tc) {
+			const label =
+				S.themeTrial === 'light'
+					? 'Light'
+					: S.themeTrial === 'dark'
+						? 'Dark'
+						: 'System';
+			tc.textContent = `Previewing ${label} — save below to share as the default, Discard to revert`;
+		}
 	}
 	if (S.paletteTrial !== undefined) {
 		const pc = document.getElementById('palette-caption');
-		if (pc)
-			pc.textContent = `Previewing ${S.paletteTrial === '__config' ? 'config' : S.paletteTrial} — save below to share as the default, Discard to revert`;
+		if (pc) {
+			const label =
+				S.paletteTrial === '__config'
+					? 'Config'
+					: paletteLabel(S.paletteTrial);
+			pc.textContent = `Previewing ${label} — save below to share as the default, Discard to revert`;
+		}
 	}
 	try {
 		if (!window._gromSoundsListener) {
