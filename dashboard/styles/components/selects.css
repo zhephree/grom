@@ -56,7 +56,7 @@ select.config-input {
 		var(--select-border-color) calc(100% - var(--select-border-mix)),
 		black
 	);
-	background-color: var(--white);
+	background-color: var(--select-gradient-bottom);
 	background-image: linear-gradient(
 		to bottom,
 		var(--select-gradient-top),

@@ -433,7 +433,10 @@ input.config-input {
 	font-weight: 700;
 }
 .config__category-desc {
-	font-size: 11px;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
+	margin-top: 2px;
 }
 .config__table-cell--center {
 	padding: var(--config-table-cell-padding);
@@ -465,7 +468,9 @@ input.config-input {
 	margin-top: 20px;
 }
 .config__card-desc {
-	font-size: 11px;
+	font-family: var(--font-sans);
+	font-size: 13px;
+	line-height: 1.5;
 	margin-bottom: 10px;
 }
 .config__toggle-row {
@@ -484,7 +489,9 @@ input.config-input {
 }
 .config__toggle-note {
 	flex-basis: 100%;
-	font-size: 11px;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
 	margin-left: 0;
 }
 .config__inline-field {
@@ -575,6 +582,26 @@ input.config-input {
 	min-width: 0;
 	width: 100%;
 }
+.config__table--adv {
+	table-layout: fixed;
+}
+.config__table--adv th:nth-child(1) {
+	width: 30%;
+}
+.config__table--adv th:nth-child(2) {
+	width: 46%;
+}
+.config__table--adv th:nth-child(3) {
+	width: 24%;
+}
+.config__table--adv th,
+.config__table--adv td {
+	min-width: 0;
+}
+.config__table--adv .config-input {
+	min-width: 0;
+	width: 100%;
+}
 .config__table-head-row {
 	background: var(--surface-muted-background);
 }
@@ -591,9 +618,11 @@ input.config-input {
 	line-height: 1.4;
 }
 .config__table-note {
-	font-size: 11px;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.5;
 	margin-top: 6px;
-	max-width: 72ch;
+	max-width: 60ch;
 }
 /* GROM-g-93: wide tables become stacked cards on phones — the 5-column
    category table rendered 1250px+ inside a ~386px card, hiding most
@@ -1641,8 +1670,24 @@ details.config-card > summary:hover {
 	color: var(--text-muted);
 	font-size: 11px;
 }
-.config-section-head .switch {
+.config-section-head > .switch {
 	margin-left: auto;
+}
+.config-section-head .config__toggle-row {
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0 0 0 auto;
+}
+.config-section-head .config__toggle-row .switch {
+	margin-left: 0;
+}
+.config__toggle-row--head .config__toggle-label {
+	flex: 0 1 auto;
+}
+.config__toggle-label.is-off {
+	color: var(--text-muted);
+	cursor: pointer;
+	opacity: 1;
 }
 .config-section-head .config__keys-toggle {
 	font-size: 12px;
@@ -1827,6 +1872,24 @@ details.config-card > summary:hover {
 }
 .show-field-keys button.field-key:active {
 	transform: translateY(1px);
+}
+.show-field-keys .config__table-cell .field-key {
+	box-sizing: border-box;
+	display: flex;
+	margin-top: 4px;
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	width: 100%;
+}
+.show-field-keys .config__table-cell .field-key > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.show-field-keys .config__table-cell .field-key svg {
+	flex: 0 0 auto;
 }
 @media (prefers-reduced-motion: reduce) {
 	.field-key {
@@ -2625,17 +2688,46 @@ details.config-card > summary:hover {
 	font-weight: 700;
 	color: var(--text-primary);
 }
-tr[data-scan-cat-row].is-off {
-	opacity: 0.55;
+.config__category-off {
+	display: none;
+	margin-left: 6px;
+	vertical-align: 1px;
 }
-.config__category-title {
+tr[data-scan-cat-row].is-off {
+	background: var(--surface-muted-background);
+	cursor: default;
+	opacity: 1;
+}
+tr[data-scan-cat-row].is-off > td {
+	background: var(--surface-muted-background);
+}
+tr[data-scan-cat-row].is-off .config__category-off {
+	display: inline-block;
+}
+:root[data-theme='dark'] tr[data-scan-cat-row].is-off {
+	background: var(--neutral-800);
+}
+:root[data-theme='dark'] tr[data-scan-cat-row].is-off > td {
+	background: var(--neutral-800);
+}
+.config__scan-summary {
+	color: var(--text-secondary);
+	font-family: var(--font-sans);
 	font-size: 13px;
-	font-weight: 700;
-	color: var(--text-primary);
+	line-height: 1.5;
+	margin: 0 2px 6px;
+	white-space: pre-line;
+}
+.config__scan-links {
+	margin: 0 2px 10px;
 }
 .config__table-select.is-caution {
+	background-color: var(--amber-50);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2392400e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	background-position: right 10px center;
+	background-repeat: no-repeat;
+	background-size: 12px;
 	border-color: var(--amber-600);
-	background: var(--amber-50);
 	color: var(--amber-800);
 }
 .pill--scan-billed {
@@ -2653,7 +2745,8 @@ tr[data-scan-cat-row].is-off {
 	vertical-align: 1px;
 }
 :root[data-theme='dark'] .config__table-select.is-caution {
-	background: var(--warn-dark-background);
+	background-color: var(--warn-dark-background);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23fde68a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 	border-color: var(--amber-600);
 	color: var(--amber-200);
 }
@@ -3513,12 +3606,18 @@ tr[data-scan-cat-row].is-off {
 	.config-card select.config-input {
 		min-height: 44px;
 	}
-	.config-card .switch::after {
+	.config-card .switch::after,
+	.config-section-head .switch::after {
 		content: '';
 		inset: -12px -6px;
 		position: absolute;
 	}
 	.config__toggle-row {
+		min-height: 44px;
+	}
+	.config__toggle-label {
+		align-items: center;
+		display: inline-flex;
 		min-height: 44px;
 	}
 	.config__keys-toggle {
