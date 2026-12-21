@@ -413,7 +413,24 @@ export function annotateFieldKeys() {
 		'cfg-serve-token-clear',
 	]);
 	const addKey = (host, key) => {
-		if (!host || !key || host.querySelector('.field-key')) return;
+		if (!host || !key) return;
+		let container = host;
+		if (
+			host.matches?.('label.config-label, .config-label') &&
+			host.parentElement?.classList.contains('config-label-row')
+		)
+			container = host.parentElement;
+		else if (
+			host.matches?.('label.config-label, .config-label') &&
+			host.parentNode
+		) {
+			const row = document.createElement('div');
+			row.className = 'config-label-row';
+			host.parentNode.insertBefore(row, host);
+			row.appendChild(host);
+			container = row;
+		}
+		if (container.querySelector(':scope > .field-key')) return;
 		const b = document.createElement('button');
 		b.type = 'button';
 		b.className = 'field-key';
@@ -427,8 +444,8 @@ export function annotateFieldKeys() {
 			const ok = await copyWithFeedback(b, key);
 			showToast(ok ? 'Copied ' + key : 'Copy failed');
 		});
-		host.appendChild(b);
-		host.classList.add('has-key');
+		container.appendChild(b);
+		container.classList.add('has-key');
 	};
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
 		if (el.id && skip.has(el.id)) return;
@@ -447,6 +464,10 @@ export function annotateFieldKeys() {
 // scan-category table's own cell when the row has no per-field label
 function keyHostFor(pane, el) {
 	const prev = el.previousElementSibling;
+	if (prev && prev.classList?.contains('config-label-row')) {
+		const inner = prev.querySelector(':scope > .config-label');
+		if (inner) return inner;
+	}
 	if (prev && prev.classList && prev.classList.contains('config-label'))
 		return prev;
 	if (el.id) {
@@ -3515,6 +3536,12 @@ function notifyEqual(a, b) {
 	);
 }
 
+function notifySame(a, b) {
+	if (a === null || a === 'off') return b === null || b === 'off';
+	if (b === null || b === 'off') return a === null || a === 'off';
+	return notifyEqual(a, b);
+}
+
 function notifyValueLabel(v) {
 	if (v === undefined) return 'auto';
 	if (v === null || v === 'off') return 'off';
@@ -3543,16 +3570,16 @@ function notifyShapeError(v) {
 	const t = v.type;
 	if (t === 'command') {
 		if (typeof v.cmd !== 'string' || !v.cmd.trim())
-			return 'Raw JSON command notifier needs a non-empty string "cmd"';
+			return 'Raw JSON command (shell) notifier needs a non-empty string "cmd"';
 	} else if (t === 'exec') {
 		if (typeof v.command !== 'string' || !v.command.trim())
-			return 'Raw JSON exec notifier needs a non-empty string "command"';
+			return 'Raw JSON exec (run) notifier needs a non-empty string "command"';
 		if (
 			v.args != null &&
 			(!Array.isArray(v.args) ||
 				v.args.some((a) => typeof a !== 'string'))
 		)
-			return 'Raw JSON exec "args" must be an array of strings';
+			return 'Raw JSON exec (run) "args" must be an array of strings';
 	} else if (t === 'webhook') {
 		if (typeof v.url !== 'string' || !v.url.trim())
 			return 'Raw JSON webhook notifier needs a non-empty string "url"';
@@ -3569,9 +3596,18 @@ function notifyShapeError(v) {
 		if (typeof v.path !== 'string' || !v.path.trim())
 			return 'Raw JSON script notifier needs a non-empty string "path"';
 	} else {
-		return 'Raw JSON notifier type must be "command", "exec", "webhook" or "script"';
+		return 'Raw JSON notifier type must be "command" (shell), "exec" (run), "webhook" or "script"';
 	}
 	return null;
+}
+
+function isValidNotifyUrl(url) {
+	if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
+	try {
+		return !!new URL(url).hostname;
+	} catch {
+		return false;
+	}
 }
 
 function notifyTargetLabel(v) {
@@ -3696,6 +3732,7 @@ function readNotifyDraft() {
 		const body =
 			document.getElementById('cfg-notify-webhook-body')?.value || '';
 		const headers = {};
+		const seenHeaderKeys = new Set();
 		let headerError = null;
 		document
 			.querySelectorAll('#cfg-notify-headers .config__header-row')
@@ -3710,7 +3747,17 @@ function readNotifyDraft() {
 						fieldEl: vEl,
 					};
 				}
-				if (k) headers[k] = val;
+				if (k) {
+					const lk = k.toLowerCase();
+					if (seenHeaderKeys.has(lk) && !headerError) {
+						headerError = {
+							message: `Duplicate header name "${k}" — header names must be unique`,
+							fieldEl: kEl,
+						};
+					}
+					seenHeaderKeys.add(lk);
+					headers[k] = val;
+				}
 			});
 		const value = { type: 'webhook', url };
 		if (method && method !== 'POST') value.method = method;
@@ -3723,9 +3770,10 @@ function readNotifyDraft() {
 					'Endpoint URL is empty — paste the full http(s):// URL',
 				fieldId: 'cfg-notify-webhook-url',
 			};
-		else if (!error && !/^https?:\/\//.test(url))
+		else if (!error && !isValidNotifyUrl(url))
 			error = {
-				message: 'Endpoint URL should start with http:// or https://',
+				message:
+					'Endpoint URL should be a valid http:// or https:// URL',
 				fieldId: 'cfg-notify-webhook-url',
 			};
 		return { type: t, value, error };
@@ -3831,6 +3879,50 @@ let notifyBaseline = null;
 let notifyTestSeq = 0;
 let refreshNotifyExtras = null;
 let lastNotifyRepo = null;
+let notifyPointerTracked = false;
+let notifyPointerDown = false;
+let notifyPointerValidate = false;
+
+function ensureNotifyPointerTracking() {
+	if (notifyPointerTracked || typeof document === 'undefined') return;
+	notifyPointerTracked = true;
+	document.addEventListener(
+		'pointerdown',
+		(e) => {
+			if (e.target?.closest?.('#configPane')) notifyPointerDown = true;
+		},
+		true,
+	);
+	const endPointer = () => {
+		const wasDown = notifyPointerDown;
+		notifyPointerDown = false;
+		if (!wasDown || !notifyPointerValidate) return;
+		notifyPointerValidate = false;
+		setTimeout(() => {
+			if (document.getElementById('cfg-notify-fields'))
+				showNotifyValidation();
+		}, 0);
+	};
+	document.addEventListener('pointerup', endPointer, true);
+	document.addEventListener('pointercancel', endPointer, true);
+	window.addEventListener('blur', () => {
+		notifyPointerDown = false;
+		notifyPointerValidate = false;
+	});
+}
+
+function notifyViaLabel(via) {
+	if (via === 'command') return 'shell (command)';
+	if (via === 'exec') return 'run (exec)';
+	return via || 'channel';
+}
+
+function clipNotifyDetail(value, max = 160) {
+	const t = String(value ?? '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
 
 function notifyHeaderRowHtml(hk, hv, idx) {
 	const label = `Header ${idx}`;
@@ -3984,6 +4076,7 @@ export function updateNotifyFields() {
 				: isObj && n.type
 					? n.type
 					: 'auto');
+	if (curType !== 'webhook') notifyShowSecrets = false;
 	const container = document.getElementById('cfg-notify-fields');
 	const hints = document.getElementById('cfg-notify-hints');
 	if (!container) return;
@@ -4020,7 +4113,7 @@ export function updateNotifyFields() {
 						typeof hv === 'string' ? hv : JSON.stringify(hv ?? ''),
 					])
 				: [];
-		html = `${cfgLabel('Endpoint URL', 'cfg-notify-webhook-url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="config__webhook-grid"><div>${cfgLabel('Method', 'cfg-notify-webhook-method')}<select id="cfg-notify-webhook-method" class="config-input">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => `<option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div><div class="config-label" id="cfg-notify-headers-label" data-config-key="notify.headers">Headers</div><div id="cfg-notify-headers" role="group" aria-labelledby="cfg-notify-headers-label">${notifyHeaderRowsHtml(headerPairs)}</div><button type="button" class="btn btn--slim" id="cfg-notify-headers-add">Add header</button><label class="modal-check config__notify-check"><input type="checkbox" id="cfg-notify-headers-show"${notifyShowSecrets ? ' checked' : ''}> Show values</label></div></div><div class="repo__section--spaced">${cfgLabel('Body template (blank = JSON payload)', 'cfg-notify-webhook-body')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input config__textarea--short">${esc(body)}</textarea></div>`;
+		html = `${cfgLabel('Endpoint URL', 'cfg-notify-webhook-url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="config__webhook-grid"><div>${cfgLabel('Method', 'cfg-notify-webhook-method')}<select id="cfg-notify-webhook-method" class="config-input">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => `<option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div><div class="config-label-row"><div class="config-label" id="cfg-notify-headers-label">Headers</div><span data-config-key="notify.headers"></span></div><div id="cfg-notify-headers" role="group" aria-labelledby="cfg-notify-headers-label">${notifyHeaderRowsHtml(headerPairs)}</div><button type="button" class="btn btn--slim" id="cfg-notify-headers-add">Add header</button><label class="modal-check config__notify-check"><input type="checkbox" id="cfg-notify-headers-show"${notifyShowSecrets ? ' checked' : ''}> Show values</label></div></div><div class="repo__section--spaced">${cfgLabel('Body template (blank = JSON payload)', 'cfg-notify-webhook-body')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input config__textarea--short">${esc(body)}</textarea></div>`;
 		hint =
 			'5s timeout, failures → notify.log. Secrets belong in <span class="mono">$ENV_NAME</span>, expanded at send time — never paste a Bearer token.';
 	} else if (curType === 'script') {
@@ -4033,7 +4126,7 @@ export function updateNotifyFields() {
 				: typeof n === 'string' && !['auto', 'off'].includes(n)
 					? JSON.stringify(n, null, 2)
 					: '';
-		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea><div class="config__hint">Valid JSON written to <span class="mono">config.notify</span> — one notifier object like <span class="mono">{"type":"webhook","url":"https://…"}</span>, or <span class="mono">"auto"</span> / <span class="mono">"off"</span>.</div>`;
+		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea><div class="config__hint">Valid JSON written to <span class="mono">config.notify</span> — one object with type <span class="mono">"command"</span> (shell), <span class="mono">"exec"</span> (run), <span class="mono">"webhook"</span> or <span class="mono">"script"</span>, or <span class="mono">"auto"</span> / <span class="mono">"off"</span>. Example: <span class="mono">{"type":"webhook","url":"https://…"}</span>.</div>`;
 		hint = '';
 	}
 	container.innerHTML = html;
@@ -4052,6 +4145,15 @@ export function updateNotifyFields() {
 			(restored
 				? ' <span class="config__notify-restored">(restored unsaved edits)</span>'
 				: '');
+	const testBtn = document.getElementById('cfg-notify-test');
+	if (testBtn) {
+		const busy = testBtn.dataset.busy === '1';
+		const off = curType === 'off';
+		testBtn.disabled = busy || off;
+		testBtn.title = off
+			? 'Channel is off — choose a channel to send a test.'
+			: '';
+	}
 	lastNotifyType = curType;
 	annotateFieldKeys();
 	refreshNotifyExtras?.();
@@ -6806,6 +6908,14 @@ function wireNotifyExtras(pane) {
 		refreshNotifyExtras = null;
 		return;
 	}
+	ensureNotifyPointerTracking();
+	const validateAfterPointer = () => {
+		if (notifyPointerDown) {
+			notifyPointerValidate = true;
+			return;
+		}
+		showNotifyValidation();
+	};
 	const notifyTargetValidates = (target) => {
 		if (!target) return false;
 		if (NOTIFY_VALIDATED_IDS.has(target.id)) return true;
@@ -6818,7 +6928,7 @@ function wireNotifyExtras(pane) {
 			const inputs = row?.querySelectorAll('input');
 			const key = inputs?.[0]?.value.trim() || '';
 			const val = inputs?.[1]?.value.trim() || '';
-			return !!val && !key;
+			return !!(key || val);
 		}
 		return false;
 	};
@@ -6845,14 +6955,14 @@ function wireNotifyExtras(pane) {
 			stashNotifyBranch();
 			clearNotifyTestNote();
 			if (notifyErrorShown() || notifyTargetValidates(e.target))
-				showNotifyValidation();
+				validateAfterPointer();
 			syncNotifyDirty();
 		});
 		fields.addEventListener('focusout', (e) => {
 			const t = e.target;
 			if (!notifyTargetValidates(t)) return;
 			stashNotifyBranch();
-			showNotifyValidation();
+			validateAfterPointer();
 		});
 		fields.addEventListener('click', (e) => {
 			if (e.target.closest?.('#cfg-notify-headers-add')) {
@@ -6929,6 +7039,7 @@ function wireNotifyExtras(pane) {
 				return;
 			}
 			const idleLabel = testBtn.textContent;
+			testBtn.dataset.busy = '1';
 			testBtn.disabled = true;
 			testBtn.textContent = 'Sending…';
 			const seq = ++notifyTestSeq;
@@ -6944,10 +7055,11 @@ function wireNotifyExtras(pane) {
 				});
 				const j = await r.json().catch(() => ({}));
 				if (note && seq === notifyTestSeq) {
-					const via = j.via || 'channel';
+					const via = notifyViaLabel(j.via);
+					const detail = clipNotifyDetail(j.detail || '');
 					note.textContent = j.ok
-						? `Test ok via ${via}${j.detail ? ` — ${j.detail}` : ''}`
-						: `Test failed (${via}): ${j.detail || r.status}`;
+						? `Test ok via ${via}${detail ? ` — ${detail}` : ''}`
+						: `Test failed (${via}): ${detail || r.status}`;
 					note.classList.toggle('is-error', !j.ok);
 					note.classList.toggle('is-ok', !!j.ok);
 				}
@@ -6958,7 +7070,10 @@ function wireNotifyExtras(pane) {
 				}
 			} finally {
 				if (testBtn.isConnected) {
-					testBtn.disabled = false;
+					delete testBtn.dataset.busy;
+					testBtn.disabled =
+						document.getElementById('cfg-notify-type')?.value ===
+						'off';
 					testBtn.textContent = idleLabel;
 				}
 			}
@@ -6996,12 +7111,23 @@ function wireNotifyExtras(pane) {
 		repo && repoHasOverride(repo)
 			? S.configData.repos[repo].notify
 			: undefined;
+	const baselineNotify = (repo) =>
+		notifyBaseline?.repos &&
+		Object.prototype.hasOwnProperty.call(notifyBaseline.repos, repo)
+			? notifyBaseline.repos[repo]
+			: undefined;
+	const repoStagedDiff = (repo) => {
+		if (!notifyBaseline) return false;
+		const base = baselineNotify(repo);
+		const cur = workingNotify(repo);
+		if (base === undefined && cur === undefined) return false;
+		if (base === undefined || cur === undefined) return true;
+		return !notifySame(cur, base);
+	};
 	const classifyMode = (working) => {
 		if (working === undefined) return 'inherit';
 		if (working === 'off' || working === null) return 'off';
-		return notifyEqual(working, readNotifyDraft().value)
-			? 'mirror'
-			: 'custom';
+		return 'custom';
 	};
 	const syncExtras = () => {
 		if (!document.body.contains(pick)) return;
@@ -7010,23 +7136,30 @@ function wireNotifyExtras(pane) {
 			if (!opt) return;
 			const label = `${r}${
 				repoHasOverride(r)
-					? ` — ${notifyValueLabel(S.configData.repos[r].notify)} override`
+					? ` — ${notifyValueLabel(S.configData.repos[r].notify)} override${repoStagedDiff(r) ? ' (staged)' : ''}`
 					: ''
 			}`;
 			if (opt.textContent !== label) opt.textContent = label;
 		});
 		let overrides = 0;
-		for (const r of repos) if (repoHasOverride(r)) overrides++;
+		let stagedCount = 0;
+		for (const r of repos) {
+			if (repoHasOverride(r)) overrides++;
+			if (repoStagedDiff(r)) stagedCount++;
+		}
 		if (summary) {
 			const inheritCount = repos.length - overrides;
 			summary.textContent = repos.length
-				? `${inheritCount} repo${inheritCount === 1 ? '' : 's'} inherit${inheritCount === 1 ? 's' : ''} · ${overrides} override${overrides === 1 ? '' : 's'}`
-				: 'No repos configured';
+				? `${inheritCount} repo${inheritCount === 1 ? '' : 's'} inherit${inheritCount === 1 ? 's' : ''} · ${overrides} override${overrides === 1 ? '' : 's'}${stagedCount ? ` · ${stagedCount} staged` : ''}`
+				: 'No repos configured.';
 		}
 		const repo = pick.value;
 		if (!repo || repos.length === 0) {
 			if (mode) mode.disabled = true;
-			if (applyBtn) applyBtn.disabled = true;
+			if (applyBtn) {
+				applyBtn.disabled = true;
+				applyBtn.textContent = 'Stage override';
+			}
 			if (preview) preview.textContent = 'No repos configured.';
 			if (stagedNote) {
 				stagedNote.classList.add('is-hidden');
@@ -7057,7 +7190,7 @@ function wireNotifyExtras(pane) {
 		}
 		const selectedMode = mode?.value || notifyModeForValue(working);
 		if (rawLink)
-			rawLink.classList.toggle('is-hidden', selectedMode !== 'custom');
+			rawLink.classList.toggle('is-hidden', working === undefined);
 		let sameAsWorking;
 		let display;
 		const notes = [];
@@ -7073,7 +7206,7 @@ function wireNotifyExtras(pane) {
 					: selectedMode === 'off'
 						? working === 'off' || working === null
 						: working !== undefined &&
-							notifyEqual(working, draft.value);
+							notifySame(working, draft.value);
 			display = selectedMode === 'off' ? 'off' : globalLabel;
 			if (selectedMode === 'inherit') notes.push('inherits global');
 			else if (selectedMode === 'off') notes.push('override');
@@ -7084,7 +7217,15 @@ function wireNotifyExtras(pane) {
 				notes.push(`unsaved: ${globalLabel}`);
 			if (!sameAsWorking) notes.push('not staged yet');
 		}
-		if (applyBtn) applyBtn.disabled = sameAsWorking;
+		const applyLabel =
+			selectedMode === 'inherit' && working !== undefined
+				? 'Remove override'
+				: 'Stage override';
+		if (applyBtn) {
+			applyBtn.disabled = sameAsWorking;
+			if (applyBtn.textContent !== applyLabel)
+				applyBtn.textContent = applyLabel;
+		}
 		if (preview) {
 			preview.innerHTML = `${esc(repo)} → ${esc(display)}${
 				notes.length
@@ -7092,17 +7233,21 @@ function wireNotifyExtras(pane) {
 					: ''
 			}`;
 		}
-		const baselineRepo = notifyBaseline?.repos?.[repo];
-		const repoStaged = notifyBaseline
-			? working === undefined
-				? baselineRepo !== undefined
-				: !notifyEqual(working, baselineRepo)
-			: false;
+		const repoStaged = repoStagedDiff(repo);
 		if (stagedNote) {
 			stagedNote.classList.toggle('is-hidden', !repoStaged);
-			stagedNote.textContent = repoStaged
-				? `Staged — Save changes to ${working === undefined ? 'remove' : 'write'} repos["${repo}"].notify.`
-				: '';
+			if (!repoStaged) stagedNote.textContent = '';
+			else {
+				const actionLabel =
+					selectedMode === 'inherit'
+						? 'inherit global'
+						: selectedMode === 'off'
+							? 'off for this repo'
+							: 'copy global settings';
+				stagedNote.textContent = sameAsWorking
+					? `Staged — Save changes to ${working === undefined ? 'remove' : 'write'} repos["${repo}"].notify.`
+					: `Staged — Save changes to ${working === undefined ? 'remove' : 'write'} repos["${repo}"].notify; press Stage override to switch to ${actionLabel}.`;
+			}
 		}
 	};
 	refreshNotifyExtras = syncExtras;
@@ -7165,9 +7310,11 @@ function wireNotifyExtras(pane) {
 				return;
 			}
 			next =
-				draft.value == null
-					? 'auto'
-					: JSON.parse(JSON.stringify(draft.value));
+				draft.value === null
+					? 'off'
+					: draft.value == null
+						? 'auto'
+						: JSON.parse(JSON.stringify(draft.value));
 		}
 		const cur = workingNotify(repo);
 		const unchanged =
@@ -7175,7 +7322,7 @@ function wireNotifyExtras(pane) {
 				? cur === undefined
 				: m === 'off'
 					? cur === 'off' || cur === null
-					: cur !== undefined && notifyEqual(cur, next);
+					: cur !== undefined && notifySame(cur, next);
 		if (unchanged) {
 			syncExtras();
 			return;
@@ -7190,6 +7337,11 @@ function wireNotifyExtras(pane) {
 		clearNotifyTestNote();
 		syncNotifyDirty();
 		annotateFieldKeys();
+		const focusTarget =
+			stagedNote && !stagedNote.classList.contains('is-hidden')
+				? stagedNote
+				: preview;
+		focusTarget?.focus({ preventScroll: true });
 	});
 	if (!notifyBaseline) captureNotifyBaseline();
 	syncModeForPick();

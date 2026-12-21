@@ -106,6 +106,24 @@ button.config-rail-item {
 .meta + .config-label {
 	margin-top: 4px;
 }
+/* key pills sit beside the label, never inside it (accessible names stay clean) */
+.config-label-row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0 0 var(--config-label-gap);
+	min-width: 0;
+}
+.config-label-row > .config-label {
+	margin: 0;
+}
+.config-label-row > [data-config-key]:empty {
+	display: none;
+}
+.meta + .config-label-row {
+	margin-top: 4px;
+}
 .config-input {
 	width: 100%;
 	border: 1px solid var(--border-default);
@@ -182,6 +200,9 @@ input.config-input {
 	margin-bottom: 0;
 }
 .config-card > .config-label {
+	margin-bottom: 0;
+}
+.config-card > .config-label-row {
 	margin-bottom: 0;
 }
 .config__field {
@@ -996,8 +1017,12 @@ input.config-input {
 	cursor: not-allowed;
 	opacity: 0.45;
 }
-.show-field-keys .config__notify-repo-grid .config-label {
+.show-field-keys .config__notify-repo-grid .config-label-row,
+.show-field-keys .config__notify-repo-grid > div > .config-label {
 	min-height: 42px;
+}
+.show-field-keys .config__notify-repo-grid .config-label-row > .config-label {
+	min-height: 0;
 }
 .config__notify-hints {
 	color: var(--text-muted);
@@ -1027,6 +1052,11 @@ input.config-input {
 	font-size: 12px;
 	line-height: 1.45;
 	min-width: 0;
+}
+.config__notify-current:focus-visible,
+.config__notify-staged:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
 }
 .config__notify-current {
 	background: var(--surface-muted-background);
@@ -1634,6 +1664,9 @@ input.config-input {
 	border-color: var(--banner-error-border-color);
 	background: var(--banner-error-background);
 }
+.config-input.is-error::placeholder {
+	color: var(--text-secondary);
+}
 .config-card--compact {
 	padding: 12px 14px;
 }
@@ -2114,6 +2147,11 @@ details.config-card > summary:hover {
 .show-field-keys .config-label.has-key {
 	flex-direction: column;
 	align-items: flex-start;
+	gap: 4px;
+}
+.show-field-keys .config-label-row {
+	align-items: flex-start;
+	flex-direction: column;
 	gap: 4px;
 }
 .show-field-keys .config__toggle-row.has-key {
@@ -4109,8 +4147,15 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	.config__notify-raw-link {
 		min-height: 44px;
 	}
-	.show-field-keys .config__notify-repo-grid .config-label {
+	.show-field-keys .config__notify-repo-grid .config-label-row,
+	.show-field-keys .config__notify-repo-grid > div > .config-label {
 		min-height: 62px;
+	}
+	.show-field-keys
+		.config__notify-repo-grid
+		.config-label-row
+		> .config-label {
+		min-height: 0;
 	}
 }
 @media (prefers-reduced-motion: reduce) {

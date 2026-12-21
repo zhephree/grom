@@ -3,6 +3,18 @@
   <div class="config-card config-card--divided">
     <h2>Global notify</h2>
     <div class="config__card-desc">How grom tells you a job finished or needs attention. Unchanged repos use this channel.</div>
+    <div class="config__field config__notify-field">
+      <label class="config-label" for="cfg-notify-type">Channel</label>
+      <select id="cfg-notify-type" class="config-input"><optgroup label="Simple"><option value="auto">auto — osascript → notify-send → noop</option><option value="off">off — disabled</option></optgroup><optgroup label="Program"><option value="exec">run — direct binary (safest)</option><option value="command">shell — bash -c (pipes, globs)</option></optgroup><optgroup label="Network"><option value="webhook">webhook — HTTP POST</option></optgroup><optgroup label="File"><option value="script">script — file</option></optgroup><optgroup label="Advanced"><option value="custom">custom — raw JSON (advanced)</option></optgroup></select>
+    </div>
+    <div class="config__notify-task-hint">Off → off · Just notify me → auto · Run a program → run · Shell command → shell · POST somewhere → webhook · A file → script · Raw JSON → custom.</div>
+    <div id="cfg-notify-hints" class="config__notify-hints" aria-live="polite"></div>
+    <div id="cfg-notify-fields" class="config__notify-fields"></div>
+    <div class="config__notify-test">
+      <button type="button" class="btn btn--slim" id="cfg-notify-test" aria-describedby="cfg-notify-test-hint">Send test</button>
+      <span class="config__notify-test-note" id="cfg-notify-test-note" aria-live="polite"></span>
+      <span class="config__notify-test-hint" id="cfg-notify-test-hint">Sends a real notification using the current fields, saved or not.</span>
+    </div>
     <details class="config__notify-meta">
       <summary>Resolution &amp; failure log</summary>
       <div class="config__notify-meta-body">Precedence <span class="mono">repos[repo].notify ?? config.notify ?? "auto"</span>. Per-repo overrides live under <span class="mono">repos[repo].notify</span>. Failures → <span class="mono">~/.cache/grom/notify.log</span>.</div>
@@ -22,18 +34,6 @@
         <li><span class="mono">{icon}</span> notifier icon path</li>
       </ul>
     </details>
-    <div class="config__notify-task-hint">Just notify me → auto · Run a program → run · POST somewhere → webhook · A file → script.</div>
-    <div class="config__field config__notify-field">
-      <label class="config-label" for="cfg-notify-type">Channel</label>
-      <select id="cfg-notify-type" class="config-input"><option value="auto">auto — osascript → notify-send → noop</option><option value="off">off — disabled</option><option value="exec">run — direct binary (safest)</option><option value="command">shell — bash -c (pipes, globs)</option><option value="webhook">webhook — HTTP POST</option><option value="script">script — file</option><option value="custom">custom — raw JSON (advanced)</option></select>
-    </div>
-    <div id="cfg-notify-hints" class="config__notify-hints" aria-live="polite"></div>
-    <div id="cfg-notify-fields" class="config__notify-fields"></div>
-    <div class="config__notify-test">
-      <button type="button" class="btn btn--slim" id="cfg-notify-test" aria-describedby="cfg-notify-test-hint">Send test</button>
-      <span class="config__notify-test-note" id="cfg-notify-test-note" aria-live="polite"></span>
-      <span class="config__notify-test-hint" id="cfg-notify-test-hint">Sends a real notification using the current fields, saved or not.</span>
-    </div>
   </div>
   <div class="config-card config__card--spaced">
     <h2>Per-repo notify</h2>
@@ -43,9 +43,9 @@
       <div><label class="config-label" for="cfg-notify-repo-mode">Override</label><select id="cfg-notify-repo-mode" class="config-input"><option value="inherit">inherit global</option><option value="off">off for this repo</option><option value="mirror">copy global settings</option></select></div>
     </div>
     <div class="config__notify-summary" id="cfg-notify-repo-summary"></div>
-    <div class="config__notify-current" id="cfg-notify-repo-preview" aria-live="polite"></div>
-    <div class="config__notify-staged is-hidden" id="cfg-notify-repo-staged"></div>
-    <a class="config__text-link config__notify-raw-link is-hidden" id="cfg-notify-custom-raw-link" href="/config/raw">Edit custom override in Raw JSON</a>
+    <div class="config__notify-current" id="cfg-notify-repo-preview" aria-live="polite" tabindex="-1"></div>
+    <div class="config__notify-staged is-hidden" id="cfg-notify-repo-staged" role="status" aria-live="polite" tabindex="-1"></div>
+    <a class="config__text-link config__notify-raw-link is-hidden" id="cfg-notify-custom-raw-link" href="/config/raw">Edit override in Raw JSON</a>
     <div class="config-card__footer"><span class="config__notify-footer-note">Writes <span class="mono">repos[repo].notify</span> on save.</span><button type="button" class="btn btn--slim" id="cfg-notify-repo-apply">Stage override</button></div>
   </div>
 </template>
