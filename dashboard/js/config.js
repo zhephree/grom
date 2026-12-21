@@ -2032,20 +2032,7 @@ function fillNetworkForm(frag) {
 	const tokenHasValue = !!serve.token;
 	const mcp = S.configData.mcp || { enabled: false };
 	const mcpOn = mcp.enabled === true;
-	const env = S.configEnv || {};
-	const effHost = env.host || serve.host || '127.0.0.1';
-	const effPort = env.port || String(serve.port || 4747);
-	const auth = env.hasToken
-		? 'token (env GROM_TOKEN — file ignored)'
-		: tokenHasValue
-			? 'token in file'
-			: 'off';
 	const q = (sel) => frag.querySelector(sel);
-	q('[data-bind="netEffective"]').replaceChildren(
-		fragFromHtml(
-			`Effective: <span class="mono">http://${esc(effHost)}:${esc(String(effPort))}</span> · auth: ${esc(auth)}${env.host || env.port ? ' · host/port from env' : ''} · flags/env win`,
-		),
-	);
 	q('#cfg-serve-host').value = serve.host || '127.0.0.1';
 	q('#cfg-serve-port').value = String(serve.port || 4747);
 	q('#cfg-serve-token').placeholder = tokenHasValue
@@ -6177,9 +6164,17 @@ export function wireConfigSection() {
 		const tokenEl = document.getElementById('cfg-serve-token');
 		const clearEl = document.getElementById('cfg-serve-token-clear');
 		const mcpEl = document.getElementById('cfg-mcp-enabled');
-		const fileHost =
-			hostEl?.value.trim() || S.configData.serve?.host || '127.0.0.1';
-		const host = env.host || fileHost;
+		const savedServe = S.configData?.serve || {
+			host: '127.0.0.1',
+			port: 4747,
+		};
+		const hostRaw = hostEl?.value ?? '';
+		const parsedHost = parseNetworkHost(hostRaw);
+		const hostValid = parsedHost.ok;
+		const fileHost = hostValid ? parsedHost.host : hostRaw.trim();
+		const savedHost = env.host || savedServe.host || '127.0.0.1';
+		const savedPort = env.port || String(savedServe.port ?? 4747);
+		const host = env.host || fileHost || '127.0.0.1';
 		const portRaw = portEl?.value.trim() ?? '';
 		const portNum = Number(portRaw);
 		const portValid =
@@ -6187,22 +6182,30 @@ export function wireConfigSection() {
 			Number.isInteger(portNum) &&
 			portNum >= 1 &&
 			portNum <= 65535;
+		const draftPort = env.port || (portValid ? String(portNum) : null);
 		const typed = (tokenEl?.value || '').trim();
 		const clear = !!clearEl?.checked;
-		const savedTokenValue = S.configData.serve?.token || '';
-		const savedToken = !!S.configData.serve?.token;
+		const savedTokenValue = savedServe.token || '';
+		const savedToken = !!savedServe.token;
 		const typedMatchesSaved = !!typed && typed === savedTokenValue;
 		const badToken = !!typed && !typedMatchesSaved && typed.length < 16;
+		const savedAuthActive = !!env.hasToken || (savedToken && !clear);
 		const hasToken =
-			!!env.hasToken ||
-			(!clear &&
-				(typed ? typedMatchesSaved || typed.length >= 16 : savedToken));
+			savedAuthActive ||
+			(!clear && !!typed && !typedMatchesSaved && typed.length >= 16);
+		const savedAuth = env.hasToken
+			? 'token (env GROM_TOKEN — file ignored)'
+			: savedToken
+				? 'token in file'
+				: 'off';
 		const auth = env.hasToken
 			? 'token (env GROM_TOKEN — file ignored)'
 			: clear
 				? 'off (saved token clears on save)'
 				: badToken
-					? 'token (too short — not saved)'
+					? savedToken
+						? 'token draft too short (saved token unchanged)'
+						: 'token (too short — not saved)'
 					: typed && !typedMatchesSaved
 						? 'token (new, unsaved)'
 						: savedToken
@@ -6211,10 +6214,15 @@ export function wireConfigSection() {
 		return {
 			env,
 			host,
+			hostValid,
 			fileHost,
+			savedHost,
+			savedPort,
+			savedAuth,
 			portRaw,
 			portNum,
 			portValid,
+			draftPort,
 			typed,
 			clear,
 			savedToken,
@@ -6240,8 +6248,8 @@ export function wireConfigSection() {
 		if (copyBtn) copyBtn.classList.toggle('is-hidden', !v);
 		if (revertBtn) revertBtn.classList.toggle('is-hidden', !v && !d.clear);
 		if (showBtn) {
+			showBtn.classList.toggle('is-invisible', !v);
 			showBtn.disabled = !v;
-			showBtn.title = v ? '' : 'Enter a token first';
 		}
 		if (clearWrap)
 			clearWrap.classList.toggle('is-hidden', !d.savedToken || !!v);
@@ -6279,7 +6287,7 @@ export function wireConfigSection() {
 			if (d.badToken) {
 				pillHtml =
 					'<span class="pill pill--err">Token too short</span>';
-				metaHtml = 'needs at least 16 characters';
+				metaHtml = '';
 			} else if (v && !d.typedMatchesSaved) {
 				pillHtml =
 					'<span class="pill pill--ok">New token entered</span>';
@@ -6319,32 +6327,116 @@ export function wireConfigSection() {
 	};
 	const syncNetEffective = () => {
 		const d = readNetworkDraft();
-		const line = document.getElementById('cfg-net-effective');
-		const effPort = d.env.port
-			? d.env.port
-			: d.portValid
-				? String(d.portNum)
-				: null;
-		const target = effPort ? `http://${d.host}:${effPort}` : 'port invalid';
-		const suffix = d.env.host || d.env.port ? ' · host/port from env' : '';
-		const effectivePlain = `Effective: ${target} · auth: ${d.auth}${suffix} · flags/env win`;
-		if (line) {
-			setNodeHtml(
-				line,
-				`Effective: <span class="mono">${esc(target)}</span> · auth: ${esc(d.auth)}${suffix} · flags/env win`,
+		const savedUrl = `http://${formatNetworkHostForUrl(d.savedHost)}:${d.savedPort}`;
+		const envHostPortNote =
+			d.env.host || d.env.port ? ' · host/port from env' : '';
+		const savedMeta = `auth: ${d.savedAuth}${envHostPortNote} · flags/env win`;
+		setNodeText(pane.querySelector('[data-bind="netSavedUrl"]'), savedUrl);
+		setNodeText(
+			pane.querySelector('[data-bind="netSavedMeta"]'),
+			savedMeta,
+		);
+		const hostPortChanged =
+			!d.hostValid ||
+			!d.portValid ||
+			d.host !== d.savedHost ||
+			(d.draftPort || '') !== d.savedPort;
+		const draftInvalid = !d.hostValid || !d.portValid || d.badToken;
+		const pendingVisible = hostPortChanged || d.auth !== d.savedAuth;
+		const draftRow = pane.querySelector('[data-bind="netDraftRow"]');
+		if (draftRow) draftRow.classList.toggle('is-hidden', !pendingVisible);
+		if (pendingVisible) {
+			const draftLabel = draftInvalid
+				? 'Draft'
+				: hostPortChanged
+					? 'After save + restart'
+					: 'After save';
+			const draftUrl = !d.hostValid
+				? 'host invalid'
+				: !d.draftPort
+					? 'port invalid'
+					: `http://${formatNetworkHostForUrl(d.host)}:${d.draftPort}`;
+			const applyHint = draftInvalid
+				? 'fix the highlighted field to save'
+				: hostPortChanged
+					? 'token/MCP apply on save · host/port need restart'
+					: 'applies on save';
+			setNodeText(
+				pane.querySelector('[data-bind="netDraftLabel"]'),
+				draftLabel,
 			);
+			setNodeText(
+				pane.querySelector('[data-bind="netDraftUrl"]'),
+				draftUrl,
+			);
+			setNodeText(
+				pane.querySelector('[data-bind="netDraftMeta"]'),
+				`auth: ${d.auth} · ${applyHint}`,
+			);
+			announceEffective(
+				`Running now ${savedUrl} auth ${d.savedAuth}. ${draftLabel}: ${draftUrl} auth ${d.auth}. ${applyHint}.`,
+			);
+		} else {
+			setNodeText(pane.querySelector('[data-bind="netDraftLabel"]'), '');
+			setNodeText(pane.querySelector('[data-bind="netDraftUrl"]'), '');
+			setNodeText(pane.querySelector('[data-bind="netDraftMeta"]'), '');
+			announceEffective(`Running now ${savedUrl} auth ${d.savedAuth}.`);
 		}
-		announceEffective(effectivePlain);
+		const hostEl = document.getElementById('cfg-serve-host');
+		const hostErr = document.getElementById('cfg-serve-host-err');
+		if (hostEl) {
+			hostEl.classList.toggle('is-error', !d.hostValid);
+			if (!d.hostValid) {
+				hostEl.setAttribute('aria-invalid', 'true');
+				hostEl.setAttribute('aria-errormessage', 'cfg-serve-host-err');
+			} else {
+				hostEl.removeAttribute('aria-invalid');
+				hostEl.removeAttribute('aria-errormessage');
+			}
+		}
+		if (hostErr)
+			setFieldNote(
+				hostErr,
+				d.hostValid
+					? ''
+					: 'Host must be a host or IP only (no http://, path, or port).',
+				!d.hostValid,
+			);
+		if (!d.hostValid) ensureNetworkFeedbackVisible(hostEl, hostErr);
 		const endpointEl = document.getElementById('cfg-mcp-endpoint');
-		const endpointText = effPort
-			? `http://${d.host}:${effPort}/api/mcp`
-			: 'Fix the port to show the MCP endpoint';
+		const savedEndpoint = `http://${formatNetworkHostForUrl(d.savedHost)}:${d.savedPort}/api/mcp`;
 		if (endpointEl) {
-			setNodeText(endpointEl, endpointText);
-			endpointEl.classList.toggle('is-error', !effPort);
+			setNodeText(endpointEl, savedEndpoint);
+			endpointEl.classList.remove('is-error');
 		}
 		const endpointCopy = document.getElementById('cfg-mcp-endpoint-copy');
-		if (endpointCopy) endpointCopy.disabled = !effPort;
+		if (endpointCopy) endpointCopy.disabled = false;
+		const endpointPendingEl = document.getElementById(
+			'cfg-mcp-endpoint-pending',
+		);
+		if (endpointPendingEl) {
+			let pendingEndpointText = '';
+			if (hostPortChanged) {
+				const target = !d.hostValid
+					? 'host invalid'
+					: !d.draftPort
+						? 'port invalid'
+						: `http://${formatNetworkHostForUrl(d.host)}:${d.draftPort}/api/mcp`;
+				pendingEndpointText = draftInvalid
+					? `Draft endpoint: ${target}`
+					: `After save + restart: ${target}`;
+			} else if (!d.mcpOn) {
+				pendingEndpointText =
+					'MCP is off — the saved endpoint returns 404 until enabled.';
+			}
+			setNodeText(endpointPendingEl, pendingEndpointText);
+			endpointPendingEl.classList.toggle(
+				'is-hidden',
+				!pendingEndpointText,
+			);
+		}
+		const mcpCard = pane.querySelector('.config__network-mcp');
+		mcpCard?.classList.toggle('is-draft-off', !d.mcpOn);
 		const portEl = document.getElementById('cfg-serve-port');
 		const portErr = document.getElementById('cfg-serve-port-err');
 		if (portEl) {
@@ -6364,15 +6456,21 @@ export function wireConfigSection() {
 				!d.portValid,
 			);
 		if (!d.portValid) ensureNetworkFeedbackVisible(portEl, portErr);
-		const nonLoop = !isLoopbackHost(d.host);
+		const riskHost = d.hostValid ? d.host : d.savedHost;
+		const nonLoop = !isLoopbackHost(riskHost);
 		const lanWarn = document.getElementById('cfg-lan-warn');
+		const willClear = d.clear && d.savedToken && !d.env.hasToken;
+		const exposeNow = nonLoop && !d.hasToken;
 		if (lanWarn) {
 			let msg = '';
-			if (nonLoop && !d.hasToken) {
-				msg =
-					d.host === '0.0.0.0'
+			if (exposeNow) {
+				msg = willClear
+					? riskHost === '0.0.0.0'
+						? 'Saving will listen on all interfaces with no token — anyone who can reach this machine will be able to use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.'
+						: `Saving will listen on ${riskHost} with no token — anyone who can reach that address will be able to use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.`
+					: riskHost === '0.0.0.0'
 						? 'Listening on all interfaces with no token — anyone who can reach this machine can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.'
-						: `Listening on ${d.host} with no token — anyone who can reach that address can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.`;
+						: `Listening on ${riskHost} with no token — anyone who can reach that address can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.`;
 			}
 			setFieldNote(lanWarn, msg, true);
 			if (msg)
@@ -6384,32 +6482,44 @@ export function wireConfigSection() {
 		if (mcpWarn) {
 			let msg = '';
 			if (d.mcpOn && nonLoop && !d.hasToken) {
-				msg =
-					d.host === '0.0.0.0'
+				msg = willClear
+					? riskHost === '0.0.0.0'
+						? 'Saving will also expose MCP on all interfaces — set a token first.'
+						: `Saving will also expose MCP on ${riskHost} — set a token first.`
+					: riskHost === '0.0.0.0'
 						? 'MCP would also be exposed on all interfaces — set a token first.'
-						: `MCP would also be reachable on ${d.host} — set a token first.`;
+						: `MCP would also be reachable on ${riskHost} — set a token first.`;
 			}
 			setFieldNote(mcpWarn, msg, true);
 		}
 		const testBtn = document.getElementById('cfg-mcp-test');
 		if (testBtn) {
 			const savedMcp = S.configData?.mcp?.enabled === true;
-			const pending = d.mcpOn !== savedMcp;
+			const mcpPending = d.mcpOn !== savedMcp;
+			const pending = mcpPending || hostPortChanged;
 			const label = pending ? 'Test saved MCP' : 'Test MCP';
 			setNodeText(testBtn, label);
 			testBtn.title = pending
-				? 'Tests the saved server setting — save changes first to test a new toggle.'
+				? mcpPending && hostPortChanged
+					? 'Tests the saved server setting — save changes first; host/port also need a restart.'
+					: mcpPending
+						? 'Tests the saved server setting — save changes first to test a new toggle.'
+						: 'Tests the saved server — host/port changes need save and restart.'
 				: '';
 			const scope = document.getElementById('cfg-mcp-test-scope');
 			if (scope) {
-				if (pending) {
-					scope.textContent =
+				let scopeText = '';
+				if (mcpPending && hostPortChanged)
+					scopeText =
+						'Tests the saved setting — save changes first; host/port also need a restart.';
+				else if (mcpPending)
+					scopeText =
 						'Tests the saved setting — save first to test a new toggle.';
-					scope.classList.remove('is-hidden');
-				} else {
-					scope.textContent = '';
-					scope.classList.add('is-hidden');
-				}
+				else if (hostPortChanged)
+					scopeText =
+						'Tests the saved server — host/port changes need save + restart.';
+				scope.textContent = scopeText;
+				scope.classList.toggle('is-hidden', !scopeText);
 			}
 		}
 		pruneNetworkValidationErrors();
@@ -6423,8 +6533,9 @@ export function wireConfigSection() {
 		const clearEl = document.getElementById('cfg-serve-token-clear');
 		const mcpEl = document.getElementById('cfg-mcp-enabled');
 		if (!hostEl || !portEl || !tokenEl || !mcpEl) return true;
-		const host = hostEl.value.trim() || '127.0.0.1';
-		if (host !== (saved.host || '127.0.0.1')) return false;
+		const parsedHost = parseNetworkHost(hostEl.value);
+		if (!parsedHost.ok) return false;
+		if (parsedHost.host !== (saved.host || '127.0.0.1')) return false;
 		const portRaw = portEl.value.trim();
 		const portNum = Number(portRaw);
 		if (
@@ -6645,15 +6756,24 @@ export function wireConfigSection() {
 		});
 	const endpointCopyBtn = document.getElementById('cfg-mcp-endpoint-copy');
 	armCopyFeedback(endpointCopyBtn);
+	const endpointStatus = document.getElementById('cfg-mcp-endpoint-status');
+	const announceEndpointCopy = (msg) => {
+		if (!endpointStatus) return;
+		endpointStatus.textContent = '';
+		setTimeout(() => {
+			if (endpointStatus.isConnected) endpointStatus.textContent = msg;
+		}, 30);
+	};
 	endpointCopyBtn?.addEventListener('click', async () => {
 		const endpointEl = document.getElementById('cfg-mcp-endpoint');
 		const text = endpointEl?.textContent?.trim() || '';
-		if (!text || endpointEl?.classList.contains('is-error')) return;
+		if (!text) return;
 		let ok = await copyWithFeedback(endpointCopyBtn, text);
 		if (!ok) {
 			ok = fallbackCopyText(text);
 			if (ok) flashCopied(endpointCopyBtn);
 		}
+		announceEndpointCopy(ok ? 'Endpoint copied' : 'Copy failed');
 		if (!ok) showToast('Copy failed — select the endpoint and copy it');
 	});
 	document
@@ -8590,6 +8710,11 @@ function collectClientConfigErrors() {
 			errors.push(`${key} ${reason}`);
 	}
 	errors.push(...scanNumericErrors());
+	const networkHostEl = document.getElementById('cfg-serve-host');
+	if (networkHostEl && !parseNetworkHost(networkHostEl.value).ok)
+		errors.push(
+			'serve.host must be a host or IP only (no http://, path, or port).',
+		);
 	const networkPortEl = document.getElementById('cfg-serve-port');
 	if (networkPortEl) {
 		const raw = networkPortEl.value.trim();
@@ -8606,12 +8731,71 @@ function collectClientConfigErrors() {
 	return errors;
 }
 
+function parseNetworkHost(raw) {
+	const s = String(raw ?? '').trim();
+	if (!s) return { ok: true, host: '127.0.0.1', empty: true };
+	if (/[\s/?#@]/.test(s) || s.includes('://')) return { ok: false, host: s };
+	if (!s.includes(':')) {
+		try {
+			const u = new URL(`http://${s}`);
+			if (
+				u.username ||
+				u.password ||
+				u.port ||
+				u.pathname !== '/' ||
+				u.search ||
+				u.hash ||
+				!u.hostname
+			)
+				return { ok: false, host: s };
+			return { ok: true, host: s };
+		} catch {
+			return { ok: false, host: s };
+		}
+	}
+	let candidate = s;
+	if (candidate.startsWith('[') && candidate.endsWith(']'))
+		candidate = candidate.slice(1, -1);
+	try {
+		const rawUrl = new URL(`http://${s}`);
+		if (rawUrl.port) return { ok: false, host: s };
+	} catch {}
+	try {
+		const u = new URL(`http://[${candidate}]`);
+		if (
+			u.username ||
+			u.password ||
+			u.port ||
+			u.pathname !== '/' ||
+			u.search ||
+			u.hash ||
+			!u.hostname
+		)
+			return { ok: false, host: s };
+		return { ok: true, host: candidate };
+	} catch {
+		return { ok: false, host: s };
+	}
+}
+
+function formatNetworkHostForUrl(host) {
+	const h = String(host || '').trim();
+	const bare = h.startsWith('[') && h.endsWith(']') ? h.slice(1, -1) : h;
+	return bare.includes(':') ? `[${bare}]` : h;
+}
+
 function pruneNetworkValidationErrors() {
 	const list = Array.isArray(S.configErrors) ? S.configErrors : [];
-	if (!list.some((err) => /^serve\.(port|token)\b/.test(String(err || ''))))
+	if (
+		!list.some((err) =>
+			/^serve\.(host|port|token)\b/.test(String(err || '')),
+		)
+	)
 		return;
+	const hostEl = document.getElementById('cfg-serve-host');
 	const portEl = document.getElementById('cfg-serve-port');
 	const tokenEl = document.getElementById('cfg-serve-token');
+	const hostValid = !hostEl || parseNetworkHost(hostEl.value).ok;
 	const portRaw = portEl?.value.trim() ?? '';
 	const portNum = Number(portRaw);
 	const portValid =
@@ -8624,6 +8808,7 @@ function pruneNetworkValidationErrors() {
 	const tokenValid = !tokenEl || !tokenVal || tokenVal.length >= 16;
 	const next = list.filter((err) => {
 		const s = String(err || '');
+		if (/^serve\.host\b/.test(s)) return !hostValid;
 		if (/^serve\.port\b/.test(s)) return !portValid;
 		if (/^serve\.token\b/.test(s)) return !tokenValid;
 		return true;
@@ -9354,7 +9539,9 @@ export async function saveConfigGlobal(opts = {}) {
 		const serveHostEl = document.getElementById('cfg-serve-host');
 		const servePortEl = document.getElementById('cfg-serve-port');
 		const serveTokenEl = document.getElementById('cfg-serve-token');
-		if (serveHostEl) serve.host = serveHostEl.value.trim() || '127.0.0.1';
+		if (serveHostEl)
+			serve.host =
+				parseNetworkHost(serveHostEl.value).host || '127.0.0.1';
 		if (servePortEl) {
 			const p = parseInt(servePortEl.value, 10);
 			if (!isNaN(p)) serve.port = p;
