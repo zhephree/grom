@@ -2274,6 +2274,12 @@ details.config-card > summary:hover {
 	padding: 4px;
 }
 @media (max-width: 420px) {
+	.theme-seg--palette .theme-opt {
+		padding-left: 6px;
+		padding-right: 6px;
+	}
+}
+@media (max-width: 360px) {
 	.theme-seg--palette {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2310,6 +2316,7 @@ details.config-card > summary:hover {
 		background: Highlight;
 		border-color: Highlight;
 		color: HighlightText;
+		forced-color-adjust: none;
 	}
 	.theme-opt:focus-visible {
 		outline: 2px solid Highlight;
@@ -2333,6 +2340,14 @@ details.config-card > summary:hover {
 }
 .sounds-body.is-hidden {
 	display: none;
+}
+.config__desktop-only-note {
+	display: none;
+}
+@media (max-width: 640px) {
+	.config__desktop-only-note {
+		display: block;
+	}
 }
 .sounds-head {
 	display: flex;

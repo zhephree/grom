@@ -247,6 +247,22 @@ function currentThemePref() {
 	if (cfg === 'light' || cfg === 'dark') return cfg;
 	return 'system';
 }
+function navStatsPhoneOnly() {
+	try {
+		return window.matchMedia('(max-width: 640px)').matches;
+	} catch {
+		return false;
+	}
+}
+function syncNavStatsAvailability() {
+	const el = document.getElementById('cfg-show-navstats');
+	if (!el) return;
+	const phone = navStatsPhoneOnly();
+	el.disabled = phone;
+	el.title = phone
+		? 'Desktop only — the queue strip stays visible on phones'
+		: '';
+}
 export function effPalette() {
 	const p = S.paletteTrial;
 	if (p === undefined) return resolvePalette();
@@ -2115,7 +2131,9 @@ function fillAppearanceForm(frag) {
 	q('[data-bind="soundsCard"]').replaceChildren(
 		fragFromHtml(cfgSoundsHtml()),
 	);
-	q('#cfg-show-navstats').checked = S.configData?.ui?.showNavStats !== false;
+	const navStats = q('#cfg-show-navstats');
+	navStats.checked = S.configData?.ui?.showNavStats !== false;
+	navStats.disabled = navStatsPhoneOnly();
 }
 
 function fillNotifyForm(frag) {
@@ -5434,15 +5452,26 @@ export function wireConfigSection() {
 	document
 		.getElementById('cfg-show-navstats')
 		?.addEventListener('change', (e) => {
+			if (e.target.disabled) return;
 			S.configData.ui = S.configData.ui || {
 				theme: 'system',
 				priorityScheme: 'classic',
 				showNavStats: true,
 			};
 			S.configData.ui.showNavStats = e.target.checked;
-			updateChrome();
 			markConfigDirty();
 		});
+	syncNavStatsAvailability();
+	try {
+		if (!window._gromNavStatsPhoneMq) {
+			window._gromNavStatsPhoneMq =
+				window.matchMedia('(max-width: 640px)');
+			window._gromNavStatsPhoneMq.addEventListener?.(
+				'change',
+				syncNavStatsAvailability,
+			);
+		}
+	} catch {}
 	function writeSounds(next) {
 		S.configData.ui = S.configData.ui || {
 			theme: 'system',
@@ -9934,6 +9963,9 @@ export async function saveConfigGlobal(opts = {}) {
 			return false;
 		}
 		S.configDirty = false;
+		try {
+			updateChrome();
+		} catch {}
 		if (S.configSection === 'notifications' || S.configSection === 'notify')
 			resetNotifyTrackingAfterSave();
 		refreshNetworkExtras?.();

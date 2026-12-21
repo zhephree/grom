@@ -11,9 +11,10 @@
       <div class="config-card theme-card">
         <div class="sounds-head">
           <h2>Queue stats</h2>
-          <label class="switch"><input type="checkbox" id="cfg-show-navstats" aria-label="Show queue stats on every page"><span class="switch-slider"></span></label>
+          <label class="switch"><input type="checkbox" id="cfg-show-navstats" aria-label="Show queue stats on every page" aria-describedby="cfg-navstats-note cfg-navstats-mobile-note"><span class="switch-slider"></span></label>
         </div>
-        <div class="meta theme-caption">Show the queue summary strip on every page (desktop). Off keeps it on Queue only.</div>
+        <div class="meta theme-caption" id="cfg-navstats-note">Show the queue summary strip on every page (desktop); changes apply when you save. Off keeps it on Queue only.</div>
+        <div class="meta theme-caption config__desktop-only-note" id="cfg-navstats-mobile-note">Desktop only — the queue strip stays visible on phones.</div>
       </div>
     </div>
     <div class="config-appearance-col">

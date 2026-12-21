@@ -255,7 +255,11 @@ export function updateChrome() {
 	} catch {}
 	// show/hide chrome
 	const isQueue = S.view === 'queue';
-	const navStatsEverywhere = S.configData?.ui?.showNavStats !== false;
+	const chromeUi =
+		S.view === 'config' && S.configDirty && S.configSnapshot?.ui
+			? S.configSnapshot.ui
+			: S.configData?.ui;
+	const navStatsEverywhere = chromeUi?.showNavStats !== false;
 	const navStatsEl = document.getElementById('navStats');
 	navStatsEl.classList.toggle(
 		'is-hidden',

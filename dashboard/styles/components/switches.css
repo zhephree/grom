@@ -138,4 +138,14 @@
 		box-shadow: none;
 		border: 1px solid CanvasText;
 	}
+
+	.switch input:checked + .switch-slider {
+		background: Highlight;
+		border-color: Highlight;
+	}
+
+	.switch input:checked + .switch-slider:before {
+		background: HighlightText;
+		border-color: HighlightText;
+	}
 }
