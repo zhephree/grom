@@ -48,7 +48,11 @@ import { scheduleDockUpdate } from './bottom-dock.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
-import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
+import {
+	armCopyFeedback,
+	copyWithFeedback,
+	flashCopied,
+} from './copy-feedback.js';
 
 export function cfgLabel(t, forId) {
 	return `<label class="config-label"${forId ? ` for="${forId}"` : ''}>${t}</label>`;
@@ -2045,7 +2049,10 @@ function fillNetworkForm(frag) {
 	q('#cfg-serve-host').value = serve.host || '127.0.0.1';
 	q('#cfg-serve-port').value = String(serve.port || 4747);
 	q('#cfg-serve-token').placeholder = tokenHasValue
-		? 'Saved — enter a new token to replace'
+		? 'Saved — type new'
+		: 'No auth — add token';
+	q('#cfg-serve-token').title = tokenHasValue
+		? 'Saved — enter a new token to replace it'
 		: 'Empty = no auth — prefer GROM_TOKEN env';
 	q('#cfg-serve-token-clear-wrap').classList.toggle(
 		'is-hidden',
@@ -6067,6 +6074,9 @@ export function wireConfigSection() {
 				?.classList.toggle('is-empty', !scanIgnoreEl.value.trim());
 		scanIgnoreEl.addEventListener('input', syncIgnoreEmpty);
 	}
+	let pendingCopyToken = null;
+	let effectiveAnnounceTimer = null;
+	let lastEffectiveAnnounce = '';
 	const setNodeText = (el, text) => {
 		if (!el) return;
 		if (el.textContent !== text) el.textContent = text;
@@ -6088,6 +6098,78 @@ export function wireConfigSection() {
 			.replace(/^\[|\]$/g, '');
 		return h === '127.0.0.1' || h === 'localhost' || h === '::1';
 	};
+	const ensureNetworkFeedbackVisible = (field, feedbackEl = null) => {
+		if (!field || typeof window === 'undefined' || window.innerWidth > 640)
+			return;
+		requestAnimationFrame(() => {
+			const errId =
+				field.getAttribute('aria-errormessage') ||
+				(field.getAttribute('aria-describedby') || '')
+					.split(/\s+/)
+					.find((id) => id && /(?:err|warn)$/.test(id));
+			const errEl =
+				feedbackEl || (errId ? document.getElementById(errId) : null);
+			const targets = [field];
+			if (
+				errEl &&
+				!errEl.classList.contains('is-hidden') &&
+				errEl.textContent.trim()
+			)
+				targets.push(errEl);
+			const bar = document.getElementById('config-global-save');
+			const barRect = bar?.getBoundingClientRect();
+			const stackTop =
+				barRect && barRect.height > 0
+					? Math.min(window.innerHeight, barRect.top)
+					: window.innerHeight;
+			const bottomLimit = stackTop - 12;
+			const bottom = targets.reduce(
+				(max, el) => Math.max(max, el.getBoundingClientRect().bottom),
+				-Infinity,
+			);
+			const top = Math.min(
+				...targets.map((el) => el.getBoundingClientRect().top),
+			);
+			if (bottom > bottomLimit || top < 12) {
+				const main =
+					errEl &&
+					errEl.textContent.trim() &&
+					errEl.getBoundingClientRect().bottom > bottomLimit
+						? errEl
+						: field;
+				try {
+					main.scrollIntoView({
+						block: 'center',
+						behavior: 'smooth',
+					});
+				} catch {
+					main.scrollIntoView?.({ block: 'center' });
+				}
+			}
+		});
+	};
+	const fallbackCopyText = (text) => {
+		const value = String(text ?? '');
+		const prev = document.activeElement;
+		const ta = document.createElement('textarea');
+		ta.value = value;
+		ta.className = 'config__copy-proxy';
+		ta.setAttribute('readonly', '');
+		ta.setAttribute('aria-hidden', 'true');
+		document.body.appendChild(ta);
+		let ok = false;
+		try {
+			ta.focus();
+			ta.select();
+			ta.setSelectionRange(0, value.length);
+			ok = !!document.execCommand?.('copy');
+		} catch {}
+		ta.remove();
+		try {
+			if (prev && prev.isConnected) prev.focus({ preventScroll: true });
+		} catch {}
+		return ok;
+	};
 	const readNetworkDraft = () => {
 		const env = S.configEnv || {};
 		const hostEl = document.getElementById('cfg-serve-host');
@@ -6107,18 +6189,21 @@ export function wireConfigSection() {
 			portNum <= 65535;
 		const typed = (tokenEl?.value || '').trim();
 		const clear = !!clearEl?.checked;
+		const savedTokenValue = S.configData.serve?.token || '';
 		const savedToken = !!S.configData.serve?.token;
-		const badToken = !!typed && typed.length < 16;
+		const typedMatchesSaved = !!typed && typed === savedTokenValue;
+		const badToken = !!typed && !typedMatchesSaved && typed.length < 16;
 		const hasToken =
 			!!env.hasToken ||
-			(!clear && (typed ? typed.length >= 16 : savedToken));
+			(!clear &&
+				(typed ? typedMatchesSaved || typed.length >= 16 : savedToken));
 		const auth = env.hasToken
 			? 'token (env GROM_TOKEN — file ignored)'
 			: clear
 				? 'off (saved token clears on save)'
 				: badToken
 					? 'token (too short — not saved)'
-					: typed
+					: typed && !typedMatchesSaved
 						? 'token (new, unsaved)'
 						: savedToken
 							? 'token in file'
@@ -6133,6 +6218,8 @@ export function wireConfigSection() {
 			typed,
 			clear,
 			savedToken,
+			savedTokenValue,
+			typedMatchesSaved,
 			badToken,
 			hasToken,
 			auth,
@@ -6148,12 +6235,25 @@ export function wireConfigSection() {
 		const copyBtn = document.getElementById('cfg-serve-token-copy');
 		const revertBtn = document.getElementById('cfg-serve-token-revert');
 		const clearWrap = document.getElementById('cfg-serve-token-clear-wrap');
+		const showBtn = document.getElementById('cfg-serve-token-show');
 		const err = tokenNote();
 		if (copyBtn) copyBtn.classList.toggle('is-hidden', !v);
 		if (revertBtn) revertBtn.classList.toggle('is-hidden', !v && !d.clear);
+		if (showBtn) {
+			showBtn.disabled = !v;
+			showBtn.title = v ? '' : 'Enter a token first';
+		}
 		if (clearWrap)
 			clearWrap.classList.toggle('is-hidden', !d.savedToken || !!v);
 		if (input) {
+			if (!input.value.trim()) {
+				input.placeholder = d.savedToken
+					? 'Saved — type new'
+					: 'No auth — add token';
+				input.title = d.savedToken
+					? 'Saved — enter a new token to replace it'
+					: 'Empty = no auth — prefer GROM_TOKEN env';
+			}
 			input.classList.toggle('is-error', d.badToken);
 			if (d.badToken) {
 				input.setAttribute('aria-invalid', 'true');
@@ -6163,9 +6263,14 @@ export function wireConfigSection() {
 				input.removeAttribute('aria-errormessage');
 			}
 		}
-		if (d.badToken)
-			setFieldNote(err, 'Tokens need at least 16 characters.', true);
-		else setFieldNote(err, '', false);
+		if (d.badToken) {
+			setFieldNote(
+				err,
+				'API token must be at least 16 characters.',
+				true,
+			);
+			ensureNetworkFeedbackVisible(input, err);
+		} else setFieldNote(err, '', false);
 		if (status) {
 			const pill = status.querySelector('[data-bind="tokenPill"]');
 			const meta = status.querySelector('[data-bind="tokenMeta"]');
@@ -6175,7 +6280,7 @@ export function wireConfigSection() {
 				pillHtml =
 					'<span class="pill pill--err">Token too short</span>';
 				metaHtml = 'needs at least 16 characters';
-			} else if (v) {
+			} else if (v && !d.typedMatchesSaved) {
 				pillHtml =
 					'<span class="pill pill--ok">New token entered</span>';
 				metaHtml = d.savedToken
@@ -6199,25 +6304,47 @@ export function wireConfigSection() {
 		}
 		syncNetEffective();
 	};
+	const announceEffective = (plain) => {
+		if (!lastEffectiveAnnounce) {
+			lastEffectiveAnnounce = plain;
+			return;
+		}
+		if (plain === lastEffectiveAnnounce) return;
+		lastEffectiveAnnounce = plain;
+		clearTimeout(effectiveAnnounceTimer);
+		effectiveAnnounceTimer = setTimeout(() => {
+			const live = document.getElementById('cfg-net-effective-live');
+			if (live && live.textContent !== plain) live.textContent = plain;
+		}, 500);
+	};
 	const syncNetEffective = () => {
 		const d = readNetworkDraft();
 		const line = document.getElementById('cfg-net-effective');
+		const effPort = d.env.port
+			? d.env.port
+			: d.portValid
+				? String(d.portNum)
+				: null;
+		const target = effPort ? `http://${d.host}:${effPort}` : 'port invalid';
+		const suffix = d.env.host || d.env.port ? ' · host/port from env' : '';
+		const effectivePlain = `Effective: ${target} · auth: ${d.auth}${suffix} · flags/env win`;
 		if (line) {
-			const effPort = d.env.port
-				? d.env.port
-				: d.portValid
-					? String(d.portNum)
-					: null;
-			const target = effPort
-				? `http://${d.host}:${effPort}`
-				: 'port invalid';
-			const suffix =
-				d.env.host || d.env.port ? ' · host/port from env' : '';
 			setNodeHtml(
 				line,
 				`Effective: <span class="mono">${esc(target)}</span> · auth: ${esc(d.auth)}${suffix} · flags/env win`,
 			);
 		}
+		announceEffective(effectivePlain);
+		const endpointEl = document.getElementById('cfg-mcp-endpoint');
+		const endpointText = effPort
+			? `http://${d.host}:${effPort}/api/mcp`
+			: 'Fix the port to show the MCP endpoint';
+		if (endpointEl) {
+			setNodeText(endpointEl, endpointText);
+			endpointEl.classList.toggle('is-error', !effPort);
+		}
+		const endpointCopy = document.getElementById('cfg-mcp-endpoint-copy');
+		if (endpointCopy) endpointCopy.disabled = !effPort;
 		const portEl = document.getElementById('cfg-serve-port');
 		const portErr = document.getElementById('cfg-serve-port-err');
 		if (portEl) {
@@ -6236,6 +6363,7 @@ export function wireConfigSection() {
 				d.portValid ? '' : 'Port must be 1–65535.',
 				!d.portValid,
 			);
+		if (!d.portValid) ensureNetworkFeedbackVisible(portEl, portErr);
 		const nonLoop = !isLoopbackHost(d.host);
 		const lanWarn = document.getElementById('cfg-lan-warn');
 		if (lanWarn) {
@@ -6247,6 +6375,8 @@ export function wireConfigSection() {
 						: `Listening on ${d.host} with no token — anyone who can reach that address can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.`;
 			}
 			setFieldNote(lanWarn, msg, true);
+			if (msg)
+				ensureNetworkFeedbackVisible(document.activeElement, lanWarn);
 		}
 		const mcpLabel = pane.querySelector('[data-bind="mcpLabel"]');
 		setNodeText(mcpLabel, d.mcpOn ? 'Enabled' : 'Disabled');
@@ -6256,8 +6386,8 @@ export function wireConfigSection() {
 			if (d.mcpOn && nonLoop && !d.hasToken) {
 				msg =
 					d.host === '0.0.0.0'
-						? 'MCP would listen on all interfaces with no token — set a token first.'
-						: `MCP would be reachable on ${d.host} with no token — set a token first.`;
+						? 'MCP would also be exposed on all interfaces — set a token first.'
+						: `MCP would also be reachable on ${d.host} — set a token first.`;
 			}
 			setFieldNote(mcpWarn, msg, true);
 		}
@@ -6270,7 +6400,19 @@ export function wireConfigSection() {
 			testBtn.title = pending
 				? 'Tests the saved server setting — save changes first to test a new toggle.'
 				: '';
+			const scope = document.getElementById('cfg-mcp-test-scope');
+			if (scope) {
+				if (pending) {
+					scope.textContent =
+						'Tests the saved setting — save first to test a new toggle.';
+					scope.classList.remove('is-hidden');
+				} else {
+					scope.textContent = '';
+					scope.classList.add('is-hidden');
+				}
+			}
 		}
+		pruneNetworkValidationErrors();
 	};
 	const networkDraftMatchesSaved = () => {
 		const snap = S.configSnapshot || {};
@@ -6304,6 +6446,7 @@ export function wireConfigSection() {
 		S.configDirty = !networkDraftMatchesSaved();
 		updateConfigSaveBar();
 	};
+	const showBtn = document.getElementById('cfg-serve-token-show');
 	const genBtn = document.getElementById('cfg-serve-token-generate');
 	if (genBtn) {
 		genBtn.addEventListener('click', async () => {
@@ -6325,22 +6468,40 @@ export function wireConfigSection() {
 					copied = true;
 				}
 			} catch {}
+			if (!copied) copied = fallbackCopyText(hex);
 			if (document.getElementById('cfg-serve-token')?.value === hex) {
-				setFieldNote(
-					tokenNote(),
-					copied
-						? 'Generated and copied — save changes to activate.'
-						: 'Generated — copy failed. Save changes to activate, then use Copy.',
-					!copied,
-				);
+				if (copied) {
+					pendingCopyToken = null;
+					setFieldNote(
+						tokenNote(),
+						'Generated and copied — save changes to activate.',
+						false,
+					);
+				} else {
+					pendingCopyToken = hex;
+					if (input) {
+						input.type = 'text';
+						input.focus();
+						input.select?.();
+					}
+					if (showBtn) {
+						showBtn.textContent = 'Hide';
+						showBtn.setAttribute('aria-label', 'Hide token');
+					}
+					syncTokenState();
+					setFieldNote(
+						tokenNote(),
+						'Generated — clipboard unavailable. Token is shown so you can copy it; it stays visible after save until copied.',
+						true,
+					);
+				}
 			}
 		});
 	}
-	const showBtn = document.getElementById('cfg-serve-token-show');
 	if (showBtn) {
 		showBtn.addEventListener('click', () => {
 			const input = document.getElementById('cfg-serve-token');
-			if (!input) return;
+			if (!input || !input.value) return;
 			const show = input.type === 'password';
 			input.type = show ? 'text' : 'password';
 			showBtn.textContent = show ? 'Hide' : 'Show';
@@ -6355,6 +6516,11 @@ export function wireConfigSection() {
 		?.addEventListener('input', () => {
 			const input = document.getElementById('cfg-serve-token');
 			const clearCb = document.getElementById('cfg-serve-token-clear');
+			if (
+				pendingCopyToken &&
+				(input?.value.trim() || '') !== pendingCopyToken
+			)
+				pendingCopyToken = null;
 			if (input?.value.trim() && clearCb?.checked)
 				clearCb.checked = false;
 			syncTokenState();
@@ -6364,6 +6530,7 @@ export function wireConfigSection() {
 		.getElementById('cfg-serve-token-clear')
 		?.addEventListener('change', () => {
 			const clearCb = document.getElementById('cfg-serve-token-clear');
+			pendingCopyToken = null;
 			if (clearCb?.checked) {
 				const input = document.getElementById('cfg-serve-token');
 				if (input) {
@@ -6390,6 +6557,12 @@ export function wireConfigSection() {
 		document
 			.getElementById(id)
 			?.addEventListener('change', syncNetworkDirty);
+	for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token'])
+		document.getElementById(id)?.addEventListener('focus', () => {
+			setTimeout(() => {
+				ensureNetworkFeedbackVisible(document.getElementById(id));
+			}, 80);
+		});
 	document
 		.getElementById('cfg-mcp-enabled')
 		?.addEventListener('change', () => {
@@ -6405,7 +6578,36 @@ export function wireConfigSection() {
 	armCopyFeedback(tokenCopyBtn);
 	tokenCopyBtn?.addEventListener('click', async () => {
 		const input = document.getElementById('cfg-serve-token');
-		const ok = await copyWithFeedback(tokenCopyBtn, input?.value || '');
+		const val = input?.value || '';
+		let ok = await copyWithFeedback(tokenCopyBtn, val);
+		if (!ok) {
+			ok = fallbackCopyText(val);
+			if (ok) flashCopied(tokenCopyBtn);
+		}
+		if (ok && pendingCopyToken && val.trim() === pendingCopyToken) {
+			const token = pendingCopyToken;
+			pendingCopyToken = null;
+			if ((S.configSnapshot?.serve?.token || '') === token) {
+				if (input) {
+					input.value = '';
+					input.type = 'password';
+				}
+				if (showBtn) {
+					showBtn.textContent = 'Show';
+					showBtn.setAttribute('aria-label', 'Show token');
+				}
+				syncTokenState();
+				syncNetworkDirty();
+				setFieldNote(tokenNote(), 'Copied to clipboard.', false);
+				return;
+			}
+			setFieldNote(
+				tokenNote(),
+				'Copied to clipboard — save changes to activate.',
+				false,
+			);
+			return;
+		}
 		setFieldNote(
 			tokenNote(),
 			ok
@@ -6417,6 +6619,7 @@ export function wireConfigSection() {
 	document
 		.getElementById('cfg-serve-token-revert')
 		?.addEventListener('click', () => {
+			pendingCopyToken = null;
 			const input = document.getElementById('cfg-serve-token');
 			if (input) {
 				input.value = '';
@@ -6440,6 +6643,19 @@ export function wireConfigSection() {
 				.getElementById('cfg-serve-host')
 				?.scrollIntoView({ block: 'center' });
 		});
+	const endpointCopyBtn = document.getElementById('cfg-mcp-endpoint-copy');
+	armCopyFeedback(endpointCopyBtn);
+	endpointCopyBtn?.addEventListener('click', async () => {
+		const endpointEl = document.getElementById('cfg-mcp-endpoint');
+		const text = endpointEl?.textContent?.trim() || '';
+		if (!text || endpointEl?.classList.contains('is-error')) return;
+		let ok = await copyWithFeedback(endpointCopyBtn, text);
+		if (!ok) {
+			ok = fallbackCopyText(text);
+			if (ok) flashCopied(endpointCopyBtn);
+		}
+		if (!ok) showToast('Copy failed — select the endpoint and copy it');
+	});
 	document
 		.getElementById('cfg-mcp-test')
 		?.addEventListener('click', async () => {
@@ -6450,6 +6666,8 @@ export function wireConfigSection() {
 				note.classList.remove('is-error', 'is-ok');
 				note.textContent = 'Pinging…';
 			}
+			const controller = new AbortController();
+			const timer = setTimeout(() => controller.abort(), 8000);
 			try {
 				const r = await fetch('/api/mcp', {
 					method: 'POST',
@@ -6459,6 +6677,7 @@ export function wireConfigSection() {
 						id: 1,
 						method: 'ping',
 					}),
+					signal: controller.signal,
 				});
 				const j = await r.json().catch(() => ({}));
 				if (note) {
@@ -6483,11 +6702,15 @@ export function wireConfigSection() {
 				}
 			} catch (e) {
 				if (note) {
-					note.textContent = `MCP test failed: ${String(e.message || e).slice(0, 160)}`;
+					const timedOut = e?.name === 'AbortError';
+					note.textContent = timedOut
+						? 'MCP test timed out after 8s — check the server, then try again.'
+						: `MCP test failed: ${String(e.message || e).slice(0, 160)}`;
 					note.classList.add('is-error');
 					note.classList.remove('is-ok');
 				}
 			} finally {
+				clearTimeout(timer);
 				if (btn) btn.disabled = false;
 			}
 		});
@@ -6511,7 +6734,7 @@ export function wireConfigSection() {
 				document.activeElement instanceof HTMLElement
 					? document.activeElement
 					: null;
-			box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal" role="dialog" aria-modal="true" aria-labelledby="rst-title" aria-describedby="rst-desc"><h3 class="config__modal-title" id="rst-title">Restart server?</h3><div class="meta" id="rst-desc">Restarts grom on <span class="mono">${esc(url)}</span> (same host and port). Running tasks may be interrupted.</div>${dirty ? '<div class="field-err" role="alert">Unsaved changes are pending — save or discard them before restarting.</div>' : ''}<div class="repo__modal-actions"><button class="btn" id="rst-cancel" type="button">Cancel</button><button class="btn danger" id="rst-confirm" type="button"${dirty ? ' disabled' : ''}>Restart server</button></div></div>`;
+			box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal config__restart-modal" role="dialog" aria-modal="true" aria-labelledby="rst-title" aria-describedby="rst-desc"><h3 class="config__modal-title" id="rst-title">Restart server?</h3><div class="meta" id="rst-desc">Restarts grom on <span class="mono">${esc(url)}</span> (same host and port). Running tasks may be interrupted.</div>${dirty ? '<div class="field-err" role="alert">Unsaved changes are pending — save or discard them before restarting.</div>' : ''}<div class="repo__modal-actions"><button class="btn" id="rst-cancel" type="button">Cancel</button><button class="btn danger" id="rst-confirm" type="button"${dirty ? ' disabled' : ''}>Restart server</button></div></div>`;
 			modal.classList.add('open');
 			let closed = false;
 			const onKey = (e) => {
@@ -6660,6 +6883,29 @@ export function wireConfigSection() {
 		const showBtnEl = document.getElementById('cfg-serve-token-show');
 		if (hostEl) hostEl.value = saved.host || '127.0.0.1';
 		if (portEl) portEl.value = String(saved.port ?? 4747);
+		if (pendingCopyToken && saved.token !== pendingCopyToken)
+			pendingCopyToken = null;
+		if (pendingCopyToken && saved.token === pendingCopyToken) {
+			if (input) {
+				input.value = pendingCopyToken;
+				input.type = 'text';
+				input.classList.remove('is-error');
+				input.removeAttribute('aria-invalid');
+				input.removeAttribute('aria-errormessage');
+			}
+			if (clearEl) clearEl.checked = false;
+			if (showBtnEl) {
+				showBtnEl.textContent = 'Hide';
+				showBtnEl.setAttribute('aria-label', 'Hide token');
+			}
+			syncTokenState();
+			setFieldNote(
+				tokenNote(),
+				'Saved — clipboard unavailable. Copy the token now; Reset field hides it.',
+				true,
+			);
+			return;
+		}
 		if (input) {
 			input.value = '';
 			input.type = 'password';
@@ -6667,7 +6913,10 @@ export function wireConfigSection() {
 			input.removeAttribute('aria-invalid');
 			input.removeAttribute('aria-errormessage');
 			input.placeholder = saved.token
-				? 'Saved — enter a new token to replace'
+				? 'Saved — type new'
+				: 'No auth — add token';
+			input.title = saved.token
+				? 'Saved — enter a new token to replace it'
 				: 'Empty = no auth — prefer GROM_TOKEN env';
 		}
 		if (clearEl) clearEl.checked = false;
@@ -8346,15 +8595,74 @@ function collectClientConfigErrors() {
 		const raw = networkPortEl.value.trim();
 		const p = Number(raw);
 		if (raw === '' || !Number.isInteger(p) || p < 1 || p > 65535)
-			errors.push('serve.port must be between 1 and 65535');
+			errors.push('serve.port must be 1–65535.');
 	}
 	const networkTokenEl = document.getElementById('cfg-serve-token');
 	if (networkTokenEl) {
 		const v = networkTokenEl.value.trim();
 		if (v && v.length < 16)
-			errors.push('serve.token must be at least 16 characters');
+			errors.push('serve.token must be at least 16 characters.');
 	}
 	return errors;
+}
+
+function pruneNetworkValidationErrors() {
+	const list = Array.isArray(S.configErrors) ? S.configErrors : [];
+	if (!list.some((err) => /^serve\.(port|token)\b/.test(String(err || ''))))
+		return;
+	const portEl = document.getElementById('cfg-serve-port');
+	const tokenEl = document.getElementById('cfg-serve-token');
+	const portRaw = portEl?.value.trim() ?? '';
+	const portNum = Number(portRaw);
+	const portValid =
+		!portEl ||
+		(portRaw !== '' &&
+			Number.isInteger(portNum) &&
+			portNum >= 1 &&
+			portNum <= 65535);
+	const tokenVal = tokenEl?.value.trim() ?? '';
+	const tokenValid = !tokenEl || !tokenVal || tokenVal.length >= 16;
+	const next = list.filter((err) => {
+		const s = String(err || '');
+		if (/^serve\.port\b/.test(s)) return !portValid;
+		if (/^serve\.token\b/.test(s)) return !tokenValid;
+		return true;
+	});
+	if (next.length === list.length) return;
+	S.configErrors = next;
+	const pane = document.getElementById('configPane');
+	const status = document.getElementById('config-save-status');
+	if (status) {
+		if (next.length) {
+			status.innerHTML = validationBarText(next, pane);
+			status.classList.add('is-error');
+		} else {
+			status.textContent = '';
+			status.classList.remove('is-error');
+			const details = document.getElementById('config-save-details');
+			if (details) {
+				details.hidden = true;
+				details.open = false;
+			}
+			const tech = document.getElementById('config-save-technical');
+			if (tech) tech.textContent = '';
+		}
+	}
+	const summary = document.getElementById('config-validation-errors');
+	if (!next.length) summary?.remove();
+	else if (summary && pane) {
+		const entries = configErrorEntries(pane);
+		const items = next.map((err) =>
+			humanizeConfigError(err, pane, entries),
+		);
+		summary.innerHTML = `<div class="config__validation-title">Validation</div><ul class="config__validation-list">${items
+			.map(
+				(item) =>
+					`<li><span>${esc(item.text)}</span>${item.key ? ` <span class="mono config__validation-key">${esc(item.key)}</span>` : ''}</li>`,
+			)
+			.join('')}</ul>`;
+	}
+	scheduleDockUpdate();
 }
 
 function showValidationErrors(pane, errors, opts = {}) {

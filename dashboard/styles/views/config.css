@@ -94,10 +94,10 @@ button.config-rail-item {
 	}
 }
 .config-label {
-	font-family: 'JetBrains Mono';
+	font-family: var(--font-sans);
 	font-size: 11px;
 	font-weight: 600;
-	letter-spacing: 0.05em;
+	letter-spacing: 0.06em;
 	text-transform: uppercase;
 	color: var(--text-muted);
 	display: block;
@@ -190,7 +190,7 @@ input.config-input {
 .config-card h3,
 .config-card h4 {
 	margin: 0;
-	font-size: 13px;
+	font-size: 14px;
 	font-weight: 700;
 	color: var(--text-primary);
 }
@@ -489,6 +489,7 @@ input.config-input {
 	margin-top: 20px;
 }
 .config__card-desc {
+	color: var(--text-secondary);
 	font-family: var(--font-sans);
 	font-size: 13px;
 	line-height: 1.5;
@@ -808,6 +809,7 @@ input.config-input {
 	}
 }
 .config__hint {
+	color: var(--text-secondary);
 	font-family: var(--font-sans);
 	font-size: 13px;
 	line-height: 1.5;
@@ -830,8 +832,6 @@ input.config-input {
 	flex: 0 0 auto;
 }
 .config__token-generate {
-	font-size: 11px;
-	padding: 6px 10px;
 	white-space: nowrap;
 }
 .config__token-clear {
@@ -842,6 +842,7 @@ input.config-input {
 	flex: 0 0 auto;
 	font-size: 11px;
 	gap: 4px;
+	min-height: 24px;
 	white-space: nowrap;
 }
 .config__token-meta {
@@ -853,12 +854,87 @@ input.config-input {
 .config__card-links {
 	display: flex;
 	flex-wrap: wrap;
+	font-size: 13px;
 	gap: 8px;
 }
 .config__card-links .config__text-link {
 	align-items: center;
 	display: inline-flex;
 	min-height: 32px;
+}
+.config-network-grid {
+	display: grid;
+	gap: var(--config-pane-gap);
+	min-width: 0;
+}
+.config-network-grid > * {
+	min-width: 0;
+}
+@media (min-width: 1024px) {
+	.config-network-grid {
+		align-items: start;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+.config__network-mcp .config__toggle-label {
+	flex: 0 0 auto;
+	max-width: max-content;
+}
+.config__network-mcp .config__notify-test {
+	margin-top: 8px;
+	padding-top: 10px;
+}
+.config__sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+.config__copy-proxy {
+	left: -9999px;
+	opacity: 0;
+	pointer-events: none;
+	position: fixed;
+	top: 0;
+}
+.config__mcp-endpoint-row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
+}
+.config__endpoint-value {
+	background: var(--surface-muted-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-input);
+	color: var(--text-primary);
+	flex: 1 1 200px;
+	font-family: var(--font-mono);
+	font-size: 12px;
+	line-height: 1.45;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	padding: 7px 10px;
+}
+.config__endpoint-value.is-error {
+	color: var(--banner-error-text-color);
+}
+.config__mcp-edit-host {
+	align-items: center;
+	display: inline-flex;
+	font-size: 13px;
+	min-height: 24px;
+}
+.config__dirty-modal .btn:disabled,
+.config__restart-modal .btn:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
 }
 .config__token-set {
 	color: var(--green-600);
@@ -1577,6 +1653,17 @@ input.config-input {
 	margin-left: auto;
 	padding: 5px 12px;
 	white-space: nowrap;
+}
+#config-save-global {
+	background: var(--white);
+	border-color: var(--white);
+	color: var(--black);
+}
+#config-save-global:hover:not(:disabled),
+#config-save-global:active:not(:disabled) {
+	background: var(--gray-100);
+	border-color: var(--gray-100);
+	color: var(--black);
 }
 .config__save-confirm:disabled {
 	opacity: 0.45;
@@ -4167,11 +4254,16 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	.config__placeholder-list {
 		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
 	}
+	.config__token-row {
+		column-gap: 5px;
+		row-gap: 6px;
+	}
 	.config__token-row .config__token-input {
 		flex-basis: 100%;
 	}
-	.config__token-row .config__token-clear {
-		flex-basis: 100%;
+	.config__token-row .btn--slim {
+		padding-left: 9px;
+		padding-right: 9px;
 	}
 	.config__webhook-grid {
 		grid-template-columns: 1fr;
@@ -4221,5 +4313,15 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 @media (prefers-reduced-motion: reduce) {
 	.config__notify-meta > summary::before {
 		transition: none;
+	}
+}
+@media (max-width: 640px) {
+	:root:has(#configPane) {
+		scroll-padding-bottom: calc(170px + env(safe-area-inset-bottom, 0px));
+	}
+	#configPane .config-input,
+	#configPane .config__field-note,
+	#configPane .field-err {
+		scroll-margin-bottom: calc(170px + env(safe-area-inset-bottom, 0px));
 	}
 }
