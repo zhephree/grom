@@ -203,8 +203,11 @@ export function buildUrl() {
 	else if (S.view === 'config') {
 		if (S.configSection === 'repos' && S.configRepo)
 			path = '/config/repos/' + encodeURIComponent(S.configRepo);
-		else if (S.configSection === 'repos') path = '/config/repos';
-		else if (S.configSection !== 'discovery')
+		else if (S.configSection === 'repos') {
+			path = '/config/repos';
+			if (S.configReposScanOnly)
+				query = new URLSearchParams({ scan: 'overrides' }).toString();
+		} else if (S.configSection !== 'discovery')
 			path = '/config/' + S.configSection;
 		else path = '/config/discovery';
 	}
@@ -268,6 +271,7 @@ export function replaceUrl() {
 export function parseUrl() {
 	const p = location.pathname;
 	const search = location.search || '';
+	S.configReposScanOnly = false;
 	// ?repo= wins over legacy ?pr_repo=; a bare value without a slash is garbage, ignore it
 	const rawRepo = new URLSearchParams(search).get('repo');
 	S.pendingGlobalRepo = rawRepo && rawRepo.includes('/') ? rawRepo : null;
@@ -386,6 +390,9 @@ export function parseUrl() {
 			S.configSection = seg === 'notify' ? 'notifications' : seg;
 			S.configRepo = null;
 			S.configTab = 'overview';
+			if (seg === 'repos')
+				S.configReposScanOnly =
+					new URLSearchParams(search).get('scan') === 'overrides';
 			if (seg === 'automation') {
 				const at = new URLSearchParams(search).get('tab');
 				S.automationTab = [
@@ -413,6 +420,7 @@ export function parseUrl() {
 		}
 		if (seg.startsWith('repos/')) {
 			S.configSection = 'repos';
+			S.configReposScanOnly = false;
 			S.configRepo = decodeURIComponent(seg.slice(6));
 			const tb = new URLSearchParams(search).get('tab');
 			S.configTab = ['overview', 'deploy', 'automation', 'scan'].includes(

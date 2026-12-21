@@ -562,10 +562,10 @@ input.config-input {
 	width: 20%;
 }
 .config__table--cats th:nth-child(2) {
-	width: 27%;
+	width: 26%;
 }
 .config__table--cats th:nth-child(3) {
-	width: 23%;
+	width: 24%;
 }
 .config__table--cats th:nth-child(4) {
 	width: 15%;
@@ -582,7 +582,7 @@ input.config-input {
 	padding: 9px 8px;
 }
 .config__table--cats .config__table-select {
-	padding: 4px 24px 4px 6px;
+	padding: 4px 24px 4px 4px;
 }
 .config__table--cats .config-input {
 	min-width: 0;
@@ -777,8 +777,11 @@ input.config-input {
 	.config__table--cats td[data-label]::before {
 		margin-bottom: 2px;
 	}
-	.config__table--cats .config__table-select {
-		max-width: 420px;
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+	.config__table--cats tbody > tr > td:nth-child(2),
+	.config__table--cats tbody > tr > td:nth-child(3) {
+		grid-column: auto;
 	}
 }
 .config__hint {
@@ -1011,6 +1014,17 @@ input.config-input {
 	font-size: 12px;
 	padding: 1px 6px;
 	white-space: nowrap;
+}
+.config__repo-tag--scan {
+	border-color: var(--text-faint);
+	color: var(--text-secondary);
+	font-size: 11px;
+}
+.config__scan-scope {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
 }
 .config__focus-hint {
 	color: var(--text-muted);
@@ -1969,11 +1983,11 @@ details.config-card > summary:hover {
 	margin-top: 4px;
 	max-width: 100%;
 	min-width: 0;
-	white-space: nowrap;
+	white-space: normal;
 }
 .show-field-keys .config__table-cell .field-key > span {
-	overflow-wrap: normal;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
+	white-space: normal;
 }
 .show-field-keys .config__table-cell .field-key svg {
 	flex: 0 0 auto;
@@ -2817,15 +2831,14 @@ tr[data-scan-cat-row].is-off .config__category-off {
 	font-size: 11px;
 	font-weight: 600;
 	margin-left: 6px;
+	white-space: nowrap;
+}
+#cfg-scan-advanced > summary {
+	flex-wrap: wrap;
+	row-gap: 2px;
 }
 .config__scan-cat-block > #cfg-scan-cat-note {
 	margin: 0 0 10px;
-}
-.config__table-note-line {
-	display: block;
-}
-.config__table-note-line + .config__table-note-line {
-	margin-top: 3px;
 }
 .config__scan-ignore-field {
 	max-width: 560px;
@@ -2898,76 +2911,85 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	border-color: var(--border-dark);
 	color: var(--gray-300);
 }
-/* Show config keys: stacked cards at every width so identifiers get full row */
-.show-field-keys .config__table--cats,
-.show-field-keys .config__table--adv {
-	background: none;
-	border: none;
-	display: block;
-	width: 100%;
-}
-.show-field-keys .config__table--cats thead,
-.show-field-keys .config__table--adv thead {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	margin: -1px;
-	padding: 0;
-	overflow: hidden;
-	clip: rect(0, 0, 0, 0);
-	white-space: nowrap;
-	border: 0;
-}
-.show-field-keys .config__table--cats tbody,
-.show-field-keys .config__table--cats tr,
-.show-field-keys .config__table--cats td,
-.show-field-keys .config__table--adv tbody,
-.show-field-keys .config__table--adv tr,
-.show-field-keys .config__table--adv td {
-	display: block;
-}
-.show-field-keys .config__table--cats tbody > tr,
-.show-field-keys .config__table--adv tbody > tr {
-	background: var(--surface-background);
-	border: 1px solid var(--border-default);
-	border-radius: var(--card-border-radius);
-	display: block;
-	margin-bottom: 8px;
-	padding: 10px 10px 12px;
-}
-.show-field-keys .config__table--cats tbody > tr[data-scan-cat-row].is-off {
-	background: var(--surface-muted-background);
-}
-:root[data-theme='dark']
-	.show-field-keys
-	.config__table--cats
-	tbody
-	> tr[data-scan-cat-row].is-off {
-	background: var(--neutral-800);
-}
-.show-field-keys .config__table--cats td.config__table-cell,
-.show-field-keys .config__table--adv td.config__table-cell {
-	border: none;
-	padding: 0;
-}
-.show-field-keys .config__table--cats td[data-label],
-.show-field-keys .config__table--adv td[data-label] {
-	margin-top: 8px;
-}
-.show-field-keys .config__table--cats td[data-label]::before,
-.show-field-keys .config__table--adv td[data-label]::before {
-	content: attr(data-label);
-	display: block;
-	font-size: 11px;
-	font-weight: 600;
-	color: var(--text-secondary);
-	margin-bottom: 2px;
-}
-.show-field-keys .config__table--cats .config-input,
-.show-field-keys .config__table--adv .config-input {
-	max-width: 100%;
-	min-width: 0;
-	width: 100%;
+/* Show config keys: stacked cards below 1024; desktop keeps the comparison table */
+@media (max-width: 1023px) {
+	.show-field-keys .config__table--cats,
+	.show-field-keys .config__table--adv {
+		background: none;
+		border: none;
+		display: block;
+		width: 100%;
+	}
+	.show-field-keys .config__table--cats thead,
+	.show-field-keys .config__table--adv thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	.show-field-keys .config__table--cats tbody,
+	.show-field-keys .config__table--cats tr,
+	.show-field-keys .config__table--cats td,
+	.show-field-keys .config__table--adv tbody,
+	.show-field-keys .config__table--adv tr,
+	.show-field-keys .config__table--adv td {
+		display: block;
+	}
+	.show-field-keys .config__table--cats tbody > tr,
+	.show-field-keys .config__table--adv tbody > tr {
+		background: var(--surface-background);
+		border: 1px solid var(--border-default);
+		border-radius: var(--card-border-radius);
+		display: block;
+		margin-bottom: 8px;
+		padding: 10px 10px 12px;
+	}
+	.show-field-keys .config__table--cats tbody > tr[data-scan-cat-row].is-off {
+		background: var(--surface-muted-background);
+	}
+	:root[data-theme='dark']
+		.show-field-keys
+		.config__table--cats
+		tbody
+		> tr[data-scan-cat-row].is-off {
+		background: var(--neutral-800);
+	}
+	.show-field-keys .config__table--cats td.config__table-cell,
+	.show-field-keys .config__table--adv td.config__table-cell {
+		border: none;
+		padding: 0;
+	}
+	.show-field-keys .config__table--cats td[data-label],
+	.show-field-keys .config__table--adv td[data-label] {
+		margin-top: 8px;
+	}
+	.show-field-keys .config__table--cats td[data-label]::before,
+	.show-field-keys .config__table--adv td[data-label]::before {
+		content: attr(data-label);
+		display: block;
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--text-secondary);
+		margin-bottom: 2px;
+	}
+	.show-field-keys .config__table--cats .config-input,
+	.show-field-keys .config__table--adv .config-input {
+		max-width: 100%;
+		min-width: 0;
+		width: 100%;
+	}
+	.show-field-keys .config__table-cell .field-key {
+		white-space: nowrap;
+	}
+	.show-field-keys .config__table-cell .field-key > span {
+		overflow-wrap: normal;
+		white-space: nowrap;
+	}
 }
 .config__per-repo-sub td {
 	padding: 0 0 8px 12px;
@@ -3817,10 +3839,6 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	}
 }
 @media (max-width: 375px) {
-	#cfg-scan-advanced > summary {
-		flex-wrap: wrap;
-		row-gap: 2px;
-	}
 	#cfg-scan-advanced > summary > .config__summary-err {
 		flex-basis: 100%;
 		margin-left: 0;
