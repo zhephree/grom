@@ -96,6 +96,7 @@ button.config-rail-item {
 .config-label {
 	font-family: 'JetBrains Mono';
 	font-size: 11px;
+	font-weight: 600;
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
 	color: var(--text-muted);
@@ -492,6 +493,7 @@ input.config-input {
 	font-size: 13px;
 	line-height: 1.5;
 	margin-bottom: 10px;
+	max-width: 60ch;
 }
 .config__toggle-row {
 	align-items: center;
@@ -810,10 +812,22 @@ input.config-input {
 	font-size: 13px;
 	line-height: 1.5;
 	margin-top: 4px;
+	max-width: 60ch;
 	overflow-wrap: anywhere;
 }
-.config__token-input {
-	flex: 1;
+.config__token-row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.config__token-row .config__token-input {
+	flex: 1 1 260px;
+	min-width: 0;
+	width: auto;
+}
+.config__token-row .btn {
+	flex: 0 0 auto;
 }
 .config__token-generate {
 	font-size: 11px;
@@ -823,10 +837,28 @@ input.config-input {
 .config__token-clear {
 	align-items: center;
 	color: var(--text-muted);
+	cursor: pointer;
 	display: flex;
+	flex: 0 0 auto;
 	font-size: 11px;
 	gap: 4px;
 	white-space: nowrap;
+}
+.config__token-meta {
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
+}
+.config__card-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.config__card-links .config__text-link {
+	align-items: center;
+	display: inline-flex;
+	min-height: 32px;
 }
 .config__token-set {
 	color: var(--green-600);
@@ -1108,6 +1140,15 @@ input.config-input {
 	color: var(--green-400);
 }
 #cfg-notify-test-note.is-error {
+	color: var(--banner-error-text-color);
+}
+#cfg-mcp-test-note.is-ok {
+	color: var(--green-800);
+}
+:root[data-theme='dark'] #cfg-mcp-test-note.is-ok {
+	color: var(--green-400);
+}
+#cfg-mcp-test-note.is-error {
 	color: var(--banner-error-text-color);
 }
 .config__header-row {
@@ -4068,12 +4109,25 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		inset: -12px -6px;
 		position: absolute;
 	}
+	.config__toggle-row .switch {
+		height: 44px;
+		width: 44px;
+	}
+	.config__toggle-row .switch-slider {
+		inset: 12px 4px;
+	}
+	.config__toggle-row .switch::after {
+		content: none;
+	}
 	.config__toggle-row {
 		min-height: 44px;
 	}
 	.config__toggle-label {
 		align-items: center;
 		display: inline-flex;
+		min-height: 44px;
+	}
+	.config__card-links .config__text-link {
 		min-height: 44px;
 	}
 	.config__keys-toggle {
@@ -4112,6 +4166,12 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 @media (max-width: 640px) {
 	.config__placeholder-list {
 		grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+	}
+	.config__token-row .config__token-input {
+		flex-basis: 100%;
+	}
+	.config__token-row .config__token-clear {
+		flex-basis: 100%;
 	}
 	.config__webhook-grid {
 		grid-template-columns: 1fr;

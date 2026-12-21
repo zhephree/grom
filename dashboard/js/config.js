@@ -2028,44 +2028,30 @@ function fillNetworkForm(frag) {
 	const tokenHasValue = !!serve.token;
 	const mcp = S.configData.mcp || { enabled: false };
 	const mcpOn = mcp.enabled === true;
-	const effHost = serve.host || '127.0.0.1';
-	const effPort = serve.port || 4747;
-	const isLan = effHost === '0.0.0.0';
+	const env = S.configEnv || {};
+	const effHost = env.host || serve.host || '127.0.0.1';
+	const effPort = env.port || String(serve.port || 4747);
+	const auth = env.hasToken
+		? 'token (env GROM_TOKEN — file ignored)'
+		: tokenHasValue
+			? 'token in file'
+			: 'off';
 	const q = (sel) => frag.querySelector(sel);
 	q('[data-bind="netEffective"]').replaceChildren(
 		fragFromHtml(
-			`Effective: <span class="mono">http://${esc(effHost)}:${esc(String(effPort))}</span> · auth: ${tokenHasValue ? 'token in file' : 'off in file'} · flags or env override at runtime`,
+			`Effective: <span class="mono">http://${esc(effHost)}:${esc(String(effPort))}</span> · auth: ${esc(auth)}${env.host || env.port ? ' · host/port from env' : ''} · flags/env win`,
 		),
 	);
 	q('#cfg-serve-host').value = serve.host || '127.0.0.1';
 	q('#cfg-serve-port').value = String(serve.port || 4747);
-	q('[data-bind="tokenPill"]').replaceChildren(
-		fragFromHtml(
-			tokenHasValue
-				? '<span class="pill pill--ok">Saved in file</span>'
-				: '<span class="pill pill--muted">Not set</span>',
-		),
-	);
 	q('#cfg-serve-token').placeholder = tokenHasValue
 		? 'Saved — enter a new token to replace'
 		: 'Empty = no auth — prefer GROM_TOKEN env';
-	{
-		const clearSlot = q('[data-bind="tokenClear"]');
-		if (tokenHasValue)
-			clearSlot.replaceChildren(
-				fragFromHtml(
-					`<label class="config__token-clear"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>`,
-				),
-			);
-		else clearSlot.remove();
-	}
-	q('[data-bind="lanWarn"]').replaceChildren(
-		fragFromHtml(
-			isLan && !tokenHasValue
-				? '<div class="meta config__field-note is-error" id="cfg-lan-warn">Listening on all interfaces with no file token — set a token or GROM_TOKEN, or switch back to 127.0.0.1.</div>'
-				: '<div class="meta config__field-note is-hidden" id="cfg-lan-warn" aria-live="polite"></div>',
-		),
+	q('#cfg-serve-token-clear-wrap').classList.toggle(
+		'is-hidden',
+		!tokenHasValue,
 	);
+	q('#cfg-serve-token-clear').checked = false;
 	q('#cfg-mcp-enabled').checked = mcpOn;
 	q('[data-bind="mcpLabel"]').textContent = mcpOn ? 'Enabled' : 'Disabled';
 }
@@ -3878,6 +3864,7 @@ let lastNotifyType = null;
 let notifyBaseline = null;
 let notifyTestSeq = 0;
 let refreshNotifyExtras = null;
+let refreshNetworkExtras = null;
 let lastNotifyRepo = null;
 let notifyPointerTracked = false;
 let notifyPointerDown = false;
@@ -5111,6 +5098,7 @@ export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
 	refreshNotifyExtras = null;
+	refreshNetworkExtras = null;
 	pane.addEventListener('focusin', (e) => {
 		const t = e.target;
 		if (t && t.matches && t.matches('input, select, textarea'))
@@ -6079,11 +6067,246 @@ export function wireConfigSection() {
 				?.classList.toggle('is-empty', !scanIgnoreEl.value.trim());
 		scanIgnoreEl.addEventListener('input', syncIgnoreEmpty);
 	}
-	const genBtn = document.getElementById('cfg-serve-token-generate');
-	let genTimer = null;
+	const setNodeText = (el, text) => {
+		if (!el) return;
+		if (el.textContent !== text) el.textContent = text;
+	};
+	const setNodeHtml = (el, html) => {
+		if (!el) return;
+		if (el.innerHTML !== html) el.innerHTML = html;
+	};
+	const setFieldNote = (el, text, isError = false) => {
+		if (!el) return;
+		if (el.textContent !== text) el.textContent = text;
+		el.classList.toggle('is-error', !!text && !!isError);
+		el.classList.toggle('is-hidden', !text);
+	};
+	const isLoopbackHost = (host) => {
+		const h = String(host || '')
+			.trim()
+			.toLowerCase()
+			.replace(/^\[|\]$/g, '');
+		return h === '127.0.0.1' || h === 'localhost' || h === '::1';
+	};
+	const readNetworkDraft = () => {
+		const env = S.configEnv || {};
+		const hostEl = document.getElementById('cfg-serve-host');
+		const portEl = document.getElementById('cfg-serve-port');
+		const tokenEl = document.getElementById('cfg-serve-token');
+		const clearEl = document.getElementById('cfg-serve-token-clear');
+		const mcpEl = document.getElementById('cfg-mcp-enabled');
+		const fileHost =
+			hostEl?.value.trim() || S.configData.serve?.host || '127.0.0.1';
+		const host = env.host || fileHost;
+		const portRaw = portEl?.value.trim() ?? '';
+		const portNum = Number(portRaw);
+		const portValid =
+			portRaw !== '' &&
+			Number.isInteger(portNum) &&
+			portNum >= 1 &&
+			portNum <= 65535;
+		const typed = (tokenEl?.value || '').trim();
+		const clear = !!clearEl?.checked;
+		const savedToken = !!S.configData.serve?.token;
+		const badToken = !!typed && typed.length < 16;
+		const hasToken =
+			!!env.hasToken ||
+			(!clear && (typed ? typed.length >= 16 : savedToken));
+		const auth = env.hasToken
+			? 'token (env GROM_TOKEN — file ignored)'
+			: clear
+				? 'off (saved token clears on save)'
+				: badToken
+					? 'token (too short — not saved)'
+					: typed
+						? 'token (new, unsaved)'
+						: savedToken
+							? 'token in file'
+							: 'off';
+		return {
+			env,
+			host,
+			fileHost,
+			portRaw,
+			portNum,
+			portValid,
+			typed,
+			clear,
+			savedToken,
+			badToken,
+			hasToken,
+			auth,
+			mcpOn: !!mcpEl?.checked,
+		};
+	};
 	const tokenNote = () => pane.querySelector('#cfg-serve-token-err');
+	const syncTokenState = () => {
+		const input = document.getElementById('cfg-serve-token');
+		const status = document.getElementById('cfg-token-status');
+		const d = readNetworkDraft();
+		const v = d.typed;
+		const copyBtn = document.getElementById('cfg-serve-token-copy');
+		const revertBtn = document.getElementById('cfg-serve-token-revert');
+		const clearWrap = document.getElementById('cfg-serve-token-clear-wrap');
+		const err = tokenNote();
+		if (copyBtn) copyBtn.classList.toggle('is-hidden', !v);
+		if (revertBtn) revertBtn.classList.toggle('is-hidden', !v && !d.clear);
+		if (clearWrap)
+			clearWrap.classList.toggle('is-hidden', !d.savedToken || !!v);
+		if (input) {
+			input.classList.toggle('is-error', d.badToken);
+			if (d.badToken) {
+				input.setAttribute('aria-invalid', 'true');
+				input.setAttribute('aria-errormessage', 'cfg-serve-token-err');
+			} else {
+				input.removeAttribute('aria-invalid');
+				input.removeAttribute('aria-errormessage');
+			}
+		}
+		if (d.badToken)
+			setFieldNote(err, 'Tokens need at least 16 characters.', true);
+		else setFieldNote(err, '', false);
+		if (status) {
+			const pill = status.querySelector('[data-bind="tokenPill"]');
+			const meta = status.querySelector('[data-bind="tokenMeta"]');
+			let pillHtml = '';
+			let metaHtml = '';
+			if (d.badToken) {
+				pillHtml =
+					'<span class="pill pill--err">Token too short</span>';
+				metaHtml = 'needs at least 16 characters';
+			} else if (v) {
+				pillHtml =
+					'<span class="pill pill--ok">New token entered</span>';
+				metaHtml = d.savedToken
+					? 'save changes to replace saved token'
+					: 'save changes to activate';
+			} else if (d.clear) {
+				pillHtml =
+					'<span class="pill pill--muted">Token will be cleared</span>';
+				metaHtml = 'save changes to turn auth off';
+			} else if (d.savedToken) {
+				pillHtml = '<span class="pill pill--ok">Saved in file</span>';
+				metaHtml =
+					'env <span class="mono">GROM_TOKEN</span> wins when set — then this input is ignored';
+			} else {
+				pillHtml = '<span class="pill pill--muted">Not set</span>';
+				metaHtml =
+					'empty = no auth — prefer <span class="mono">GROM_TOKEN</span> env';
+			}
+			setNodeHtml(pill, pillHtml);
+			setNodeHtml(meta, metaHtml);
+		}
+		syncNetEffective();
+	};
+	const syncNetEffective = () => {
+		const d = readNetworkDraft();
+		const line = document.getElementById('cfg-net-effective');
+		if (line) {
+			const effPort = d.env.port
+				? d.env.port
+				: d.portValid
+					? String(d.portNum)
+					: null;
+			const target = effPort
+				? `http://${d.host}:${effPort}`
+				: 'port invalid';
+			const suffix =
+				d.env.host || d.env.port ? ' · host/port from env' : '';
+			setNodeHtml(
+				line,
+				`Effective: <span class="mono">${esc(target)}</span> · auth: ${esc(d.auth)}${suffix} · flags/env win`,
+			);
+		}
+		const portEl = document.getElementById('cfg-serve-port');
+		const portErr = document.getElementById('cfg-serve-port-err');
+		if (portEl) {
+			portEl.classList.toggle('is-error', !d.portValid);
+			if (!d.portValid) {
+				portEl.setAttribute('aria-invalid', 'true');
+				portEl.setAttribute('aria-errormessage', 'cfg-serve-port-err');
+			} else {
+				portEl.removeAttribute('aria-invalid');
+				portEl.removeAttribute('aria-errormessage');
+			}
+		}
+		if (portErr)
+			setFieldNote(
+				portErr,
+				d.portValid ? '' : 'Port must be 1–65535.',
+				!d.portValid,
+			);
+		const nonLoop = !isLoopbackHost(d.host);
+		const lanWarn = document.getElementById('cfg-lan-warn');
+		if (lanWarn) {
+			let msg = '';
+			if (nonLoop && !d.hasToken) {
+				msg =
+					d.host === '0.0.0.0'
+						? 'Listening on all interfaces with no token — anyone who can reach this machine can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.'
+						: `Listening on ${d.host} with no token — anyone who can reach that address can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.`;
+			}
+			setFieldNote(lanWarn, msg, true);
+		}
+		const mcpLabel = pane.querySelector('[data-bind="mcpLabel"]');
+		setNodeText(mcpLabel, d.mcpOn ? 'Enabled' : 'Disabled');
+		const mcpWarn = document.getElementById('cfg-mcp-warn');
+		if (mcpWarn) {
+			let msg = '';
+			if (d.mcpOn && nonLoop && !d.hasToken) {
+				msg =
+					d.host === '0.0.0.0'
+						? 'MCP would listen on all interfaces with no token — set a token first.'
+						: `MCP would be reachable on ${d.host} with no token — set a token first.`;
+			}
+			setFieldNote(mcpWarn, msg, true);
+		}
+		const testBtn = document.getElementById('cfg-mcp-test');
+		if (testBtn) {
+			const savedMcp = S.configData?.mcp?.enabled === true;
+			const pending = d.mcpOn !== savedMcp;
+			const label = pending ? 'Test saved MCP' : 'Test MCP';
+			setNodeText(testBtn, label);
+			testBtn.title = pending
+				? 'Tests the saved server setting — save changes first to test a new toggle.'
+				: '';
+		}
+	};
+	const networkDraftMatchesSaved = () => {
+		const snap = S.configSnapshot || {};
+		const saved = snap.serve || {};
+		const hostEl = document.getElementById('cfg-serve-host');
+		const portEl = document.getElementById('cfg-serve-port');
+		const tokenEl = document.getElementById('cfg-serve-token');
+		const clearEl = document.getElementById('cfg-serve-token-clear');
+		const mcpEl = document.getElementById('cfg-mcp-enabled');
+		if (!hostEl || !portEl || !tokenEl || !mcpEl) return true;
+		const host = hostEl.value.trim() || '127.0.0.1';
+		if (host !== (saved.host || '127.0.0.1')) return false;
+		const portRaw = portEl.value.trim();
+		const portNum = Number(portRaw);
+		if (
+			portRaw === '' ||
+			!Number.isInteger(portNum) ||
+			portNum < 1 ||
+			portNum > 65535
+		)
+			return false;
+		if (String(portNum) !== String(saved.port ?? 4747)) return false;
+		if (clearEl?.checked) return false;
+		const typed = tokenEl.value.trim();
+		if (typed && typed !== (saved.token || '')) return false;
+		if (!!mcpEl.checked !== (snap.mcp?.enabled === true)) return false;
+		return true;
+	};
+	const syncNetworkDirty = () => {
+		if (S.configSection !== 'network') return;
+		S.configDirty = !networkDraftMatchesSaved();
+		updateConfigSaveBar();
+	};
+	const genBtn = document.getElementById('cfg-serve-token-generate');
 	if (genBtn) {
-		genBtn.addEventListener('click', () => {
+		genBtn.addEventListener('click', async () => {
 			const input = document.getElementById('cfg-serve-token');
 			const clearCb = document.getElementById('cfg-serve-token-clear');
 			if (clearCb) clearCb.checked = false;
@@ -6092,20 +6315,25 @@ export function wireConfigSection() {
 			const hex = [...bytes]
 				.map((b) => b.toString(16).padStart(2, '0'))
 				.join('');
-			if (input) {
-				input.value = hex;
-				markConfigDirty();
-				syncTokenState();
-			}
+			if (input) input.value = hex;
+			syncTokenState();
+			syncNetworkDirty();
+			let copied = false;
 			try {
-				navigator.clipboard.writeText(hex);
+				if (navigator.clipboard?.writeText) {
+					await navigator.clipboard.writeText(hex);
+					copied = true;
+				}
 			} catch {}
-			genBtn.textContent = 'Generated — save below to activate';
-			if (genTimer) clearTimeout(genTimer);
-			genTimer = setTimeout(() => {
-				if (document.body.contains(genBtn))
-					genBtn.textContent = 'Generate';
-			}, 4000);
+			if (document.getElementById('cfg-serve-token')?.value === hex) {
+				setFieldNote(
+					tokenNote(),
+					copied
+						? 'Generated and copied — save changes to activate.'
+						: 'Generated — copy failed. Save changes to activate, then use Copy.',
+					!copied,
+				);
+			}
 		});
 	}
 	const showBtn = document.getElementById('cfg-serve-token-show');
@@ -6122,122 +6350,69 @@ export function wireConfigSection() {
 			);
 		});
 	}
-	function syncTokenState() {
-		const input = document.getElementById('cfg-serve-token');
-		const status = document.getElementById('cfg-token-status');
-		const err = tokenNote();
-		const v = (input?.value || '').trim();
-		const copyBtn = document.getElementById('cfg-serve-token-copy');
-		const revertBtn = document.getElementById('cfg-serve-token-revert');
-		if (copyBtn) copyBtn.classList.toggle('is-hidden', !v);
-		if (revertBtn) revertBtn.classList.toggle('is-hidden', !v);
-		if (input) {
-			const bad = v.length > 0 && v.length < 16;
-			input.classList.toggle('is-error', bad);
-			if (err) {
-				err.textContent = bad
-					? 'Check: tokens need at least 16 characters'
-					: '';
-				err.classList.toggle('is-hidden', !bad);
-			}
-		}
-		if (status) {
-			const dirty = S.configDirty;
-			status.innerHTML = v
-				? `<span class="pill pill--ok">New token entered</span><span class="meta">${dirty ? 'save below to activate' : ''}</span>`
-				: `${S.configData.serve?.token ? '<span class="pill pill--ok">Saved in file</span>' : '<span class="pill pill--muted">Not set</span>'}<span class="meta">env <span class="mono">GROM_TOKEN</span> wins when set — then this input is ignored</span>`;
-		}
-		syncNetEffective();
-	}
-	function syncNetEffective() {
-		const line = document.getElementById('cfg-net-effective');
-		const env = S.configEnv || {};
-		const fileHost =
-			document.getElementById('cfg-serve-host')?.value.trim() ||
-			S.configData.serve?.host ||
-			'127.0.0.1';
-		const filePort =
-			document.getElementById('cfg-serve-port')?.value.trim() ||
-			String(S.configData.serve?.port || 4747);
-		const host = env.host || fileHost;
-		const port = env.port || filePort;
-		const hasFile =
-			!!S.configData.serve?.token ||
-			!!document.getElementById('cfg-serve-token')?.value.trim();
-		const auth = env.hasToken
-			? 'token (env GROM_TOKEN — file ignored)'
-			: hasFile
-				? 'token in file'
-				: 'off';
-		if (line)
-			line.innerHTML = `Effective: <span class="mono">http://${esc(host)}:${esc(port)}</span> · auth: ${esc(auth)}${env.host || env.port ? ' · host/port from env' : ''}`;
-		const portEl = document.getElementById('cfg-serve-port');
-		const portErr = document.getElementById('cfg-serve-port-err');
-		const p = Number(portEl?.value);
-		const badPort =
-			portEl &&
-			(portEl.value.trim() === '' ||
-				!Number.isInteger(p) ||
-				p < 1 ||
-				p > 65535);
-		if (portEl) portEl.classList.toggle('is-error', !!badPort);
-		if (portErr) {
-			portErr.textContent = badPort ? 'Check: port must be 1–65535' : '';
-			portErr.classList.toggle('is-hidden', !badPort);
-		}
-		const lanWarn = document.getElementById('cfg-lan-warn');
-		const lanRisk = host === '0.0.0.0' && !env.hasToken && !hasFile;
-		if (lanWarn) {
-			lanWarn.textContent = lanRisk
-				? 'Listening on all interfaces with no token — set a token or GROM_TOKEN, or switch back to 127.0.0.1.'
-				: '';
-			lanWarn.classList.toggle('is-hidden', !lanRisk);
-		}
-		const warn = document.getElementById('cfg-mcp-warn');
-		const mcpOn =
-			document.getElementById('cfg-mcp-enabled')?.checked || false;
-		if (warn) {
-			const risky =
-				mcpOn && host === '0.0.0.0' && !env.hasToken && !hasFile;
-			warn.textContent = risky
-				? 'MCP would listen on all interfaces with no token — set a token first.'
-				: '';
-			warn.classList.toggle('is-hidden', !risky);
-		}
-	}
 	document
 		.getElementById('cfg-serve-token')
 		?.addEventListener('input', () => {
+			const input = document.getElementById('cfg-serve-token');
+			const clearCb = document.getElementById('cfg-serve-token-clear');
+			if (input?.value.trim() && clearCb?.checked)
+				clearCb.checked = false;
 			syncTokenState();
-			markConfigDirty();
+			syncNetworkDirty();
+		});
+	document
+		.getElementById('cfg-serve-token-clear')
+		?.addEventListener('change', () => {
+			const clearCb = document.getElementById('cfg-serve-token-clear');
+			if (clearCb?.checked) {
+				const input = document.getElementById('cfg-serve-token');
+				if (input) {
+					input.value = '';
+					input.type = 'password';
+				}
+				if (showBtn) {
+					showBtn.textContent = 'Show';
+					showBtn.setAttribute('aria-label', 'Show token');
+				}
+			}
+			syncTokenState();
+			syncNetworkDirty();
 		});
 	document.getElementById('cfg-serve-host')?.addEventListener('input', () => {
 		syncNetEffective();
-		markConfigDirty();
+		syncNetworkDirty();
 	});
 	document.getElementById('cfg-serve-port')?.addEventListener('input', () => {
 		syncNetEffective();
-		markConfigDirty();
+		syncNetworkDirty();
 	});
+	for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token'])
+		document
+			.getElementById(id)
+			?.addEventListener('change', syncNetworkDirty);
 	document
 		.getElementById('cfg-mcp-enabled')
 		?.addEventListener('change', () => {
+			const testNote = document.getElementById('cfg-mcp-test-note');
+			if (testNote) {
+				testNote.textContent = '';
+				testNote.classList.remove('is-error', 'is-ok');
+			}
 			syncNetEffective();
-			markConfigDirty();
+			syncNetworkDirty();
 		});
 	const tokenCopyBtn = document.getElementById('cfg-serve-token-copy');
 	armCopyFeedback(tokenCopyBtn);
 	tokenCopyBtn?.addEventListener('click', async () => {
 		const input = document.getElementById('cfg-serve-token');
-		const note = pane.querySelector('#cfg-serve-token-err');
 		const ok = await copyWithFeedback(tokenCopyBtn, input?.value || '');
-		if (note) {
-			note.textContent = ok
+		setFieldNote(
+			tokenNote(),
+			ok
 				? 'Copied to clipboard'
-				: 'Copy failed — select the field and copy manually';
-			note.classList.remove('is-hidden');
-			if (ok) note.classList.remove('is-error');
-		}
+				: 'Copy failed — select the field and copy manually',
+			!ok,
+		);
 	});
 	document
 		.getElementById('cfg-serve-token-revert')
@@ -6246,21 +6421,16 @@ export function wireConfigSection() {
 			if (input) {
 				input.value = '';
 				input.type = 'password';
-				document.getElementById('cfg-serve-token-show').textContent =
-					'Show';
+			}
+			const clearCb = document.getElementById('cfg-serve-token-clear');
+			if (clearCb) clearCb.checked = false;
+			if (showBtn) {
+				showBtn.textContent = 'Show';
+				showBtn.setAttribute('aria-label', 'Show token');
 			}
 			syncTokenState();
-			markConfigDirty();
-			showToast('Reverted to saved token state');
-		});
-	document
-		.getElementById('cfg-serve-token-save')
-		?.addEventListener('click', async () => {
-			const ok = await saveConfigGlobal();
-			if (ok) {
-				syncTokenState();
-				syncNetEffective();
-			}
+			syncNetworkDirty();
+			showToast('Token field reset to saved state');
 		});
 	document
 		.getElementById('cfg-mcp-goto-host')
@@ -6276,7 +6446,10 @@ export function wireConfigSection() {
 			const note = document.getElementById('cfg-mcp-test-note');
 			const btn = document.getElementById('cfg-mcp-test');
 			if (btn) btn.disabled = true;
-			if (note) note.textContent = 'Pinging…';
+			if (note) {
+				note.classList.remove('is-error', 'is-ok');
+				note.textContent = 'Pinging…';
+			}
 			try {
 				const r = await fetch('/api/mcp', {
 					method: 'POST',
@@ -6289,98 +6462,223 @@ export function wireConfigSection() {
 				});
 				const j = await r.json().catch(() => ({}));
 				if (note) {
-					note.textContent = r.ok
-						? 'MCP reachable — server answered ping'
-						: `MCP test failed: ${j.error?.message || j.error || r.status}${r.status === 404 ? ' (disabled — toggle it on and save first)' : ''}`;
-					note.classList.toggle('is-error', !r.ok);
+					if (r.ok) {
+						note.textContent =
+							'MCP reachable — server answered ping';
+						note.classList.add('is-ok');
+						note.classList.remove('is-error');
+					} else if (
+						r.status === 404 &&
+						/disabled/i.test(String(j.error?.message || ''))
+					) {
+						note.textContent =
+							'MCP is disabled in the saved config — save changes with MCP on, then test again.';
+						note.classList.add('is-error');
+						note.classList.remove('is-ok');
+					} else {
+						note.textContent = `MCP test failed: ${String(j.error?.message || j.error || r.status).slice(0, 160)}`;
+						note.classList.add('is-error');
+						note.classList.remove('is-ok');
+					}
 				}
 			} catch (e) {
 				if (note) {
-					note.textContent = `MCP test failed: ${(e.message || String(e)).slice(0, 120)}`;
+					note.textContent = `MCP test failed: ${String(e.message || e).slice(0, 160)}`;
 					note.classList.add('is-error');
+					note.classList.remove('is-ok');
 				}
 			} finally {
 				if (btn) btn.disabled = false;
 			}
 		});
-	// GROM-106: one-click self-restart. POST closes the listener and
-	// respawns on the same host:port; poll /api/health until it answers.
-	// Busy state rides the button (spinner + label, merge-button precedent)
-	// with a shimmer bar and elapsed counter underneath.
-	document
-		.getElementById('cfg-server-restart')
-		?.addEventListener('click', async () => {
-			const btn = document.getElementById('cfg-server-restart');
-			const note = document.getElementById('cfg-server-restart-note');
-			const shimmer = document.getElementById(
-				'cfg-server-restart-shimmer',
-			);
-			const setBusy = (label) => {
-				if (btn) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner spinner--sm" aria-hidden="true"></span> ${label}`;
+	const openRestartConfirm = () =>
+		new Promise((resolve) => {
+			const modal = document.getElementById('modal');
+			const box = document.getElementById('modalBox');
+			const saved = S.configData?.serve || {};
+			const url = `http://${saved.host || '127.0.0.1'}:${saved.port ?? 4747}`;
+			const dirty = !!S.configDirty;
+			if (!modal || !box) {
+				if (dirty) {
+					window.alert(
+						'Save or discard unsaved changes before restarting.',
+					);
+					resolve(false);
+				} else resolve(window.confirm(`Restart grom on ${url}?`));
+				return;
+			}
+			const prevFocus =
+				document.activeElement instanceof HTMLElement
+					? document.activeElement
+					: null;
+			box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal" role="dialog" aria-modal="true" aria-labelledby="rst-title" aria-describedby="rst-desc"><h3 class="config__modal-title" id="rst-title">Restart server?</h3><div class="meta" id="rst-desc">Restarts grom on <span class="mono">${esc(url)}</span> (same host and port). Running tasks may be interrupted.</div>${dirty ? '<div class="field-err" role="alert">Unsaved changes are pending — save or discard them before restarting.</div>' : ''}<div class="repo__modal-actions"><button class="btn" id="rst-cancel" type="button">Cancel</button><button class="btn danger" id="rst-confirm" type="button"${dirty ? ' disabled' : ''}>Restart server</button></div></div>`;
+			modal.classList.add('open');
+			let closed = false;
+			const onKey = (e) => {
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					e.stopPropagation();
+					done(false);
+					return;
 				}
-				shimmer?.classList.remove('is-hidden');
-			};
-			const setIdle = () => {
-				if (btn) {
-					btn.disabled = false;
-					btn.textContent = 'Restart server';
+				if (e.key !== 'Tab') return;
+				const list = [
+					...box.querySelectorAll('button:not([disabled])'),
+				].filter((el) => el.offsetParent !== null);
+				if (!list.length) return;
+				const idx = list.indexOf(document.activeElement);
+				if (e.shiftKey && idx <= 0) {
+					e.preventDefault();
+					list[list.length - 1].focus();
+				} else if (!e.shiftKey && idx === list.length - 1) {
+					e.preventDefault();
+					list[0].focus();
 				}
-				shimmer?.classList.add('is-hidden');
 			};
-			const say = (text, isError) => {
-				if (note) {
-					note.textContent = text;
-					note.classList.toggle('is-error', !!isError);
-				}
+			const onBackdrop = (e) => {
+				if (e.target === modal) done(false);
 			};
-			setBusy('Restarting…');
-			say('Restarting…');
+			const done = (value) => {
+				if (closed) return;
+				closed = true;
+				modal.classList.remove('open');
+				document.removeEventListener('keydown', onKey, true);
+				modal.removeEventListener('click', onBackdrop);
+				try {
+					if (prevFocus && document.contains(prevFocus))
+						prevFocus.focus({ preventScroll: true });
+				} catch {}
+				resolve(value);
+			};
+			document.addEventListener('keydown', onKey, true);
+			modal.addEventListener('click', onBackdrop);
+			box.querySelector('#rst-cancel').onclick = () => done(false);
+			const confirmBtn = box.querySelector('#rst-confirm');
+			if (confirmBtn)
+				confirmBtn.onclick = () => {
+					if (confirmBtn.disabled) return;
+					done(true);
+				};
 			try {
-				const r = await fetch('/api/server/restart', {
-					method: 'POST',
+				box.querySelector('#rst-cancel')?.focus({
+					preventScroll: true,
 				});
-				const j = await r.json().catch(() => ({}));
-				if (!r.ok) {
+			} catch {}
+		});
+	const runRestart = async () => {
+		const btn = document.getElementById('cfg-server-restart');
+		const note = document.getElementById('cfg-server-restart-note');
+		const shimmer = document.getElementById('cfg-server-restart-shimmer');
+		if (!btn || btn.disabled) return;
+		const setBusy = (label) => {
+			btn.disabled = true;
+			btn.innerHTML = `<span class="spinner spinner--sm" aria-hidden="true"></span> ${label}`;
+			shimmer?.classList.remove('is-hidden');
+		};
+		const setIdle = () => {
+			btn.disabled = false;
+			btn.textContent = 'Restart server';
+			shimmer?.classList.add('is-hidden');
+		};
+		const say = (text, isError) => {
+			if (note) {
+				note.textContent = text;
+				note.classList.toggle('is-error', !!isError);
+			}
+		};
+		setBusy('Restarting…');
+		say('Restarting…');
+		const port = S.configData?.serve?.port ?? 4747;
+		try {
+			const r = await fetch('/api/server/restart', {
+				method: 'POST',
+			});
+			const j = await r.json().catch(() => ({}));
+			if (!r.ok) {
+				setIdle();
+				say(
+					r.status === 403
+						? `Remote restarts are blocked — open grom at http://127.0.0.1:${port} on the server machine to restart.`
+						: `Restart failed: ${String(j.error || r.status).slice(0, 120)}`,
+					true,
+				);
+				return;
+			}
+			const t0 = Date.now();
+			for (;;) {
+				const elapsedSec = Math.floor((Date.now() - t0) / 1000);
+				say(
+					`Waiting for the server to come back…${elapsedSec > 5 ? ` (${elapsedSec}s)` : ''}`,
+				);
+				await new Promise((resolve) => setTimeout(resolve, 1000));
+				try {
+					const h = await fetch('/api/health', {
+						cache: 'no-store',
+					});
+					if (h.ok) break;
+				} catch {}
+				if (Date.now() - t0 > 30000) {
 					setIdle();
 					say(
-						r.status === 403
-							? 'Remote restarts are blocked — run this dashboard on the server machine.'
-							: `Restart failed: ${String(j.error || r.status).slice(0, 120)}`,
+						'Server has not come back within 30s — check the server log.',
 						true,
 					);
 					return;
 				}
-				const t0 = Date.now();
-				for (;;) {
-					const elapsedSec = Math.floor((Date.now() - t0) / 1000);
-					say(
-						`Waiting for the server to come back…${elapsedSec > 5 ? ` (${elapsedSec}s)` : ''}`,
-					);
-					await new Promise((resolve) => setTimeout(resolve, 1000));
-					try {
-						const h = await fetch('/api/health', {
-							cache: 'no-store',
-						});
-						if (h.ok) break;
-					} catch {}
-					if (Date.now() - t0 > 30000) {
-						setIdle();
-						say(
-							'Server has not come back within 30s — check the server log.',
-							true,
-						);
-						return;
-					}
-				}
-				setIdle();
-				say('Server is back.');
-				showToast('Server restarted');
-			} finally {
-				if (btn) btn.disabled = false;
 			}
-		});
+			setIdle();
+			say('Server is back.');
+			showToast('Server restarted');
+		} finally {
+			btn.disabled = false;
+		}
+	};
+	const restartBtn = document.getElementById('cfg-server-restart');
+	const restartRemote = document.getElementById('cfg-server-restart-remote');
+	const localRestart =
+		typeof location === 'undefined' || isLoopbackHost(location.hostname);
+	const restartPort = S.configData?.serve?.port ?? 4747;
+	if (restartBtn && !localRestart) {
+		restartBtn.disabled = true;
+		restartBtn.title = `Open grom at http://127.0.0.1:${restartPort} on the server machine to restart`;
+		if (restartRemote) {
+			restartRemote.textContent = `Remote restarts are blocked — open grom at http://127.0.0.1:${restartPort} on the server machine to restart.`;
+			restartRemote.classList.remove('is-hidden');
+		}
+	}
+	restartBtn?.addEventListener('click', async () => {
+		if (!localRestart || restartBtn.disabled) return;
+		const ok = await openRestartConfirm();
+		if (ok) await runRestart();
+	});
+	refreshNetworkExtras = () => {
+		const saved = S.configData?.serve || {};
+		const hostEl = document.getElementById('cfg-serve-host');
+		const portEl = document.getElementById('cfg-serve-port');
+		const input = document.getElementById('cfg-serve-token');
+		const clearEl = document.getElementById('cfg-serve-token-clear');
+		const showBtnEl = document.getElementById('cfg-serve-token-show');
+		if (hostEl) hostEl.value = saved.host || '127.0.0.1';
+		if (portEl) portEl.value = String(saved.port ?? 4747);
+		if (input) {
+			input.value = '';
+			input.type = 'password';
+			input.classList.remove('is-error');
+			input.removeAttribute('aria-invalid');
+			input.removeAttribute('aria-errormessage');
+			input.placeholder = saved.token
+				? 'Saved — enter a new token to replace'
+				: 'Empty = no auth — prefer GROM_TOKEN env';
+		}
+		if (clearEl) clearEl.checked = false;
+		if (showBtnEl) {
+			showBtnEl.textContent = 'Show';
+			showBtnEl.setAttribute('aria-label', 'Show token');
+		}
+		syncTokenState();
+	};
+	syncTokenState();
+	syncNetworkDirty();
 	const depSel = pane.querySelector('[data-f="deploy.type"]');
 	if (depSel) {
 		const f = pane.querySelector('[data-deploy-fields]');
@@ -8043,6 +8341,19 @@ function collectClientConfigErrors() {
 			errors.push(`${key} ${reason}`);
 	}
 	errors.push(...scanNumericErrors());
+	const networkPortEl = document.getElementById('cfg-serve-port');
+	if (networkPortEl) {
+		const raw = networkPortEl.value.trim();
+		const p = Number(raw);
+		if (raw === '' || !Number.isInteger(p) || p < 1 || p > 65535)
+			errors.push('serve.port must be between 1 and 65535');
+	}
+	const networkTokenEl = document.getElementById('cfg-serve-token');
+	if (networkTokenEl) {
+		const v = networkTokenEl.value.trim();
+		if (v && v.length < 16)
+			errors.push('serve.token must be at least 16 characters');
+	}
 	return errors;
 }
 
@@ -9114,6 +9425,7 @@ export async function saveConfigGlobal(opts = {}) {
 		S.configDirty = false;
 		if (S.configSection === 'notifications' || S.configSection === 'notify')
 			resetNotifyTrackingAfterSave();
+		refreshNetworkExtras?.();
 		try {
 			applyTheme(resolveTheme());
 		} catch {}
