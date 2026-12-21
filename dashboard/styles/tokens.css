@@ -270,6 +270,8 @@
 	--select-border-hover-mix: 8%;
 	--select-border-active-mix: 14%;
 	--select-border-color: var(--gray-200);
+	--chevron-muted: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236B7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+	--chevron-warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2392400e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 	--select-focused-gradient-top: var(--white-fade-10);
 	--select-focused-gradient-bottom: var(--shadow-sec-md);
 	--select-focused-highlight: var(--white-fade-14);
@@ -477,6 +479,7 @@
 	--select-gradient-bottom: var(--neutral-800);
 	--select-highlight: var(--white-fade-10);
 	--select-border-color: var(--border-dark);
+	--chevron-warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23fde68a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 	--select-focused-gradient-top: var(--white-fade-10);
 	--select-focused-shadow:
 		0 1px 2px var(--shadow-dark-soft), 0 2px 8px var(--shadow-dark-soft),
