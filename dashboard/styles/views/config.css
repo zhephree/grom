@@ -759,22 +759,6 @@ input.config-input {
 		max-width: 100%;
 		min-width: 0;
 	}
-}
-@media (max-width: 640px) {
-	.config__scan-cat-block {
-		display: flex;
-		flex-direction: column;
-	}
-	.config__scan-cat-block > .config__table-title {
-		order: 0;
-	}
-	.config__scan-cat-block > #cfg-scan-cat-note {
-		margin: 0 0 10px;
-		order: 1;
-	}
-	.config__scan-cat-block > .config__table-wrap {
-		order: 2;
-	}
 	.config__table--cats tbody > tr {
 		column-gap: 10px;
 		display: grid;
@@ -792,6 +776,9 @@ input.config-input {
 	}
 	.config__table--cats td[data-label]::before {
 		margin-bottom: 2px;
+	}
+	.config__table--cats .config__table-select {
+		max-width: 420px;
 	}
 }
 .config__hint {
@@ -1982,11 +1969,11 @@ details.config-card > summary:hover {
 	margin-top: 4px;
 	max-width: 100%;
 	min-width: 0;
-	white-space: normal;
+	white-space: nowrap;
 }
 .show-field-keys .config__table-cell .field-key > span {
-	overflow-wrap: anywhere;
-	white-space: normal;
+	overflow-wrap: normal;
+	white-space: nowrap;
 }
 .show-field-keys .config__table-cell .field-key svg {
 	flex: 0 0 auto;
@@ -2831,6 +2818,21 @@ tr[data-scan-cat-row].is-off .config__category-off {
 	font-weight: 600;
 	margin-left: 6px;
 }
+.config__scan-cat-block > #cfg-scan-cat-note {
+	margin: 0 0 10px;
+}
+.config__table-note-line {
+	display: block;
+}
+.config__table-note-line + .config__table-note-line {
+	margin-top: 3px;
+}
+.config__scan-ignore-field {
+	max-width: 560px;
+}
+.config__table-title {
+	line-height: 1.4;
+}
 .config__table-select.is-caution {
 	background-color: var(--amber-50);
 	background-image: var(--chevron-warn);
@@ -2863,6 +2865,109 @@ tr[data-scan-cat-row].is-off .config__category-off {
 	background: var(--warn-dark-background);
 	border-color: var(--amber-600);
 	color: var(--amber-200);
+}
+tr[data-scan-cat-row].is-off .config__table-select.is-caution,
+#configPane:has(#cfg-scan-enabled:not(:checked))
+	.config__table-select.is-caution {
+	background-color: var(--surface-muted-background);
+	background-image: var(--chevron-muted);
+	border-color: var(--border-default);
+	color: var(--text-muted);
+}
+tr[data-scan-cat-row].is-off .pill--scan-billed,
+#configPane:has(#cfg-scan-enabled:not(:checked)) .pill--scan-billed {
+	background: var(--surface-muted-background);
+	border-color: var(--border-default);
+	color: var(--text-muted);
+}
+:root[data-theme='dark']
+	tr[data-scan-cat-row].is-off
+	.config__table-select.is-caution,
+:root[data-theme='dark']
+	#configPane:has(#cfg-scan-enabled:not(:checked))
+	.config__table-select.is-caution {
+	background-color: var(--neutral-800);
+	border-color: var(--border-dark);
+	color: var(--gray-300);
+}
+:root[data-theme='dark'] tr[data-scan-cat-row].is-off .pill--scan-billed,
+:root[data-theme='dark']
+	#configPane:has(#cfg-scan-enabled:not(:checked))
+	.pill--scan-billed {
+	background: var(--neutral-800);
+	border-color: var(--border-dark);
+	color: var(--gray-300);
+}
+/* Show config keys: stacked cards at every width so identifiers get full row */
+.show-field-keys .config__table--cats,
+.show-field-keys .config__table--adv {
+	background: none;
+	border: none;
+	display: block;
+	width: 100%;
+}
+.show-field-keys .config__table--cats thead,
+.show-field-keys .config__table--adv thead {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+.show-field-keys .config__table--cats tbody,
+.show-field-keys .config__table--cats tr,
+.show-field-keys .config__table--cats td,
+.show-field-keys .config__table--adv tbody,
+.show-field-keys .config__table--adv tr,
+.show-field-keys .config__table--adv td {
+	display: block;
+}
+.show-field-keys .config__table--cats tbody > tr,
+.show-field-keys .config__table--adv tbody > tr {
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--card-border-radius);
+	display: block;
+	margin-bottom: 8px;
+	padding: 10px 10px 12px;
+}
+.show-field-keys .config__table--cats tbody > tr[data-scan-cat-row].is-off {
+	background: var(--surface-muted-background);
+}
+:root[data-theme='dark']
+	.show-field-keys
+	.config__table--cats
+	tbody
+	> tr[data-scan-cat-row].is-off {
+	background: var(--neutral-800);
+}
+.show-field-keys .config__table--cats td.config__table-cell,
+.show-field-keys .config__table--adv td.config__table-cell {
+	border: none;
+	padding: 0;
+}
+.show-field-keys .config__table--cats td[data-label],
+.show-field-keys .config__table--adv td[data-label] {
+	margin-top: 8px;
+}
+.show-field-keys .config__table--cats td[data-label]::before,
+.show-field-keys .config__table--adv td[data-label]::before {
+	content: attr(data-label);
+	display: block;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-secondary);
+	margin-bottom: 2px;
+}
+.show-field-keys .config__table--cats .config-input,
+.show-field-keys .config__table--adv .config-input {
+	max-width: 100%;
+	min-width: 0;
+	width: 100%;
 }
 .config__per-repo-sub td {
 	padding: 0 0 8px 12px;
@@ -3700,6 +3805,26 @@ tr[data-scan-cat-row].is-off .config__category-off {
 	}
 	.config-tab {
 		flex: 0 0 auto;
+	}
+}
+@media (max-width: 360px) {
+	.show-field-keys .config__table-cell .field-key {
+		white-space: normal;
+	}
+	.show-field-keys .config__table-cell .field-key > span {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+}
+@media (max-width: 375px) {
+	#cfg-scan-advanced > summary {
+		flex-wrap: wrap;
+		row-gap: 2px;
+	}
+	#cfg-scan-advanced > summary > .config__summary-err {
+		flex-basis: 100%;
+		margin-left: 0;
+		white-space: nowrap;
 	}
 }
 @media (forced-colors: active) {

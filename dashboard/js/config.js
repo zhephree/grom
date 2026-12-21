@@ -2323,7 +2323,7 @@ function buildScanCategoryRows(scan) {
 			.join('');
 		const isOff = sched === 'off';
 		const isBilled = k === 'defects';
-		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span><span class="pill pill--muted config__category-off">Off</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min confidence"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__table-cell" data-label="Min severity"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
+		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span><span class="pill pill--muted config__category-off">Off</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min confidence"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__table-cell" data-label="Min severity"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
 	}
 	const catRows = SCAN_CATEGORIES.map((c) =>
 		catRow(c.key, { label: c.label, desc: c.desc }),
@@ -2335,7 +2335,7 @@ function buildScanCategoryRows(scan) {
 			const action = v.action || 'issue';
 			const xsched = v.schedule || 'off';
 			const xoff = xsched === 'off';
-			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><span class="pill pill--muted config__category-off">Off</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min confidence"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>High</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__table-cell" data-label="Min severity"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" class="config-input config__table-select"><option value="">Keep all</option></select></td></tr>`;
+			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><span class="pill pill--muted config__category-off">Off</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min confidence"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>High</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__table-cell" data-label="Min severity"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" class="config-input config__table-select"><option value="">Keep all</option></select></td></tr>`;
 		})
 		.join('');
 	return catRows + extraCats;
@@ -2603,7 +2603,7 @@ function buildRepoScanCatRows(repo) {
 					? effSched !== 'off' && gv.enabled !== false
 					: enabledVal === 'true';
 			const rowOff = !effOn || effSched === 'off';
-			return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__per-repo-cell--center" data-label="Enabled"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (global ${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell" data-label="Schedule"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option></select></td><td class="config__per-repo-cell" data-label="Action"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select${(actionVal || gv.action) === 'pr' ? ' is-caution' : ''}"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__per-repo-cell" data-label="Min confidence"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__per-repo-cell" data-label="Min severity"><select data-f="scan.categories.${esc(k)}.minSeverity" class="config-input config__per-repo-select">${minSevOpts}</select></td></tr><tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${esc(k)}</summary><div class="config__per-repo-more-body"><div><label class="config-label">Verifier model</label><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" aria-label="${esc(k)} verifier model override" class="config-input config__per-repo-select"></div><div><label class="config-label">Batching</label><select data-f="scan.categories.${esc(k)}.verifierBatch" aria-label="${esc(k)} verifier batching override" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></div></div></details></td></tr>`;
+			return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__per-repo-cell--center" data-label="Enabled"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (global ${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell" data-label="Schedule"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option></select></td><td class="config__per-repo-cell" data-label="Action"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select${(actionVal || gv.action) === 'pr' ? ' is-caution' : ''}"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__per-repo-cell" data-label="Min confidence"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__per-repo-cell" data-label="Min severity"><select data-f="scan.categories.${esc(k)}.minSeverity" class="config-input config__per-repo-select">${minSevOpts}</select></td></tr><tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${esc(k)}</summary><div class="config__per-repo-more-body"><div><label class="config-label">Verifier model</label><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" aria-label="${esc(k)} verifier model override" class="config-input config__per-repo-select"></div><div><label class="config-label">Batching</label><select data-f="scan.categories.${esc(k)}.verifierBatch" aria-label="${esc(k)} verifier batching override" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></div></div></details></td></tr>`;
 		})
 		.join('');
 }
@@ -6092,6 +6092,38 @@ function wireScanRows(pane) {
 		const show = advBad && advDetails && !advDetails.open;
 		badge.classList.toggle('is-hidden', !show);
 	};
+	const syncScanSaveCue = (count) => {
+		const barStatus = document.getElementById('config-save-status');
+		if (!barStatus) return;
+		if (count > 0) {
+			barStatus.innerHTML = `<b>Validation failed.</b> Fix ${count} field${count === 1 ? '' : 's'} to save.`;
+			barStatus.title = barStatus.textContent.trim();
+			barStatus.classList.add('is-error');
+			barStatus.dataset.scanInvalidCue = '1';
+		} else if (barStatus.dataset.scanInvalidCue === '1') {
+			barStatus.textContent = '';
+			barStatus.title = '';
+			barStatus.classList.remove('is-error');
+			delete barStatus.dataset.scanInvalidCue;
+		}
+	};
+	const scanOverrideCount = () => {
+		const repos = S.configData?.repos;
+		if (!repos || typeof repos !== 'object') return 0;
+		let count = 0;
+		for (const repo of Object.values(repos)) {
+			const sc = repo && typeof repo === 'object' ? repo.scan : null;
+			if (!sc || typeof sc !== 'object') continue;
+			const has = Object.entries(sc).some(([, v]) => {
+				if (v === undefined || v === null || v === '') return false;
+				if (Array.isArray(v)) return v.length > 0;
+				if (typeof v === 'object') return Object.keys(v).length > 0;
+				return true;
+			});
+			if (has) count++;
+		}
+		return count;
+	};
 	const syncNumericErrors = () => {
 		for (const spec of SCAN_NUMERIC_FIELDS) {
 			const el = pane.querySelector(`#${spec.id}`);
@@ -6117,7 +6149,12 @@ function wireScanRows(pane) {
 				}
 			}
 		}
+		const invalidCount = SCAN_NUMERIC_FIELDS.filter((spec) => {
+			const el = pane.querySelector(`#${spec.id}`);
+			return el && !!scanNumericError(el, spec);
+		}).length;
 		syncAdvancedMarker();
+		syncScanSaveCue(invalidCount);
 	};
 	const update = () => {
 		const enabledEl = pane.querySelector('#cfg-scan-enabled');
@@ -6138,7 +6175,19 @@ function wireScanRows(pane) {
 			const act = pane.querySelector(
 				`[data-scan-cat-action="${k}"]:not([data-f])`,
 			);
-			if (act) act.classList.toggle('is-caution', act.value === 'pr');
+			if (act) {
+				act.classList.toggle('is-caution', act.value === 'pr');
+				if (off) {
+					act.setAttribute(
+						'aria-description',
+						'Ignored while this category is off',
+					);
+					act.title = 'Ignored while this category is off';
+				} else {
+					act.removeAttribute('aria-description');
+					act.removeAttribute('title');
+				}
+			}
 		}
 		if (summary) {
 			const masterOff = enabledEl && !enabledEl.checked;
@@ -6178,12 +6227,23 @@ function wireScanRows(pane) {
 					: '';
 				const sweeps = `${nightly} full sweep${nightly === 1 ? '' : 's'} per interval`;
 				const changed = `${push} categor${push === 1 ? 'y' : 'ies'} on changed files`;
-				summary.textContent = scheds.every((s) => s.value === 'off')
+				const overrideCount = scanOverrideCount();
+				const overrideText = overrideCount
+					? `${overrideCount} repo override${overrideCount === 1 ? '' : 's'} may change this`
+					: 'per-repo overrides may change this';
+				const overrideLink = `<a class="config__text-link" href="/config/repos" data-config-repos-link>${overrideText}</a>`;
+				summary.innerHTML = scheds.every((s) => s.value === 'off')
 					? 'All categories off — nothing will run'
-					: `${changed} · ${sweeps}${capText}${prText}${defectsOff ? ' · billed defects off' : ''} · per-repo overrides may change this`;
+					: `${changed} · ${sweeps}${capText}${prText}${defectsOff ? ' · billed defects off' : ''} · ${overrideLink}`;
 			}
 		}
 	};
+	summary?.addEventListener('click', (e) => {
+		const link = e.target?.closest?.('a[data-config-repos-link]');
+		if (!link) return;
+		e.preventDefault();
+		configNavigate('repos', null, null, { push: true, focusHeading: true });
+	});
 	scheds.forEach((s) => s.addEventListener('change', update));
 	pane.querySelector('#cfg-scan-enabled')?.addEventListener('change', update);
 	const keepEl = pane.querySelector('#cfg-scan-keepPromoted');
@@ -6191,8 +6251,8 @@ function wireScanRows(pane) {
 	const syncKeepNote = () => {
 		if (!keepNote) return;
 		keepNote.textContent = keepEl?.checked
-			? 'Accepted findings stay in the queue alongside their filed issue.'
-			: 'Accepted findings drop out once their filed issue shows in the queue.';
+			? 'Promoted findings stay in the queue alongside their promoted issue.'
+			: 'Promoted findings drop out once their promoted issue shows in the queue.';
 	};
 	keepEl?.addEventListener('change', syncKeepNote);
 	syncKeepNote();
@@ -6245,6 +6305,7 @@ function wireScanRows(pane) {
 		const onNumeric = () => {
 			syncNumericErrors();
 			update();
+			setTimeout(syncNumericErrors, 0);
 		};
 		el.addEventListener('input', onNumeric);
 		el.addEventListener('change', onNumeric);
