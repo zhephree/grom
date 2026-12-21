@@ -33,6 +33,8 @@ describe('repo-keys grammar (grom-54)', () => {
 		assert.equal(parseKeyedId('GROM-g-81').sourceTag, 'gr');
 		assert.equal(parseKeyedId('GROM-g-81').bareId, 'grom-81');
 		assert.equal(parseKeyedId('MBED-FJ-12').bareId, 'forgejo-12');
+		assert.equal(parseKeyedId('MBED-MO-987654').bareId, 'monday-987654');
+		assert.equal(parseKeyedId('monday-987654').sourceTag, 'mo');
 		// scan tails keep their own dashes
 		assert.equal(parseKeyedId('MBED-scan-defects-1a2b').bareId, 'scan-defects-1a2b');
 
@@ -62,7 +64,7 @@ describe('repo-keys grammar (grom-54)', () => {
 	});
 
 	it('source tags and bare tag inference', () => {
-		assert.deepEqual(SOURCE_TAGS, ['gh', 'gr', 'fj', 'gl', 'scan']);
+		assert.deepEqual(SOURCE_TAGS, ['gh', 'gr', 'fj', 'gl', 'mo', 'scan']);
 		assert.equal(isSourceTag('GH'), true);
 		assert.equal(isSourceTag('GR'), true);
 		assert.equal(isSourceTag('G'), true); // legacy alias — parses, never generated
@@ -115,6 +117,7 @@ describe('repo-keys derivation + table', () => {
 		assert.equal(formatKeyedId('acme/app', 'grom-4', t), 'MYAP-GR-4');
 		assert.equal(formatKeyedId('acme/app', 'forgejo-9', t), 'MYAP-FJ-9');
 		assert.equal(formatKeyedId('acme/app', 'gl-12', t), 'MYAP-GL-12');
+		assert.equal(formatKeyedId('acme/app', 'monday-9876', t), 'MYAP-MO-9876');
 		assert.equal(formatKeyedId('acme/x', 'gh-12', buildKeyTable(['acme/x'], {})), 'acme/x#gh-12');
 		// detail ids are already globally unique — never keyed
 		assert.equal(formatKeyedId('acme/app', 'bug_x', t), 'bug_x');

@@ -16,6 +16,7 @@ describe('close/reopen core', () => {
   let githubProvider;
   let detailProvider;
   let forgejoProvider;
+  let mondayProvider;
   let calls;
 
   const cfg = {
@@ -24,6 +25,7 @@ describe('close/reopen core', () => {
       'o/gh': { bugs: 'github' },
       'o/det': { bugs: 'detail' },
       'o/fj': { bugs: 'forgejo' },
+      'o/m': { bugs: 'monday', monday: { boardId: '1' } },
       'o/scan': { bugs: 'github' },
     },
     defaults: { bugs: 'github', scm: 'github' },
@@ -36,6 +38,7 @@ describe('close/reopen core', () => {
     ({ githubProvider } = await import('../lib/bugs/github.mjs'));
     ({ detailProvider } = await import('../lib/bugs/detail.mjs'));
     ({ forgejoProvider } = await import('../lib/bugs/forgejo.mjs'));
+    ({ mondayProvider } = await import('../lib/bugs/monday.mjs'));
     calls = [];
     githubProvider.getBug = async (repo, bugId) => ({ id: bugId, repo, title: 't' });
     githubProvider.closeBug = async (repo, bugId) => { calls.push(['close', repo, bugId]); return { closed: true }; };
@@ -49,6 +52,10 @@ describe('close/reopen core', () => {
     forgejoProvider.closeBug = async (repo, bugId) => { calls.push(['close', repo, bugId]); return { closed: true }; };
     forgejoProvider.reopenBug = async (repo, bugId) => { calls.push(['reopen', repo, bugId]); return { reopened: true }; };
     forgejoProvider.commentBug = async (repo, bugId, body) => { calls.push(['comment', repo, bugId, body]); return { commented: true }; };
+    mondayProvider.getBug = async (repo, bugId) => ({ id: bugId, repo, title: 't' });
+    mondayProvider.closeBug = async (repo, bugId) => { calls.push(['close', repo, bugId]); return { closed: true }; };
+    mondayProvider.reopenBug = async (repo, bugId) => { calls.push(['reopen', repo, bugId]); return { reopened: true }; };
+    mondayProvider.commentBug = async (repo, bugId, body) => { calls.push(['comment', repo, bugId, body]); return { commented: true }; };
   });
 
   after(() => {
@@ -60,6 +67,7 @@ describe('close/reopen core', () => {
   it('inferSourceFromBugId maps prefixes', () => {
     assert.equal(inferSourceFromBugId('gh-1', 'detail'), 'github');
     assert.equal(inferSourceFromBugId('forgejo-2', 'github'), 'forgejo');
+    assert.equal(inferSourceFromBugId('monday-9876', 'github'), 'monday');
     assert.equal(inferSourceFromBugId('scan-abc', 'github'), 'scan');
     assert.equal(inferSourceFromBugId('bug_xyz', 'github'), 'detail');
     assert.equal(inferSourceFromBugId('weird', 'github'), 'github');
@@ -124,6 +132,22 @@ describe('close/reopen core', () => {
     const r = await reopenBugAndIssues('forgejo-7', { repo: 'o/fj', config: cfg });
     assert.equal(r.ok, true);
     assert.deepEqual(calls, [['close', 'o/fj', 'forgejo-7'], ['reopen', 'o/fj', 'forgejo-7']]);
+  });
+
+  it('monday close + reopen go through the provider', async () => {
+    calls.length = 0;
+    const c = await closeBugAndIssues('monday-77', 'resolved', { repo: 'o/m', config: cfg, comment: 'done' });
+    assert.equal(c.ok, true);
+    assert.equal(c.source, 'monday');
+    const r = await reopenBugAndIssues('monday-77', { repo: 'o/m', config: cfg });
+    assert.equal(r.ok, true);
+    assert.deepEqual(calls, [
+      ['comment', 'o/m', 'monday-77', 'done'],
+      ['close', 'o/m', 'monday-77'],
+      ['reopen', 'o/m', 'monday-77'],
+    ]);
+    const formatted = formatCloseResult(c, 'resolved');
+    assert.deepEqual(formatted.out, ['Monday: closed monday-77 in o/m → resolved']);
   });
 
   it('scan close flips to fixed and reopen flips back, no network', async () => {

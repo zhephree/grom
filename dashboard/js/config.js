@@ -2764,6 +2764,19 @@ function fillRepoDetailForm(frag, repo) {
 		gromIssuesVal,
 		`inherit (global ${dflts.includeGromIssues !== false ? 'on' : 'off'})`,
 	);
+	const mondayV = v.monday && typeof v.monday === 'object' ? v.monday : {};
+	q('[data-f="monday.boardId"]').value = mondayV.boardId ?? '';
+	q('[data-f="monday.groupId"]').value = mondayV.groupId || '';
+	q('[data-f="monday.statusColumnId"]').value =
+		mondayV.statusColumnId || '';
+	q('[data-f="monday.priorityColumnId"]').value =
+		mondayV.priorityColumnId || '';
+	q('[data-f="monday.statusLabels"]').value =
+		mondayV.statusLabels &&
+		typeof mondayV.statusLabels === 'object' &&
+		Object.keys(mondayV.statusLabels).length
+			? JSON.stringify(mondayV.statusLabels)
+			: '';
 	const syncV = v.issueSync || {};
 	const syncModeVal = syncV.mode || '';
 	const dSyncMode = (dflts.issueSync || {}).mode || 'local';
@@ -7361,6 +7374,42 @@ export async function saveConfigGlobal(opts = {}) {
 			)?.value;
 			if (gromIssues === 'true') e.includeGromIssues = true;
 			else if (gromIssues === 'false') e.includeGromIssues = false;
+			const mondayBoard = card
+				.querySelector('[data-f="monday.boardId"]')
+				?.value.trim();
+			const mondayGroup = card
+				.querySelector('[data-f="monday.groupId"]')
+				?.value.trim();
+			const mondayStatusCol = card
+				.querySelector('[data-f="monday.statusColumnId"]')
+				?.value.trim();
+			const mondayPriorityCol = card
+				.querySelector('[data-f="monday.priorityColumnId"]')
+				?.value.trim();
+			const mondayStatusLabelsRaw = card
+				.querySelector('[data-f="monday.statusLabels"]')
+				?.value.trim();
+			if (
+				mondayBoard ||
+				mondayGroup ||
+				mondayStatusCol ||
+				mondayPriorityCol ||
+				mondayStatusLabelsRaw
+			) {
+				const m = {};
+				if (mondayBoard) m.boardId = mondayBoard;
+				if (mondayGroup) m.groupId = mondayGroup;
+				if (mondayStatusCol) m.statusColumnId = mondayStatusCol;
+				if (mondayPriorityCol) m.priorityColumnId = mondayPriorityCol;
+				if (mondayStatusLabelsRaw) {
+					try {
+						m.statusLabels = JSON.parse(mondayStatusLabelsRaw);
+					} catch {
+						m.statusLabels = mondayStatusLabelsRaw;
+					}
+				}
+				e.monday = m;
+			}
 			const syncMode = card
 				.querySelector('[data-f="issueSyncMode"]')
 				?.value.trim();

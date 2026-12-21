@@ -104,6 +104,17 @@
       "scm": "github",
       "includeScmIssues": true
     },
+    "myco/monday-repo": {
+      "path": "~/code/monday-repo",
+      "bugs": "monday",
+      "scm": "github",
+      "monday": {
+        "boardId": "1234567890",
+        "statusColumnId": "status",
+        "priorityColumnId": "priority",
+        "_comment": "Monday.com is API-only — set MONDAY_API_TOKEN in the environment (never config). statusLabels optionally maps open|in_progress|blocked|in_review|resolved|dismissed to board status labels, e.g. {\"resolved\":\"Done\",\"dismissed\":\"Cancelled\"}; defaults: in_progress=Working on it, blocked=Blocked, in_review=In review, resolved=Done, dismissed=Cancelled. groupId optionally places created items in a group."
+      }
+    },
     "myco/claude-repo": {
       "path": "~/code/claude-repo",
       "_comment_agent": "--dangerously-skip-permissions is required for non-interactive claude -p runs, but it lets the agent run any command — and {prompt} expands from untrusted issue text. only copy this for repos and trackers you trust",
