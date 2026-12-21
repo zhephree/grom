@@ -846,6 +846,7 @@ export function renderConfigRail() {
 }
 
 let pendingConfigFocus = null;
+let pendingRawFocus = null;
 const POLICY_ORIGIN_KEY = 'grom:policyOriginRepo';
 function loadPolicyOrigin() {
 	try {
@@ -941,6 +942,11 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 					? '#automation-tab-policy'
 					: '.config-section-head h1, .config-section-head h2, .config-section-head h3, .config__repos-title, .config__repo-detail-name, .config__repo-detail-head'
 				: null);
+		pendingRawFocus =
+			section === 'raw' && opts.rawFocusRepo
+				? { repo: String(opts.rawFocusRepo) }
+				: null;
+		if (pendingRawFocus) pendingConfigFocus = null;
 		const urlFn = opts.replace ? replaceUrl : pushUrl;
 		urlFn();
 		renderConfig();
@@ -2101,7 +2107,7 @@ function fillAppearanceForm(frag) {
 function fillNotifyForm(frag) {
 	const n = S.configData.notify;
 	let notifyType = 'auto';
-	if (n == null) notifyType = 'off';
+	if (n === null) notifyType = 'off';
 	else if (typeof n === 'string') notifyType = n;
 	else if (typeof n === 'object' && n.type) notifyType = n.type;
 	const isObj = typeof n === 'object' && n !== null;
@@ -3092,6 +3098,7 @@ async function buildNotifyNode(pane, section) {
 	if (!S.configDirty) {
 		for (const k of Object.keys(notifyDrafts)) delete notifyDrafts[k];
 		notifyBaseline = null;
+		notifyShowSecrets = false;
 	}
 	lastNotifyType = null;
 	const frag = clone('config-notify');
@@ -3618,7 +3625,10 @@ function readNotifyDraft() {
 			try {
 				const detail = rawJsonErrorText(e, raw);
 				if (detail)
-					message = `Raw JSON is invalid${detail.replace(/^Invalid JSON/, '')}`;
+					message =
+						`Raw JSON is invalid${detail.replace(/^Invalid JSON/, '')}`
+							.replace(/,\s*(?:\.{3})?["'][^"']*["']\s*$/, '')
+							.trim();
 			} catch {}
 			return {
 				type: t,
@@ -3739,6 +3749,38 @@ function readNotifyDraft() {
 	return { type: 'auto', value: 'auto', error: null };
 }
 
+function isNotifySaveError(err) {
+	return /^Notify — /.test(String(err || ''));
+}
+
+function clearNotifySaveValidation() {
+	const list = Array.isArray(S.configErrors) ? S.configErrors : [];
+	if (!list.some(isNotifySaveError)) return;
+	S.configErrors = list.filter((err) => !isNotifySaveError(err));
+	const pane = document.getElementById('configPane');
+	const status = document.getElementById('config-save-status');
+	if (S.configErrors.length) {
+		if (status) {
+			status.innerHTML = validationBarText(S.configErrors, pane);
+			status.classList.add('is-error');
+		}
+	} else {
+		if (status) {
+			status.textContent = '';
+			status.classList.remove('is-error');
+		}
+		const details = document.getElementById('config-save-details');
+		if (details) {
+			details.hidden = true;
+			details.open = false;
+		}
+		const tech = document.getElementById('config-save-technical');
+		if (tech) tech.textContent = '';
+		document.getElementById('config-validation-errors')?.remove();
+	}
+	scheduleDockUpdate();
+}
+
 function paintNotifyError(error) {
 	const container = document.getElementById('cfg-notify-fields');
 	container?.querySelectorAll('.config-input.is-error').forEach((el) => {
@@ -3747,7 +3789,10 @@ function paintNotifyError(error) {
 		el.removeAttribute('aria-describedby');
 	});
 	document.getElementById('cfg-notify-error')?.remove();
-	if (!error) return;
+	if (!error) {
+		clearNotifySaveValidation();
+		return;
+	}
 	const field =
 		error.fieldEl ||
 		(error.fieldId ? document.getElementById(error.fieldId) : null);
@@ -3760,9 +3805,7 @@ function paintNotifyError(error) {
 	errEl.className = 'field-err config__notify-error';
 	errEl.setAttribute('role', 'alert');
 	errEl.textContent = error.message || '';
-	let host = field.closest?.('.config__header-row') || field;
-	if (host.classList?.contains('config__header-row'))
-		host = host.closest('#cfg-notify-headers') || host;
+	const host = field.closest?.('.config__header-row') || field;
 	host.insertAdjacentElement('afterend', errEl);
 }
 
@@ -3787,6 +3830,7 @@ let lastNotifyType = null;
 let notifyBaseline = null;
 let notifyTestSeq = 0;
 let refreshNotifyExtras = null;
+let lastNotifyRepo = null;
 
 function notifyHeaderRowHtml(hk, hv, idx) {
 	const label = `Header ${idx}`;
@@ -3905,6 +3949,7 @@ function captureNotifyBaseline() {
 }
 
 function resetNotifyTrackingAfterSave() {
+	notifyShowSecrets = false;
 	for (const k of Object.keys(notifyDrafts)) delete notifyDrafts[k];
 	lastNotifyType = document.getElementById('cfg-notify-type')?.value || null;
 	notifyBaseline = null;
@@ -3932,7 +3977,7 @@ export function updateNotifyFields() {
 	const isObj = typeof n === 'object' && n !== null;
 	const curType =
 		document.getElementById('cfg-notify-type')?.value ||
-		(n == null
+		(n === null
 			? 'off'
 			: typeof n === 'string'
 				? n
@@ -5872,23 +5917,57 @@ export function wireConfigSection() {
 			hideRawReplaceConfirm();
 			updateRawEditorStatus();
 		});
+		const loadRawConfig = (repo = null) => {
+			raw.value = JSON.stringify(S.configData || {}, null, 2);
+			hideRawReplaceConfirm();
+			updateRawEditorStatus();
+			raw.focus({ preventScroll: true });
+			let start = 0;
+			let end = 0;
+			let scrollTop = 0;
+			if (repo) {
+				const text = raw.value;
+				const reposAt = text.indexOf('"repos"');
+				const repoToken = JSON.stringify(String(repo));
+				const repoAt = text.indexOf(repoToken, Math.max(0, reposAt));
+				const notifyAt =
+					repoAt >= 0
+						? text.indexOf('"notify"', repoAt + repoToken.length)
+						: -1;
+				start = notifyAt >= 0 ? notifyAt : repoAt >= 0 ? repoAt : 0;
+				end =
+					start +
+					(notifyAt >= 0
+						? '"notify"'.length
+						: repoAt >= 0
+							? repoToken.length
+							: 0);
+				const line = text.slice(0, start).split('\n').length - 1;
+				const lineHeight =
+					parseFloat(getComputedStyle(raw).lineHeight) || 20;
+				scrollTop = Math.max(
+					0,
+					line * lineHeight - raw.clientHeight / 3,
+				);
+			}
+			try {
+				raw.setSelectionRange(start, end);
+			} catch {}
+			raw.scrollTop = scrollTop;
+			if (typeof requestAnimationFrame === 'function')
+				requestAnimationFrame(() => {
+					raw.scrollTop = scrollTop;
+				});
+		};
 		document
 			.getElementById('cfg-raw-load')
-			?.addEventListener('click', () => {
-				raw.value = JSON.stringify(S.configData || {}, null, 2);
-				hideRawReplaceConfirm();
-				updateRawEditorStatus();
-				raw.focus({ preventScroll: true });
-				try {
-					raw.setSelectionRange(0, 0);
-				} catch {}
-				raw.scrollTop = 0;
-				if (typeof requestAnimationFrame === 'function')
-					requestAnimationFrame(() => {
-						raw.scrollTop = 0;
-					});
-			});
+			?.addEventListener('click', () => loadRawConfig());
 		updateRawEditorStatus();
+		if (pendingRawFocus) {
+			const { repo } = pendingRawFocus;
+			pendingRawFocus = null;
+			loadRawConfig(repo);
+		}
 	}
 	const scanIgnoreEl = document.getElementById('cfg-scan-ignore');
 	if (scanIgnoreEl) {
@@ -6905,6 +6984,8 @@ function wireNotifyExtras(pane) {
 				})
 				.join('')
 		: '<option value="">No repos configured</option>';
+	if (lastNotifyRepo && repos.includes(lastNotifyRepo))
+		pick.value = lastNotifyRepo;
 	const repoHasOverride = (repo) =>
 		!!S.configData.repos?.[repo] &&
 		Object.prototype.hasOwnProperty.call(
@@ -6939,7 +7020,7 @@ function wireNotifyExtras(pane) {
 		if (summary) {
 			const inheritCount = repos.length - overrides;
 			summary.textContent = repos.length
-				? `${inheritCount} repo${inheritCount === 1 ? '' : 's'} inherit · ${overrides} override${overrides === 1 ? '' : 's'}`
+				? `${inheritCount} repo${inheritCount === 1 ? '' : 's'} inherit${inheritCount === 1 ? 's' : ''} · ${overrides} override${overrides === 1 ? '' : 's'}`
 				: 'No repos configured';
 		}
 		const repo = pick.value;
@@ -6960,6 +7041,7 @@ function wireNotifyExtras(pane) {
 			draft.type === 'custom' && draft.error
 				? 'custom'
 				: notifyValueLabel(draft.value);
+		const globalInvalid = !!draft.error;
 		const globalUnsaved = notifyBaseline
 			? !notifyEqual(draft.value, notifyBaseline.global)
 			: false;
@@ -6996,7 +7078,9 @@ function wireNotifyExtras(pane) {
 			if (selectedMode === 'inherit') notes.push('inherits global');
 			else if (selectedMode === 'off') notes.push('override');
 			else notes.push('copy of global');
-			if (selectedMode !== 'off' && globalUnsaved)
+			if (selectedMode !== 'off' && globalInvalid)
+				notes.push('invalid global');
+			else if (selectedMode !== 'off' && globalUnsaved)
 				notes.push(`unsaved: ${globalLabel}`);
 			if (!sameAsWorking) notes.push('not staged yet');
 		}
@@ -7046,9 +7130,20 @@ function wireNotifyExtras(pane) {
 		mode.value = m;
 	};
 	pick.addEventListener('change', () => {
+		lastNotifyRepo = pick.value || null;
 		syncModeForPick();
 		syncExtras();
 		annotateFieldKeys();
+	});
+	rawLink?.addEventListener('click', (e) => {
+		e.preventDefault();
+		const repo = pick.value;
+		if (!repo) return;
+		lastNotifyRepo = repo;
+		configNavigate('raw', null, null, {
+			push: true,
+			rawFocusRepo: repo,
+		});
 	});
 	mode?.addEventListener('change', () => syncExtras());
 	applyBtn?.addEventListener('click', () => {
@@ -7095,14 +7190,6 @@ function wireNotifyExtras(pane) {
 		clearNotifyTestNote();
 		syncNotifyDirty();
 		annotateFieldKeys();
-		showToast(
-			m === 'inherit'
-				? `Cleared ${repo} override`
-				: `Staged ${repo} override`,
-			4500,
-			null,
-			{ message: 'Save changes to apply.' },
-		);
 	});
 	if (!notifyBaseline) captureNotifyBaseline();
 	syncModeForPick();

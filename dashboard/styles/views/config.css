@@ -789,6 +789,7 @@ input.config-input {
 	font-size: 13px;
 	line-height: 1.5;
 	margin-top: 4px;
+	overflow-wrap: anywhere;
 }
 .config__token-input {
 	flex: 1;
@@ -1092,7 +1093,7 @@ input.config-input {
 .config__webhook-grid {
 	display: grid;
 	gap: 8px;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
 	margin-top: 8px;
 }
 .config__raw-json {
