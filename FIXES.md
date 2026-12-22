@@ -2,6 +2,10 @@
 
 One-time write-ups for bug fixes. Standing conventions go in AGENTS.md.
 
+## 2026-12-22 — merged branch still nudged "Recent push · Create PR"
+
+The branches endpoint already computes `hasMergedPr` from a fresh 100-recent PR slice (with the lastCommitAt guard), but `branchHasMergedPr()` only checked overview's `openPRs` ("all open + recent 30"). Right after a merge, overview can still show the PR as OPEN or miss it past the recent-30 window, so `pickBannerCandidate` kept nudging `fix/detail-graceful-fallback · Create PR → main` even though PR #541 was merged. Trust `branch.hasMergedPr` first and fall back to overview's openPRs; `test/dashboard-nudge-merged.test.mjs` pins the server-flag path.
+
 ## 2026-12-19 — merging a stacked parent could delete its child PRs silently (grom-129 fallout)
 
 PR #513 (grom-129) was based on `grom-128-mobile-actions`; merging #512 deleted that base branch, and GitHub auto-closed #513 unmerged — its fix never reached main and the branch kept getting nudged. Deleting a parent branch during merge had no warning or guard.

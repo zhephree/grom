@@ -38,7 +38,7 @@ const baseData = (branches) => ({ repo: 'o/r', defaultBranch: 'main', branches }
 describe('dashboard nudge banner ignores merged branches (GH #128)', () => {
 	it('suppresses merged, open-PR and unknown-PR-state branches', () => {
 		const merged = { repos: [{ repo: 'o/r', openPRs: [{ headRefName: 'feat-x', state: 'MERGED' }] }] };
-		assert.equal(pick(baseData([freshBranch('feat-x')]), merged), null);
+		assert.equal(pick(baseData([freshBranch('feat-x')]), merged), null); assert.equal(pick(baseData([freshBranch('feat-flag', { hasMergedPr: true })]), { repos: [{ repo: 'o/r', openPRs: [] }] }), null);
 		const open = { repos: [{ repo: 'o/r', openPRs: [] }] };
 		assert.equal(pick(baseData([freshBranch('feat-z', { hasOpenPr: true })]), open), null);
 		const unknown = { repos: [{ repo: 'o/r', openPRs: [] }] };
