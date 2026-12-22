@@ -3,6 +3,12 @@ const _doc =
 	typeof document !== 'undefined' ? document : { getElementById: () => null };
 const _ls = (() => {
 	try {
+		// In Node 22+ the global localStorage getter exists and prints an
+		// ExperimentalWarning on access when --localstorage-file is unset.
+		// Only touch it in a browser context (server code imports nlp/utils
+		// through issues/store).
+		if (typeof window === 'undefined')
+			return { getItem: () => null, setItem: () => {} };
 		if (
 			typeof localStorage !== 'undefined' &&
 			localStorage &&

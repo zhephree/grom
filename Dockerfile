@@ -10,8 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm install --production 2>/dev/null || npm install --omit=dev 2>/dev/null || true
+# no npm install: grom has no runtime dependencies (dashboard assets are vendored)
 COPY . .
 
 # default to loopback inside container is useless — bind 0.0.0.0 via env

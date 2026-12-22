@@ -12,7 +12,7 @@ one place for bugs → fix → pr → merge → deploy → close. i was tired of
 
 ## why
 
-pick your bug source (`detail`, `github`, `gitlab`, `forgejo`, `grom`, or `monday` boards) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. grom joins them with your local checkouts and deploy and tells you the queue. most days i just run `grom next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a fresh clone works with just `gh`.
+pick your bug source (`detail`, `github`, `gitlab`, `forgejo`, `grom`, `monday` boards, or `scan` findings) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. grom joins them with your local checkouts and deploy and tells you the queue. most days i just run `grom next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a new install works with just `gh`.
 
 | bug source | scm | how it finds bugs | pr/mr | link convention |
 |---|---|---|---|---|
@@ -22,6 +22,7 @@ pick your bug source (`detail`, `github`, `gitlab`, `forgejo`, `grom`, or `monda
 | `github` | `gitlab` | `glab issue list` (mapped to bugs, priority via labels) | `glab mr` | same, host inferred from remote |
 | `github` | `bitbucket` | `gh` issues | `bkt pr` | same |
 | `forgejo` | `forgejo` | forgejo `/api/v1/repos/:owner/:repo/issues` (via `FORGEJO_TOKEN`) | forgejo `POST /pulls/:n/merge` | `forgejo-123` |
+| `monday` | any | Monday.com board via `MONDAY_API_TOKEN` | host's pr/mr | `monday-<itemId>` or keyed `MO` |
 
 per-repo overrides in `~/.config/grom/config.json` (see `config.example.json`) let you mix — e.g. `defaults.bugs=github` globally, one `repos["myco/jira-repo"].bugs=detail` for the detail repo.
 
@@ -62,6 +63,10 @@ grom next [--json]
 grom worktree <bug_id> [--json] [--dry-run]
 grom merge <repo> <pr[,pr2...]> [--yes] [--dry-run] [--strategy squash|merge|rebase] [--force] [--delete-branch] [--deploy]
 grom deploy [<repo>] [--yes] [--dry-run] [--env staging] [--env production] [--pending]
+grom pr create [<repo>] [--head <branch>] [--base <branch>] --title "..." [--body "..."] [--draft] [--push] [--dry-run] [--yes] [--json]
+grom pr comment <repo> <pr> -m "message" [--agent <name>] [--dry-run] [--yes]
+grom chaperone <repo> <pr> [--max-rounds N] [--json]
+grom approvals <repo> <pr> [--dry-run] [--json]
 grom close <bug_id> [--yes] [--dry-run] [--state resolved|dismissed]               # alias for bug close
 grom watch <repo> <pr> [--foreground] [--timeout 60m]
 grom jobs [--json]
@@ -96,19 +101,25 @@ per-issue override lives on the autofix job (`--autonomy` / queue row Fix menu).
 
 ## installing
 
-```sh
-npm link
-# or: npm install -g grom  (once published)
-```
-
-needs node >=20, plus `gh` on your path. `detail` only if you use `defaults.bugs = detail` or per-repo `bugs: detail`. `glab` for gitlab repos, [`bkt`](https://github.com/avivsinai/bitbucket-cli) for bitbucket (`brew install bitbucket-cli`). quick start:
+needs node >=20, git, and an authenticated `gh` (`gh auth login`) for the default GitHub setup. full docs at [zhephree.github.io/grom-docs](https://zhephree.github.io/grom-docs/).
 
 ```sh
-grom init              # writes ~/.config/grom/config.json from config.example.json
-# edit scanRoots/repos if needed, then:
-grom repos --json
-grom status
+npm install -g @zhephree/grom
+# or straight from GitHub (no npm publish needed):
+npm install -g github:zhephree/grom
+# try without installing:
+npx @zhephree/grom status
+
+grom init      # writes a clean ~/.config/grom/config.json, detects ~/code, ~/src, ...
+grom doctor    # config + tools + agent CLI + port checks
+grom serve     # dashboard at http://127.0.0.1:4747
 ```
+
+don't run `npm install -g grom` — unscoped `grom` on npm is an unrelated 2014 placeholder package. contributing? clone the repo and run `npm link`.
+
+also optional: `detail` only if you use `bugs: detail`, `glab` for gitlab, [`bkt`](https://github.com/avivsinai/bitbucket-cli) for bitbucket (`brew install bitbucket-cli`), `MONDAY_API_TOKEN` for monday boards. Fix / autofix / chaperone / scan need an AI agent CLI on your PATH (`defaults.agent`; default `opencode`, or claude, codex, aider, gemini, cursor) — grom doctor warns when the configured one is missing. on macOS 26+ with Apple Intelligence, model fields accept `apple-fm` for text/approval/scan work without an agent.
+
+runs on macOS and Linux; Windows paths fall back to `%APPDATA%/grom` / `%LOCALAPPDATA%/grom` and the dashboard works, but deploy (`bash`/ssh), POSIX process-group signals, the systemd unit, and `apple-fm` are not at parity.
 
 config lives at `~/.config/grom/config.json` (`XDG_CONFIG_HOME` respected; cache at `~/.cache/grom` / `XDG_CACHE_HOME` — on Windows falls back to `%APPDATA%/grom` / `%LOCALAPPDATA%/grom`). `scanRoots` + `defaults.autoDiscover`/`maxAutoDiscovered` controls whether local checkouts are auto-tracked or only `repos` keys are. priority for github/forgejo issues comes from labels via `repos["owner/repo"].priorityLabels` (e.g. `{"p0":"P1"}`) — built-ins map `p0/critical/high/priority:high→P1, p1/medium/priority:medium→P2, p2/low/priority:low→P3` (per-repo `priorityLabels` replaces the whole map). local grom issues default to `priority: auto`, inferred from title/body wording (crash/security → P1, errors/regressions → P2, typo/docs → P3, P2 fallback) unless labels say otherwise. `hosts` maps a git host to `github|gitlab|bitbucket|forgejo` (`gitea` alias → `forgejo`).
 
@@ -124,7 +135,7 @@ no build. plain esm.
 npm test
 ```
 
-runs `node --test test/*.test.mjs` — 641 tests in 141 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
+runs `node --test test/*.test.mjs` — 843 tests in 265 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
 
 ## docs
 

@@ -69,8 +69,13 @@
          "date": "2026-12-21",
          "limit": 16320,
          "why": "Monday.com bug provider (GROM-GR-123): new contract suite covers config validation, paginated item mapping, comments, close/reopen status labels, create/update with agent overlay, and GraphQL errors (244 lines) plus routing pins in existing suites; fake-fetch only, no existing suite exercised Monday's GraphQL shape; needs reviewer sign-off"
+      },
+      {
+         "date": "2026-12-22",
+         "limit": 16430,
+         "why": "public release install path: fresh-home init integration test (clean defaults, scan-root detection, no fictional repos, no Node 22 locality warning, --force backup) using real bin/grom spawns; no existing suite ran grom init; needs reviewer sign-off"
       }
    ],
-   "limit": 16320,
-   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
+   "limit": 16430,
+   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }

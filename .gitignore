@@ -2,3 +2,7 @@
 node_modules/
 
 deploy.sh
+.impeccable/config.local.json
+.impeccable/live/
+.impeccable/critique/
+.impeccable/shots/

@@ -1,0 +1,14 @@
+.git
+.DS_Store
+node_modules
+.impeccable
+.grom
+docs
+test
+scripts
+AGENTS.md
+FIXES.md
+ICONS.md
+PRODUCT.md
+DESIGN.md
+*.log
