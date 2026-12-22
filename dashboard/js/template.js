@@ -34,6 +34,7 @@ const VIEW_PARTS = {
 	'config/shell': { view: 'config-shell', partials: [] },
 	'config/repos-list': { view: 'config-repos-list', partials: [] },
 	'config/repo-detail': { view: 'config-repo-detail', partials: [] },
+	onboarding: { view: 'onboarding-view', partials: [] },
 	repos: { view: 'repos-view', partials: [] },
 	repo: { view: 'repo-view', partials: [] },
 	'shared/bug-row': { view: 'bug-row', partials: [] },

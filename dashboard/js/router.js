@@ -229,7 +229,8 @@ export function buildUrl() {
 	else if (S.view === 'tasks') {
 		path = '/tasks';
 		query = tasksFilterToQuery();
-	} else if (S.view === 'config') {
+	} else if (S.view === 'onboarding') path = '/onboarding';
+	else if (S.view === 'config') {
 		if (S.configSection === 'repos' && S.configRepo)
 			path = '/config/repos/' + encodeURIComponent(S.configRepo);
 		else if (S.configSection === 'repos') {
@@ -391,6 +392,14 @@ export function parseUrl() {
 		S.selectedBugId = null;
 		S.selectedBugRepo = null;
 		applyTasksFilterFromQuery(search);
+		return;
+	}
+	if (p === '/onboarding') {
+		S.view = 'onboarding';
+		S.selectedRepo = null;
+		S.selectedPR = null;
+		S.selectedBugId = null;
+		S.selectedBugRepo = null;
 		return;
 	}
 	if (p === '/config' || p.startsWith('/config/')) {

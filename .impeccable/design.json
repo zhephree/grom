@@ -97,7 +97,7 @@
 			"progress-violet": {
 				"role": "tertiary",
 				"displayName": "Progress Violet",
-				"canonical": "#7c3aed",
+				"canonical": "#6e0ff6",
 				"tonalRamp": [
 					"oklch(0.25 0.09 293)",
 					"oklch(0.35 0.13 293)",
@@ -277,7 +277,7 @@
 			"**Do** reserve shadows for controls and floating layers; separate structure with 1px borders and tonal steps.",
 			"**Do** use JetBrains Mono for IDs, SHAs, timestamps, code, and literal config values only.",
 			"**Do** honor `prefers-reduced-motion` and `forced-colors` — existing components already carry these patterns; match them.",
-			"**Do** use the single global focus ring: 2px signal-blue outline, 2px offset."
+			"**Do** use the single global focus ring: 2px violet outline (#6e0ff6 light, #b794ff dark), 2px offset."
 		],
 		"donts": [
 			"**Don't** add hero sections, decorative gradients, or chart garnish — marketing-dashboard polish is the anti-reference.",

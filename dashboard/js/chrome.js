@@ -190,6 +190,8 @@ export function updateChrome() {
 	});
 	document.getElementById('configBtn')?.classList.remove('active');
 	document.getElementById('configBtn')?.removeAttribute('aria-current');
+	document.getElementById('onboardingBtn')?.classList.remove('active');
+	document.getElementById('onboardingBtn')?.removeAttribute('aria-current');
 	if (S.view === 'queue') {
 		document.getElementById('navQueue').classList.add('active');
 		document
@@ -207,6 +209,11 @@ export function updateChrome() {
 		document.getElementById('configBtn')?.classList.add('active');
 		document
 			.getElementById('configBtn')
+			?.setAttribute('aria-current', 'page');
+	} else if (S.view === 'onboarding') {
+		document.getElementById('onboardingBtn')?.classList.add('active');
+		document
+			.getElementById('onboardingBtn')
 			?.setAttribute('aria-current', 'page');
 	}
 	// mobile nav counts + fail badge stay live even though the mid-width
@@ -318,6 +325,8 @@ export function initMobileNav() {
 			else if (v === 'repos')
 				document.getElementById('navRepos')?.click();
 			else if (v === 'prs') document.getElementById('navPRs')?.click();
+			else if (v === 'onboarding')
+				document.getElementById('onboardingBtn')?.click();
 			else if (v === 'config')
 				document.getElementById('configBtn')?.click();
 		});
