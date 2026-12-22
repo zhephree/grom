@@ -1531,8 +1531,11 @@ input.config-input {
 }
 .config__repo-detail-name {
 	margin: 0;
-	font-size: 14px;
+	min-width: 0;
+	font-size: 20px;
+	line-height: 1.2;
 	font-weight: 700;
+	overflow-wrap: anywhere;
 }
 .config__link-row {
 	align-items: center;
@@ -1549,11 +1552,166 @@ input.config-input {
 	margin-top: 8px;
 }
 .config__deploy-hint {
-	color: var(--text-faint);
-	font-family: Space Grotesk;
-	font-size: 11px;
+	color: var(--text-muted);
+	font-family: var(--font-sans);
+	font-size: 12px;
+	line-height: 1.45;
 	margin-top: 4px;
 }
+.config__deploy-empty {
+	border: 1px dashed var(--border-default);
+	border-radius: var(--radius-input);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px;
+}
+.config__deploy-empty.is-hidden,
+.config__deploy-fields.is-hidden,
+.config__deploy-fields [data-deploy-field].is-hidden,
+.config__deploy-fields .config__deploy-hint.is-hidden {
+	display: none;
+}
+.config__deploy-empty-title {
+	color: var(--text-primary);
+	font-family: var(--font-sans);
+	font-size: 13px;
+	font-weight: 700;
+}
+.config__deploy-empty-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.config__deploy-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.config__deploy-actions .btn.is-hidden {
+	display: none;
+}
+.config__inline-link {
+	appearance: none;
+	background: none;
+	border: 0;
+	cursor: pointer;
+	font: inherit;
+	padding: 0;
+	text-decoration: underline;
+	color: var(--link-color);
+}
+.config__inline-link:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.config__issue-sync-preview {
+	border-top: 1px solid var(--border-soft);
+	margin-top: 8px;
+	padding-top: 8px;
+}
+.config__issue-sync-preview > summary {
+	color: var(--text-secondary);
+	cursor: pointer;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	font-weight: 600;
+	min-height: 28px;
+	display: flex;
+	align-items: center;
+}
+.config__issue-sync-preview > summary:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.config__issue-sync-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 6px;
+}
+.config__issue-sync-body .config-input:disabled {
+	opacity: 0.7;
+}
+.config__repo-automation-card {
+	max-width: 720px;
+}
+#repo-pane-overview textarea,
+#repo-pane-scan textarea {
+	field-sizing: content;
+	min-height: 80px;
+	max-height: 260px;
+}
+.config__inherit {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	gap: 4px 8px;
+	line-height: 1.4;
+	margin-top: 4px;
+	color: var(--text-muted);
+}
+.config__inherit-text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.config__inherit.is-override {
+	color: var(--text-secondary);
+}
+.config__inherit-reset {
+	appearance: none;
+	background: transparent;
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	color: var(--link-color);
+	cursor: pointer;
+	font-family: var(--font-sans);
+	font-size: 12px;
+	font-weight: 600;
+	min-height: 24px;
+	padding: 2px 8px;
+}
+.config__inherit-reset:hover {
+	background: var(--surface-hover-background);
+}
+.config__inherit-reset:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
+.config__table--repo-scan {
+	table-layout: fixed;
+}
+.config__table--repo-scan th:nth-child(1) {
+	width: 20%;
+}
+.config__table--repo-scan th:nth-child(2) {
+	width: 12%;
+}
+.config__table--repo-scan th:nth-child(3) {
+	width: 16%;
+}
+.config__table--repo-scan th:nth-child(4) {
+	width: 18%;
+}
+.config__table--repo-scan th:nth-child(5) {
+	width: 15%;
+}
+.config__table--repo-scan th:nth-child(6) {
+	width: 19%;
+}
+.config__table--repo-scan .config__per-repo-cell {
+	overflow-wrap: anywhere;
+}
+.config__table--repo-scan .config__inherit {
+	margin-top: 3px;
+}
+.config__table--repo-scan .config__inherit-reset {
+	min-height: 22px;
+	padding: 1px 6px;
+}
+
 .config__repo-select-grid {
 	border-top: 1px solid var(--gray-100);
 	display: grid;
@@ -1587,7 +1745,7 @@ input.config-input {
 	margin-top: 0;
 }
 .config__scan-override-title {
-	font-size: 13px;
+	font-size: 15px;
 	margin: 0 0 8px;
 }
 .config__per-repo-head {
@@ -1883,9 +2041,6 @@ input.config-input {
 	font-size: 11px;
 	margin-top: 4px;
 }
-.is-faded {
-	opacity: 0.4;
-}
 .config__automation-grid {
 	display: grid;
 	align-items: start;
@@ -2103,6 +2258,7 @@ details.config-card:not([open]) {
 	margin: 0;
 }
 .config-tab {
+	min-width: 44px;
 	padding: var(--config-tab-padding);
 	font-size: 13px;
 	font-weight: 600;
@@ -4205,8 +4361,8 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	align-items: center;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px 12px;
-	justify-content: space-between;
+	gap: 4px 8px;
+	justify-content: flex-start;
 	margin: 0 0 2px;
 }
 .config__repo-save-status {
@@ -4536,11 +4692,11 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		padding: 5px 8px;
 	}
 	.config__repo-detail-name {
-		flex: 1 1 80px;
+		flex: 1 1 120px;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		white-space: normal;
+		font-size: 18px;
 	}
 	.config__repo-save-status {
 		flex-basis: 100%;
@@ -4681,10 +4837,40 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		outline: 2px solid Highlight;
 		outline-offset: -2px;
 	}
+	.config__repo-detail-head ~ [data-bind='repoWrap'] .config-card,
+	.config__repo-detail-head ~ [data-bind='repoWrap'] .config-card--link {
+		border: 1px solid CanvasText;
+	}
 }
 @media (pointer: coarse) {
 	.config-card input.config-input,
-	.config-card select.config-input {
+	.config-card select.config-input,
+	.config__scan-override input.config-input,
+	.config__scan-override select.config-input,
+	.config__scan-override .config__per-repo-select {
+		min-height: 44px;
+	}
+	.config__scan-override .config__per-repo-more > summary,
+	.config__deploy-fields .modal-check,
+	.config__issue-sync-preview > summary {
+		min-height: 44px;
+	}
+	.config__deploy-fields .modal-check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.config__policy-row .config__text-link,
+	.config__inline-link {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+	.config__inherit-reset {
+		min-height: 44px;
+		padding: 4px 10px;
+	}
+	.config__deploy-fields .modal-check {
 		min-height: 44px;
 	}
 	.theme-opt {
@@ -4839,5 +5025,94 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	#configPane .config__field-note,
 	#configPane .field-err {
 		scroll-margin-bottom: calc(170px + env(safe-area-inset-bottom, 0px));
+	}
+}
+
+@media (max-width: 1100px) {
+	.config-overview {
+		align-items: stretch;
+		flex-direction: column;
+	}
+	.config__scan-override {
+		background: transparent;
+		border: 0;
+		border-radius: 0;
+		margin-top: 0;
+		padding: 0;
+	}
+}
+@media (max-width: 480px) {
+	.config__repo-select-grid {
+		grid-template-columns: 1fr;
+	}
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+	.config__table--repo-scan thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	.config__table--repo-scan,
+	.config__table--repo-scan tbody,
+	.config__table--repo-scan tr,
+	.config__table--repo-scan td {
+		display: block;
+	}
+	.config__table--repo-scan {
+		border: none;
+		background: none;
+		table-layout: auto;
+	}
+	.config__table--repo-scan tbody > tr[data-scan-cat-row] {
+		background: var(--surface-background);
+		border: 1px solid var(--border-default);
+		border-radius: var(--radius-input);
+		display: grid;
+		gap: 8px 10px;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		margin-bottom: 8px;
+		padding: 10px 12px;
+	}
+	.config__table--repo-scan tbody > tr[data-scan-cat-row] > td:first-child {
+		grid-column: 1 / -1;
+	}
+	.config__table--repo-scan tr.config__per-repo-sub {
+		background: var(--surface-background);
+		border: 1px solid var(--border-default);
+		border-radius: var(--radius-input);
+		margin-bottom: 10px;
+		padding: 0 12px 10px;
+	}
+	.config__table--repo-scan tr.config__per-repo-sub td {
+		padding: 0;
+		border: none;
+	}
+	.config__table--repo-scan td.config__per-repo-cell,
+	.config__table--repo-scan td.config__per-repo-cell--center {
+		background: transparent;
+		border: none;
+		padding: 0;
+	}
+	.config__table--repo-scan td[data-label] {
+		margin-top: 4px;
+	}
+	.config__table--repo-scan td[data-label]::before {
+		content: attr(data-label);
+		display: block;
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--text-secondary);
+		margin-bottom: 2px;
+	}
+	.config__table--repo-scan .config-input {
+		width: 100%;
+		max-width: 100%;
+		min-width: 0;
 	}
 }

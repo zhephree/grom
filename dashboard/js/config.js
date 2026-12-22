@@ -117,10 +117,17 @@ function deployEnvUiFor(repo, v, dflts) {
 			...(globalByEnv[e] || {}),
 			...(repoByEnv[e] || {}),
 		};
+	const hasTarget = (e) =>
+		!!vals[e] && vals[e].type && vals[e].type !== 'none';
+	let initialSel = 'default';
+	if (!hasTarget('default')) {
+		const first = envs.find(hasTarget);
+		if (first) initialSel = first;
+	}
 	_deployEnvUi = {
 		repo,
 		data: S.configData,
-		sel: 'default',
+		sel: initialSel,
 		envs,
 		inherited: ownEnvs == null && globalEnvs.length > 0,
 		vals,
@@ -183,9 +190,52 @@ function deployEnvWriteFields(pane, vals) {
 	const autoBox = pane.querySelector('[data-f="deploy.auto"]');
 	if (autoBox) autoBox.checked = !!vals.auto;
 	deployProbeMode(pane);
-	pane.querySelector('[data-f="deploy.type"]')?.dispatchEvent(
-		new Event('change'),
-	);
+}
+
+function syncDeployTypeVisibility(pane, ui) {
+	const typeSel = pane.querySelector('[data-f="deploy.type"]');
+	const type = typeSel ? typeSel.value || 'none' : 'none';
+	const fields = pane.querySelector('[data-deploy-fields]');
+	if (fields) fields.classList.toggle('is-hidden', type === 'none');
+	const show = {
+		host: type === 'ssh-pull' || type === 'docker',
+		dir: type === 'ssh-pull' || type === 'docker',
+		post: type === 'ssh-pull',
+		cmd: type === 'script',
+		probe: type !== 'none',
+		auto: type !== 'none',
+	};
+	pane.querySelectorAll('[data-deploy-field]').forEach((el) => {
+		const k = el.dataset.deployField;
+		el.classList.toggle('is-hidden', !show[k]);
+	});
+	deployProbeMode(pane);
+	const empty = pane.querySelector('[data-deploy-empty]');
+	if (empty) empty.classList.toggle('is-hidden', type !== 'none');
+	if (type === 'none' && empty && ui) {
+		const title = empty.querySelector('[data-deploy-empty-title]');
+		const desc = empty.querySelector('[data-deploy-empty-desc]');
+		const review = empty.querySelector('[data-deploy-review]');
+		const name = ui.sel === 'default' ? 'Default target' : ui.sel;
+		const first = ui.envs.find(
+			(e) => ui.vals[e] && ui.vals[e].type && ui.vals[e].type !== 'none',
+		);
+		if (title) title.textContent = `No deploy target for ${name}.`;
+		if (first && first !== ui.sel) {
+			if (desc)
+				desc.textContent = `${first} has a ${ui.vals[first].type} target.`;
+			if (review) {
+				review.textContent = `Review ${first}`;
+				review.dataset.deployReview = first;
+				review.classList.remove('is-hidden');
+			}
+		} else {
+			if (desc)
+				desc.textContent =
+					'Pick a deploy type above to set one, or add an environment.';
+			if (review) review.classList.add('is-hidden');
+		}
+	}
 }
 
 function deployEnvRefresh(pane, ui) {
@@ -201,10 +251,38 @@ function deployEnvRefresh(pane, ui) {
 				.join('');
 		pick.value = ui.sel;
 	}
+	const desc = pane.querySelector('#cfg-deploy-env-desc');
+	if (desc) {
+		const summary = [
+			`Default: ${
+				ui.vals.default?.type && ui.vals.default.type !== 'none'
+					? ui.vals.default.type
+					: 'not set'
+			}`,
+			...ui.envs.map(
+				(e) =>
+					`${e}: ${
+						ui.vals[e]?.type && ui.vals[e].type !== 'none'
+							? ui.vals[e].type
+							: 'not set'
+					}`,
+			),
+		].join(' · ');
+		desc.textContent = `Default is the fallback every environment inherits. Targets — ${summary}.`;
+	}
 	const del = pane.querySelector('[data-deployenv-delete]');
 	if (del) {
 		del.disabled = ui.sel === 'default';
 		del.textContent = ui.sel === 'default' ? 'Delete' : `Delete ${ui.sel}`;
+	}
+	const ren = pane.querySelector('[data-deployenv-rename]');
+	if (ren) {
+		ren.disabled = ui.sel === 'default';
+		ren.textContent = ui.sel === 'default' ? 'Rename' : `Rename ${ui.sel}`;
+		ren.title =
+			ui.sel === 'default'
+				? 'Use + Add environment to move the fallback into a named target'
+				: `Rename ${ui.sel}`;
 	}
 	pane.querySelector('[data-deployenv-addrow]')?.classList.toggle(
 		'is-hidden',
@@ -233,6 +311,26 @@ function deployEnvRefresh(pane, ui) {
 		err.textContent = ui.error || '';
 		err.classList.toggle('is-hidden', !ui.error);
 	}
+	const activeInput = ui.showAdd
+		? pane.querySelector('#cfg-deployenv-name')
+		: ui.showRename
+			? pane.querySelector('#cfg-deployenv-rename')
+			: null;
+	for (const input of [
+		pane.querySelector('#cfg-deployenv-name'),
+		pane.querySelector('#cfg-deployenv-rename'),
+	]) {
+		if (!input) continue;
+		if (ui.error && input === activeInput) {
+			input.setAttribute('aria-invalid', 'true');
+			input.setAttribute('aria-errormessage', 'cfg-deployenv-error');
+			setDescribedByToken(input, 'cfg-deployenv-error', true);
+		} else {
+			input.removeAttribute('aria-invalid');
+			input.removeAttribute('aria-errormessage');
+		}
+	}
+	syncDeployTypeVisibility(pane, ui);
 }
 
 // appearance trial state: picking a theme/palette previews it immediately
@@ -2680,6 +2778,22 @@ function buildRepoScanCatRows(repo) {
 			...Object.keys(perRepoCats),
 		]),
 	];
+	const schedDisplay = (v) =>
+		({
+			'diff-and-full': 'Changed + full sweep',
+			'full-only': 'Full sweep (interval)',
+			'diff-only': 'Changed files',
+			off: 'Off',
+		})[v] ||
+		v ||
+		'Off';
+	const actionDisplay = (v) =>
+		v === 'pr' ? 'Open PR directly' : 'Promote to queue';
+	const cap = (v) => {
+		const s = String(v || '');
+		return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+	};
+	const sevDisplay = (v) => (!v || v === 'none' ? 'Keep all' : cap(v));
 	return allKeys
 		.map((k) => {
 			const gv = globalCats[k] || {
@@ -2701,41 +2815,213 @@ function buildRepoScanCatRows(repo) {
 			);
 			const minSevVal = minSevSet ? (pv.minSeverity ?? 'none') : '';
 			const minSevOpts = [
-				`<option value="" ${minSevVal === '' ? 'selected' : ''}>inherit (global ${esc(gv.minSeverity || 'none')})</option>`,
+				`<option value="" ${minSevVal === '' ? 'selected' : ''}>Inherit</option>`,
 				`<option value="none" ${minSevVal === 'none' ? 'selected' : ''}>Keep all</option>`,
 				...SEVERITY_LEVELS.map(
 					(s) =>
-						`<option value="${s}" ${minSevVal === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`,
+						`<option value="${s}" ${minSevVal === s ? 'selected' : ''}>${cap(s)}</option>`,
 				),
 			].join('');
 			const meta = SCAN_CATEGORIES.find((c) => c.key === k) || {};
+			const label = esc(meta.label || k);
 			const effSched = schedVal || gv.schedule || 'off';
 			const effOn =
 				enabledVal === ''
 					? effSched !== 'off' && gv.enabled !== false
 					: enabledVal === 'true';
 			const rowOff = !effOn || effSched === 'off';
-			return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__per-repo-cell--center" data-label="Enabled"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (global ${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell" data-label="Schedule"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option></select></td><td class="config__per-repo-cell" data-label="Action"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select${(actionVal || gv.action) === 'pr' ? ' is-caution' : ''}"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__per-repo-cell" data-label="Min confidence"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__per-repo-cell" data-label="Min severity"><select data-f="scan.categories.${esc(k)}.minSeverity" class="config-input config__per-repo-select">${minSevOpts}</select></td></tr><tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${esc(k)}</summary><div class="config__per-repo-more-body"><div><label class="config-label">Verifier model</label><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" aria-label="${esc(k)} verifier model override" class="config-input config__per-repo-select"></div><div><label class="config-label">Batching</label><select data-f="scan.categories.${esc(k)}.verifierBatch" aria-label="${esc(k)} verifier batching override" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'Batch 5' : 'Per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>Batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>Per-candidate</option></select></div></div></details></td></tr>`;
+			const idBase = `cfg-repo-cat-${esc(k)}`;
+			return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell"><span class="config__category-title">${label}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__per-repo-cell--center" data-label="Enabled"><select id="${idBase}-enabled" data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" data-inherit-label="inherit (global ${gv.enabled ? 'on' : 'off'})" aria-label="${label} enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>Inherit</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell" data-label="Schedule"><select id="${idBase}-schedule" data-f="scan.categories.${esc(k)}.schedule" data-inherit-label="inherit (global ${esc(schedDisplay(gv.schedule || 'off'))})" aria-label="${label} schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>Inherit</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + full</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Full sweep</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option></select></td><td class="config__per-repo-cell" data-label="Action"><select id="${idBase}-action" data-f="scan.categories.${esc(k)}.action" data-inherit-label="inherit (global ${esc(actionDisplay(gv.action || 'issue'))})" aria-label="${label} action" class="config-input config__per-repo-select${(actionVal || gv.action) === 'pr' ? ' is-caution' : ''}"><option value="" ${!actionVal ? 'selected' : ''}>Inherit</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__per-repo-cell" data-label="Min confidence"><select id="${idBase}-minConfidence" data-f="scan.categories.${esc(k)}.minConfidence" data-inherit-label="inherit (global ${esc(cap(gv.minConfidence || 'medium'))})" aria-label="${label} minimum confidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>Inherit</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__per-repo-cell" data-label="Min severity"><select id="${idBase}-minSeverity" data-f="scan.categories.${esc(k)}.minSeverity" data-inherit-label="inherit (global ${esc(sevDisplay(gv.minSeverity))})" aria-label="${label} minimum severity" class="config-input config__per-repo-select">${minSevOpts}</select></td></tr><tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${label}</summary><div class="config__per-repo-more-body"><div><label class="config-label" for="${idBase}-verifierModel">Verifier model</label><input id="${idBase}-verifierModel" data-f="scan.categories.${esc(k)}.verifierModel" data-inherit-label="inherit (global ${esc(gv.verifierModel || 'off')})" value="${esc(pv.verifierModel || '')}" placeholder="Inherit" aria-label="${label} verifier model override" class="config-input config__per-repo-select"></div><div><label class="config-label" for="${idBase}-verifierBatch">Batching</label><select id="${idBase}-verifierBatch" data-f="scan.categories.${esc(k)}.verifierBatch" data-inherit-label="inherit (global ${esc(gv.verifierBatch !== false ? 'Batch 5' : 'Per-candidate')})" aria-label="${label} verifier batching override" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>Inherit</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>Batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>Per-candidate</option></select></div></div></details></td></tr>`;
 		})
 		.join('');
+}
+
+function inheritEffectiveText(label) {
+	const s = String(label || '').trim();
+	const m = s.match(/^(?:inherit|default)\s*\((.*)\)$/);
+	if (!m) return s;
+	const inner = m[1].replace(/^global\s+/i, '');
+	if (/^chaperone off$/i.test(inner)) return 'Chaperone is off for this repo';
+	const kind = s.startsWith('default') ? 'default' : 'global';
+	return `${inner} (${kind})`;
+}
+
+function setDescribedByToken(el, id, on) {
+	if (!el || !id) return;
+	const cur = (el.getAttribute('aria-describedby') || '')
+		.split(/\s+/)
+		.filter(Boolean);
+	const has = cur.includes(id);
+	if (on && !has) cur.push(id);
+	if (!on && has) cur.splice(cur.indexOf(id), 1);
+	if (cur.length) el.setAttribute('aria-describedby', cur.join(' '));
+	else el.removeAttribute('aria-describedby');
+}
+
+function syncInheritField(el) {
+	if (!el) return;
+	const inheritLabel = el.dataset?.inheritLabel;
+	if (!inheritLabel) return;
+	if (!el.id) el.id = `cfg-inherit-${Math.random().toString(36).slice(2, 8)}`;
+	const noteId = `${el.id}-effective`;
+	const raw = String(el.value ?? '').trim();
+	const overridden = raw !== '';
+	const effective = inheritEffectiveText(inheritLabel);
+	let note = el.parentElement?.querySelector(
+		`:scope > .config__inherit[data-inherit-for="${el.id}"]`,
+	);
+	if (!note) {
+		note = document.createElement('div');
+		note.className = 'config__inherit';
+		note.id = noteId;
+		note.dataset.inheritFor = el.id;
+		el.insertAdjacentElement('afterend', note);
+	}
+	note.id = noteId;
+	const noteSig = `${overridden ? '1' : '0'}|${effective}`;
+	setDescribedByToken(el, noteId, true);
+	if (note.dataset.sig === noteSig && note.childElementCount) return;
+	note.dataset.sig = noteSig;
+	note.classList.toggle('is-override', overridden);
+	note.replaceChildren();
+	const text = document.createElement('span');
+	text.className = 'config__inherit-text';
+	text.textContent = overridden
+		? `Global: ${effective}`
+		: `Effective: ${effective}`;
+	note.append(text);
+	if (overridden) {
+		const lab =
+			el.parentElement?.querySelector(
+				`label[for="${CSS.escape(el.id)}"]`,
+			) ||
+			el
+				.closest('.config__per-repo-cell, td, div')
+				?.querySelector('label');
+		const labelText = (
+			lab?.textContent ||
+			el.getAttribute('aria-label') ||
+			el.dataset.f ||
+			'field'
+		)
+			.replace(/\s+/g, ' ')
+			.replace(/\s*\([^)]*\)/g, '')
+			.trim();
+		const reset = document.createElement('button');
+		reset.type = 'button';
+		reset.className = 'config__inherit-reset';
+		reset.dataset.resetInherit = el.id;
+		reset.textContent = 'Reset to inherit';
+		reset.setAttribute(
+			'aria-label',
+			`Reset ${labelText} to inherit ${effective}`,
+		);
+		note.append(reset);
+	}
+	setDescribedByToken(el, noteId, true);
+}
+
+function initInheritFields(root) {
+	if (!root) return;
+	root.querySelectorAll('[data-inherit-label]').forEach((el) => {
+		if (el.tagName === 'SELECT') {
+			const first = el.querySelector('option[value=""]');
+			if (first) first.textContent = 'Inherit';
+		}
+		syncInheritField(el);
+	});
+}
+
+function repoPriorityErrorText(el) {
+	const raw = String(el?.value || '').trim();
+	if (!raw) return '';
+	try {
+		const parsed = JSON.parse(raw);
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+			return 'Use a JSON object like {"p0":"P1"}.';
+		return '';
+	} catch {
+		return 'Not valid JSON — use {"p0":"P1"}.';
+	}
+}
+
+function repoTimeoutErrorText(el) {
+	const raw = String(el?.value || '').trim();
+	if (!raw || raw === '0') return '';
+	if (!/^(\d+)(s|m|h)?$/i.test(raw))
+		return 'Use a duration like 15m, 1h, 300s, or 0 to disable.';
+	return '';
+}
+
+function repoLimitErrorText(el, label) {
+	const raw = String(el?.value || '').trim();
+	if (!raw) return '';
+	if (!/^\d+$/.test(raw) || Number(raw) < 1)
+		return `${label} must be a whole number, 1 or more.`;
+	return '';
+}
+
+function syncInlineError(el, errEl, message) {
+	if (!el || !errEl) return;
+	if (!errEl.id) errEl.id = `${el.id}-err`;
+	el.classList.toggle('is-error', !!message);
+	errEl.classList.toggle('is-hidden', !message);
+	errEl.textContent = message || '';
+	if (message) {
+		el.setAttribute('aria-invalid', 'true');
+		el.setAttribute('aria-errormessage', errEl.id);
+		setDescribedByToken(el, errEl.id, true);
+	} else {
+		el.removeAttribute('aria-invalid');
+		el.removeAttribute('aria-errormessage');
+	}
+}
+
+function syncRepoValidation(scope) {
+	if (!scope) return;
+	const check = (id, errId, fn) => {
+		const el = scope.querySelector(`#${CSS.escape(id)}`);
+		if (!el) return;
+		const errEl = scope.querySelector(`#${CSS.escape(errId)}`);
+		const msg = fn(el);
+		if (errEl) syncInlineError(el, errEl, msg);
+		if (msg) el.dataset.invalidMessage = msg;
+		else delete el.dataset.invalidMessage;
+	};
+	check('cfg-repo-priority', 'cfg-repo-priority-err', repoPriorityErrorText);
+	check('cfg-repo-autofixModel', 'cfg-repo-autofixModel-err', (el) =>
+		/\s/.test(String(el.value || '').trim())
+			? 'Model id must not contain spaces.'
+			: '',
+	);
+	check(
+		'cfg-repo-autofixTimeout',
+		'cfg-repo-autofixTimeout-err',
+		repoTimeoutErrorText,
+	);
+	check('cfg-repo-maxPRsDay', 'cfg-repo-maxPRsDay-err', (el) =>
+		repoLimitErrorText(el, 'Max PRs/day'),
+	);
+	check('cfg-repo-maxPRsTick', 'cfg-repo-maxPRsTick-err', (el) =>
+		repoLimitErrorText(el, 'Max PRs/tick'),
+	);
 }
 
 function setSelectText(sel, value, inheritLabel) {
 	if (!sel) return;
 	const first = sel.querySelector('option[value=""]');
-	if (first && inheritLabel != null) first.textContent = inheritLabel;
+	if (first) first.textContent = 'Inherit';
+	if (inheritLabel != null) sel.dataset.inheritLabel = inheritLabel;
 	sel.value = value;
+	if (inheritLabel != null) syncInheritField(sel);
 }
 
 function syncRepoMergeBlockHint(scope) {
 	const sel = scope?.querySelector?.('[data-f="mergeBlock"]');
 	const hint = scope?.querySelector?.('[data-bind="mergeBlockHint"]');
-	if (!sel || !hint) return;
-	const dm = normalizeMergeConfigClient(S.configData?.defaults?.merge);
-	hint.textContent =
-		sel.value === ''
-			? `inherit (global ${dm.blockOnChangesRequested ? 'on' : 'off'})`
-			: '';
+	if (!hint) return;
+	hint.textContent = '';
+	hint.classList.add('is-hidden');
 }
 
 function syncRepoChaperoneDeps(scope) {
@@ -2754,11 +3040,26 @@ function syncRepoChaperoneDeps(scope) {
 	const globalRounds = Number.isInteger(globalCh.maxRounds)
 		? globalCh.maxRounds
 		: 3;
+	const globalFlaky =
+		Array.isArray(globalCh.flakyChecks) && globalCh.flakyChecks.length
+			? globalCh.flakyChecks.join(', ')
+			: 'none';
 	if (rounds) {
 		rounds.disabled = off;
-		rounds.placeholder = off ? 'off' : String(globalRounds);
+		rounds.placeholder = 'Inherit';
+		rounds.dataset.inheritLabel = off
+			? 'inherit (chaperone off)'
+			: `inherit (global ${globalRounds})`;
+		syncInheritField(rounds);
 	}
-	if (flaky) flaky.disabled = off;
+	if (flaky) {
+		flaky.disabled = off;
+		flaky.placeholder = 'Inherit';
+		flaky.dataset.inheritLabel = off
+			? 'inherit (chaperone off)'
+			: `inherit (global ${globalFlaky})`;
+		syncInheritField(flaky);
+	}
 	const note = scope.querySelector('[data-bind="repoChaperoneOffNote"]');
 	if (note) {
 		note.textContent = off
@@ -2772,7 +3073,9 @@ function fillRepoDetailForm(frag, repo) {
 	const q = (s) => frag.querySelector(s);
 	const v = (S.configData.repos || {})[repo] || {};
 	const dflts = S.configData.defaults || {};
-	q('[data-bind="repoName"]').textContent = repo;
+	const repoNameEl = q('[data-bind="repoName"]');
+	repoNameEl.textContent = repo;
+	repoNameEl.title = repo;
 	q('[data-bind="repoWrap"]').dataset.repo = repo;
 	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
 		? S.configTab
@@ -2935,10 +3238,12 @@ function fillRepoDetailForm(frag, repo) {
 		v.sounds?.enabled == null ? '' : String(v.sounds.enabled);
 	q('[data-f="sounds.pack"]').value = v.sounds?.pack || '';
 	q('[data-f="autofixModel"]').value = v.autofixModel || '';
-	q('[data-f="autofixModel"]').placeholder =
+	q('[data-f="autofixModel"]').placeholder = 'Inherit';
+	q('[data-f="autofixModel"]').dataset.inheritLabel =
 		'inherit (global ' + (dflts.autofixModel || 'agent default') + ')';
 	q('[data-f="autofixTimeout"]').value = v.autofixTimeout || '';
-	q('[data-f="autofixTimeout"]').placeholder =
+	q('[data-f="autofixTimeout"]').placeholder = 'Inherit';
+	q('[data-f="autofixTimeout"]').dataset.inheritLabel =
 		'inherit (global ' + (dflts.autofixTimeout || '15m') + ')';
 	const scanEnabledSel =
 		scanV == null || scanV.enabled == null ? '' : String(scanV.enabled);
@@ -2961,7 +3266,8 @@ function fillRepoDetailForm(frag, repo) {
 		`inherit (global ${globalKeep})`,
 	);
 	q('[data-f="scan.verifierModel"]').value = scanV?.verifierModel || '';
-	q('[data-f="scan.verifierModel"]').placeholder =
+	q('[data-f="scan.verifierModel"]').placeholder = 'Inherit';
+	q('[data-f="scan.verifierModel"]').dataset.inheritLabel =
 		'inherit (global ' + (S.configData.scan?.verifierModel || 'off') + ')';
 	q('[data-f="scan.verifierBatch"]').value =
 		scanV?.verifierBatch == null ? '' : String(scanV.verifierBatch);
@@ -2969,7 +3275,8 @@ function fillRepoDetailForm(frag, repo) {
 		scanV?.limits?.maxPRsPerDay != null
 			? String(scanV.limits.maxPRsPerDay)
 			: '';
-	q('[data-f="scan.limits.maxPRsPerDay"]').placeholder =
+	q('[data-f="scan.limits.maxPRsPerDay"]').placeholder = 'Inherit';
+	q('[data-f="scan.limits.maxPRsPerDay"]').dataset.inheritLabel =
 		'inherit (global ' +
 		String(S.configData.scan?.limits?.maxPRsPerDay || 3) +
 		')';
@@ -2977,7 +3284,8 @@ function fillRepoDetailForm(frag, repo) {
 		scanV?.limits?.maxPRsPerTick != null
 			? String(scanV.limits.maxPRsPerTick)
 			: '';
-	q('[data-f="scan.limits.maxPRsPerTick"]').placeholder =
+	q('[data-f="scan.limits.maxPRsPerTick"]').placeholder = 'Inherit';
+	q('[data-f="scan.limits.maxPRsPerTick"]').dataset.inheritLabel =
 		'inherit (global ' +
 		String(S.configData.scan?.limits?.maxPRsPerTick || 2) +
 		')';
@@ -2995,7 +3303,7 @@ function fillRepoDetailForm(frag, repo) {
 		...(scanV?.ignorePatterns || []),
 	].filter((x, i, a) => a.indexOf(x) === i);
 	q('[data-bind="ignoreNote"]').textContent =
-		`Added to global ignorePatterns (${globalIgnore.length} patterns). Empty = no extra. Effective: ${effectiveIgnore.join(', ') || 'none'}`;
+		`Effective ignore patterns: ${effectiveIgnore.join(', ') || 'none'}${globalIgnore.length ? ` (includes ${globalIgnore.length} global)` : ''}. Extra patterns above are added to the global list.`;
 	q('[data-bind="repoCatRows"]').replaceChildren(
 		fragFromHtml(buildRepoScanCatRows(repo)),
 	);
@@ -3004,6 +3312,8 @@ function fillRepoDetailForm(frag, repo) {
 	deployEnvRefresh(frag, _deUi);
 	syncRepoMergeBlockHint(frag);
 	syncRepoChaperoneDeps(frag);
+	initInheritFields(frag);
+	syncRepoValidation(frag);
 }
 
 async function buildRepoDetailNode(pane, section, repo) {
@@ -5134,6 +5444,52 @@ function revealConfigTab(tab) {
 		strip.scrollLeft += tabRect.right - stripRect.right + 8;
 }
 
+function switchRepoDetailTab(tb, opts = {}) {
+	const pane = document.getElementById('configPane');
+	const wrap = pane?.querySelector('[data-bind="repoWrap"]');
+	if (!pane || !wrap) return false;
+	const tabs = [...pane.querySelectorAll('[data-config-tab]')];
+	if (!tabs.some((t) => t.dataset.configTab === tb)) return false;
+	const changed = S.configTab !== tb;
+	S.configTab = tb;
+	for (const t of tabs) {
+		const active = t.dataset.configTab === tb;
+		t.classList.toggle('active', active);
+		t.setAttribute('aria-selected', String(active));
+		t.setAttribute('tabindex', active ? '0' : '-1');
+	}
+	for (const p of pane.querySelectorAll('[data-config-tabpane]')) {
+		p.classList.toggle('is-hidden', p.dataset.configTabpane !== tb);
+	}
+	if (opts.push !== false) pushUrl();
+	if (opts.focus)
+		tabs.find((t) => t.dataset.configTab === tb)?.focus({
+			preventScroll: true,
+		});
+	return changed;
+}
+
+export function applyLocalRepoTabFromLocation() {
+	const pane = document.getElementById('configPane');
+	const wrap = pane?.querySelector('[data-bind="repoWrap"]');
+	if (!pane || !wrap) return false;
+	const m = location.pathname.match(/^\/config\/repos\/(.+)$/);
+	if (!m) return false;
+	let repo = '';
+	try {
+		repo = decodeURIComponent(m[1]);
+	} catch {
+		return false;
+	}
+	if (repo !== wrap.dataset.repo) return false;
+	const tab = new URLSearchParams(location.search).get('tab');
+	const tb = ['overview', 'deploy', 'automation', 'scan'].includes(tab)
+		? tab
+		: 'overview';
+	switchRepoDetailTab(tb, { push: false });
+	return true;
+}
+
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
@@ -5176,6 +5532,7 @@ export function wireConfigSection() {
 		// raw and template editors manage dirty state through their own helpers
 		if (
 			el.closest('[data-config-shell-pane]') ||
+			el.hasAttribute('data-view-only') ||
 			el.id === 'config-repos-search' ||
 			el.id === 'cfg-add-repo' ||
 			el.id === 'cfg-raw' ||
@@ -5274,11 +5631,16 @@ export function wireConfigSection() {
 		});
 	});
 	const configTabs = [...pane.querySelectorAll('[data-config-tab]')];
+	const repoDetailActive = !!pane.querySelector('[data-bind="repoWrap"]');
 	pane.querySelectorAll('[data-config-tab],[data-goto-tab]').forEach(
 		(btn) => {
 			const goTab = () => {
 				const tb = btn.dataset.configTab || btn.dataset.gotoTab;
 				if (tb === S.configTab) return;
+				if (repoDetailActive) {
+					switchRepoDetailTab(tb, { push: true, focus: true });
+					return;
+				}
 				const go = async () => {
 					S.configTab = tb;
 					pushUrl();
@@ -7107,15 +7469,6 @@ export function wireConfigSection() {
 	};
 	syncTokenState();
 	syncNetworkDirty();
-	const depSel = pane.querySelector('[data-f="deploy.type"]');
-	if (depSel) {
-		const f = pane.querySelector('[data-deploy-fields]');
-		const t = () => {
-			if (f) f.classList.toggle('is-faded', depSel.value === 'none');
-		};
-		depSel.addEventListener('change', t);
-		t();
-	}
 	// deploy environment picker (grom-85): one field set, many targets
 	const envPick = pane.querySelector('[data-f="deployEnvPick"]');
 	if (envPick && S.configRepo) {
@@ -7133,6 +7486,23 @@ export function wireConfigSection() {
 			deployEnvWriteFields(pane, ui.vals[ui.sel] || { type: 'none' });
 			deployEnvRefresh(pane, ui);
 		});
+		const depSel = pane.querySelector('[data-f="deploy.type"]');
+		depSel?.addEventListener('change', () => {
+			const ui = uiFor();
+			ui.vals[ui.sel] = deployEnvReadFields(pane);
+			syncDeployTypeVisibility(pane, ui);
+		});
+		pane.querySelector('[data-deploy-review]')?.addEventListener(
+			'click',
+			() => {
+				const btn = pane.querySelector('[data-deploy-review]');
+				const name = btn?.dataset.deployReview;
+				if (!name) return;
+				envPick.value = name;
+				envPick.dispatchEvent(new Event('change'));
+				envPick.focus();
+			},
+		);
 		pane.querySelector('[data-deploy-fields]')?.addEventListener(
 			'input',
 			() => {
@@ -7169,16 +7539,19 @@ export function wireConfigSection() {
 			if (!DEPLOY_ENV_RE.test(name)) {
 				ui.error = `"${name || '(blank)'}" won't work — use letters, numbers, - or _ (up to 32 characters).`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-name')?.focus();
 				return;
 			}
 			if (name === 'default' || ui.envs.includes(name)) {
 				ui.error = `"${name}" already exists — pick another name.`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-name')?.focus();
 				return;
 			}
 			if (ui.envs.length >= 10) {
 				ui.error = 'Ten environments is the cap — delete one first.';
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-name')?.focus();
 				return;
 			}
 			ui.vals[ui.sel] = deployEnvReadFields(pane);
@@ -7251,6 +7624,7 @@ export function wireConfigSection() {
 			if (!DEPLOY_ENV_RE.test(name)) {
 				ui.error = `"${name || '(blank)'}" won't work — use letters, numbers, - or _ (up to 32 characters).`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-rename')?.focus();
 				return;
 			}
 			if (
@@ -7260,6 +7634,7 @@ export function wireConfigSection() {
 			) {
 				ui.error = `"${name}" already exists — pick another name.`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-rename')?.focus();
 				return;
 			}
 			if (ui.sel === 'default') {
@@ -7330,9 +7705,41 @@ export function wireConfigSection() {
 				markConfigDirty();
 				deployEnvWriteFields(pane, ui.vals.default);
 				deployEnvRefresh(pane, ui);
+				envPick.focus({ preventScroll: true });
 				showToast(`Removed ${gone} — save to apply`);
 			},
 		);
+	}
+	const repoWrap = pane.querySelector('[data-bind="repoWrap"]');
+	if (repoWrap) {
+		initInheritFields(repoWrap);
+		syncRepoValidation(repoWrap);
+		pane.addEventListener('click', (e) => {
+			const reset = e.target.closest?.('[data-reset-inherit]');
+			if (!reset) return;
+			const el = document.getElementById(
+				reset.dataset.resetInherit || '',
+			);
+			if (!el) return;
+			el.value = '';
+			syncInheritField(el);
+			el.dispatchEvent(
+				new Event(el.tagName === 'SELECT' ? 'change' : 'input', {
+					bubbles: true,
+				}),
+			);
+			if (el.tagName !== 'SELECT')
+				el.dispatchEvent(new Event('change', { bubbles: true }));
+			syncInheritField(el);
+			el.focus({ preventScroll: true });
+		});
+		const syncRepoLive = (e) => {
+			const t = e.target;
+			if (t?.matches?.('[data-inherit-label]')) syncInheritField(t);
+			syncRepoValidation(repoWrap);
+		};
+		pane.addEventListener('input', syncRepoLive);
+		pane.addEventListener('change', syncRepoLive);
 	}
 	const bugsSel = pane.querySelector('[data-f="bugs"]');
 	const scmSel = pane.querySelector('[data-f="scm"]');
@@ -8769,6 +9176,23 @@ function collectClientConfigErrors() {
 			errors.push(`${key} ${reason}`);
 	}
 	errors.push(...scanNumericErrors());
+	const repoPane = document.getElementById('configPane');
+	if (repoPane?.querySelector('[data-bind="repoWrap"]')) {
+		syncRepoValidation(repoPane);
+		for (const id of [
+			'cfg-repo-priority',
+			'cfg-repo-autofixModel',
+			'cfg-repo-autofixTimeout',
+			'cfg-repo-maxPRsDay',
+			'cfg-repo-maxPRsTick',
+		]) {
+			const el = document.getElementById(id);
+			if (el?.dataset.invalidMessage)
+				errors.push(
+					`${configKeyForEl(el) || id} ${el.dataset.invalidMessage}`,
+				);
+		}
+	}
 	const networkHostEl = document.getElementById('cfg-serve-host');
 	if (networkHostEl && !parseNetworkHost(networkHostEl.value).ok)
 		errors.push(

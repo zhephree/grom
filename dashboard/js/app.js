@@ -30,7 +30,7 @@ import { renderBug } from './bug-detail.js';
 import { renderFile } from './file-view.js';
 import { renderReposList, renderRepo } from './repo-views.js';
 import { refreshCreatePrBanner } from './branches.js';
-import { renderConfig } from './config.js';
+import { renderConfig, applyLocalRepoTabFromLocation } from './config.js';
 import { stopCleanupPoll } from './cleanup.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
 import { load } from './overview-store.js';
@@ -343,6 +343,16 @@ window.addEventListener('popstate', (e) => {
 		if (S.view === 'config') parseUrl();
 	} else parseUrl();
 	syncGlobalRepoFromLocation();
+	if (
+		S.view === 'config' &&
+		S.configSection === 'repos' &&
+		S.configRepo &&
+		S.configDirty &&
+		applyLocalRepoTabFromLocation()
+	) {
+		updateChrome();
+		return;
+	}
 	render();
 	updateChrome();
 });
