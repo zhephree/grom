@@ -180,6 +180,33 @@ export function applyPrFilterFromQuery(search) {
 			S.prFilterState.sort = p.get('pr_sort') || 'updated_desc';
 	} catch {}
 }
+function tasksFilterToQuery() {
+	try {
+		const f = S.tasksFilter || {};
+		const p = new URLSearchParams();
+		if (f.q) p.set('task_q', String(f.q));
+		if (f.status && f.status !== 'all') p.set('task_status', f.status);
+		if (f.type && f.type !== 'all') p.set('task_type', f.type);
+		return p.toString();
+	} catch {
+		return '';
+	}
+}
+function applyTasksFilterFromQuery(search) {
+	try {
+		const p = new URLSearchParams(search || location.search);
+		const status = p.get('task_status') || 'all';
+		S.tasksFilter = {
+			q: p.get('task_q') || '',
+			status: ['all', 'running', 'attention', 'finished'].includes(status)
+				? status
+				: 'all',
+			type: p.get('task_type') || 'all',
+		};
+	} catch {
+		S.tasksFilter = { q: '', status: 'all', type: 'all' };
+	}
+}
 export function buildUrl() {
 	let path = '/';
 	let query = '';
@@ -199,12 +226,17 @@ export function buildUrl() {
 		path = '/bugs/' + encodeURIComponent(selectedBugUrlRef());
 	else if (S.view === 'file' && S.selectedRepo)
 		path = '/repos/' + S.selectedRepo + '/file';
-	else if (S.view === 'tasks') path = '/tasks';
-	else if (S.view === 'config') {
+	else if (S.view === 'tasks') {
+		path = '/tasks';
+		query = tasksFilterToQuery();
+	} else if (S.view === 'config') {
 		if (S.configSection === 'repos' && S.configRepo)
 			path = '/config/repos/' + encodeURIComponent(S.configRepo);
-		else if (S.configSection === 'repos') path = '/config/repos';
-		else if (S.configSection !== 'discovery')
+		else if (S.configSection === 'repos') {
+			path = '/config/repos';
+			if (S.configReposScanOnly)
+				query = new URLSearchParams({ scan: 'overrides' }).toString();
+		} else if (S.configSection !== 'discovery')
 			path = '/config/' + S.configSection;
 		else path = '/config/discovery';
 	}
@@ -268,6 +300,7 @@ export function replaceUrl() {
 export function parseUrl() {
 	const p = location.pathname;
 	const search = location.search || '';
+	S.configReposScanOnly = false;
 	// ?repo= wins over legacy ?pr_repo=; a bare value without a slash is garbage, ignore it
 	const rawRepo = new URLSearchParams(search).get('repo');
 	S.pendingGlobalRepo = rawRepo && rawRepo.includes('/') ? rawRepo : null;
@@ -357,6 +390,7 @@ export function parseUrl() {
 		S.selectedPR = null;
 		S.selectedBugId = null;
 		S.selectedBugRepo = null;
+		applyTasksFilterFromQuery(search);
 		return;
 	}
 	if (p === '/config' || p.startsWith('/config/')) {
@@ -386,6 +420,9 @@ export function parseUrl() {
 			S.configSection = seg === 'notify' ? 'notifications' : seg;
 			S.configRepo = null;
 			S.configTab = 'overview';
+			if (seg === 'repos')
+				S.configReposScanOnly =
+					new URLSearchParams(search).get('scan') === 'overrides';
 			if (seg === 'automation') {
 				const at = new URLSearchParams(search).get('tab');
 				S.automationTab = [
@@ -413,6 +450,7 @@ export function parseUrl() {
 		}
 		if (seg.startsWith('repos/')) {
 			S.configSection = 'repos';
+			S.configReposScanOnly = false;
 			S.configRepo = decodeURIComponent(seg.slice(6));
 			const tb = new URLSearchParams(search).get('tab');
 			S.configTab = ['overview', 'deploy', 'automation', 'scan'].includes(

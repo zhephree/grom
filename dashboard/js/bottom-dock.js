@@ -33,28 +33,35 @@ export function updateDock() {
 		bar && bar.classList.contains('is-visible') ? bar.offsetHeight : 0;
 	const saveH = save ? save.offsetHeight : 0;
 	const bugH = bug ? bug.offsetHeight : 0;
+	const narrow = window.innerWidth <= 640;
 	let taskLift = 0;
+	let saveLift = 0;
 	if (save && saveH) {
 		const r = save.getBoundingClientRect();
 		if (r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) {
 			// lift the task bar clear of the save bar's current top edge so
 			// the two dock surfaces never overlap at any scroll position
-			const baseBottom = window.innerWidth <= 640 ? 80 : 16;
-			taskLift = Math.max(
-				taskLift,
+			const baseBottom = narrow ? 80 : 16;
+			saveLift = Math.max(
+				0,
 				Math.ceil(window.innerHeight - r.top + 12 - baseBottom),
 			);
+			taskLift = Math.max(taskLift, saveLift);
 		}
 	}
 	// narrow screens leave the autofix bar static (bug.css 640px gate) so it
 	// scrolls away on its own — lifting the fixed task bar by its full
 	// height parks the pill mid-viewport over tappable content (GROM-g-87).
-	const narrow = window.innerWidth <= 640;
 	if (bug && bugH && !narrow) {
 		const inter = _io ? _bugIntersect : _isIntersecting(bug);
 		if (inter) taskLift = Math.max(taskLift, bugH + 16);
 	}
-	const notifLift = barH ? barH + 12 : 0;
+	// toasts + the persistent notification stack sit above the task bar and
+	// must also clear the sticky config save bar (toasts announce save steps
+	// right over its Save button otherwise).
+	let notifLift = barH ? barH + 12 : 0;
+	if (saveLift > 0)
+		notifLift = Math.max(notifLift, saveLift + (barH ? barH + 12 : 12));
 	let toastLift = notifLift;
 	if (stack && stack.classList.contains('is-visible')) {
 		try {

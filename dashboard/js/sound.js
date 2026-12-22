@@ -161,8 +161,9 @@ function resumeIfNeeded(ctx) {
 	}
 }
 
-function ensureUnlocked() {
+function ensureUnlocked(create = true) {
 	try {
+		if (!create && !_ctx) return;
 		const ctx = getCtx();
 		if (!ctx) return;
 		if (ctx.state === 'closed') {
@@ -478,12 +479,12 @@ try {
 	try {
 		document.addEventListener('visibilitychange', () => {
 			try {
-				if (!document.hidden) ensureUnlocked();
+				if (!document.hidden) ensureUnlocked(false);
 			} catch {}
 		});
 	} catch {}
 	try {
-		window.addEventListener('pageshow', () => ensureUnlocked());
+		window.addEventListener('pageshow', () => ensureUnlocked(false));
 	} catch {}
 } catch {}
 

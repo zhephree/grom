@@ -48,7 +48,11 @@ import { scheduleDockUpdate } from './bottom-dock.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
-import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
+import {
+	armCopyFeedback,
+	copyWithFeedback,
+	flashCopied,
+} from './copy-feedback.js';
 
 export function cfgLabel(t, forId) {
 	return `<label class="config-label"${forId ? ` for="${forId}"` : ''}>${t}</label>`;
@@ -113,10 +117,17 @@ function deployEnvUiFor(repo, v, dflts) {
 			...(globalByEnv[e] || {}),
 			...(repoByEnv[e] || {}),
 		};
+	const hasTarget = (e) =>
+		!!vals[e] && vals[e].type && vals[e].type !== 'none';
+	let initialSel = 'default';
+	if (!hasTarget('default')) {
+		const first = envs.find(hasTarget);
+		if (first) initialSel = first;
+	}
 	_deployEnvUi = {
 		repo,
 		data: S.configData,
-		sel: 'default',
+		sel: initialSel,
 		envs,
 		inherited: ownEnvs == null && globalEnvs.length > 0,
 		vals,
@@ -179,16 +190,59 @@ function deployEnvWriteFields(pane, vals) {
 	const autoBox = pane.querySelector('[data-f="deploy.auto"]');
 	if (autoBox) autoBox.checked = !!vals.auto;
 	deployProbeMode(pane);
-	pane.querySelector('[data-f="deploy.type"]')?.dispatchEvent(
-		new Event('change'),
-	);
+}
+
+function syncDeployTypeVisibility(pane, ui) {
+	const typeSel = pane.querySelector('[data-f="deploy.type"]');
+	const type = typeSel ? typeSel.value || 'none' : 'none';
+	const fields = pane.querySelector('[data-deploy-fields]');
+	if (fields) fields.classList.toggle('is-hidden', type === 'none');
+	const show = {
+		host: type === 'ssh-pull' || type === 'docker',
+		dir: type === 'ssh-pull' || type === 'docker',
+		post: type === 'ssh-pull',
+		cmd: type === 'script',
+		probe: type !== 'none',
+		auto: type !== 'none',
+	};
+	pane.querySelectorAll('[data-deploy-field]').forEach((el) => {
+		const k = el.dataset.deployField;
+		el.classList.toggle('is-hidden', !show[k]);
+	});
+	deployProbeMode(pane);
+	const empty = pane.querySelector('[data-deploy-empty]');
+	if (empty) empty.classList.toggle('is-hidden', type !== 'none');
+	if (type === 'none' && empty && ui) {
+		const title = empty.querySelector('[data-deploy-empty-title]');
+		const desc = empty.querySelector('[data-deploy-empty-desc]');
+		const review = empty.querySelector('[data-deploy-review]');
+		const name = ui.sel === 'default' ? 'Default' : ui.sel;
+		const first = ui.envs.find(
+			(e) => ui.vals[e] && ui.vals[e].type && ui.vals[e].type !== 'none',
+		);
+		if (title) title.textContent = `No deploy target for ${name}.`;
+		if (first && first !== ui.sel) {
+			if (desc)
+				desc.textContent = `${first} has a ${ui.vals[first].type} target.`;
+			if (review) {
+				review.textContent = `Review ${first}`;
+				review.dataset.deployReview = first;
+				review.classList.remove('is-hidden');
+			}
+		} else {
+			if (desc)
+				desc.textContent =
+					'Pick a deploy type above to set one, or add an environment.';
+			if (review) review.classList.add('is-hidden');
+		}
+	}
 }
 
 function deployEnvRefresh(pane, ui) {
 	const pick = pane.querySelector('[data-f="deployEnvPick"]');
 	if (pick) {
 		pick.innerHTML =
-			`<option value="default">Default target</option>` +
+			`<option value="default">Default</option>` +
 			ui.envs
 				.map(
 					(e) =>
@@ -197,10 +251,41 @@ function deployEnvRefresh(pane, ui) {
 				.join('');
 		pick.value = ui.sel;
 	}
+	const targets = pane.querySelector('#cfg-deploy-targets');
+	if (targets) {
+		const summary = [
+			`Default ${
+				ui.vals.default?.type && ui.vals.default.type !== 'none'
+					? ui.vals.default.type
+					: 'not set'
+			}`,
+			...ui.envs.map(
+				(e) =>
+					`${e} ${
+						ui.vals[e]?.type && ui.vals[e].type !== 'none'
+							? ui.vals[e].type
+							: 'not set'
+					}`,
+			),
+		].join(' · ');
+		targets.textContent = `Targets: ${summary}`;
+	}
+	const targetHead = pane.querySelector('[data-deploy-target-head]');
+	if (targetHead)
+		targetHead.textContent = `${ui.sel === 'default' ? 'Default' : ui.sel} target`;
 	const del = pane.querySelector('[data-deployenv-delete]');
 	if (del) {
 		del.disabled = ui.sel === 'default';
 		del.textContent = ui.sel === 'default' ? 'Delete' : `Delete ${ui.sel}`;
+	}
+	const ren = pane.querySelector('[data-deployenv-rename]');
+	if (ren) {
+		ren.disabled = ui.sel === 'default';
+		ren.textContent = ui.sel === 'default' ? 'Rename' : `Rename ${ui.sel}`;
+		ren.title =
+			ui.sel === 'default'
+				? 'Use + Add environment to move the fallback into a named target'
+				: `Rename ${ui.sel}`;
 	}
 	pane.querySelector('[data-deployenv-addrow]')?.classList.toggle(
 		'is-hidden',
@@ -229,15 +314,55 @@ function deployEnvRefresh(pane, ui) {
 		err.textContent = ui.error || '';
 		err.classList.toggle('is-hidden', !ui.error);
 	}
+	const activeInput = ui.showAdd
+		? pane.querySelector('#cfg-deployenv-name')
+		: ui.showRename
+			? pane.querySelector('#cfg-deployenv-rename')
+			: null;
+	for (const input of [
+		pane.querySelector('#cfg-deployenv-name'),
+		pane.querySelector('#cfg-deployenv-rename'),
+	]) {
+		if (!input) continue;
+		if (ui.error && input === activeInput) {
+			input.setAttribute('aria-invalid', 'true');
+			input.setAttribute('aria-errormessage', 'cfg-deployenv-error');
+			setDescribedByToken(input, 'cfg-deployenv-error', true);
+		} else {
+			input.removeAttribute('aria-invalid');
+			input.removeAttribute('aria-errormessage');
+		}
+	}
+	syncDeployTypeVisibility(pane, ui);
 }
 
 // appearance trial state: picking a theme/palette previews it immediately
 // without touching localStorage; Save persists, Discard reverts.
-export function effTheme() {
+function currentThemePref() {
 	const t = S.themeTrial;
-	if (t === undefined) return resolveTheme();
-	if (t === 'system') return getSystemTheme();
-	return t;
+	if (t === 'light' || t === 'system' || t === 'dark') return t;
+	const stored = getStoredTheme();
+	if (stored === 'light' || stored === 'system' || stored === 'dark')
+		return stored;
+	const cfg = S.configData?.ui?.theme;
+	if (cfg === 'light' || cfg === 'dark') return cfg;
+	return 'system';
+}
+function navStatsPhoneOnly() {
+	try {
+		return window.matchMedia('(max-width: 640px)').matches;
+	} catch {
+		return false;
+	}
+}
+function syncNavStatsAvailability() {
+	const el = document.getElementById('cfg-show-navstats');
+	if (!el) return;
+	const phone = navStatsPhoneOnly();
+	el.disabled = phone;
+	el.title = phone
+		? 'Desktop only — the queue strip stays visible on phones'
+		: '';
 }
 export function effPalette() {
 	const p = S.paletteTrial;
@@ -245,6 +370,7 @@ export function effPalette() {
 	if (p === '__config') return getConfigPalette();
 	return p;
 }
+let soundsLocalBaseline;
 function flushAppearanceTrial() {
 	try {
 		if (S.themeTrial !== undefined) {
@@ -259,10 +385,19 @@ function flushAppearanceTrial() {
 			S.paletteTrial = undefined;
 		}
 	} catch {}
+	soundsLocalBaseline = undefined;
 }
 function revertAppearanceTrial() {
 	S.themeTrial = undefined;
 	S.paletteTrial = undefined;
+	try {
+		if (soundsLocalBaseline !== undefined) {
+			if (soundsLocalBaseline === null)
+				localStorage.removeItem(SOUND_KEY);
+			else localStorage.setItem(SOUND_KEY, soundsLocalBaseline);
+		}
+	} catch {}
+	soundsLocalBaseline = undefined;
 	try {
 		applyTheme(resolveTheme());
 	} catch {}
@@ -319,8 +454,8 @@ export const FIELD_KEY_BY_ID = {
 	'cfg-notify-exec-args': 'notify.args',
 	'cfg-notify-webhook-url': 'notify.url',
 	'cfg-notify-webhook-method': 'notify.method',
-	'cfg-notify-webhook-headers': 'notify.headers',
 	'cfg-notify-webhook-body': 'notify.body',
+	'cfg-notify-raw': 'notify',
 	'cfg-notify-script-path': 'notify.path',
 	'cfg-serve-host': 'serve.host',
 	'cfg-serve-port': 'serve.port',
@@ -385,7 +520,7 @@ export function configKeyForEl(el) {
 	}
 	if (el.id && FIELD_KEY_BY_ID[el.id]) return FIELD_KEY_BY_ID[el.id];
 	// per-repo notify override UI: the edited path follows the repo picker
-	if (el.id === 'cfg-notify-repo-pick' || el.id === 'cfg-notify-repo-mode') {
+	if (el.id === 'cfg-notify-repo-pick') {
 		const pick =
 			typeof document !== 'undefined'
 				? document.getElementById('cfg-notify-repo-pick')
@@ -393,6 +528,7 @@ export function configKeyForEl(el) {
 		const repo = pick && pick.value;
 		return repo ? `repos["${repo}"].notify` : 'repos[<repo>].notify';
 	}
+	if (el.id === 'cfg-notify-repo-mode') return null;
 	// repos-list enable toggles write repos[repo].enabled (absent = enabled)
 	const repEnabled =
 		el.getAttribute && el.getAttribute('data-config-repo-enabled');
@@ -412,7 +548,24 @@ export function annotateFieldKeys() {
 		'cfg-serve-token-clear',
 	]);
 	const addKey = (host, key) => {
-		if (!host || !key || host.querySelector('.field-key')) return;
+		if (!host || !key) return;
+		let container = host;
+		if (
+			host.matches?.('label.config-label, .config-label') &&
+			host.parentElement?.classList.contains('config-label-row')
+		)
+			container = host.parentElement;
+		else if (
+			host.matches?.('label.config-label, .config-label') &&
+			host.parentNode
+		) {
+			const row = document.createElement('div');
+			row.className = 'config-label-row';
+			host.parentNode.insertBefore(row, host);
+			row.appendChild(host);
+			container = row;
+		}
+		if (container.querySelector(':scope > .field-key')) return;
 		const b = document.createElement('button');
 		b.type = 'button';
 		b.className = 'field-key';
@@ -426,8 +579,8 @@ export function annotateFieldKeys() {
 			const ok = await copyWithFeedback(b, key);
 			showToast(ok ? 'Copied ' + key : 'Copy failed');
 		});
-		host.appendChild(b);
-		host.classList.add('has-key');
+		container.appendChild(b);
+		container.classList.add('has-key');
 	};
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
 		if (el.id && skip.has(el.id)) return;
@@ -446,6 +599,10 @@ export function annotateFieldKeys() {
 // scan-category table's own cell when the row has no per-field label
 function keyHostFor(pane, el) {
 	const prev = el.previousElementSibling;
+	if (prev && prev.classList?.contains('config-label-row')) {
+		const inner = prev.querySelector(':scope > .config-label');
+		if (inner) return inner;
+	}
 	if (prev && prev.classList && prev.classList.contains('config-label'))
 		return prev;
 	if (el.id) {
@@ -616,7 +773,10 @@ export function renderConfigRail() {
 	h += `<div class="config-rail-group" role="presentation">System</div>`;
 	{
 		const activeTasks = (S.tasksCache || []).filter(
-			(t) => t.status === 'running' || t.status === 'queued',
+			(t) =>
+				t.status === 'running' ||
+				t.status === 'queued' ||
+				t.status === 'starting',
 		).length;
 		const badge = `<span class="rail-count${activeTasks ? '' : ' is-dim'}">${activeTasks}</span>`;
 		const isTasks = S.view === 'tasks';
@@ -845,6 +1005,7 @@ export function renderConfigRail() {
 }
 
 let pendingConfigFocus = null;
+let pendingRawFocus = null;
 const POLICY_ORIGIN_KEY = 'grom:policyOriginRepo';
 function loadPolicyOrigin() {
 	try {
@@ -927,6 +1088,8 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 		S.view = 'config';
 		S.configSection = section;
 		S.configRepo = repo;
+		S.configReposScanOnly =
+			section === 'repos' && !repo && opts.scanScope === 'overrides';
 		if (targetTab) S.automationTab = targetTab;
 		if (section === 'automation' && targetTab === 'policy')
 			setPolicyOrigin(opts.originRepo || null);
@@ -936,8 +1099,13 @@ export function configNavigate(section, repo, automationTab, opts = {}) {
 			(opts.focusHeading
 				? section === 'automation' && targetTab === 'policy'
 					? '#automation-tab-policy'
-					: '.config-section-head h1, .config-section-head h2, .config-section-head h3, .config__repo-detail-name, .config__repo-detail-head'
+					: '.config-section-head h1, .config-section-head h2, .config-section-head h3, .config__repos-title, .config__repo-detail-name, .config__repo-detail-head'
 				: null);
+		pendingRawFocus =
+			section === 'raw' && opts.rawFocusRepo
+				? { repo: String(opts.rawFocusRepo) }
+				: null;
+		if (pendingRawFocus) pendingConfigFocus = null;
 		const urlFn = opts.replace ? replaceUrl : pushUrl;
 		urlFn();
 		renderConfig();
@@ -1059,7 +1227,23 @@ export function showDirtyModal(onDiscard) {
 }
 
 export function markConfigDirty() {
-	S.configDirty = true;
+	const pane = document.getElementById('configPane');
+	const card =
+		S.configSection === 'repos' && S.configRepo
+			? pane?.querySelector('[data-bind="repoWrap"]')
+			: null;
+	if (
+		card &&
+		repoDetailBaseline &&
+		repoDetailBaseline.data === S.configData &&
+		repoDetailBaseline.repo === card.dataset.repo
+	) {
+		S.configDirty =
+			repoDraftSignature(card, card.dataset.repo) !==
+			repoDetailBaseline.sig;
+	} else {
+		S.configDirty = true;
+	}
 	updateConfigSaveBar();
 }
 
@@ -1084,7 +1268,7 @@ const VALID_BUG_TRACKERS = ['github', 'gitlab', 'forgejo', 'detail', 'grom'];
 function configSectionLabel() {
 	const s = S.configSection;
 	if (s === 'repos') return S.configRepo || 'Repo';
-	if (s === 'notify' || s === 'notifications') return 'Notification';
+	if (s === 'notify' || s === 'notifications') return 'Notifications';
 	if (s === 'shell') return 'Shell log';
 	if (s === 'discovery') return 'Discovery';
 	if (s === 'automation') return 'Automation';
@@ -1998,63 +2182,36 @@ function fillNetworkForm(frag) {
 	const tokenHasValue = !!serve.token;
 	const mcp = S.configData.mcp || { enabled: false };
 	const mcpOn = mcp.enabled === true;
-	const effHost = serve.host || '127.0.0.1';
-	const effPort = serve.port || 4747;
-	const isLan = effHost === '0.0.0.0';
 	const q = (sel) => frag.querySelector(sel);
-	q('[data-bind="netEffective"]').replaceChildren(
-		fragFromHtml(
-			`Effective: <span class="mono">http://${esc(effHost)}:${esc(String(effPort))}</span> · auth: ${tokenHasValue ? 'token in file' : 'off in file'} · flags or env override at runtime`,
-		),
-	);
 	q('#cfg-serve-host').value = serve.host || '127.0.0.1';
 	q('#cfg-serve-port').value = String(serve.port || 4747);
-	q('[data-bind="tokenPill"]').replaceChildren(
-		fragFromHtml(
-			tokenHasValue
-				? '<span class="pill pill--ok">Saved in file</span>'
-				: '<span class="pill pill--muted">Not set</span>',
-		),
-	);
 	q('#cfg-serve-token').placeholder = tokenHasValue
-		? 'Saved — enter a new token to replace'
+		? 'Saved — type new'
+		: 'No auth — add token';
+	q('#cfg-serve-token').title = tokenHasValue
+		? 'Saved — enter a new token to replace it'
 		: 'Empty = no auth — prefer GROM_TOKEN env';
-	{
-		const clearSlot = q('[data-bind="tokenClear"]');
-		if (tokenHasValue)
-			clearSlot.replaceChildren(
-				fragFromHtml(
-					`<label class="config__token-clear"><input type="checkbox" id="cfg-serve-token-clear"> clear</label>`,
-				),
-			);
-		else clearSlot.remove();
-	}
-	q('[data-bind="lanWarn"]').replaceChildren(
-		fragFromHtml(
-			isLan && !tokenHasValue
-				? '<div class="meta config__field-note is-error" id="cfg-lan-warn">Listening on all interfaces with no file token — set a token or GROM_TOKEN, or switch back to 127.0.0.1.</div>'
-				: '<div class="meta config__field-note is-hidden" id="cfg-lan-warn" aria-live="polite"></div>',
-		),
+	q('#cfg-serve-token-clear-wrap').classList.toggle(
+		'is-hidden',
+		!tokenHasValue,
 	);
+	q('#cfg-serve-token-clear').checked = false;
 	q('#cfg-mcp-enabled').checked = mcpOn;
 	q('[data-bind="mcpLabel"]').textContent = mcpOn ? 'Enabled' : 'Disabled';
 }
 
 function fillAppearanceForm(frag) {
 	const q = (sel) => frag.querySelector(sel);
-	const resolved = effTheme();
+	const pref = currentThemePref();
 	q('[data-bind="themeOpts"]').replaceChildren(
 		...['light', 'system', 'dark'].map((v) => {
-			const active =
-				resolved === v ||
-				(v === 'system' &&
-					(S.themeTrial === 'system' ||
-						(S.themeTrial === undefined && !getStoredTheme())));
+			const active = pref === v;
 			const b = document.createElement('button');
 			b.className = 'theme-opt' + (active ? ' active' : '');
 			b.dataset.themeOpt = v;
 			b.setAttribute('role', 'radio');
 			b.setAttribute('aria-checked', String(active));
+			b.setAttribute('tabindex', active ? '0' : '-1');
 			b.textContent =
 				v === 'light' ? 'Light' : v === 'system' ? 'System' : 'Dark';
 			return b;
@@ -2064,11 +2221,13 @@ function fillAppearanceForm(frag) {
 	const palette = effPalette();
 	q('[data-bind="paletteOpts"]').replaceChildren(
 		...['classic', 'violet', 'ocean', 'ember'].map((v) => {
+			const active = palette === v;
 			const b = document.createElement('button');
-			b.className = 'theme-opt' + (palette === v ? ' active' : '');
+			b.className = 'theme-opt' + (active ? ' active' : '');
 			b.dataset.paletteOpt = v;
 			b.setAttribute('role', 'radio');
-			b.setAttribute('aria-checked', String(palette === v));
+			b.setAttribute('aria-checked', String(active));
+			b.setAttribute('tabindex', active ? '0' : '-1');
 			b.textContent = paletteLabel(v);
 			return b;
 		}),
@@ -2092,13 +2251,15 @@ function fillAppearanceForm(frag) {
 	q('[data-bind="soundsCard"]').replaceChildren(
 		fragFromHtml(cfgSoundsHtml()),
 	);
-	q('#cfg-show-navstats').checked = S.configData?.ui?.showNavStats !== false;
+	const navStats = q('#cfg-show-navstats');
+	navStats.checked = S.configData?.ui?.showNavStats !== false;
+	navStats.disabled = navStatsPhoneOnly();
 }
 
 function fillNotifyForm(frag) {
 	const n = S.configData.notify;
 	let notifyType = 'auto';
-	if (n == null) notifyType = 'off';
+	if (n === null) notifyType = 'off';
 	else if (typeof n === 'string') notifyType = n;
 	else if (typeof n === 'object' && n.type) notifyType = n.type;
 	const isObj = typeof n === 'object' && n !== null;
@@ -2296,6 +2457,15 @@ async function buildAutomationNode(pane, section) {
 	return frag;
 }
 
+const SCAN_SELECT_HELP = {
+	schedule:
+		'Changed files: scan on push/PR diff. Full sweep (interval): scan one chunk of the repo each daemon interval. Changed + full sweep: both.',
+	action: 'Promote to queue: hold findings for review in the queue. Open PR directly: open PRs without review, spending review attention.',
+	minconf:
+		'Verifier confidence required before a finding proceeds (High, Medium, or Low).',
+	minsev: 'Drop findings below this severity; Keep all keeps everything.',
+};
+
 function buildScanCategoryRows(scan) {
 	const cats = scan.categories || {};
 	const CAT_DEFAULTS = Object.fromEntries(
@@ -2313,8 +2483,8 @@ function buildScanCategoryRows(scan) {
 		const minConf = v.minConfidence || d.minConfidence || 'medium';
 		const minSev = v.minSeverity || d.minSeverity || '';
 		const minSevOpts = [
-			['', 'keep all'],
-			...SEVERITY_LEVELS.map((s) => [s, s]),
+			['', 'Keep all'],
+			...SEVERITY_LEVELS.map((s) => [s, s[0].toUpperCase() + s.slice(1)]),
 		]
 			.map(
 				([val, text]) =>
@@ -2323,7 +2493,7 @@ function buildScanCategoryRows(scan) {
 			.join('');
 		const isOff = sched === 'off';
 		const isBilled = k === 'defects';
-		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
+		return `<tr data-scan-cat-row="${esc(k)}" class="${isOff ? 'is-off' : ''}"><td class="config__table-cell"><span class="config__category-title">${esc(meta.label || k)}</span><span class="pill pill--muted config__category-off">Off</span>${isBilled ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(meta.label || k)} schedule" title="${SCAN_SELECT_HELP.schedule}" aria-description="${SCAN_SELECT_HELP.schedule}" class="config-input config__table-select"><option value="diff-and-full" ${sched === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${sched === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${sched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${isOff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(meta.label || k)} action" title="${SCAN_SELECT_HELP.action}" aria-description="${SCAN_SELECT_HELP.action}" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min confidence"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(meta.label || k)} minimum confidence" title="${SCAN_SELECT_HELP.minconf}" aria-description="${SCAN_SELECT_HELP.minconf}" class="config-input config__table-select"><option value="high" ${minConf === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConf === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConf === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__table-cell" data-label="Min severity"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(meta.label || k)} minimum severity" title="${SCAN_SELECT_HELP.minsev}" aria-description="${SCAN_SELECT_HELP.minsev}" class="config-input config__table-select">${minSevOpts}</select></td></tr>`;
 	}
 	const catRows = SCAN_CATEGORIES.map((c) =>
 		catRow(c.key, { label: c.label, desc: c.desc }),
@@ -2335,7 +2505,7 @@ function buildScanCategoryRows(scan) {
 			const action = v.action || 'issue';
 			const xsched = v.schedule || 'off';
 			const xoff = xsched === 'off';
-			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min conf"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>high</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__table-cell" data-label="Min sev"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" class="config-input config__table-select"><option value="">keep all</option></select></td></tr>`;
+			return `<tr data-scan-cat-row="${esc(k)}" class="${xoff ? 'is-off' : ''}"><td class="config__table-cell"><span class="mono config__table-key">${esc(k)}</span><span class="pill pill--muted config__category-off">Off</span><div class="meta config__category-desc">Unknown key — check spelling or delete it below</div><button class="btn btn--slim" data-scan-cat-delete="${esc(k)}">Delete</button></td><td class="config__table-cell" data-label="Schedule"><select data-scan-cat-schedule="${esc(k)}" aria-label="${esc(k)} schedule" title="${SCAN_SELECT_HELP.schedule}" aria-description="${SCAN_SELECT_HELP.schedule}" class="config-input config__table-select"><option value="diff-and-full" ${xsched === 'diff-and-full' ? 'selected' : ''}>Changed + full sweep</option><option value="full-only" ${xsched === 'full-only' ? 'selected' : ''}>Full sweep (interval)</option><option value="diff-only" ${xsched === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${xoff ? 'selected' : ''}>Off</option></select></td><td class="config__table-cell" data-label="Action"><select data-scan-cat-action="${esc(k)}" aria-label="${esc(k)} action" title="${SCAN_SELECT_HELP.action}" aria-description="${SCAN_SELECT_HELP.action}" class="config-input config__table-select${action === 'pr' ? ' is-caution' : ''}"><option value="issue" ${action !== 'pr' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${action === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__table-cell" data-label="Min confidence"><select data-scan-cat-minconf="${esc(k)}" aria-label="${esc(k)} minimum confidence" title="${SCAN_SELECT_HELP.minconf}" aria-description="${SCAN_SELECT_HELP.minconf}" class="config-input config__table-select"><option value="high" ${(v.minConfidence || '') === 'high' ? 'selected' : ''}>High</option><option value="medium" ${(v.minConfidence || 'medium') === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${(v.minConfidence || '') === 'low' ? 'selected' : ''}>Low</option></select></td><td class="config__table-cell" data-label="Min severity"><select data-scan-cat-minsev="${esc(k)}" aria-label="${esc(k)} minimum severity" title="${SCAN_SELECT_HELP.minsev}" aria-description="${SCAN_SELECT_HELP.minsev}" class="config-input config__table-select"><option value="">Keep all</option></select></td></tr>`;
 		})
 		.join('');
 	return catRows + extraCats;
@@ -2352,8 +2522,8 @@ function buildScanAdvRows(scan) {
 			v.minConfidence || CAT_DEFAULTS[k]?.minConfidence || 'medium';
 		const minSev = v.minSeverity || '';
 		const minSevOpts = [
-			['', 'keep all'],
-			...SEVERITY_LEVELS.map((s) => [s, s]),
+			['', 'Keep all'],
+			...SEVERITY_LEVELS.map((s) => [s, s[0].toUpperCase() + s.slice(1)]),
 		]
 			.map(
 				([val, text]) =>
@@ -2362,12 +2532,12 @@ function buildScanAdvRows(scan) {
 			.join('');
 		const vModel = v.verifierModel || '';
 		const vBatch = v.verifierBatch !== false;
-		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell" data-label="Verifier model"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit (global ${esc(scan.verifierModel || 'off')})" aria-label="${esc(k)} verifier model" class="config-input config__table-input"></td><td class="config__table-cell" data-label="Batch"><select data-scan-cat-vbatch="${esc(k)}" aria-label="${esc(k)} verifier batching" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>per-candidate</option></select></td></tr>`;
+		return `<tr><td class="config__table-cell">${labelHtml}</td><td class="config__table-cell" data-label="Verifier model"><input data-scan-cat-verifier="${esc(k)}" value="${esc(vModel)}" placeholder="inherit: ${esc(scan.verifierModel || 'off')}" title="Inherits ${esc(scan.verifierModel || 'off')} from Automation → Scan & verify" aria-label="${esc(k)} verifier model" class="config-input config__table-input"></td><td class="config__table-cell" data-label="Batch"><select data-scan-cat-vbatch="${esc(k)}" aria-label="${esc(k)} verifier batching" class="config-input config__table-input"><option value="true" ${vBatch ? 'selected' : ''}>Batch 5</option><option value="false" ${!vBatch ? 'selected' : ''}>Per-candidate</option></select></td></tr>`;
 	}
 	return [
 		...SCAN_CATEGORIES.map((c) => [
 			c.key,
-			`<span class="config__category-title">${esc(c.label)}</span><div class="meta config__category-desc">${esc(c.desc)}</div>`,
+			`<span class="config__category-title">${esc(c.label)}</span>`,
 		]),
 		...Object.keys(cats)
 			.filter((k) => !SCAN_CATEGORY_KEYS.includes(k))
@@ -2392,10 +2562,11 @@ function fillScanningForm(frag) {
 		categories: {},
 	};
 	const q = (sel) => frag.querySelector(sel);
-	q('#cfg-scan-enabled').checked = !!scan.enabled;
-	q('[data-bind="scanEnabledLabel"]').textContent = scan.enabled
-		? 'Enabled'
-		: 'Disabled';
+	const enabledEl = q('#cfg-scan-enabled');
+	enabledEl.checked = !!scan.enabled;
+	const enabledLabel = q('[data-bind="scanEnabledLabel"]');
+	enabledLabel.textContent = scan.enabled ? 'Enabled' : 'Disabled';
+	enabledLabel.classList.toggle('is-off', !scan.enabled);
 	q('#cfg-scan-keepPromoted').checked = !!scan.keepPromoted;
 	q('#cfg-scan-interval').value = String(scan.daemon?.intervalMinutes || 60);
 	q('#cfg-scan-chunk').value = String(scan.daemon?.chunkSize || 50);
@@ -2412,6 +2583,46 @@ function fillScanningForm(frag) {
 	q('#cfg-scan-ignore').value = (scan.ignorePatterns || []).join('\n');
 }
 
+function repoHasScanOverrides(repoCfg) {
+	const sc = repoCfg && typeof repoCfg === 'object' ? repoCfg.scan : null;
+	if (!sc || typeof sc !== 'object') return false;
+	return Object.entries(sc).some(([, v]) => {
+		if (v === undefined || v === null || v === '') return false;
+		if (Array.isArray(v)) return v.length > 0;
+		if (typeof v === 'object') return Object.keys(v).length > 0;
+		return true;
+	});
+}
+
+function repoScanOverrideSummary(repoCfg) {
+	const sc = repoCfg && typeof repoCfg === 'object' ? repoCfg.scan : null;
+	if (!sc || typeof sc !== 'object') return '';
+	const parts = [];
+	for (const [key, val] of Object.entries(sc)) {
+		if (val === undefined || val === null || val === '') continue;
+		if (Array.isArray(val)) {
+			if (!val.length) continue;
+			parts.push(
+				key === 'ignorePatterns'
+					? `${val.length} ignore pattern${val.length === 1 ? '' : 's'}`
+					: `${val.length} ${key}`,
+			);
+			continue;
+		}
+		if (typeof val === 'object') {
+			const n = Object.keys(val).length;
+			if (!n) continue;
+			if (key === 'categories')
+				parts.push(`${n} categor${n === 1 ? 'y' : 'ies'}`);
+			else parts.push(`${key} override`);
+			continue;
+		}
+		if (key === 'enabled') parts.push(val ? 'scan on' : 'scan off');
+		else parts.push(`${key}: ${val}`);
+	}
+	return parts.join(' · ');
+}
+
 function fillReposListForm(frag) {
 	const overviewList = S.overview?.repos || [];
 	const overviewMap = new Map(overviewList.map((r) => [r.repo, r]));
@@ -2420,13 +2631,19 @@ function fillReposListForm(frag) {
 		...new Set([...overviewList.map((r) => r.repo), ...configRepos]),
 	].sort();
 	const q = S.configReposSearch.toLowerCase();
-	const filtered = allRepos.filter((r) => r.toLowerCase().includes(q));
+	const scanOnly = !!S.configReposScanOnly;
+	const keywordFiltered = allRepos.filter((r) => r.toLowerCase().includes(q));
+	const filtered = scanOnly
+		? keywordFiltered.filter((r) =>
+				repoHasScanOverrides((S.configData.repos || {})[r]),
+			)
+		: keywordFiltered;
 	const countEl = frag.querySelector('[data-bind="count"]');
 	const configuredCount = configRepos.length;
 	const discoveredOnly = allRepos.filter(
 		(r) => !configRepos.includes(r),
 	).length;
-	const countText = `${filtered.length === allRepos.length ? allRepos.length : `${filtered.length} / ${allRepos.length}`} repos · ${configuredCount} configured${discoveredOnly ? ` · ${discoveredOnly} discovered` : ''}`;
+	const countText = `${filtered.length === allRepos.length ? allRepos.length : `${filtered.length} / ${allRepos.length}`} repos · ${configuredCount} configured${discoveredOnly ? ` · ${discoveredOnly} discovered` : ''}${scanOnly ? ' · scan overrides only' : ''}`;
 	countEl.textContent = countText;
 	countEl.title = `${configuredCount} configured in config.json · ${discoveredOnly} discovered from overview`;
 	frag.querySelector('#config-repos-search').value = S.configReposSearch;
@@ -2435,12 +2652,17 @@ function fillReposListForm(frag) {
 		!S.configReposSearch,
 	);
 	const hint = frag.querySelector('[data-bind="hint"]');
-	if (S.globalRepo != null)
-		hint.replaceChildren(
-			fragFromHtml(
-				`<div class="mono config__focus-hint">Focused on ${esc(S.globalRepo)} — clear the header selector to multi-search.</div>`,
-			),
+	const hintParts = [];
+	if (scanOnly)
+		hintParts.push(
+			'<div class="config__scan-scope"><span class="config__repo-tag config__repo-tag--scan">scan overrides only</span><button type="button" class="btn btn--slim" id="config-repos-clear-scan-scope">Show all repos</button></div>',
 		);
+	if (S.globalRepo != null)
+		hintParts.push(
+			`<div class="mono config__focus-hint">Focused on ${esc(S.globalRepo)} — clear the header selector to multi-search.</div>`,
+		);
+	if (hintParts.length)
+		hint.replaceChildren(fragFromHtml(hintParts.join('')));
 	else hint.remove();
 	let rows = '';
 	if (!allRepos.length) {
@@ -2452,9 +2674,13 @@ function fillReposListForm(frag) {
 			compact: true,
 		});
 	} else if (!filtered.length) {
+		const emptyTitle =
+			scanOnly && !S.configReposSearch
+				? 'No repos have scan overrides.'
+				: `No repos match “${S.configReposSearch}”${scanOnly ? ' with scan overrides' : ''}.`;
 		rows = emptyState({
 			icon: 'search',
-			title: `No repos match “${S.configReposSearch}”.`,
+			title: emptyTitle,
 			compact: true,
 		});
 	} else {
@@ -2476,7 +2702,11 @@ function fillReposListForm(frag) {
 			const sourceTag = configuredSet.has(repo)
 				? ''
 				: ` <span class="config__repo-tag">discovered</span>`;
-			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span>${sourceTag}</td><td class="config__table-cell" data-label="Path">${pathHtml}</td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
+			const scanOv = repoScanOverrideSummary(v);
+			const scanTag = scanOv
+				? ` <span class="config__repo-tag config__repo-tag--scan" title="Scan overrides: ${esc(scanOv)}">scan override · ${esc(scanOv)}</span>`
+				: '';
+			rows += `<tr class="config-repo-row ${isFocus ? 'focused' : ''}" data-config-repo-row="${esc(repo)}"><td class="config__table-cell" data-label="Repo"><span class="mono config__repo-name">${esc(repo)}</span>${sourceTag}${scanTag}</td><td class="config__table-cell" data-label="Path">${pathHtml}</td><td class="config__table-cell" data-label="Deploy">${dep}</td><td class="config__table-cell" data-label="Enabled"><label class="switch" data-config-repo-switch="${esc(repo)}"><input type="checkbox" data-config-repo-enabled="${esc(repo)}" ${enabled ? 'checked' : ''} aria-label="Enable ${esc(repo)}"><span class="switch-slider"></span></label></td><td class="config__table-cell"><button type="button" class="btn btn--slim" data-config-repo-open="${esc(repo)}" aria-label="Open ${esc(repo)}">${icon('chevron-right', { size: 14 })}</button></td></tr>`;
 		}
 		rows += '</tbody></table></div>';
 	}
@@ -2556,6 +2786,19 @@ async function buildScanningNode(pane, section) {
 	return frag;
 }
 
+function repoScanScheduleLabel(v) {
+	return (
+		{
+			'diff-and-full': 'Changed + full',
+			'full-only': 'Full sweep',
+			'diff-only': 'Changed files',
+			off: 'Off',
+		}[v] ||
+		v ||
+		'Off'
+	);
+}
+
 function buildRepoScanCatRows(repo) {
 	const scanV = S.configData.repos?.[repo]?.scan || null;
 	const globalCats = S.configData.scan?.categories || {};
@@ -2567,6 +2810,13 @@ function buildRepoScanCatRows(repo) {
 			...Object.keys(perRepoCats),
 		]),
 	];
+	const actionDisplay = (v) =>
+		v === 'pr' ? 'Open PR directly' : 'Promote to queue';
+	const cap = (v) => {
+		const s = String(v || '');
+		return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+	};
+	const sevDisplay = (v) => (!v || v === 'none' ? 'Keep all' : cap(v));
 	return allKeys
 		.map((k) => {
 			const gv = globalCats[k] || {
@@ -2587,42 +2837,338 @@ function buildRepoScanCatRows(repo) {
 				'minSeverity',
 			);
 			const minSevVal = minSevSet ? (pv.minSeverity ?? 'none') : '';
-			const minSevOpts = [
-				`<option value="" ${minSevVal === '' ? 'selected' : ''}>inherit (global ${esc(gv.minSeverity || 'none')})</option>`,
-				`<option value="none" ${minSevVal === 'none' ? 'selected' : ''}>keep all</option>`,
-				...SEVERITY_LEVELS.map(
-					(s) =>
-						`<option value="${s}" ${minSevVal === s ? 'selected' : ''}>${s}</option>`,
-				),
-			].join('');
+			const effEnabled = gv.enabled ? 'on' : 'off';
+			const effSchedule = repoScanScheduleLabel(gv.schedule || 'off');
+			const effAction = actionDisplay(gv.action || 'issue');
+			const effConf = cap(gv.minConfidence || 'medium');
+			const effSev = sevDisplay(gv.minSeverity);
+			const effBatch =
+				gv.verifierBatch !== false ? 'Batch 5' : 'Per-candidate';
+			const effModel = gv.verifierModel || 'off';
+			const firstOpt = (selected, label) =>
+				`<option value=""${selected ? ' selected' : ''}>Inherit — ${esc(label)}</option>`;
+			const catSelect = ({
+				id,
+				field,
+				aria,
+				fieldLabel,
+				eff,
+				selected,
+				options,
+				extra = '',
+			}) =>
+				`<select id="${id}" data-f="scan.categories.${esc(k)}.${field}" data-inherit-label="inherit (global ${esc(eff)})" data-inherit-keep="1" data-field-label="${fieldLabel}" aria-label="${label} ${aria}" class="config-input config__per-repo-select${extra}">${firstOpt(selected, eff)}${options}</select>`;
 			const meta = SCAN_CATEGORIES.find((c) => c.key === k) || {};
+			const label = esc(meta.label || k);
 			const effSched = schedVal || gv.schedule || 'off';
 			const effOn =
 				enabledVal === ''
 					? effSched !== 'off' && gv.enabled !== false
 					: enabledVal === 'true';
 			const rowOff = !effOn || effSched === 'off';
-			return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell"><span class="config__category-title">${esc(meta.label || k)}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}<div class="meta config__category-desc">${esc(meta.desc || k)}</div></td><td class="config__per-repo-cell--center" data-label="Enabled"><select data-scan-cat-enabled="${esc(k)}" data-f="scan.categories.${esc(k)}.enabled" class="config-input config__per-repo-select"><option value="" ${enabledVal === '' ? 'selected' : ''}>inherit (global ${esc(String(gv.enabled ? 'on' : 'off'))})</option><option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option></select></td><td class="config__per-repo-cell" data-label="Schedule"><select data-f="scan.categories.${esc(k)}.schedule" class="config-input config__per-repo-select"><option value="" ${!schedVal ? 'selected' : ''}>inherit (global ${esc(gv.schedule || 'off')})</option><option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + nightly</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Nightly sweep</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option></select></td><td class="config__per-repo-cell" data-label="Action"><select data-f="scan.categories.${esc(k)}.action" class="config-input config__per-repo-select${(actionVal || gv.action) === 'pr' ? ' is-caution' : ''}"><option value="" ${!actionVal ? 'selected' : ''}>inherit (global ${esc(gv.action || 'issue')})</option><option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Stage to inbox</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option></select></td><td class="config__per-repo-cell" data-label="Min conf"><select data-f="scan.categories.${esc(k)}.minConfidence" class="config-input config__per-repo-select"><option value="" ${!minConfVal ? 'selected' : ''}>inherit (global ${esc(gv.minConfidence || 'medium')})</option><option value="high" ${minConfVal === 'high' ? 'selected' : ''}>high</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>low</option></select></td><td class="config__per-repo-cell" data-label="Min sev"><select data-f="scan.categories.${esc(k)}.minSeverity" class="config-input config__per-repo-select">${minSevOpts}</select></td></tr><tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${esc(k)}</summary><div class="config__per-repo-more-body"><div><label class="config-label">Verifier model</label><input data-f="scan.categories.${esc(k)}.verifierModel" value="${esc(pv.verifierModel || '')}" placeholder="inherit (${esc(gv.verifierModel || 'off')})" aria-label="${esc(k)} verifier model override" class="config-input config__per-repo-select"></div><div><label class="config-label">Batching</label><select data-f="scan.categories.${esc(k)}.verifierBatch" aria-label="${esc(k)} verifier batching override" class="config-input config__per-repo-select"><option value="" ${pv.verifierBatch == null ? 'selected' : ''}>inherit (${esc(gv.verifierBatch !== false ? 'batch 5' : 'per-candidate')})</option><option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>per-candidate</option></select></div></div></details></td></tr>`;
+			const overrideNames = [];
+			if (enabledVal !== '') overrideNames.push('Enabled');
+			if (schedVal !== '') overrideNames.push('Schedule');
+			if (actionVal !== '') overrideNames.push('Action');
+			if (minConfVal !== '') overrideNames.push('Min confidence');
+			if (minSevSet) overrideNames.push('Min severity');
+			if (pv.verifierModel) overrideNames.push('Verifier model');
+			if (pv.verifierBatch != null) overrideNames.push('Batching');
+			const summary = overrideNames.length
+				? `${overrideNames.length} override${overrideNames.length === 1 ? '' : 's'}: ${overrideNames.join(', ')}`
+				: 'Inherits global settings';
+			const idBase = `cfg-repo-cat-${esc(k)}`;
+			const minSevOpts = [
+				`<option value="none" ${minSevVal === 'none' ? 'selected' : ''}>Keep all</option>`,
+				...SEVERITY_LEVELS.map(
+					(s) =>
+						`<option value="${s}" ${minSevVal === s ? 'selected' : ''}>${cap(s)}</option>`,
+				),
+			].join('');
+			const enabledSelect = catSelect({
+				id: `${idBase}-enabled`,
+				field: 'enabled',
+				aria: 'enabled',
+				fieldLabel: 'Enabled',
+				eff: effEnabled,
+				selected: enabledVal === '',
+				options: `<option value="true" ${enabledVal === 'true' ? 'selected' : ''}>on</option><option value="false" ${enabledVal === 'false' ? 'selected' : ''}>off</option>`,
+			});
+			const scheduleSelect = catSelect({
+				id: `${idBase}-schedule`,
+				field: 'schedule',
+				aria: 'schedule',
+				fieldLabel: 'Schedule',
+				eff: effSchedule,
+				selected: !schedVal,
+				options: `<option value="diff-and-full" ${schedVal === 'diff-and-full' ? 'selected' : ''}>Changed + full</option><option value="full-only" ${schedVal === 'full-only' ? 'selected' : ''}>Full sweep</option><option value="diff-only" ${schedVal === 'diff-only' ? 'selected' : ''}>Changed files</option><option value="off" ${schedVal === 'off' ? 'selected' : ''}>Off</option>`,
+			});
+			const actionSelect = catSelect({
+				id: `${idBase}-action`,
+				field: 'action',
+				aria: 'action',
+				fieldLabel: 'Action',
+				eff: effAction,
+				selected: !actionVal,
+				options: `<option value="issue" ${actionVal === 'issue' ? 'selected' : ''}>Promote to queue</option><option value="pr" ${actionVal === 'pr' ? 'selected' : ''}>Open PR directly</option>`,
+				extra: (actionVal || gv.action) === 'pr' ? ' is-caution' : '',
+			});
+			const confSelect = catSelect({
+				id: `${idBase}-minConfidence`,
+				field: 'minConfidence',
+				aria: 'minimum confidence',
+				fieldLabel: 'Min confidence',
+				eff: effConf,
+				selected: !minConfVal,
+				options: `<option value="high" ${minConfVal === 'high' ? 'selected' : ''}>High</option><option value="medium" ${minConfVal === 'medium' ? 'selected' : ''}>Medium</option><option value="low" ${minConfVal === 'low' ? 'selected' : ''}>Low</option>`,
+			});
+			const sevSelect = catSelect({
+				id: `${idBase}-minSeverity`,
+				field: 'minSeverity',
+				aria: 'minimum severity',
+				fieldLabel: 'Min severity',
+				eff: effSev,
+				selected: minSevVal === '',
+				options: minSevOpts,
+			});
+			const head = `<div class="config__category-head"><span class="config__category-title">${label}</span>${k === 'defects' ? '<span class="pill pill--scan-billed">LLM · billed</span>' : ''}</div><div class="meta config__category-desc">${esc(meta.desc || k)}</div><div class="meta config__category-summary">${esc(summary)}</div><button type="button" class="config__per-repo-toggle" data-scan-cat-toggle="${esc(k)}" aria-expanded="false" aria-label="Show ${label} settings">Show settings</button>`;
+			const sub = `<tr class="config__per-repo-sub"><td colspan="6"><details class="config__per-repo-more"><summary>Verifier &amp; batch for ${label}</summary><div class="config__per-repo-more-body"><div><label class="config-label" for="${idBase}-verifierModel">Verifier model</label><input id="${idBase}-verifierModel" data-f="scan.categories.${esc(k)}.verifierModel" data-inherit-label="inherit (global ${esc(effModel)})" data-field-label="Verifier model" value="${esc(pv.verifierModel || '')}" placeholder="${esc(`Inherit — ${effModel}`)}" aria-label="${label} verifier model override" class="config-input config__per-repo-select"></div><div><label class="config-label" for="${idBase}-verifierBatch">Batching</label><select id="${idBase}-verifierBatch" data-f="scan.categories.${esc(k)}.verifierBatch" data-inherit-label="inherit (global ${esc(effBatch)})" data-inherit-keep="1" data-field-label="Batching" aria-label="${label} verifier batching override" class="config-input config__per-repo-select">${firstOpt(pv.verifierBatch == null, effBatch)}<option value="true" ${String(pv.verifierBatch) === 'true' ? 'selected' : ''}>Batch 5</option><option value="false" ${String(pv.verifierBatch) === 'false' ? 'selected' : ''}>Per-candidate</option></select></div></div></details></td></tr>`;
+			return `<tr data-scan-cat-row="${esc(k)}" class="${rowOff ? 'is-off' : ''}"><td class="config__per-repo-cell">${head}</td><td class="config__per-repo-cell--center" data-label="Enabled">${enabledSelect}</td><td class="config__per-repo-cell" data-label="Schedule">${scheduleSelect}</td><td class="config__per-repo-cell" data-label="Action">${actionSelect}</td><td class="config__per-repo-cell" data-label="Min confidence">${confSelect}</td><td class="config__per-repo-cell" data-label="Min severity">${sevSelect}</td></tr>${sub}`;
 		})
 		.join('');
+}
+
+function inheritEffectiveText(label) {
+	const s = String(label || '').trim();
+	const m = s.match(/^(?:inherit|default)\s*\((.*)\)$/);
+	if (!m) return s;
+	const inner = m[1].replace(/^(?:global|default)\s+/i, '').trim();
+	if (/^chaperone off$/i.test(inner)) return 'Chaperone is off for this repo';
+	return inner;
+}
+
+function setDescribedByToken(el, id, on) {
+	if (!el || !id) return;
+	const cur = (el.getAttribute('aria-describedby') || '')
+		.split(/\s+/)
+		.filter(Boolean);
+	const has = cur.includes(id);
+	if (on && !has) cur.push(id);
+	if (!on && has) cur.splice(cur.indexOf(id), 1);
+	if (cur.length) el.setAttribute('aria-describedby', cur.join(' '));
+	else el.removeAttribute('aria-describedby');
+}
+
+function syncInheritField(el) {
+	if (!el) return;
+	const inheritLabel = el.dataset?.inheritLabel;
+	if (!inheritLabel) return;
+	if (!el.id) el.id = `cfg-inherit-${Math.random().toString(36).slice(2, 8)}`;
+	const noteId = `${el.id}-effective`;
+	const raw = String(el.value ?? '').trim();
+	const overridden = raw !== '';
+	const effective = inheritEffectiveText(inheritLabel);
+	const compact = !!el.closest?.('.config__table--repo-scan');
+	const chaperoneOff = /^Chaperone is off/.test(effective);
+	const hideNote = chaperoneOff || (compact && !overridden);
+	const holder = el.closest?.(
+		'.config__per-repo-cell, .config__per-repo-cell--center, .config__per-repo-more-body > div',
+	);
+	if (holder) holder.classList.toggle('is-overridden', overridden);
+	let note = el.parentElement?.querySelector(
+		`:scope > .config__inherit[data-inherit-for="${el.id}"]`,
+	);
+	if (!note) {
+		note = document.createElement('div');
+		note.className = 'config__inherit';
+		note.id = noteId;
+		note.dataset.inheritFor = el.id;
+		el.insertAdjacentElement('afterend', note);
+	}
+	note.id = noteId;
+	note.classList.toggle('is-hidden', hideNote);
+	setDescribedByToken(el, noteId, !hideNote);
+	const noteSig = `${overridden ? '1' : '0'}|${effective}|${compact ? '1' : '0'}`;
+	if (note.dataset.sig === noteSig && note.childElementCount) return;
+	note.dataset.sig = noteSig;
+	note.classList.toggle('is-override', overridden);
+	note.replaceChildren();
+	const text = document.createElement('span');
+	text.className = 'config__inherit-text';
+	text.textContent = `Default: ${effective}`;
+	note.append(text);
+	if (overridden) {
+		const lab =
+			el.parentElement?.querySelector(
+				`label[for="${CSS.escape(el.id)}"]`,
+			) ||
+			el
+				.closest('.config__per-repo-cell, td, div')
+				?.querySelector('label');
+		const labelText = (
+			el.dataset.fieldLabel ||
+			lab?.textContent ||
+			el.getAttribute('aria-label') ||
+			el.dataset.f ||
+			'field'
+		)
+			.replace(/\s+/g, ' ')
+			.replace(/\s*\([^)]*\)/g, '')
+			.trim();
+		const reset = document.createElement('button');
+		reset.type = 'button';
+		reset.className = 'config__inherit-reset';
+		reset.dataset.resetInherit = el.id;
+		reset.textContent = 'Reset to inherit';
+		reset.setAttribute(
+			'aria-label',
+			`Reset ${labelText} to inherit ${effective}`,
+		);
+		note.append(reset);
+	}
+}
+
+function syncRepoScanRowSummary(row) {
+	if (!row) return;
+	const list = [];
+	row.querySelectorAll('[data-inherit-label]').forEach((el) => {
+		if (String(el.value ?? '').trim() !== '')
+			list.push(el.dataset.fieldLabel || el.dataset.f || 'field');
+	});
+	const sub = row.nextElementSibling;
+	if (sub?.classList.contains('config__per-repo-sub')) {
+		sub.querySelectorAll('[data-inherit-label]').forEach((el) => {
+			if (String(el.value ?? '').trim() !== '')
+				list.push(el.dataset.fieldLabel || el.dataset.f || 'field');
+		});
+	}
+	const summary = row.querySelector('.config__category-summary');
+	if (summary) {
+		summary.textContent = list.length
+			? `${list.length} override${list.length === 1 ? '' : 's'}: ${list.join(', ')}`
+			: 'Inherits global settings';
+	}
+	row.classList.toggle('has-overrides', list.length > 0);
+}
+
+function initInheritFields(root) {
+	if (!root) return;
+	root.querySelectorAll('[data-inherit-label]').forEach((el) => {
+		if (el.tagName === 'SELECT' && el.dataset.inheritKeep !== '1') {
+			const first = el.querySelector('option[value=""]');
+			if (first) first.textContent = 'Inherit';
+		}
+		syncInheritField(el);
+	});
+}
+
+function repoPriorityReason(el) {
+	const raw = String(el?.value || '').trim();
+	if (!raw) return '';
+	try {
+		const parsed = JSON.parse(raw);
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+			return 'must be a JSON object like {"p0":"P1"}.';
+		return '';
+	} catch {
+		return 'must be valid JSON — use {"p0":"P1"}.';
+	}
+}
+
+function repoTimeoutReason(el) {
+	const raw = String(el?.value || '').trim();
+	if (!raw || raw === '0') return '';
+	if (!/^(\d+)(s|m|h)?$/i.test(raw))
+		return 'must be a duration like 15m, 1h, 300s, or 0 to disable.';
+	return '';
+}
+
+function repoLimitReason(el) {
+	const raw = String(el?.value || '').trim();
+	if (!raw) return '';
+	if (!/^\d+$/.test(raw) || Number(raw) < 1)
+		return 'must be a whole number, 1 or more.';
+	return '';
+}
+
+function syncInlineError(el, errEl, message) {
+	if (!el || !errEl) return;
+	if (!errEl.id) errEl.id = `${el.id}-err`;
+	el.classList.toggle('is-error', !!message);
+	errEl.classList.toggle('is-hidden', !message);
+	errEl.textContent = message || '';
+	if (message) {
+		el.setAttribute('aria-invalid', 'true');
+		el.setAttribute('aria-errormessage', errEl.id);
+		setDescribedByToken(el, errEl.id, true);
+	} else {
+		el.removeAttribute('aria-invalid');
+		el.removeAttribute('aria-errormessage');
+	}
+}
+
+function syncRepoValidation(scope) {
+	if (!scope) return;
+	const check = (id, errId, label, fn) => {
+		const el = scope.querySelector(`#${CSS.escape(id)}`);
+		if (!el) return;
+		const errEl = scope.querySelector(`#${CSS.escape(errId)}`);
+		const reason = fn(el) || '';
+		const msg = reason ? `${label} ${reason}` : '';
+		if (errEl) syncInlineError(el, errEl, msg);
+		if (reason) el.dataset.invalidMessage = reason;
+		else delete el.dataset.invalidMessage;
+	};
+	check(
+		'cfg-repo-priority',
+		'cfg-repo-priority-err',
+		'Priority labels',
+		repoPriorityReason,
+	);
+	check(
+		'cfg-repo-autofixModel',
+		'cfg-repo-autofixModel-err',
+		'Autofix model',
+		(el) =>
+			/\s/.test(String(el.value || '').trim())
+				? 'must not contain spaces.'
+				: '',
+	);
+	check(
+		'cfg-repo-autofixTimeout',
+		'cfg-repo-autofixTimeout-err',
+		'Autofix timeout',
+		repoTimeoutReason,
+	);
+	check(
+		'cfg-repo-maxPRsDay',
+		'cfg-repo-maxPRsDay-err',
+		'Max PRs/day',
+		repoLimitReason,
+	);
+	check(
+		'cfg-repo-maxPRsTick',
+		'cfg-repo-maxPRsTick-err',
+		'Max PRs/tick',
+		repoLimitReason,
+	);
 }
 
 function setSelectText(sel, value, inheritLabel) {
 	if (!sel) return;
 	const first = sel.querySelector('option[value=""]');
-	if (first && inheritLabel != null) first.textContent = inheritLabel;
+	if (first) first.textContent = 'Inherit';
+	if (inheritLabel != null) sel.dataset.inheritLabel = inheritLabel;
 	sel.value = value;
+	if (inheritLabel != null) syncInheritField(sel);
 }
 
 function syncRepoMergeBlockHint(scope) {
 	const sel = scope?.querySelector?.('[data-f="mergeBlock"]');
 	const hint = scope?.querySelector?.('[data-bind="mergeBlockHint"]');
-	if (!sel || !hint) return;
-	const dm = normalizeMergeConfigClient(S.configData?.defaults?.merge);
-	hint.textContent =
-		sel.value === ''
-			? `inherit (global ${dm.blockOnChangesRequested ? 'on' : 'off'})`
-			: '';
+	if (!hint) return;
+	hint.textContent = '';
+	hint.classList.add('is-hidden');
 }
 
 function syncRepoChaperoneDeps(scope) {
@@ -2641,11 +3187,26 @@ function syncRepoChaperoneDeps(scope) {
 	const globalRounds = Number.isInteger(globalCh.maxRounds)
 		? globalCh.maxRounds
 		: 3;
+	const globalFlaky =
+		Array.isArray(globalCh.flakyChecks) && globalCh.flakyChecks.length
+			? globalCh.flakyChecks.join(', ')
+			: 'none';
 	if (rounds) {
 		rounds.disabled = off;
-		rounds.placeholder = off ? 'off' : String(globalRounds);
+		rounds.placeholder = 'Inherit';
+		rounds.dataset.inheritLabel = off
+			? 'inherit (chaperone off)'
+			: `inherit (global ${globalRounds})`;
+		syncInheritField(rounds);
 	}
-	if (flaky) flaky.disabled = off;
+	if (flaky) {
+		flaky.disabled = off;
+		flaky.placeholder = 'Inherit';
+		flaky.dataset.inheritLabel = off
+			? 'inherit (chaperone off)'
+			: `inherit (global ${globalFlaky})`;
+		syncInheritField(flaky);
+	}
 	const note = scope.querySelector('[data-bind="repoChaperoneOffNote"]');
 	if (note) {
 		note.textContent = off
@@ -2655,11 +3216,94 @@ function syncRepoChaperoneDeps(scope) {
 	}
 }
 
+let repoDetailBaseline = null;
+
+function pruneDeployDraft(o) {
+	const out = {};
+	if (!o) return out;
+	if (o.type) out.type = o.type;
+	for (const k of ['host', 'dir', 'post', 'cmd', 'statusProbe'])
+		if (o[k]) out[k] = o[k];
+	if (o.statusProbeGit) out.statusProbeGit = true;
+	if (o.auto) out.auto = true;
+	return out;
+}
+
+function repoDeployDraft(card, repo) {
+	const storedRepo = (S.configData.repos || {})[repo] || {};
+	const dflts = S.configData.defaults || {};
+	const ui = deployEnvUiFor(repo, storedRepo, dflts);
+	const vals = {
+		...ui.vals,
+		[ui.sel]: deployEnvReadFields(card),
+	};
+	const out = {};
+	const defPruned = pruneDeployDraft(vals.default || {});
+	if (defPruned.type && defPruned.type !== 'none') out.deploy = defPruned;
+	if (ui.touched && ui.envs.length) out.environments = [...ui.envs];
+	const byEnv = {};
+	for (const env of ui.envs) {
+		if (ui.dirty.has(env)) {
+			const p = pruneDeployDraft(vals[env] || {});
+			if (p.type && p.type !== 'none') byEnv[env] = p;
+		} else if (ui.origByEnv[env]) byEnv[env] = ui.origByEnv[env];
+	}
+	for (const [env, val] of Object.entries(ui.origByEnv))
+		if (!(env in byEnv) && !ui.deleted.has(env)) byEnv[env] = val;
+	if (Object.keys(byEnv).length) out.deployByEnv = byEnv;
+	return out;
+}
+
+function repoDraftSignature(card, repo) {
+	const fields = {};
+	card.querySelectorAll(
+		'input[data-f], select[data-f], textarea[data-f]',
+	).forEach((el) => {
+		const key = el.getAttribute('data-f');
+		if (!key || key === 'deployEnvPick' || key.startsWith('deploy.'))
+			return;
+		fields[key] =
+			el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+	});
+	return JSON.stringify({
+		fields,
+		deploy: repoDeployDraft(card, repo),
+	});
+}
+
+function ensureRepoDetailBaseline(card, repo) {
+	if (!card || !repo) {
+		repoDetailBaseline = null;
+		return;
+	}
+	if (
+		repoDetailBaseline &&
+		repoDetailBaseline.data === S.configData &&
+		repoDetailBaseline.repo === repo
+	)
+		return;
+	if (S.configDirty) {
+		repoDetailBaseline = null;
+		return;
+	}
+	repoDetailBaseline = {
+		data: S.configData,
+		repo,
+		sig: repoDraftSignature(card, repo),
+	};
+}
+
+function syncRepoDetailDirty() {
+	markConfigDirty();
+}
+
 function fillRepoDetailForm(frag, repo) {
 	const q = (s) => frag.querySelector(s);
 	const v = (S.configData.repos || {})[repo] || {};
 	const dflts = S.configData.defaults || {};
-	q('[data-bind="repoName"]').textContent = repo;
+	const repoNameEl = q('[data-bind="repoName"]');
+	repoNameEl.textContent = repo;
+	repoNameEl.title = repo;
 	q('[data-bind="repoWrap"]').dataset.repo = repo;
 	const t = ['overview', 'deploy', 'automation', 'scan'].includes(S.configTab)
 		? S.configTab
@@ -2746,9 +3390,9 @@ function fillRepoDetailForm(frag, repo) {
 	const dScm = dflts.scm || 'github';
 	const bugsVal = v.bugs || '';
 	const scmVal = v.scm || '';
-	setSelectText(q('[data-f="bugs"]'), bugsVal, `default (${dBugs})`);
+	setSelectText(q('[data-f="bugs"]'), bugsVal, `inherit (global ${dBugs})`);
 	q('[data-f="bugs"]').classList.toggle('input--inherit', !bugsVal);
-	setSelectText(q('[data-f="scm"]'), scmVal, `default (${dScm})`);
+	setSelectText(q('[data-f="scm"]'), scmVal, `inherit (global ${dScm})`);
 	q('[data-f="scm"]').classList.toggle('input--inherit', !scmVal);
 	const scmIssuesVal =
 		v.includeScmIssues == null ? '' : String(v.includeScmIssues);
@@ -2805,19 +3449,19 @@ function fillRepoDetailForm(frag, repo) {
 	const autoModel = q('[data-bind="autoModel"]');
 	autoModel.textContent = v.autofixModel
 		? v.autofixModel
-		: 'inherit (global ' + (dflts.autofixModel || 'agent default') + ')';
+		: 'Default: ' + (dflts.autofixModel || 'agent default');
 	autoModel.classList.toggle('input--inherit', !v.autofixModel);
 	const autoTimeout = q('[data-bind="autoTimeout"]');
 	autoTimeout.textContent = v.autofixTimeout
 		? v.autofixTimeout
-		: 'inherit (global ' + (dflts.autofixTimeout || '15m') + ')';
+		: 'Default: ' + (dflts.autofixTimeout || '15m');
 	autoTimeout.classList.toggle('input--inherit', !v.autofixTimeout);
 	q('[data-bind="autoMeta"]').textContent =
 		autoN === 1 && v.autofixModel
-			? 'only this field is overridden'
+			? 'Only this field is overridden'
 			: autoN
-				? 'overridden fields show values — rest inherits Automation defaults'
-				: 'inherits Automation defaults';
+				? 'Overridden fields shown — others inherit Automation defaults'
+				: 'Inherits Automation defaults';
 	const scanV = v.scan || null;
 	const scanN = scanV
 		? (scanV.enabled != null ? 1 : 0) +
@@ -2830,15 +3474,17 @@ function fillRepoDetailForm(frag, repo) {
 		: 0;
 	q('[data-bind="scanMeta"]').textContent = scanN
 		? scanN + ' override' + (scanN === 1 ? '' : 's') + ' — see Scan tab'
-		: 'inherit';
+		: 'Inherits global scan settings';
 	q('[data-f="sounds.enabled"]').value =
 		v.sounds?.enabled == null ? '' : String(v.sounds.enabled);
 	q('[data-f="sounds.pack"]').value = v.sounds?.pack || '';
 	q('[data-f="autofixModel"]').value = v.autofixModel || '';
-	q('[data-f="autofixModel"]').placeholder =
+	q('[data-f="autofixModel"]').placeholder = 'Inherit';
+	q('[data-f="autofixModel"]').dataset.inheritLabel =
 		'inherit (global ' + (dflts.autofixModel || 'agent default') + ')';
 	q('[data-f="autofixTimeout"]').value = v.autofixTimeout || '';
-	q('[data-f="autofixTimeout"]').placeholder =
+	q('[data-f="autofixTimeout"]').placeholder = 'Inherit';
+	q('[data-f="autofixTimeout"]').dataset.inheritLabel =
 		'inherit (global ' + (dflts.autofixTimeout || '15m') + ')';
 	const scanEnabledSel =
 		scanV == null || scanV.enabled == null ? '' : String(scanV.enabled);
@@ -2861,7 +3507,8 @@ function fillRepoDetailForm(frag, repo) {
 		`inherit (global ${globalKeep})`,
 	);
 	q('[data-f="scan.verifierModel"]').value = scanV?.verifierModel || '';
-	q('[data-f="scan.verifierModel"]').placeholder =
+	q('[data-f="scan.verifierModel"]').placeholder = 'Inherit';
+	q('[data-f="scan.verifierModel"]').dataset.inheritLabel =
 		'inherit (global ' + (S.configData.scan?.verifierModel || 'off') + ')';
 	q('[data-f="scan.verifierBatch"]').value =
 		scanV?.verifierBatch == null ? '' : String(scanV.verifierBatch);
@@ -2869,7 +3516,8 @@ function fillRepoDetailForm(frag, repo) {
 		scanV?.limits?.maxPRsPerDay != null
 			? String(scanV.limits.maxPRsPerDay)
 			: '';
-	q('[data-f="scan.limits.maxPRsPerDay"]').placeholder =
+	q('[data-f="scan.limits.maxPRsPerDay"]').placeholder = 'Inherit';
+	q('[data-f="scan.limits.maxPRsPerDay"]').dataset.inheritLabel =
 		'inherit (global ' +
 		String(S.configData.scan?.limits?.maxPRsPerDay || 3) +
 		')';
@@ -2877,7 +3525,8 @@ function fillRepoDetailForm(frag, repo) {
 		scanV?.limits?.maxPRsPerTick != null
 			? String(scanV.limits.maxPRsPerTick)
 			: '';
-	q('[data-f="scan.limits.maxPRsPerTick"]').placeholder =
+	q('[data-f="scan.limits.maxPRsPerTick"]').placeholder = 'Inherit';
+	q('[data-f="scan.limits.maxPRsPerTick"]').dataset.inheritLabel =
 		'inherit (global ' +
 		String(S.configData.scan?.limits?.maxPRsPerTick || 2) +
 		')';
@@ -2895,7 +3544,7 @@ function fillRepoDetailForm(frag, repo) {
 		...(scanV?.ignorePatterns || []),
 	].filter((x, i, a) => a.indexOf(x) === i);
 	q('[data-bind="ignoreNote"]').textContent =
-		`Added to global ignorePatterns (${globalIgnore.length} patterns). Empty = no extra. Effective: ${effectiveIgnore.join(', ') || 'none'}`;
+		`Effective ignore patterns: ${effectiveIgnore.join(', ') || 'none'}${globalIgnore.length ? ` (includes ${globalIgnore.length} global)` : ''}. Extra patterns above are added to the global list.`;
 	q('[data-bind="repoCatRows"]').replaceChildren(
 		fragFromHtml(buildRepoScanCatRows(repo)),
 	);
@@ -2904,6 +3553,8 @@ function fillRepoDetailForm(frag, repo) {
 	deployEnvRefresh(frag, _deUi);
 	syncRepoMergeBlockHint(frag);
 	syncRepoChaperoneDeps(frag);
+	initInheritFields(frag);
+	syncRepoValidation(frag);
 }
 
 async function buildRepoDetailNode(pane, section, repo) {
@@ -2915,7 +3566,7 @@ async function buildRepoDetailNode(pane, section, repo) {
 		const frag = document.createDocumentFragment();
 		frag.appendChild(
 			fragFromHtml(
-				`<div class="config-card"><h2>Repo not found</h2><div class="meta config__repo-missing">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div><label class="config-label">Local path</label><input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div class="config__section--spaced"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`,
+				`<div class="config__repo-detail-head"><h1 class="config__repo-detail-name">Repo not found</h1></div><div class="config-card"><div class="meta config__repo-missing">“${esc(repo)}” isn’t in the config or discovered repos. Create an entry?</div><label class="config-label">Local path</label><input id="cfg-new-path" value="${esc(repo)}" class="config-input"><div class="config__section--spaced"><button class="btn primary" id="cfg-create-repo" data-repo="${esc(repo)}">Create entry</button></div></div>`,
 			),
 		);
 		return frag;
@@ -3030,6 +3681,12 @@ async function buildNotifyNode(pane, section) {
 		)
 			return null;
 	}
+	if (!S.configDirty) {
+		for (const k of Object.keys(notifyDrafts)) delete notifyDrafts[k];
+		notifyBaseline = null;
+		notifyShowSecrets = false;
+	}
+	lastNotifyType = null;
 	const frag = clone('config-notify');
 	fillNotifyForm(frag);
 	return frag;
@@ -3412,149 +4069,565 @@ export async function renderConfigSection() {
 	if (!hadPendingFocus && window.scrollY !== prevY) window.scrollTo(0, prevY);
 }
 
-export function getNotifyFormValues() {
+const NOTIFY_EDITABLE_TYPES = new Set([
+	'command',
+	'exec',
+	'webhook',
+	'script',
+	'custom',
+]);
+const NOTIFY_VALIDATED_IDS = new Set([
+	'cfg-notify-cmd',
+	'cfg-notify-exec-cmd',
+	'cfg-notify-webhook-url',
+	'cfg-notify-script-path',
+	'cfg-notify-raw',
+]);
+
+function notifyCanonical(v) {
+	if (Array.isArray(v)) return v.map(notifyCanonical);
+	if (v && typeof v === 'object') {
+		const out = {};
+		for (const k of Object.keys(v).sort()) out[k] = notifyCanonical(v[k]);
+		return out;
+	}
+	return v;
+}
+
+function notifyEqual(a, b) {
+	return (
+		JSON.stringify(notifyCanonical(a)) ===
+		JSON.stringify(notifyCanonical(b))
+	);
+}
+
+function notifySame(a, b) {
+	if (a === null || a === 'off') return b === null || b === 'off';
+	if (b === null || b === 'off') return a === null || a === 'off';
+	return notifyEqual(a, b);
+}
+
+function notifyValueLabel(v) {
+	if (v === undefined) return 'auto';
+	if (v === null || v === 'off') return 'off';
+	if (v === 'auto') return 'auto';
+	if (typeof v === 'string') return v;
+	if (typeof v === 'object') {
+		if (v.type === 'exec') return 'run';
+		if (v.type === 'command') return 'shell';
+		if (v.type === 'webhook' || v.type === 'script') return v.type;
+		return typeof v.type === 'string' && v.type ? v.type : 'custom';
+	}
+	return String(v);
+}
+
+function notifyModeForValue(v) {
+	if (v === undefined) return 'inherit';
+	if (v === 'off' || v === null) return 'off';
+	return 'mirror';
+}
+
+function notifyShapeError(v) {
+	if (v == null) return null;
+	if (v === 'auto' || v === 'off') return null;
+	if (typeof v !== 'object' || Array.isArray(v))
+		return 'Raw JSON must be "auto", "off", null, or a notifier object';
+	const t = v.type;
+	if (t === 'command') {
+		if (typeof v.cmd !== 'string' || !v.cmd.trim())
+			return 'Raw JSON command (shell) notifier needs a non-empty string "cmd"';
+	} else if (t === 'exec') {
+		if (typeof v.command !== 'string' || !v.command.trim())
+			return 'Raw JSON exec (run) notifier needs a non-empty string "command"';
+		if (
+			v.args != null &&
+			(!Array.isArray(v.args) ||
+				v.args.some((a) => typeof a !== 'string'))
+		)
+			return 'Raw JSON exec (run) "args" must be an array of strings';
+	} else if (t === 'webhook') {
+		if (typeof v.url !== 'string' || !v.url.trim())
+			return 'Raw JSON webhook notifier needs a non-empty string "url"';
+		if (v.method != null && typeof v.method !== 'string')
+			return 'Raw JSON webhook "method" must be a string';
+		if (
+			v.headers != null &&
+			(typeof v.headers !== 'object' || Array.isArray(v.headers))
+		)
+			return 'Raw JSON webhook "headers" must be an object';
+		if (v.body != null && typeof v.body !== 'string')
+			return 'Raw JSON webhook "body" must be a string';
+	} else if (t === 'script') {
+		if (typeof v.path !== 'string' || !v.path.trim())
+			return 'Raw JSON script notifier needs a non-empty string "path"';
+	} else {
+		return 'Raw JSON notifier type must be "command" (shell), "exec" (run), "webhook" or "script"';
+	}
+	return null;
+}
+
+function isValidNotifyUrl(url) {
+	if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
+	try {
+		return !!new URL(url).hostname;
+	} catch {
+		return false;
+	}
+}
+
+function notifyTargetLabel(v) {
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
+	const clip = (x) => {
+		const t = String(x ?? '')
+			.replace(/\s+/g, ' ')
+			.trim();
+		return t.length > 48 ? `${t.slice(0, 47)}…` : t;
+	};
+	if (v.type === 'webhook' && v.url) return clip(v.url);
+	if (v.type === 'exec' && v.command) return clip(v.command);
+	if (v.type === 'command' && v.cmd) return clip(v.cmd);
+	if (v.type === 'script' && v.path) return clip(v.path);
+	return '';
+}
+
+function collectRepoNotifyMap(config) {
+	const out = {};
+	const repos = config?.repos || {};
+	for (const repo of Object.keys(repos).sort()) {
+		if (
+			repos[repo] &&
+			Object.prototype.hasOwnProperty.call(repos[repo], 'notify')
+		)
+			out[repo] = repos[repo].notify;
+	}
+	return out;
+}
+
+function readNotifyDraft() {
 	const t = document.getElementById('cfg-notify-type')?.value || 'auto';
-	if (t === 'auto') return 'auto';
-	if (t === 'off') return 'off';
+	if (t === 'auto' || t === 'off') return { type: t, value: t, error: null };
 	if (t === 'custom') {
-		const raw = document.getElementById('cfg-notify-raw')?.value.trim();
-		if (!raw) return 'auto';
+		const raw =
+			document.getElementById('cfg-notify-raw')?.value.trim() || '';
+		if (!raw)
+			return {
+				type: t,
+				value: raw,
+				error: {
+					message: 'Raw JSON is empty — use "auto" or "off"',
+					fieldId: 'cfg-notify-raw',
+				},
+			};
+		let parsed;
 		try {
-			return JSON.parse(raw);
-		} catch {
-			return raw;
+			parsed = JSON.parse(raw);
+		} catch (e) {
+			let message = 'Raw JSON is invalid';
+			try {
+				const detail = rawJsonErrorText(e, raw);
+				if (detail)
+					message =
+						`Raw JSON is invalid${detail.replace(/^Invalid JSON/, '')}`
+							.replace(/,\s*(?:\.{3})?["'][^"']*["']\s*$/, '')
+							.trim();
+			} catch {}
+			return {
+				type: t,
+				value: raw,
+				error: { message, fieldId: 'cfg-notify-raw' },
+			};
 		}
+		const shape = notifyShapeError(parsed);
+		if (shape)
+			return {
+				type: t,
+				value: parsed,
+				error: { message: shape, fieldId: 'cfg-notify-raw' },
+			};
+		return { type: t, value: parsed, error: null };
 	}
 	if (t === 'command') {
-		const cmdEl = document.getElementById('cfg-notify-cmd');
-		const cmd = cmdEl?.value || '';
-		const errEl = document.getElementById('cfg-notify-error');
-		if (cmdEl) cmdEl.classList.toggle('is-error', !cmd.trim());
-		if (errEl) {
-			errEl.textContent = cmd.trim()
-				? ''
-				: 'Check: shell command is empty';
-			errEl.classList.toggle('is-hidden', !!cmd.trim());
-		}
-		return { type: 'command', cmd };
+		const cmd = document.getElementById('cfg-notify-cmd')?.value || '';
+		const value = { type: 'command', cmd };
+		return {
+			type: t,
+			value,
+			error: cmd.trim()
+				? null
+				: {
+						message:
+							'Shell command is empty — enter a command to run',
+						fieldId: 'cfg-notify-cmd',
+					},
+		};
 	}
 	if (t === 'exec') {
-		const cmdEl = document.getElementById('cfg-notify-exec-cmd');
-		const command = cmdEl?.value.trim() || '';
+		const command =
+			document.getElementById('cfg-notify-exec-cmd')?.value.trim() || '';
 		const args = (
 			document.getElementById('cfg-notify-exec-args')?.value || ''
 		)
 			.split(/\n/)
 			.map((s) => s.trim())
 			.filter(Boolean);
-		const errEl = document.getElementById('cfg-notify-error');
-		if (cmdEl) cmdEl.classList.toggle('is-error', !command);
-		if (errEl) {
-			errEl.textContent = command ? '' : 'Check: program is empty';
-			errEl.classList.toggle('is-hidden', !!command);
-		}
-		return { type: 'exec', command, ...(args.length ? { args } : {}) };
+		const value = {
+			type: 'exec',
+			command,
+			...(args.length ? { args } : {}),
+		};
+		return {
+			type: t,
+			value,
+			error: command
+				? null
+				: {
+						message:
+							'Program is empty — enter a binary or script path',
+						fieldId: 'cfg-notify-exec-cmd',
+					},
+		};
 	}
 	if (t === 'webhook') {
-		const urlEl = document.getElementById('cfg-notify-webhook-url');
-		const url = urlEl?.value.trim() || '';
+		const url =
+			document.getElementById('cfg-notify-webhook-url')?.value.trim() ||
+			'';
 		const method =
 			document.getElementById('cfg-notify-webhook-method')?.value ||
 			'POST';
 		const body =
 			document.getElementById('cfg-notify-webhook-body')?.value || '';
 		const headers = {};
+		const seenHeaderKeys = new Set();
+		let headerError = null;
 		document
 			.querySelectorAll('#cfg-notify-headers .config__header-row')
 			.forEach((row) => {
 				const [kEl, vEl] = row.querySelectorAll('input');
 				const k = kEl?.value.trim();
-				if (k) headers[k] = vEl?.value ?? '';
+				const val = vEl?.value ?? '';
+				if (!k && val.trim() && !headerError) {
+					headerError = {
+						message:
+							'This header value needs a name — fill Header name or clear the value',
+						fieldEl: vEl,
+					};
+				}
+				if (k) {
+					const lk = k.toLowerCase();
+					if (seenHeaderKeys.has(lk) && !headerError) {
+						headerError = {
+							message: `Duplicate header name "${k}" — header names must be unique`,
+							fieldEl: kEl,
+						};
+					}
+					seenHeaderKeys.add(lk);
+					headers[k] = val;
+				}
 			});
-		const errEl = document.getElementById('cfg-notify-error');
-		const problems = [];
-		if (!url) problems.push('endpoint URL is empty');
-		else if (!/^https?:\/\//.test(url))
-			problems.push('endpoint URL should start with https://');
-		if (urlEl) urlEl.classList.toggle('is-error', problems.length > 0);
-		if (errEl) {
-			errEl.textContent = problems.length
-				? `Check: ${problems.join('; ')}`
-				: '';
-			errEl.classList.toggle('is-hidden', problems.length === 0);
-		}
-		const out = { type: 'webhook', url };
-		if (method && method !== 'POST') out.method = method;
-		if (Object.keys(headers).length) out.headers = headers;
-		if (body) out.body = body;
-		return out;
+		const value = { type: 'webhook', url };
+		if (method && method !== 'POST') value.method = method;
+		if (Object.keys(headers).length) value.headers = headers;
+		if (body) value.body = body;
+		let error = headerError;
+		if (!error && !url)
+			error = {
+				message:
+					'Endpoint URL is empty — paste the full http(s):// URL',
+				fieldId: 'cfg-notify-webhook-url',
+			};
+		else if (!error && !isValidNotifyUrl(url))
+			error = {
+				message:
+					'Endpoint URL should be a valid http:// or https:// URL',
+				fieldId: 'cfg-notify-webhook-url',
+			};
+		return { type: t, value, error };
 	}
 	if (t === 'script') {
-		const pathEl = document.getElementById('cfg-notify-script-path');
-		const p = pathEl?.value.trim() || '';
-		const errEl = document.getElementById('cfg-notify-error');
-		if (pathEl) pathEl.classList.toggle('is-error', !p);
-		if (errEl) {
-			errEl.textContent = p ? '' : 'Check: script path is empty';
-			errEl.classList.toggle('is-hidden', !!p);
-		}
-		return { type: 'script', path: p };
+		const p =
+			document.getElementById('cfg-notify-script-path')?.value.trim() ||
+			'';
+		const value = { type: 'script', path: p };
+		return {
+			type: t,
+			value,
+			error: p
+				? null
+				: {
+						message: 'Script path is empty — enter a file to run',
+						fieldId: 'cfg-notify-script-path',
+					},
+		};
 	}
-	return 'auto';
+	return { type: 'auto', value: 'auto', error: null };
 }
+
+function isNotifySaveError(err) {
+	return /^Notify — /.test(String(err || ''));
+}
+
+function clearNotifySaveValidation() {
+	const list = Array.isArray(S.configErrors) ? S.configErrors : [];
+	if (!list.some(isNotifySaveError)) return;
+	S.configErrors = list.filter((err) => !isNotifySaveError(err));
+	const pane = document.getElementById('configPane');
+	const status = document.getElementById('config-save-status');
+	if (S.configErrors.length) {
+		if (status) {
+			status.innerHTML = validationBarText(S.configErrors, pane);
+			status.classList.add('is-error');
+		}
+	} else {
+		if (status) {
+			status.textContent = '';
+			status.classList.remove('is-error');
+		}
+		const details = document.getElementById('config-save-details');
+		if (details) {
+			details.hidden = true;
+			details.open = false;
+		}
+		const tech = document.getElementById('config-save-technical');
+		if (tech) tech.textContent = '';
+		document.getElementById('config-validation-errors')?.remove();
+	}
+	scheduleDockUpdate();
+}
+
+function paintNotifyError(error) {
+	const container = document.getElementById('cfg-notify-fields');
+	container?.querySelectorAll('.config-input.is-error').forEach((el) => {
+		el.classList.remove('is-error');
+		el.removeAttribute('aria-invalid');
+		el.removeAttribute('aria-describedby');
+	});
+	document.getElementById('cfg-notify-error')?.remove();
+	if (!error) {
+		clearNotifySaveValidation();
+		return;
+	}
+	const field =
+		error.fieldEl ||
+		(error.fieldId ? document.getElementById(error.fieldId) : null);
+	if (!field) return;
+	field.classList.add('is-error');
+	field.setAttribute('aria-invalid', 'true');
+	field.setAttribute('aria-describedby', 'cfg-notify-error');
+	const errEl = document.createElement('div');
+	errEl.id = 'cfg-notify-error';
+	errEl.className = 'field-err config__notify-error';
+	errEl.setAttribute('role', 'alert');
+	errEl.textContent = error.message || '';
+	const host = field.closest?.('.config__header-row') || field;
+	host.insertAdjacentElement('afterend', errEl);
+}
+
+function focusNotifyField(error) {
+	const el =
+		error?.fieldEl ||
+		(error?.fieldId ? document.getElementById(error.fieldId) : null);
+	if (!el) return;
+	el.focus({ preventScroll: true });
+	el.scrollIntoView?.({ block: 'nearest' });
+}
+
+export function getNotifyFormValues() {
+	const draft = readNotifyDraft();
+	paintNotifyError(draft.error);
+	return draft.value;
+}
+
 const notifyDrafts = {};
 let notifyShowSecrets = false;
-function stashNotifyBranch() {
-	const get = (id) => document.getElementById(id)?.value ?? null;
-	const cur = document.getElementById('cfg-notify-type')?.value;
-	if (!cur || cur === 'auto' || cur === 'off') return;
-	const snap = {};
-	for (const id of [
-		'cfg-notify-cmd',
-		'cfg-notify-exec-cmd',
-		'cfg-notify-exec-args',
-		'cfg-notify-webhook-url',
-		'cfg-notify-webhook-method',
-		'cfg-notify-webhook-body',
-		'cfg-notify-script-path',
-		'cfg-notify-raw',
-	]) {
-		const v = get(id);
-		if (v != null) snap[id] = v;
-	}
-	snap.headers = [
-		...document.querySelectorAll('#cfg-notify-headers .config__header-row'),
-	].map((row) => {
-		const [kEl, vEl] = row.querySelectorAll('input');
-		return [kEl?.value ?? '', vEl?.value ?? ''];
+let lastNotifyType = null;
+let notifyBaseline = null;
+let notifyTestSeq = 0;
+let refreshNotifyExtras = null;
+let refreshNetworkExtras = null;
+let lastNotifyRepo = null;
+let notifyPointerTracked = false;
+let notifyPointerDown = false;
+let notifyPointerValidate = false;
+
+function ensureNotifyPointerTracking() {
+	if (notifyPointerTracked || typeof document === 'undefined') return;
+	notifyPointerTracked = true;
+	document.addEventListener(
+		'pointerdown',
+		(e) => {
+			if (e.target?.closest?.('#configPane')) notifyPointerDown = true;
+		},
+		true,
+	);
+	const endPointer = () => {
+		const wasDown = notifyPointerDown;
+		notifyPointerDown = false;
+		if (!wasDown || !notifyPointerValidate) return;
+		notifyPointerValidate = false;
+		setTimeout(() => {
+			if (document.getElementById('cfg-notify-fields'))
+				showNotifyValidation();
+		}, 0);
+	};
+	document.addEventListener('pointerup', endPointer, true);
+	document.addEventListener('pointercancel', endPointer, true);
+	window.addEventListener('blur', () => {
+		notifyPointerDown = false;
+		notifyPointerValidate = false;
 	});
-	notifyDrafts[cur] = snap;
 }
+
+function notifyViaLabel(via) {
+	if (via === 'command') return 'shell (command)';
+	if (via === 'exec') return 'run (exec)';
+	return via || 'channel';
+}
+
+function clipNotifyDetail(value, max = 160) {
+	const t = String(value ?? '')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+function notifyHeaderRowHtml(hk, hv, idx) {
+	const label = `Header ${idx}`;
+	return `<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="${label} name" class="config-input"><input value="${esc(hv)}" placeholder="value or $ENV_NAME" aria-label="${label} value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button type="button" class="btn btn--slim config__header-remove" aria-label="Remove header ${idx}">${icon('x')}</button></div>`;
+}
+
+function notifyHeaderRowsHtml(pairs) {
+	return [...(pairs || []), ['', '']]
+		.map(([k, v], i) => notifyHeaderRowHtml(k, v, i + 1))
+		.join('');
+}
+
+function readNotifyBranchFromDom(type) {
+	const val = (id) => document.getElementById(id)?.value;
+	const has = (id) => !!document.getElementById(id);
+	if (type === 'command')
+		return has('cfg-notify-cmd')
+			? { cmd: val('cfg-notify-cmd') || '' }
+			: null;
+	if (type === 'exec')
+		return has('cfg-notify-exec-cmd')
+			? {
+					command: val('cfg-notify-exec-cmd') || '',
+					args: val('cfg-notify-exec-args') || '',
+				}
+			: null;
+	if (type === 'script')
+		return has('cfg-notify-script-path')
+			? { path: val('cfg-notify-script-path') || '' }
+			: null;
+	if (type === 'custom')
+		return has('cfg-notify-raw')
+			? { raw: val('cfg-notify-raw') || '' }
+			: null;
+	if (type === 'webhook') {
+		if (!has('cfg-notify-webhook-url')) return null;
+		const headers = [
+			...document.querySelectorAll(
+				'#cfg-notify-headers .config__header-row',
+			),
+		]
+			.map((row) => {
+				const [kEl, vEl] = row.querySelectorAll('input');
+				return [kEl?.value ?? '', vEl?.value ?? ''];
+			})
+			.filter(([k, v]) => k !== '' || v !== '');
+		return {
+			url: val('cfg-notify-webhook-url') || '',
+			method: val('cfg-notify-webhook-method') || 'POST',
+			body: val('cfg-notify-webhook-body') || '',
+			headers,
+		};
+	}
+	return null;
+}
+
+function stashNotifyBranch(type = lastNotifyType) {
+	if (!type || !NOTIFY_EDITABLE_TYPES.has(type)) return;
+	const snap = readNotifyBranchFromDom(type);
+	if (snap) notifyDrafts[type] = snap;
+}
+
 function restoreNotifyDraft(type) {
 	const snap = notifyDrafts[type];
 	if (!snap) return false;
-	let restored = false;
-	for (const [id, v] of Object.entries(snap)) {
-		if (id === 'headers') continue;
+	const current = readNotifyBranchFromDom(type);
+	if (!current || notifyEqual(current, snap)) return false;
+	const setVal = (id, v) => {
 		const el = document.getElementById(id);
-		if (el && el.value !== v) {
-			el.value = v;
-			restored = true;
-		}
-	}
-	if (snap.headers && type === 'webhook') {
+		if (el && el.value !== v) el.value = v;
+	};
+	if (type === 'command') setVal('cfg-notify-cmd', snap.cmd || '');
+	else if (type === 'exec') {
+		setVal('cfg-notify-exec-cmd', snap.command || '');
+		setVal('cfg-notify-exec-args', snap.args || '');
+	} else if (type === 'script')
+		setVal('cfg-notify-script-path', snap.path || '');
+	else if (type === 'custom') setVal('cfg-notify-raw', snap.raw || '');
+	else if (type === 'webhook') {
+		setVal('cfg-notify-webhook-url', snap.url || '');
+		setVal('cfg-notify-webhook-method', snap.method || 'POST');
+		setVal('cfg-notify-webhook-body', snap.body || '');
 		const box = document.getElementById('cfg-notify-headers');
-		if (box) {
-			box.innerHTML = snap.headers
-				.map(
-					([hk, hv]) =>
-						`<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="Header name" class="config-input"><input value="${esc(hv)}" placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">\u2715</button></div>`,
-				)
-				.join('');
-			restored = true;
-		}
+		if (box) box.innerHTML = notifyHeaderRowsHtml(snap.headers || []);
 	}
-	return restored;
+	return true;
+}
+
+function clearNotifyTestNote() {
+	notifyTestSeq++;
+	const note = document.getElementById('cfg-notify-test-note');
+	if (!note) return;
+	note.textContent = '';
+	note.classList.remove('is-ok', 'is-error');
+}
+
+function notifyErrorShown() {
+	return !!document.getElementById('cfg-notify-error');
+}
+
+function showNotifyValidation() {
+	const { error } = readNotifyDraft();
+	paintNotifyError(error);
+	return error;
+}
+
+function captureNotifyBaseline() {
+	if (!document.getElementById('cfg-notify-fields')) {
+		notifyBaseline = null;
+		return;
+	}
+	notifyBaseline = {
+		global: readNotifyDraft().value,
+		repos: collectRepoNotifyMap(S.configData),
+	};
+}
+
+function resetNotifyTrackingAfterSave() {
+	notifyShowSecrets = false;
+	for (const k of Object.keys(notifyDrafts)) delete notifyDrafts[k];
+	lastNotifyType = document.getElementById('cfg-notify-type')?.value || null;
+	notifyBaseline = null;
+	captureNotifyBaseline();
+	refreshNotifyExtras?.();
+}
+
+export function syncNotifyDirty() {
+	const container = document.getElementById('cfg-notify-fields');
+	if (!container) return;
+	if (!notifyBaseline) captureNotifyBaseline();
+	const draft = readNotifyDraft();
+	const dirtyGlobal = !notifyEqual(draft.value, notifyBaseline?.global);
+	const dirtyRepos = !notifyEqual(
+		collectRepoNotifyMap(S.configData),
+		notifyBaseline?.repos,
+	);
+	S.configDirty = dirtyGlobal || dirtyRepos;
+	updateConfigSaveBar();
+	refreshNotifyExtras?.();
 }
 
 export function updateNotifyFields() {
@@ -3562,17 +4635,19 @@ export function updateNotifyFields() {
 	const isObj = typeof n === 'object' && n !== null;
 	const curType =
 		document.getElementById('cfg-notify-type')?.value ||
-		(n == null
+		(n === null
 			? 'off'
 			: typeof n === 'string'
 				? n
 				: isObj && n.type
 					? n.type
 					: 'auto');
+	if (curType !== 'webhook') notifyShowSecrets = false;
 	const container = document.getElementById('cfg-notify-fields');
 	const hints = document.getElementById('cfg-notify-hints');
 	if (!container) return;
-	stashNotifyBranch();
+	if (lastNotifyType && lastNotifyType !== curType)
+		stashNotifyBranch(lastNotifyType);
 	let html = '';
 	let hint = '';
 	if (curType === 'auto')
@@ -3581,7 +4656,7 @@ export function updateNotifyFields() {
 	else if (curType === 'off') hint = 'No notifications.';
 	else if (curType === 'command') {
 		const cmd = isObj && n.type === 'command' ? n.cmd || '' : '';
-		html = `${cfgLabel('Shell command', 'cfg-notify-cmd')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="meta config__hint">Runs via <span class="mono">bash -c</span> — prefer <span class="mono">run</span> above to avoid injection.</div>`;
+		html = `${cfgLabel('Shell command', 'cfg-notify-cmd')}<input id="cfg-notify-cmd" value="${esc(cmd)}" placeholder="notify-send '{title}' '{message}'" class="config-input"><div class="config__hint">Runs via <span class="mono">bash -c</span> — prefer <span class="mono">run</span> to avoid injection.</div>`;
 		hint =
 			"Example: <span class=\"mono\">notify-send '{title}' '{message}'</span> or <span class=\"mono\">curl -X POST ... '{repo}'</span>";
 	} else if (curType === 'exec') {
@@ -3597,22 +4672,19 @@ export function updateNotifyFields() {
 		const method =
 			isObj && n.type === 'webhook' ? n.method || 'POST' : 'POST';
 		const body = isObj && n.type === 'webhook' ? n.body || '' : '';
-		const headers =
+		const headerPairs =
 			isObj && n.type === 'webhook' && n.headers
-				? Object.entries(n.headers)
+				? Object.entries(n.headers).map(([hk, hv]) => [
+						hk,
+						typeof hv === 'string' ? hv : JSON.stringify(hv ?? ''),
+					])
 				: [];
-		const headerRows = [...headers, ['', '']]
-			.map(
-				([hk, hv]) =>
-					`<div class="config__header-row"><input value="${esc(hk)}" placeholder="Header name" aria-label="Header name" class="config-input"><input value="${esc(typeof hv === 'string' ? hv : JSON.stringify(hv ?? ''))}" placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="${notifyShowSecrets ? 'text' : 'password'}" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">${icon('x')}</button></div>`,
-			)
-			.join('');
-		html = `${cfgLabel('Endpoint URL', 'cfg-notify-webhook-url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="config__webhook-grid"><div>${cfgLabel('Method', 'cfg-notify-webhook-method')}<select id="cfg-notify-webhook-method" class="config-input">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => `<option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div>${cfgLabel('Headers', 'cfg-notify-headers-add')}<div id="cfg-notify-headers" role="group" aria-label="Webhook headers">${headerRows}</div><button class="btn btn--slim" id="cfg-notify-headers-add">Add header</button><label class="modal-check"><input type="checkbox" id="cfg-notify-headers-show"${notifyShowSecrets ? ' checked' : ''}> Show values</label></div></div><div class="repo__section--spaced">${cfgLabel('Body template (blank = JSON payload)', 'cfg-notify-webhook-body')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input config__textarea--short">${esc(body)}</textarea></div>`;
+		html = `${cfgLabel('Endpoint URL', 'cfg-notify-webhook-url')}<input id="cfg-notify-webhook-url" value="${esc(url)}" placeholder="https://hooks.example.com/..." class="config-input"><div class="config__webhook-grid"><div>${cfgLabel('Method', 'cfg-notify-webhook-method')}<select id="cfg-notify-webhook-method" class="config-input">${['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => `<option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div><div><div class="config-label-row"><div class="config-label" id="cfg-notify-headers-label">Headers</div><span data-config-key="notify.headers"></span></div><div id="cfg-notify-headers" role="group" aria-labelledby="cfg-notify-headers-label">${notifyHeaderRowsHtml(headerPairs)}</div><button type="button" class="btn btn--slim" id="cfg-notify-headers-add">Add header</button><label class="modal-check config__notify-check"><input type="checkbox" id="cfg-notify-headers-show"${notifyShowSecrets ? ' checked' : ''}> Show values</label></div></div><div class="repo__section--spaced">${cfgLabel('Body template (blank = JSON payload)', 'cfg-notify-webhook-body')}<textarea id="cfg-notify-webhook-body" placeholder='{"text":"{title}: {message}"}' class="config-input config__textarea--short">${esc(body)}</textarea></div>`;
 		hint =
 			'5s timeout, failures → notify.log. Secrets belong in <span class="mono">$ENV_NAME</span>, expanded at send time — never paste a Bearer token.';
 	} else if (curType === 'script') {
 		const p = isObj && n.type === 'script' ? n.path || '' : '';
-		html = `${cfgLabel('Script path', 'cfg-notify-script-path')}<input id="cfg-notify-script-path" value="${esc(p)}" placeholder="~/bin/hook.sh" class="config-input"><div class="meta config__hint">Executed with no args. Placeholders expanded in path.</div>`;
+		html = `${cfgLabel('Script path', 'cfg-notify-script-path')}<input id="cfg-notify-script-path" value="${esc(p)}" placeholder="~/bin/hook.sh" class="config-input"><div class="config__hint">Executed with no args. Placeholders expanded in path.</div>`;
 	} else if (curType === 'custom') {
 		const raw =
 			isObj && !['command', 'exec', 'webhook', 'script'].includes(n.type)
@@ -3620,54 +4692,71 @@ export function updateNotifyFields() {
 				: typeof n === 'string' && !['auto', 'off'].includes(n)
 					? JSON.stringify(n, null, 2)
 					: '';
-		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea>`;
+		html = `${cfgLabel('Raw JSON (advanced)', 'cfg-notify-raw')}<textarea id="cfg-notify-raw" class="config-input config__raw-json">${esc(raw)}</textarea><div class="config__hint">Valid JSON written to <span class="mono">config.notify</span> — one object with type <span class="mono">"command"</span> (shell), <span class="mono">"exec"</span> (run), <span class="mono">"webhook"</span> or <span class="mono">"script"</span>, or <span class="mono">"auto"</span> / <span class="mono">"off"</span>. Example: <span class="mono">{"type":"webhook","url":"https://…"}</span>.</div>`;
+		hint = '';
 	}
 	container.innerHTML = html;
 	const restored = restoreNotifyDraft(curType);
+	paintNotifyError(null);
+	clearNotifyTestNote();
+	document
+		.getElementById('cfg-notify-placeholders')
+		?.classList.toggle(
+			'is-hidden',
+			curType === 'auto' || curType === 'off',
+		);
 	if (hints)
 		hints.innerHTML =
 			hint +
 			(restored
-				? ' <span class="meta">(restored unsaved edits)</span>'
+				? ' <span class="config__notify-restored">(restored unsaved edits)</span>'
 				: '');
-	// wire new inputs to dirty
-	container.querySelectorAll('input, textarea, select').forEach((el) => {
-		el.addEventListener('input', markConfigDirty);
-		el.addEventListener('change', markConfigDirty);
-	});
+	const testBtn = document.getElementById('cfg-notify-test');
+	if (testBtn) {
+		const busy = testBtn.dataset.busy === '1';
+		const off = curType === 'off';
+		testBtn.disabled = busy || off;
+		testBtn.title = off
+			? 'Channel is off — choose a channel to send a test.'
+			: '';
+	}
+	lastNotifyType = curType;
 	annotateFieldKeys();
+	refreshNotifyExtras?.();
 }
 
 export function cfgSoundsHtml() {
 	const p = resolveSoundPrefs(null);
 	const kinds = [
-		['success', 'Successes', 'merges, closes, creates, deploys'],
-		['error', 'Failures', 'merge failures, task errors'],
-		['arrival', 'Arrivals', 'a new version banner appears'],
+		['success', 'Successes', 'merges, closes, creates, deploys', 'success'],
+		['error', 'Failures', 'merge failures, task errors', 'failure'],
+		['arrival', 'Arrivals', 'a new version banner appears', 'arrival'],
 		[
 			'task',
 			'Background tasks done',
 			'Autofix, watch and scan jobs finish',
+			'task done',
 		],
 	];
 	const kindRows = kinds
 		.map(
-			([k, name, desc]) =>
-				`<li class="sounds-row"><label class="switch"><input type="checkbox" id="cfg-sounds-${k}" ${p[k] ? 'checked' : ''} aria-label="${esc(name)} sounds, ${p[k] ? 'on' : 'off'}"><span class="switch-slider"></span></label><span class="sounds-row__text"><span class="sounds-row__name">${esc(name)}</span><span class="sounds-row__desc">${esc(desc)}</span></span><button class="btn btn--slim" data-sounds-preview="${k}" type="button">Preview</button></li>`,
+			([k, name, desc, previewName]) =>
+				`<li class="sounds-row"><label class="switch"><input type="checkbox" id="cfg-sounds-${k}" ${p[k] ? 'checked' : ''} aria-label="${esc(name)} sounds"><span class="switch-slider"></span></label><span class="sounds-row__text"><span class="sounds-row__name">${esc(name)}</span><span class="sounds-row__desc">${esc(desc)}</span></span><button class="btn btn--slim" data-sounds-preview="${k}" type="button" aria-label="Preview ${esc(previewName)} sound">Preview</button></li>`,
 		)
 		.join('');
 	const packSeg = ['subtle', 'playful']
 		.map(
 			(v) =>
-				`<button class="theme-opt${p.pack === v ? ' active' : ''}" data-sounds-pack="${v}" role="radio" aria-checked="${p.pack === v}">${v === 'subtle' ? 'Subtle' : 'Playful'}</button>`,
+				`<button class="theme-opt${p.pack === v ? ' active' : ''}" data-sounds-pack="${v}" role="radio" aria-checked="${p.pack === v}" tabindex="${p.pack === v ? '0' : '-1'}">${v === 'subtle' ? 'Subtle' : 'Playful'}</button>`,
 		)
 		.join('');
 	return (
 		`<div class="config-card theme-card sounds-card"><div class="sounds-head"><h2>Sounds</h2><label class="switch"><input type="checkbox" id="cfg-sounds-enabled" ${p.enabled ? 'checked' : ''} aria-label="Enable UI sounds"><span class="switch-slider"></span></label></div><div class="meta theme-caption" id="sounds-caption">${p.enabled ? 'On — subtle synthesized alerts (no audio files)' : 'Off'}</div>` +
+		`<div class="meta" id="sounds-note" aria-live="polite">Silent when the tab is hidden. With reduced motion on, sounds stay off until you turn the master switch on.</div>` +
+		`<div class="sounds-body${p.enabled ? '' : ' is-hidden'}" data-sounds-body>` +
 		`<div class="theme-seg" role="radiogroup" aria-label="Sound style">${packSeg}</div>` +
 		`<div>${cfgLabel('Volume', 'cfg-sounds-volume')}<div class="config__inline-row"><input id="cfg-sounds-volume" class="sounds-volume" type="range" min="0" max="1" step="0.05" value="${esc(String(p.volume))}"><span class="mono" id="cfg-volume-pct" aria-live="polite">${Math.round(p.volume * 100)}%</span><button class="btn btn--slim" id="cfg-volume-mute" type="button">${p.volume > 0 ? 'Mute' : 'Unmute'}</button></div></div>` +
-		`<div class="meta" id="sounds-note" aria-live="polite">Silent when the tab is hidden. With reduced motion on, sounds stay off until you turn the master switch on.</div>` +
-		`<div class="sounds-divider" role="separator"></div><h3 class="config__table-title">Sound events</h3><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div>`
+		`<div class="sounds-divider" role="separator"></div><h3 class="config__table-title">Sound events</h3><ul class="sounds-list">${kindRows}</ul><div class="meta" id="sounds-preview-note" aria-live="polite"></div></div></div>`
 	);
 }
 
@@ -4518,6 +5607,16 @@ export function configAdvancedLinksHtml(showKeys = true) {
 export function updateConfigSaveBar() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	// Shell log is a read-only viewer and never owns unsaved config edits;
+	// its filters must not summon the global save bar or leave guard.
+	if (S.configSection === 'shell') {
+		const oldBar = document.getElementById('config-global-save');
+		if (oldBar) {
+			oldBar.remove();
+			scheduleDockUpdate();
+		}
+		return;
+	}
 	if (S.configDirty) {
 		const saveOut = pane.querySelector('[data-save-out]');
 		if (saveOut) saveOut.textContent = '';
@@ -4553,6 +5652,8 @@ export function updateConfigSaveBar() {
 	bar.querySelector('#config-discard').onclick = () => {
 		S.configData = JSON.parse(JSON.stringify(S.configSnapshot));
 		S.configDirty = false;
+		S.configErrors = [];
+		clearValidationErrors(pane);
 		resetTemplateFieldsToSavedBaseline();
 		revertAppearanceTrial();
 		renderConfigSection();
@@ -4586,9 +5687,57 @@ function revealConfigTab(tab) {
 		strip.scrollLeft += tabRect.right - stripRect.right + 8;
 }
 
+function switchRepoDetailTab(tb, opts = {}) {
+	const pane = document.getElementById('configPane');
+	const wrap = pane?.querySelector('[data-bind="repoWrap"]');
+	if (!pane || !wrap) return false;
+	const tabs = [...pane.querySelectorAll('[data-config-tab]')];
+	if (!tabs.some((t) => t.dataset.configTab === tb)) return false;
+	const changed = S.configTab !== tb;
+	S.configTab = tb;
+	for (const t of tabs) {
+		const active = t.dataset.configTab === tb;
+		t.classList.toggle('active', active);
+		t.setAttribute('aria-selected', String(active));
+		t.setAttribute('tabindex', active ? '0' : '-1');
+	}
+	for (const p of pane.querySelectorAll('[data-config-tabpane]')) {
+		p.classList.toggle('is-hidden', p.dataset.configTabpane !== tb);
+	}
+	if (opts.push !== false) pushUrl();
+	if (opts.focus)
+		tabs.find((t) => t.dataset.configTab === tb)?.focus({
+			preventScroll: true,
+		});
+	return changed;
+}
+
+export function applyLocalRepoTabFromLocation() {
+	const pane = document.getElementById('configPane');
+	const wrap = pane?.querySelector('[data-bind="repoWrap"]');
+	if (!pane || !wrap) return false;
+	const m = location.pathname.match(/^\/config\/repos\/(.+)$/);
+	if (!m) return false;
+	let repo = '';
+	try {
+		repo = decodeURIComponent(m[1]);
+	} catch {
+		return false;
+	}
+	if (repo !== wrap.dataset.repo) return false;
+	const tab = new URLSearchParams(location.search).get('tab');
+	const tb = ['overview', 'deploy', 'automation', 'scan'].includes(tab)
+		? tab
+		: 'overview';
+	switchRepoDetailTab(tb, { push: false });
+	return true;
+}
+
 export function wireConfigSection() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	refreshNotifyExtras = null;
+	refreshNetworkExtras = null;
 	pane.addEventListener('focusin', (e) => {
 		const t = e.target;
 		if (t && t.matches && t.matches('input, select, textarea'))
@@ -4625,13 +5774,18 @@ export function wireConfigSection() {
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
 		// raw and template editors manage dirty state through their own helpers
 		if (
+			el.closest('[data-config-shell-pane]') ||
+			el.hasAttribute('data-view-only') ||
 			el.id === 'config-repos-search' ||
 			el.id === 'cfg-add-repo' ||
 			el.id === 'cfg-raw' ||
 			el.id === 'cfg-tpl-pr' ||
 			el.id === 'cfg-tpl-issues' ||
 			el.id === 'cfg-inst-pr' ||
-			el.id === 'cfg-inst-issues'
+			el.id === 'cfg-inst-issues' ||
+			el.id === 'cfg-notify-type' ||
+			el.id === 'cfg-notify-repo-pick' ||
+			el.id === 'cfg-notify-repo-mode'
 		)
 			return;
 		el.addEventListener('input', markConfigDirty);
@@ -4643,7 +5797,7 @@ export function wireConfigSection() {
 		updateNotifyFields();
 		notifyTypeEl.addEventListener('change', () => {
 			updateNotifyFields();
-			markConfigDirty();
+			syncNotifyDirty();
 		});
 	}
 	wireNotifyExtras(pane);
@@ -4690,6 +5844,13 @@ export function wireConfigSection() {
 			await renderConfigSection();
 			document.getElementById('config-repos-search')?.focus();
 		});
+	document
+		.getElementById('config-repos-clear-scan-scope')
+		?.addEventListener('click', async () => {
+			S.configReposScanOnly = false;
+			replaceUrl();
+			await renderConfigSection();
+		});
 	pane.querySelectorAll('[data-config-repo-row]').forEach((row) => {
 		row.addEventListener('click', (e) => {
 			if (e.target.closest('[data-config-repo-switch]')) return;
@@ -4713,11 +5874,16 @@ export function wireConfigSection() {
 		});
 	});
 	const configTabs = [...pane.querySelectorAll('[data-config-tab]')];
+	const repoDetailActive = !!pane.querySelector('[data-bind="repoWrap"]');
 	pane.querySelectorAll('[data-config-tab],[data-goto-tab]').forEach(
 		(btn) => {
 			const goTab = () => {
 				const tb = btn.dataset.configTab || btn.dataset.gotoTab;
 				if (tb === S.configTab) return;
+				if (repoDetailActive) {
+					switchRepoDetailTab(tb, { push: true, focus: true });
+					return;
+				}
 				const go = async () => {
 					S.configTab = tb;
 					pushUrl();
@@ -4825,6 +5991,15 @@ export function wireConfigSection() {
 			});
 		});
 	});
+	pane.querySelectorAll('[data-goto-scanning]').forEach((btn) => {
+		btn.addEventListener('click', (e) => {
+			e.preventDefault();
+			configNavigate('scanning', null, null, {
+				push: true,
+				focusHeading: true,
+			});
+		});
+	});
 	pane.querySelectorAll('[data-policy-repo]').forEach((link) => {
 		link.addEventListener('click', (e) => {
 			e.preventDefault();
@@ -4867,10 +6042,10 @@ export function wireConfigSection() {
 			S.configData.ui = S.configData.ui || { theme: 'system' };
 			S.configData.ui.theme = v;
 			S.themeTrial = v;
-			applyTheme(v === 'system' ? getSystemTheme() : v);
 			markConfigDirty();
+			pendingConfigFocus = `[data-theme-opt="${v}"]`;
+			applyTheme(v === 'system' ? getSystemTheme() : v);
 			renderConfigSection();
-			pane.querySelector(`[data-theme-opt="${v}"]`)?.focus();
 		});
 	});
 	pane.querySelectorAll('[data-palette-opt]').forEach((btn) => {
@@ -4883,10 +6058,10 @@ export function wireConfigSection() {
 			};
 			S.configData.ui.priorityScheme = v;
 			S.paletteTrial = v;
-			applyPalette(v);
 			markConfigDirty();
+			pendingConfigFocus = `[data-palette-opt="${v}"]`;
+			applyPalette(v);
 			renderConfigSection();
-			pane.querySelector(`[data-palette-opt="${v}"]`)?.focus();
 		});
 	});
 	document.getElementById('palette-follow')?.addEventListener('click', () => {
@@ -4896,23 +6071,35 @@ export function wireConfigSection() {
 		};
 		delete S.configData.ui.priorityScheme;
 		S.paletteTrial = '__config';
+		markConfigDirty();
+		pendingConfigFocus = `[data-palette-opt="${effPalette()}"]`;
 		// follow config: if config is still classic default, keep it
 		applyPalette(getConfigPalette());
-		markConfigDirty();
 		renderConfigSection();
 	});
 	document
 		.getElementById('cfg-show-navstats')
 		?.addEventListener('change', (e) => {
+			if (e.target.disabled) return;
 			S.configData.ui = S.configData.ui || {
 				theme: 'system',
 				priorityScheme: 'classic',
 				showNavStats: true,
 			};
 			S.configData.ui.showNavStats = e.target.checked;
-			updateChrome();
 			markConfigDirty();
 		});
+	syncNavStatsAvailability();
+	try {
+		if (!window._gromNavStatsPhoneMq) {
+			window._gromNavStatsPhoneMq =
+				window.matchMedia('(max-width: 640px)');
+			window._gromNavStatsPhoneMq.addEventListener?.(
+				'change',
+				syncNavStatsAvailability,
+			);
+		}
+	} catch {}
 	function writeSounds(next) {
 		S.configData.ui = S.configData.ui || {
 			theme: 'system',
@@ -4924,6 +6111,8 @@ export function wireConfigSection() {
 			...next,
 		};
 		try {
+			if (soundsLocalBaseline === undefined)
+				soundsLocalBaseline = localStorage.getItem(SOUND_KEY);
 			const cur = JSON.parse(localStorage.getItem(SOUND_KEY) || '{}');
 			localStorage.setItem(
 				SOUND_KEY,
@@ -4960,21 +6149,16 @@ export function wireConfigSection() {
 			const cur = parseFloat(slider?.value);
 			const next = cur > 0 ? 0 : 0.5;
 			writeSounds({ volume: next });
+			if (slider) slider.value = String(next);
+			pendingConfigFocus = '#cfg-volume-mute';
 			renderConfigSection();
-			// renderConfigSection restores the pre-render (dirty) slider value
-			// over the fresh one — re-apply the intended value + label.
-			const fresh = document.getElementById('cfg-sounds-volume');
-			if (fresh) fresh.value = String(next);
-			const pct = document.getElementById('cfg-volume-pct');
-			if (pct) pct.textContent = `${Math.round(next * 100)}%`;
-			const mute = document.getElementById('cfg-volume-mute');
-			if (mute) mute.textContent = next > 0 ? 'Mute' : 'Unmute';
 		});
 	pane.querySelectorAll('[data-sounds-pack]').forEach((btn) => {
 		btn.addEventListener('click', () => {
 			const v = btn.dataset.soundsPack;
 			if (v !== 'subtle' && v !== 'playful') return;
 			writeSounds({ pack: v });
+			pendingConfigFocus = `[data-sounds-pack="${v}"]`;
 			renderConfigSection();
 		});
 	});
@@ -5063,16 +6247,7 @@ export function wireConfigSection() {
 						opts.length) %
 					opts.length;
 			const next = opts[i];
-			const attr = ['themeOpt', 'paletteOpt', 'soundsPack'].find(
-				(k) => next.dataset[k] !== undefined,
-			);
 			next.click();
-			// click handlers re-render the pane, replacing the focused node —
-			// move focus to the same option in the fresh DOM.
-			if (attr) {
-				const sel = `[data-${attr.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}="${next.dataset[attr]}"]`;
-				pane.querySelector(sel)?.focus();
-			}
 		});
 	});
 	const appearanceDirty = document.getElementById('cfg-appearance-dirty');
@@ -5082,13 +6257,25 @@ export function wireConfigSection() {
 			: '';
 	if (S.themeTrial !== undefined) {
 		const tc = document.getElementById('theme-caption');
-		if (tc)
-			tc.textContent = `Previewing ${S.themeTrial === 'system' ? 'system' : S.themeTrial === 'dark' ? 'Dark' : 'Light'} — save below to share as the default, Discard to revert`;
+		if (tc) {
+			const label =
+				S.themeTrial === 'light'
+					? 'Light'
+					: S.themeTrial === 'dark'
+						? 'Dark'
+						: 'System';
+			tc.textContent = `Previewing ${label} — save below to share as the default, Discard to revert`;
+		}
 	}
 	if (S.paletteTrial !== undefined) {
 		const pc = document.getElementById('palette-caption');
-		if (pc)
-			pc.textContent = `Previewing ${S.paletteTrial === '__config' ? 'config' : S.paletteTrial} — save below to share as the default, Discard to revert`;
+		if (pc) {
+			const label =
+				S.paletteTrial === '__config'
+					? 'Config'
+					: paletteLabel(S.paletteTrial);
+			pc.textContent = `Previewing ${label} — save below to share as the default, Discard to revert`;
+		}
 	}
 	try {
 		if (!window._gromSoundsListener) {
@@ -5487,23 +6674,57 @@ export function wireConfigSection() {
 			hideRawReplaceConfirm();
 			updateRawEditorStatus();
 		});
+		const loadRawConfig = (repo = null) => {
+			raw.value = JSON.stringify(S.configData || {}, null, 2);
+			hideRawReplaceConfirm();
+			updateRawEditorStatus();
+			raw.focus({ preventScroll: true });
+			let start = 0;
+			let end = 0;
+			let scrollTop = 0;
+			if (repo) {
+				const text = raw.value;
+				const reposAt = text.indexOf('"repos"');
+				const repoToken = JSON.stringify(String(repo));
+				const repoAt = text.indexOf(repoToken, Math.max(0, reposAt));
+				const notifyAt =
+					repoAt >= 0
+						? text.indexOf('"notify"', repoAt + repoToken.length)
+						: -1;
+				start = notifyAt >= 0 ? notifyAt : repoAt >= 0 ? repoAt : 0;
+				end =
+					start +
+					(notifyAt >= 0
+						? '"notify"'.length
+						: repoAt >= 0
+							? repoToken.length
+							: 0);
+				const line = text.slice(0, start).split('\n').length - 1;
+				const lineHeight =
+					parseFloat(getComputedStyle(raw).lineHeight) || 20;
+				scrollTop = Math.max(
+					0,
+					line * lineHeight - raw.clientHeight / 3,
+				);
+			}
+			try {
+				raw.setSelectionRange(start, end);
+			} catch {}
+			raw.scrollTop = scrollTop;
+			if (typeof requestAnimationFrame === 'function')
+				requestAnimationFrame(() => {
+					raw.scrollTop = scrollTop;
+				});
+		};
 		document
 			.getElementById('cfg-raw-load')
-			?.addEventListener('click', () => {
-				raw.value = JSON.stringify(S.configData || {}, null, 2);
-				hideRawReplaceConfirm();
-				updateRawEditorStatus();
-				raw.focus({ preventScroll: true });
-				try {
-					raw.setSelectionRange(0, 0);
-				} catch {}
-				raw.scrollTop = 0;
-				if (typeof requestAnimationFrame === 'function')
-					requestAnimationFrame(() => {
-						raw.scrollTop = 0;
-					});
-			});
+			?.addEventListener('click', () => loadRawConfig());
 		updateRawEditorStatus();
+		if (pendingRawFocus) {
+			const { repo } = pendingRawFocus;
+			pendingRawFocus = null;
+			loadRawConfig(repo);
+		}
 	}
 	const scanIgnoreEl = document.getElementById('cfg-scan-ignore');
 	if (scanIgnoreEl) {
@@ -5513,11 +6734,506 @@ export function wireConfigSection() {
 				?.classList.toggle('is-empty', !scanIgnoreEl.value.trim());
 		scanIgnoreEl.addEventListener('input', syncIgnoreEmpty);
 	}
-	const genBtn = document.getElementById('cfg-serve-token-generate');
-	let genTimer = null;
+	let pendingCopyToken = null;
+	let effectiveAnnounceTimer = null;
+	let lastEffectiveAnnounce = '';
+	const setNodeText = (el, text) => {
+		if (!el) return;
+		if (el.textContent !== text) el.textContent = text;
+	};
+	const setNodeHtml = (el, html) => {
+		if (!el) return;
+		if (el.innerHTML !== html) el.innerHTML = html;
+	};
+	const setFieldNote = (el, text, isError = false) => {
+		if (!el) return;
+		if (el.textContent !== text) el.textContent = text;
+		el.classList.toggle('is-error', !!text && !!isError);
+		el.classList.toggle('is-hidden', !text);
+	};
+	const isLoopbackHost = (host) => {
+		const h = String(host || '')
+			.trim()
+			.toLowerCase()
+			.replace(/^\[|\]$/g, '');
+		return h === '127.0.0.1' || h === 'localhost' || h === '::1';
+	};
+	const ensureNetworkFeedbackVisible = (field, feedbackEl = null) => {
+		if (!field || typeof window === 'undefined' || window.innerWidth > 640)
+			return;
+		requestAnimationFrame(() => {
+			const errId =
+				field.getAttribute('aria-errormessage') ||
+				(field.getAttribute('aria-describedby') || '')
+					.split(/\s+/)
+					.find((id) => id && /(?:err|warn)$/.test(id));
+			const errEl =
+				feedbackEl || (errId ? document.getElementById(errId) : null);
+			const targets = [field];
+			if (
+				errEl &&
+				!errEl.classList.contains('is-hidden') &&
+				errEl.textContent.trim()
+			)
+				targets.push(errEl);
+			const bar = document.getElementById('config-global-save');
+			const barRect = bar?.getBoundingClientRect();
+			const stackTop =
+				barRect && barRect.height > 0
+					? Math.min(window.innerHeight, barRect.top)
+					: window.innerHeight;
+			const bottomLimit = stackTop - 12;
+			const bottom = targets.reduce(
+				(max, el) => Math.max(max, el.getBoundingClientRect().bottom),
+				-Infinity,
+			);
+			const top = Math.min(
+				...targets.map((el) => el.getBoundingClientRect().top),
+			);
+			if (bottom > bottomLimit || top < 12) {
+				const main =
+					errEl &&
+					errEl.textContent.trim() &&
+					errEl.getBoundingClientRect().bottom > bottomLimit
+						? errEl
+						: field;
+				try {
+					main.scrollIntoView({
+						block: 'center',
+						behavior: 'smooth',
+					});
+				} catch {
+					main.scrollIntoView?.({ block: 'center' });
+				}
+			}
+		});
+	};
+	const fallbackCopyText = (text) => {
+		const value = String(text ?? '');
+		const prev = document.activeElement;
+		const ta = document.createElement('textarea');
+		ta.value = value;
+		ta.className = 'config__copy-proxy';
+		ta.setAttribute('readonly', '');
+		ta.setAttribute('aria-hidden', 'true');
+		document.body.appendChild(ta);
+		let ok = false;
+		try {
+			ta.focus();
+			ta.select();
+			ta.setSelectionRange(0, value.length);
+			ok = !!document.execCommand?.('copy');
+		} catch {}
+		ta.remove();
+		try {
+			if (prev && prev.isConnected) prev.focus({ preventScroll: true });
+		} catch {}
+		return ok;
+	};
+	const readNetworkDraft = () => {
+		const env = S.configEnv || {};
+		const hostEl = document.getElementById('cfg-serve-host');
+		const portEl = document.getElementById('cfg-serve-port');
+		const tokenEl = document.getElementById('cfg-serve-token');
+		const clearEl = document.getElementById('cfg-serve-token-clear');
+		const mcpEl = document.getElementById('cfg-mcp-enabled');
+		const savedServe = S.configData?.serve || {
+			host: '127.0.0.1',
+			port: 4747,
+		};
+		const hostRaw = hostEl?.value ?? '';
+		const parsedHost = parseNetworkHost(hostRaw);
+		const hostValid = parsedHost.ok;
+		const fileHost = hostValid ? parsedHost.host : hostRaw.trim();
+		const savedHost = env.host || savedServe.host || '127.0.0.1';
+		const savedPort = env.port || String(savedServe.port ?? 4747);
+		const host = env.host || fileHost || '127.0.0.1';
+		const portRaw = portEl?.value.trim() ?? '';
+		const portNum = Number(portRaw);
+		const portValid =
+			portRaw !== '' &&
+			Number.isInteger(portNum) &&
+			portNum >= 1 &&
+			portNum <= 65535;
+		const draftPort = env.port || (portValid ? String(portNum) : null);
+		const typed = (tokenEl?.value || '').trim();
+		const clear = !!clearEl?.checked;
+		const savedTokenValue = savedServe.token || '';
+		const savedToken = !!savedServe.token;
+		const typedMatchesSaved = !!typed && typed === savedTokenValue;
+		const badToken = !!typed && !typedMatchesSaved && typed.length < 16;
+		const savedAuthActive = !!env.hasToken || (savedToken && !clear);
+		const hasToken =
+			savedAuthActive ||
+			(!clear && !!typed && !typedMatchesSaved && typed.length >= 16);
+		const savedAuth = env.hasToken
+			? 'token (env GROM_TOKEN — file ignored)'
+			: savedToken
+				? 'token in file'
+				: 'off';
+		const auth = env.hasToken
+			? 'token (env GROM_TOKEN — file ignored)'
+			: clear
+				? 'off (saved token clears on save)'
+				: badToken
+					? savedToken
+						? 'token draft too short (saved token unchanged)'
+						: 'token (too short — not saved)'
+					: typed && !typedMatchesSaved
+						? 'token (new, unsaved)'
+						: savedToken
+							? 'token in file'
+							: 'off';
+		return {
+			env,
+			host,
+			hostValid,
+			fileHost,
+			savedHost,
+			savedPort,
+			savedAuth,
+			portRaw,
+			portNum,
+			portValid,
+			draftPort,
+			typed,
+			clear,
+			savedToken,
+			savedTokenValue,
+			typedMatchesSaved,
+			badToken,
+			hasToken,
+			auth,
+			mcpOn: !!mcpEl?.checked,
+		};
+	};
 	const tokenNote = () => pane.querySelector('#cfg-serve-token-err');
+	const syncTokenState = () => {
+		const input = document.getElementById('cfg-serve-token');
+		const status = document.getElementById('cfg-token-status');
+		const d = readNetworkDraft();
+		const v = d.typed;
+		const copyBtn = document.getElementById('cfg-serve-token-copy');
+		const revertBtn = document.getElementById('cfg-serve-token-revert');
+		const clearWrap = document.getElementById('cfg-serve-token-clear-wrap');
+		const showBtn = document.getElementById('cfg-serve-token-show');
+		const err = tokenNote();
+		if (copyBtn) copyBtn.classList.toggle('is-hidden', !v);
+		if (revertBtn) revertBtn.classList.toggle('is-hidden', !v && !d.clear);
+		if (showBtn) {
+			showBtn.classList.toggle('is-invisible', !v);
+			showBtn.disabled = !v;
+		}
+		if (clearWrap)
+			clearWrap.classList.toggle('is-hidden', !d.savedToken || !!v);
+		if (input) {
+			if (!input.value.trim()) {
+				input.placeholder = d.savedToken
+					? 'Saved — type new'
+					: 'No auth — add token';
+				input.title = d.savedToken
+					? 'Saved — enter a new token to replace it'
+					: 'Empty = no auth — prefer GROM_TOKEN env';
+			}
+			input.classList.toggle('is-error', d.badToken);
+			if (d.badToken) {
+				input.setAttribute('aria-invalid', 'true');
+				input.setAttribute('aria-errormessage', 'cfg-serve-token-err');
+			} else {
+				input.removeAttribute('aria-invalid');
+				input.removeAttribute('aria-errormessage');
+			}
+		}
+		if (d.badToken) {
+			setFieldNote(
+				err,
+				'API token must be at least 16 characters.',
+				true,
+			);
+			ensureNetworkFeedbackVisible(input, err);
+		} else setFieldNote(err, '', false);
+		if (status) {
+			const pill = status.querySelector('[data-bind="tokenPill"]');
+			const meta = status.querySelector('[data-bind="tokenMeta"]');
+			let pillHtml = '';
+			let metaHtml = '';
+			if (d.badToken) {
+				pillHtml =
+					'<span class="pill pill--err">Token too short</span>';
+				metaHtml = '';
+			} else if (v && !d.typedMatchesSaved) {
+				pillHtml =
+					'<span class="pill pill--ok">New token entered</span>';
+				metaHtml = d.savedToken
+					? 'save changes to replace saved token'
+					: 'save changes to activate';
+			} else if (d.clear) {
+				pillHtml =
+					'<span class="pill pill--muted">Token will be cleared</span>';
+				metaHtml = 'save changes to turn auth off';
+			} else if (d.savedToken) {
+				pillHtml = '<span class="pill pill--ok">Saved in file</span>';
+				metaHtml =
+					'env <span class="mono">GROM_TOKEN</span> wins when set — then this input is ignored';
+			} else {
+				pillHtml = '<span class="pill pill--muted">Not set</span>';
+				metaHtml =
+					'empty = no auth — prefer <span class="mono">GROM_TOKEN</span> env';
+			}
+			setNodeHtml(pill, pillHtml);
+			setNodeHtml(meta, metaHtml);
+		}
+		syncNetEffective();
+	};
+	const announceEffective = (plain) => {
+		if (!lastEffectiveAnnounce) {
+			lastEffectiveAnnounce = plain;
+			return;
+		}
+		if (plain === lastEffectiveAnnounce) return;
+		lastEffectiveAnnounce = plain;
+		clearTimeout(effectiveAnnounceTimer);
+		effectiveAnnounceTimer = setTimeout(() => {
+			const live = document.getElementById('cfg-net-effective-live');
+			if (live && live.textContent !== plain) live.textContent = plain;
+		}, 500);
+	};
+	const syncNetEffective = () => {
+		const d = readNetworkDraft();
+		const savedUrl = `http://${formatNetworkHostForUrl(d.savedHost)}:${d.savedPort}`;
+		const envHostPortNote =
+			d.env.host || d.env.port ? ' · host/port from env' : '';
+		const savedMeta = `auth: ${d.savedAuth}${envHostPortNote} · flags/env win`;
+		setNodeText(pane.querySelector('[data-bind="netSavedUrl"]'), savedUrl);
+		setNodeText(
+			pane.querySelector('[data-bind="netSavedMeta"]'),
+			savedMeta,
+		);
+		const hostPortChanged =
+			!d.hostValid ||
+			!d.portValid ||
+			d.host !== d.savedHost ||
+			(d.draftPort || '') !== d.savedPort;
+		const draftInvalid = !d.hostValid || !d.portValid || d.badToken;
+		const pendingVisible = hostPortChanged || d.auth !== d.savedAuth;
+		const draftRow = pane.querySelector('[data-bind="netDraftRow"]');
+		if (draftRow) draftRow.classList.toggle('is-hidden', !pendingVisible);
+		if (pendingVisible) {
+			const draftLabel = draftInvalid
+				? 'Draft'
+				: hostPortChanged
+					? 'After save + restart'
+					: 'After save';
+			const draftUrl = !d.hostValid
+				? 'host invalid'
+				: !d.draftPort
+					? 'port invalid'
+					: `http://${formatNetworkHostForUrl(d.host)}:${d.draftPort}`;
+			const applyHint = draftInvalid
+				? 'fix the highlighted field to save'
+				: hostPortChanged
+					? 'token/MCP apply on save · host/port need restart'
+					: 'applies on save';
+			setNodeText(
+				pane.querySelector('[data-bind="netDraftLabel"]'),
+				draftLabel,
+			);
+			setNodeText(
+				pane.querySelector('[data-bind="netDraftUrl"]'),
+				draftUrl,
+			);
+			setNodeText(
+				pane.querySelector('[data-bind="netDraftMeta"]'),
+				`auth: ${d.auth} · ${applyHint}`,
+			);
+			announceEffective(
+				`Running now ${savedUrl} auth ${d.savedAuth}. ${draftLabel}: ${draftUrl} auth ${d.auth}. ${applyHint}.`,
+			);
+		} else {
+			setNodeText(pane.querySelector('[data-bind="netDraftLabel"]'), '');
+			setNodeText(pane.querySelector('[data-bind="netDraftUrl"]'), '');
+			setNodeText(pane.querySelector('[data-bind="netDraftMeta"]'), '');
+			announceEffective(`Running now ${savedUrl} auth ${d.savedAuth}.`);
+		}
+		const hostEl = document.getElementById('cfg-serve-host');
+		const hostErr = document.getElementById('cfg-serve-host-err');
+		if (hostEl) {
+			hostEl.classList.toggle('is-error', !d.hostValid);
+			if (!d.hostValid) {
+				hostEl.setAttribute('aria-invalid', 'true');
+				hostEl.setAttribute('aria-errormessage', 'cfg-serve-host-err');
+			} else {
+				hostEl.removeAttribute('aria-invalid');
+				hostEl.removeAttribute('aria-errormessage');
+			}
+		}
+		if (hostErr)
+			setFieldNote(
+				hostErr,
+				d.hostValid
+					? ''
+					: 'Host must be a host or IP only (no http://, path, or port).',
+				!d.hostValid,
+			);
+		if (!d.hostValid) ensureNetworkFeedbackVisible(hostEl, hostErr);
+		const endpointEl = document.getElementById('cfg-mcp-endpoint');
+		const savedEndpoint = `http://${formatNetworkHostForUrl(d.savedHost)}:${d.savedPort}/api/mcp`;
+		if (endpointEl) {
+			setNodeText(endpointEl, savedEndpoint);
+			endpointEl.classList.remove('is-error');
+		}
+		const endpointCopy = document.getElementById('cfg-mcp-endpoint-copy');
+		if (endpointCopy) endpointCopy.disabled = false;
+		const endpointPendingEl = document.getElementById(
+			'cfg-mcp-endpoint-pending',
+		);
+		if (endpointPendingEl) {
+			let pendingEndpointText = '';
+			if (hostPortChanged) {
+				const target = !d.hostValid
+					? 'host invalid'
+					: !d.draftPort
+						? 'port invalid'
+						: `http://${formatNetworkHostForUrl(d.host)}:${d.draftPort}/api/mcp`;
+				pendingEndpointText = draftInvalid
+					? `Draft endpoint: ${target}`
+					: `After save + restart: ${target}`;
+			} else if (!d.mcpOn) {
+				pendingEndpointText =
+					'MCP is off — the saved endpoint returns 404 until enabled.';
+			}
+			setNodeText(endpointPendingEl, pendingEndpointText);
+			endpointPendingEl.classList.toggle(
+				'is-hidden',
+				!pendingEndpointText,
+			);
+		}
+		const mcpCard = pane.querySelector('.config__network-mcp');
+		mcpCard?.classList.toggle('is-draft-off', !d.mcpOn);
+		const portEl = document.getElementById('cfg-serve-port');
+		const portErr = document.getElementById('cfg-serve-port-err');
+		if (portEl) {
+			portEl.classList.toggle('is-error', !d.portValid);
+			if (!d.portValid) {
+				portEl.setAttribute('aria-invalid', 'true');
+				portEl.setAttribute('aria-errormessage', 'cfg-serve-port-err');
+			} else {
+				portEl.removeAttribute('aria-invalid');
+				portEl.removeAttribute('aria-errormessage');
+			}
+		}
+		if (portErr)
+			setFieldNote(
+				portErr,
+				d.portValid ? '' : 'Port must be 1–65535.',
+				!d.portValid,
+			);
+		if (!d.portValid) ensureNetworkFeedbackVisible(portEl, portErr);
+		const riskHost = d.hostValid ? d.host : d.savedHost;
+		const nonLoop = !isLoopbackHost(riskHost);
+		const lanWarn = document.getElementById('cfg-lan-warn');
+		const willClear = d.clear && d.savedToken && !d.env.hasToken;
+		const exposeNow = nonLoop && !d.hasToken;
+		if (lanWarn) {
+			let msg = '';
+			if (exposeNow) {
+				msg = willClear
+					? riskHost === '0.0.0.0'
+						? 'Saving will listen on all interfaces with no token — anyone who can reach this machine will be able to use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.'
+						: `Saving will listen on ${riskHost} with no token — anyone who can reach that address will be able to use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.`
+					: riskHost === '0.0.0.0'
+						? 'Listening on all interfaces with no token — anyone who can reach this machine can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.'
+						: `Listening on ${riskHost} with no token — anyone who can reach that address can use grom. Set a token or GROM_TOKEN, or switch to 127.0.0.1.`;
+			}
+			setFieldNote(lanWarn, msg, true);
+			if (msg)
+				ensureNetworkFeedbackVisible(document.activeElement, lanWarn);
+		}
+		const mcpLabel = pane.querySelector('[data-bind="mcpLabel"]');
+		setNodeText(mcpLabel, d.mcpOn ? 'Enabled' : 'Disabled');
+		const mcpWarn = document.getElementById('cfg-mcp-warn');
+		if (mcpWarn) {
+			let msg = '';
+			if (d.mcpOn && nonLoop && !d.hasToken) {
+				msg = willClear
+					? riskHost === '0.0.0.0'
+						? 'Saving will also expose MCP on all interfaces — set a token first.'
+						: `Saving will also expose MCP on ${riskHost} — set a token first.`
+					: riskHost === '0.0.0.0'
+						? 'MCP would also be exposed on all interfaces — set a token first.'
+						: `MCP would also be reachable on ${riskHost} — set a token first.`;
+			}
+			setFieldNote(mcpWarn, msg, true);
+		}
+		const testBtn = document.getElementById('cfg-mcp-test');
+		if (testBtn) {
+			const savedMcp = S.configData?.mcp?.enabled === true;
+			const mcpPending = d.mcpOn !== savedMcp;
+			const pending = mcpPending || hostPortChanged;
+			const label = pending ? 'Test saved MCP' : 'Test MCP';
+			setNodeText(testBtn, label);
+			testBtn.title = pending
+				? mcpPending && hostPortChanged
+					? 'Tests the saved server setting — save changes first; host/port also need a restart.'
+					: mcpPending
+						? 'Tests the saved server setting — save changes first to test a new toggle.'
+						: 'Tests the saved server — host/port changes need save and restart.'
+				: '';
+			const scope = document.getElementById('cfg-mcp-test-scope');
+			if (scope) {
+				let scopeText = '';
+				if (mcpPending && hostPortChanged)
+					scopeText =
+						'Tests the saved setting — save changes first; host/port also need a restart.';
+				else if (mcpPending)
+					scopeText =
+						'Tests the saved setting — save first to test a new toggle.';
+				else if (hostPortChanged)
+					scopeText =
+						'Tests the saved server — host/port changes need save + restart.';
+				scope.textContent = scopeText;
+				scope.classList.toggle('is-hidden', !scopeText);
+			}
+		}
+		pruneNetworkValidationErrors();
+	};
+	const networkDraftMatchesSaved = () => {
+		const snap = S.configSnapshot || {};
+		const saved = snap.serve || {};
+		const hostEl = document.getElementById('cfg-serve-host');
+		const portEl = document.getElementById('cfg-serve-port');
+		const tokenEl = document.getElementById('cfg-serve-token');
+		const clearEl = document.getElementById('cfg-serve-token-clear');
+		const mcpEl = document.getElementById('cfg-mcp-enabled');
+		if (!hostEl || !portEl || !tokenEl || !mcpEl) return true;
+		const parsedHost = parseNetworkHost(hostEl.value);
+		if (!parsedHost.ok) return false;
+		if (parsedHost.host !== (saved.host || '127.0.0.1')) return false;
+		const portRaw = portEl.value.trim();
+		const portNum = Number(portRaw);
+		if (
+			portRaw === '' ||
+			!Number.isInteger(portNum) ||
+			portNum < 1 ||
+			portNum > 65535
+		)
+			return false;
+		if (String(portNum) !== String(saved.port ?? 4747)) return false;
+		if (clearEl?.checked) return false;
+		const typed = tokenEl.value.trim();
+		if (typed && typed !== (saved.token || '')) return false;
+		if (!!mcpEl.checked !== (snap.mcp?.enabled === true)) return false;
+		return true;
+	};
+	const syncNetworkDirty = () => {
+		if (S.configSection !== 'network') return;
+		S.configDirty = !networkDraftMatchesSaved();
+		updateConfigSaveBar();
+	};
+	const showBtn = document.getElementById('cfg-serve-token-show');
+	const genBtn = document.getElementById('cfg-serve-token-generate');
 	if (genBtn) {
-		genBtn.addEventListener('click', () => {
+		genBtn.addEventListener('click', async () => {
 			const input = document.getElementById('cfg-serve-token');
 			const clearCb = document.getElementById('cfg-serve-token-clear');
 			if (clearCb) clearCb.checked = false;
@@ -5526,27 +7242,50 @@ export function wireConfigSection() {
 			const hex = [...bytes]
 				.map((b) => b.toString(16).padStart(2, '0'))
 				.join('');
-			if (input) {
-				input.value = hex;
-				markConfigDirty();
-				syncTokenState();
-			}
+			if (input) input.value = hex;
+			syncTokenState();
+			syncNetworkDirty();
+			let copied = false;
 			try {
-				navigator.clipboard.writeText(hex);
+				if (navigator.clipboard?.writeText) {
+					await navigator.clipboard.writeText(hex);
+					copied = true;
+				}
 			} catch {}
-			genBtn.textContent = 'Generated — save below to activate';
-			if (genTimer) clearTimeout(genTimer);
-			genTimer = setTimeout(() => {
-				if (document.body.contains(genBtn))
-					genBtn.textContent = 'Generate';
-			}, 4000);
+			if (!copied) copied = fallbackCopyText(hex);
+			if (document.getElementById('cfg-serve-token')?.value === hex) {
+				if (copied) {
+					pendingCopyToken = null;
+					setFieldNote(
+						tokenNote(),
+						'Generated and copied — save changes to activate.',
+						false,
+					);
+				} else {
+					pendingCopyToken = hex;
+					if (input) {
+						input.type = 'text';
+						input.focus();
+						input.select?.();
+					}
+					if (showBtn) {
+						showBtn.textContent = 'Hide';
+						showBtn.setAttribute('aria-label', 'Hide token');
+					}
+					syncTokenState();
+					setFieldNote(
+						tokenNote(),
+						'Generated — clipboard unavailable. Token is shown so you can copy it; it stays visible after save until copied.',
+						true,
+					);
+				}
+			}
 		});
 	}
-	const showBtn = document.getElementById('cfg-serve-token-show');
 	if (showBtn) {
 		showBtn.addEventListener('click', () => {
 			const input = document.getElementById('cfg-serve-token');
-			if (!input) return;
+			if (!input || !input.value) return;
 			const show = input.type === 'password';
 			input.type = show ? 'text' : 'password';
 			showBtn.textContent = show ? 'Hide' : 'Show';
@@ -5556,145 +7295,129 @@ export function wireConfigSection() {
 			);
 		});
 	}
-	function syncTokenState() {
-		const input = document.getElementById('cfg-serve-token');
-		const status = document.getElementById('cfg-token-status');
-		const err = tokenNote();
-		const v = (input?.value || '').trim();
-		const copyBtn = document.getElementById('cfg-serve-token-copy');
-		const revertBtn = document.getElementById('cfg-serve-token-revert');
-		if (copyBtn) copyBtn.classList.toggle('is-hidden', !v);
-		if (revertBtn) revertBtn.classList.toggle('is-hidden', !v);
-		if (input) {
-			const bad = v.length > 0 && v.length < 16;
-			input.classList.toggle('is-error', bad);
-			if (err) {
-				err.textContent = bad
-					? 'Check: tokens need at least 16 characters'
-					: '';
-				err.classList.toggle('is-hidden', !bad);
-			}
-		}
-		if (status) {
-			const dirty = S.configDirty;
-			status.innerHTML = v
-				? `<span class="pill pill--ok">New token entered</span><span class="meta">${dirty ? 'save below to activate' : ''}</span>`
-				: `${S.configData.serve?.token ? '<span class="pill pill--ok">Saved in file</span>' : '<span class="pill pill--muted">Not set</span>'}<span class="meta">env <span class="mono">GROM_TOKEN</span> wins when set — then this input is ignored</span>`;
-		}
-		syncNetEffective();
-	}
-	function syncNetEffective() {
-		const line = document.getElementById('cfg-net-effective');
-		const env = S.configEnv || {};
-		const fileHost =
-			document.getElementById('cfg-serve-host')?.value.trim() ||
-			S.configData.serve?.host ||
-			'127.0.0.1';
-		const filePort =
-			document.getElementById('cfg-serve-port')?.value.trim() ||
-			String(S.configData.serve?.port || 4747);
-		const host = env.host || fileHost;
-		const port = env.port || filePort;
-		const hasFile =
-			!!S.configData.serve?.token ||
-			!!document.getElementById('cfg-serve-token')?.value.trim();
-		const auth = env.hasToken
-			? 'token (env GROM_TOKEN — file ignored)'
-			: hasFile
-				? 'token in file'
-				: 'off';
-		if (line)
-			line.innerHTML = `Effective: <span class="mono">http://${esc(host)}:${esc(port)}</span> · auth: ${esc(auth)}${env.host || env.port ? ' · host/port from env' : ''}`;
-		const portEl = document.getElementById('cfg-serve-port');
-		const portErr = document.getElementById('cfg-serve-port-err');
-		const p = Number(portEl?.value);
-		const badPort =
-			portEl &&
-			(portEl.value.trim() === '' ||
-				!Number.isInteger(p) ||
-				p < 1 ||
-				p > 65535);
-		if (portEl) portEl.classList.toggle('is-error', !!badPort);
-		if (portErr) {
-			portErr.textContent = badPort ? 'Check: port must be 1–65535' : '';
-			portErr.classList.toggle('is-hidden', !badPort);
-		}
-		const lanWarn = document.getElementById('cfg-lan-warn');
-		const lanRisk = host === '0.0.0.0' && !env.hasToken && !hasFile;
-		if (lanWarn) {
-			lanWarn.textContent = lanRisk
-				? 'Listening on all interfaces with no token — set a token or GROM_TOKEN, or switch back to 127.0.0.1.'
-				: '';
-			lanWarn.classList.toggle('is-hidden', !lanRisk);
-		}
-		const warn = document.getElementById('cfg-mcp-warn');
-		const mcpOn =
-			document.getElementById('cfg-mcp-enabled')?.checked || false;
-		if (warn) {
-			const risky =
-				mcpOn && host === '0.0.0.0' && !env.hasToken && !hasFile;
-			warn.textContent = risky
-				? 'MCP would listen on all interfaces with no token — set a token first.'
-				: '';
-			warn.classList.toggle('is-hidden', !risky);
-		}
-	}
 	document
 		.getElementById('cfg-serve-token')
 		?.addEventListener('input', () => {
+			const input = document.getElementById('cfg-serve-token');
+			const clearCb = document.getElementById('cfg-serve-token-clear');
+			if (
+				pendingCopyToken &&
+				(input?.value.trim() || '') !== pendingCopyToken
+			)
+				pendingCopyToken = null;
+			if (input?.value.trim() && clearCb?.checked)
+				clearCb.checked = false;
 			syncTokenState();
-			markConfigDirty();
+			syncNetworkDirty();
+		});
+	document
+		.getElementById('cfg-serve-token-clear')
+		?.addEventListener('change', () => {
+			const clearCb = document.getElementById('cfg-serve-token-clear');
+			pendingCopyToken = null;
+			if (clearCb?.checked) {
+				const input = document.getElementById('cfg-serve-token');
+				if (input) {
+					input.value = '';
+					input.type = 'password';
+				}
+				if (showBtn) {
+					showBtn.textContent = 'Show';
+					showBtn.setAttribute('aria-label', 'Show token');
+				}
+			}
+			syncTokenState();
+			syncNetworkDirty();
 		});
 	document.getElementById('cfg-serve-host')?.addEventListener('input', () => {
 		syncNetEffective();
-		markConfigDirty();
+		syncNetworkDirty();
 	});
 	document.getElementById('cfg-serve-port')?.addEventListener('input', () => {
 		syncNetEffective();
-		markConfigDirty();
+		syncNetworkDirty();
 	});
+	for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token'])
+		document
+			.getElementById(id)
+			?.addEventListener('change', syncNetworkDirty);
+	for (const id of ['cfg-serve-host', 'cfg-serve-port', 'cfg-serve-token'])
+		document.getElementById(id)?.addEventListener('focus', () => {
+			setTimeout(() => {
+				ensureNetworkFeedbackVisible(document.getElementById(id));
+			}, 80);
+		});
 	document
 		.getElementById('cfg-mcp-enabled')
 		?.addEventListener('change', () => {
+			const testNote = document.getElementById('cfg-mcp-test-note');
+			if (testNote) {
+				testNote.textContent = '';
+				testNote.classList.remove('is-error', 'is-ok');
+			}
 			syncNetEffective();
-			markConfigDirty();
+			syncNetworkDirty();
 		});
 	const tokenCopyBtn = document.getElementById('cfg-serve-token-copy');
 	armCopyFeedback(tokenCopyBtn);
 	tokenCopyBtn?.addEventListener('click', async () => {
 		const input = document.getElementById('cfg-serve-token');
-		const note = pane.querySelector('#cfg-serve-token-err');
-		const ok = await copyWithFeedback(tokenCopyBtn, input?.value || '');
-		if (note) {
-			note.textContent = ok
-				? 'Copied to clipboard'
-				: 'Copy failed — select the field and copy manually';
-			note.classList.remove('is-hidden');
-			if (ok) note.classList.remove('is-error');
+		const val = input?.value || '';
+		let ok = await copyWithFeedback(tokenCopyBtn, val);
+		if (!ok) {
+			ok = fallbackCopyText(val);
+			if (ok) flashCopied(tokenCopyBtn);
 		}
+		if (ok && pendingCopyToken && val.trim() === pendingCopyToken) {
+			const token = pendingCopyToken;
+			pendingCopyToken = null;
+			if ((S.configSnapshot?.serve?.token || '') === token) {
+				if (input) {
+					input.value = '';
+					input.type = 'password';
+				}
+				if (showBtn) {
+					showBtn.textContent = 'Show';
+					showBtn.setAttribute('aria-label', 'Show token');
+				}
+				syncTokenState();
+				syncNetworkDirty();
+				setFieldNote(tokenNote(), 'Copied to clipboard.', false);
+				return;
+			}
+			setFieldNote(
+				tokenNote(),
+				'Copied to clipboard — save changes to activate.',
+				false,
+			);
+			return;
+		}
+		setFieldNote(
+			tokenNote(),
+			ok
+				? 'Copied to clipboard'
+				: 'Copy failed — select the field and copy manually',
+			!ok,
+		);
 	});
 	document
 		.getElementById('cfg-serve-token-revert')
 		?.addEventListener('click', () => {
+			pendingCopyToken = null;
 			const input = document.getElementById('cfg-serve-token');
 			if (input) {
 				input.value = '';
 				input.type = 'password';
-				document.getElementById('cfg-serve-token-show').textContent =
-					'Show';
+			}
+			const clearCb = document.getElementById('cfg-serve-token-clear');
+			if (clearCb) clearCb.checked = false;
+			if (showBtn) {
+				showBtn.textContent = 'Show';
+				showBtn.setAttribute('aria-label', 'Show token');
 			}
 			syncTokenState();
-			markConfigDirty();
-			showToast('Reverted to saved token state');
-		});
-	document
-		.getElementById('cfg-serve-token-save')
-		?.addEventListener('click', async () => {
-			const ok = await saveConfigGlobal();
-			if (ok) {
-				syncTokenState();
-				syncNetEffective();
-			}
+			syncNetworkDirty();
+			showToast('Token field reset to saved state');
 		});
 	document
 		.getElementById('cfg-mcp-goto-host')
@@ -5704,13 +7427,40 @@ export function wireConfigSection() {
 				.getElementById('cfg-serve-host')
 				?.scrollIntoView({ block: 'center' });
 		});
+	const endpointCopyBtn = document.getElementById('cfg-mcp-endpoint-copy');
+	armCopyFeedback(endpointCopyBtn);
+	const endpointStatus = document.getElementById('cfg-mcp-endpoint-status');
+	const announceEndpointCopy = (msg) => {
+		if (!endpointStatus) return;
+		endpointStatus.textContent = '';
+		setTimeout(() => {
+			if (endpointStatus.isConnected) endpointStatus.textContent = msg;
+		}, 30);
+	};
+	endpointCopyBtn?.addEventListener('click', async () => {
+		const endpointEl = document.getElementById('cfg-mcp-endpoint');
+		const text = endpointEl?.textContent?.trim() || '';
+		if (!text) return;
+		let ok = await copyWithFeedback(endpointCopyBtn, text);
+		if (!ok) {
+			ok = fallbackCopyText(text);
+			if (ok) flashCopied(endpointCopyBtn);
+		}
+		announceEndpointCopy(ok ? 'Endpoint copied' : 'Copy failed');
+		if (!ok) showToast('Copy failed — select the endpoint and copy it');
+	});
 	document
 		.getElementById('cfg-mcp-test')
 		?.addEventListener('click', async () => {
 			const note = document.getElementById('cfg-mcp-test-note');
 			const btn = document.getElementById('cfg-mcp-test');
 			if (btn) btn.disabled = true;
-			if (note) note.textContent = 'Pinging…';
+			if (note) {
+				note.classList.remove('is-error', 'is-ok');
+				note.textContent = 'Pinging…';
+			}
+			const controller = new AbortController();
+			const timer = setTimeout(() => controller.abort(), 8000);
 			try {
 				const r = await fetch('/api/mcp', {
 					method: 'POST',
@@ -5720,110 +7470,257 @@ export function wireConfigSection() {
 						id: 1,
 						method: 'ping',
 					}),
+					signal: controller.signal,
 				});
 				const j = await r.json().catch(() => ({}));
 				if (note) {
-					note.textContent = r.ok
-						? 'MCP reachable — server answered ping'
-						: `MCP test failed: ${j.error?.message || j.error || r.status}${r.status === 404 ? ' (disabled — toggle it on and save first)' : ''}`;
-					note.classList.toggle('is-error', !r.ok);
+					if (r.ok) {
+						note.textContent =
+							'MCP reachable — server answered ping';
+						note.classList.add('is-ok');
+						note.classList.remove('is-error');
+					} else if (
+						r.status === 404 &&
+						/disabled/i.test(String(j.error?.message || ''))
+					) {
+						note.textContent =
+							'MCP is disabled in the saved config — save changes with MCP on, then test again.';
+						note.classList.add('is-error');
+						note.classList.remove('is-ok');
+					} else {
+						note.textContent = `MCP test failed: ${String(j.error?.message || j.error || r.status).slice(0, 160)}`;
+						note.classList.add('is-error');
+						note.classList.remove('is-ok');
+					}
 				}
 			} catch (e) {
 				if (note) {
-					note.textContent = `MCP test failed: ${(e.message || String(e)).slice(0, 120)}`;
+					const timedOut = e?.name === 'AbortError';
+					note.textContent = timedOut
+						? 'MCP test timed out after 8s — check the server, then try again.'
+						: `MCP test failed: ${String(e.message || e).slice(0, 160)}`;
 					note.classList.add('is-error');
+					note.classList.remove('is-ok');
 				}
 			} finally {
+				clearTimeout(timer);
 				if (btn) btn.disabled = false;
 			}
 		});
-	// GROM-106: one-click self-restart. POST closes the listener and
-	// respawns on the same host:port; poll /api/health until it answers.
-	// Busy state rides the button (spinner + label, merge-button precedent)
-	// with a shimmer bar and elapsed counter underneath.
-	document
-		.getElementById('cfg-server-restart')
-		?.addEventListener('click', async () => {
-			const btn = document.getElementById('cfg-server-restart');
-			const note = document.getElementById('cfg-server-restart-note');
-			const shimmer = document.getElementById(
-				'cfg-server-restart-shimmer',
-			);
-			const setBusy = (label) => {
-				if (btn) {
-					btn.disabled = true;
-					btn.innerHTML = `<span class="spinner spinner--sm" aria-hidden="true"></span> ${label}`;
+	const openRestartConfirm = () =>
+		new Promise((resolve) => {
+			const modal = document.getElementById('modal');
+			const box = document.getElementById('modalBox');
+			const saved = S.configData?.serve || {};
+			const url = `http://${saved.host || '127.0.0.1'}:${saved.port ?? 4747}`;
+			const dirty = !!S.configDirty;
+			if (!modal || !box) {
+				if (dirty) {
+					window.alert(
+						'Save or discard unsaved changes before restarting.',
+					);
+					resolve(false);
+				} else resolve(window.confirm(`Restart grom on ${url}?`));
+				return;
+			}
+			const prevFocus =
+				document.activeElement instanceof HTMLElement
+					? document.activeElement
+					: null;
+			box.innerHTML = `<div class="pr__bulk-modal config__dirty-modal config__restart-modal" role="dialog" aria-modal="true" aria-labelledby="rst-title" aria-describedby="rst-desc"><h3 class="config__modal-title" id="rst-title">Restart server?</h3><div class="meta" id="rst-desc">Restarts grom on <span class="mono">${esc(url)}</span> (same host and port). Running tasks may be interrupted.</div>${dirty ? '<div class="field-err" role="alert">Unsaved changes are pending — save or discard them before restarting.</div>' : ''}<div class="repo__modal-actions"><button class="btn" id="rst-cancel" type="button">Cancel</button><button class="btn danger" id="rst-confirm" type="button"${dirty ? ' disabled' : ''}>Restart server</button></div></div>`;
+			modal.classList.add('open');
+			let closed = false;
+			const onKey = (e) => {
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					e.stopPropagation();
+					done(false);
+					return;
 				}
-				shimmer?.classList.remove('is-hidden');
-			};
-			const setIdle = () => {
-				if (btn) {
-					btn.disabled = false;
-					btn.textContent = 'Restart server';
+				if (e.key !== 'Tab') return;
+				const list = [
+					...box.querySelectorAll('button:not([disabled])'),
+				].filter((el) => el.offsetParent !== null);
+				if (!list.length) return;
+				const idx = list.indexOf(document.activeElement);
+				if (e.shiftKey && idx <= 0) {
+					e.preventDefault();
+					list[list.length - 1].focus();
+				} else if (!e.shiftKey && idx === list.length - 1) {
+					e.preventDefault();
+					list[0].focus();
 				}
-				shimmer?.classList.add('is-hidden');
 			};
-			const say = (text, isError) => {
-				if (note) {
-					note.textContent = text;
-					note.classList.toggle('is-error', !!isError);
-				}
+			const onBackdrop = (e) => {
+				if (e.target === modal) done(false);
 			};
-			setBusy('Restarting…');
-			say('Restarting…');
+			const done = (value) => {
+				if (closed) return;
+				closed = true;
+				modal.classList.remove('open');
+				document.removeEventListener('keydown', onKey, true);
+				modal.removeEventListener('click', onBackdrop);
+				try {
+					if (prevFocus && document.contains(prevFocus))
+						prevFocus.focus({ preventScroll: true });
+				} catch {}
+				resolve(value);
+			};
+			document.addEventListener('keydown', onKey, true);
+			modal.addEventListener('click', onBackdrop);
+			box.querySelector('#rst-cancel').onclick = () => done(false);
+			const confirmBtn = box.querySelector('#rst-confirm');
+			if (confirmBtn)
+				confirmBtn.onclick = () => {
+					if (confirmBtn.disabled) return;
+					done(true);
+				};
 			try {
-				const r = await fetch('/api/server/restart', {
-					method: 'POST',
+				box.querySelector('#rst-cancel')?.focus({
+					preventScroll: true,
 				});
-				const j = await r.json().catch(() => ({}));
-				if (!r.ok) {
+			} catch {}
+		});
+	const runRestart = async () => {
+		const btn = document.getElementById('cfg-server-restart');
+		const note = document.getElementById('cfg-server-restart-note');
+		const shimmer = document.getElementById('cfg-server-restart-shimmer');
+		if (!btn || btn.disabled) return;
+		const setBusy = (label) => {
+			btn.disabled = true;
+			btn.innerHTML = `<span class="spinner spinner--sm" aria-hidden="true"></span> ${label}`;
+			shimmer?.classList.remove('is-hidden');
+		};
+		const setIdle = () => {
+			btn.disabled = false;
+			btn.textContent = 'Restart server';
+			shimmer?.classList.add('is-hidden');
+		};
+		const say = (text, isError) => {
+			if (note) {
+				note.textContent = text;
+				note.classList.toggle('is-error', !!isError);
+			}
+		};
+		setBusy('Restarting…');
+		say('Restarting…');
+		const port = S.configData?.serve?.port ?? 4747;
+		try {
+			const r = await fetch('/api/server/restart', {
+				method: 'POST',
+			});
+			const j = await r.json().catch(() => ({}));
+			if (!r.ok) {
+				setIdle();
+				say(
+					r.status === 403
+						? `Remote restarts are blocked — open grom at http://127.0.0.1:${port} on the server machine to restart.`
+						: `Restart failed: ${String(j.error || r.status).slice(0, 120)}`,
+					true,
+				);
+				return;
+			}
+			const t0 = Date.now();
+			for (;;) {
+				const elapsedSec = Math.floor((Date.now() - t0) / 1000);
+				say(
+					`Waiting for the server to come back…${elapsedSec > 5 ? ` (${elapsedSec}s)` : ''}`,
+				);
+				await new Promise((resolve) => setTimeout(resolve, 1000));
+				try {
+					const h = await fetch('/api/health', {
+						cache: 'no-store',
+					});
+					if (h.ok) break;
+				} catch {}
+				if (Date.now() - t0 > 30000) {
 					setIdle();
 					say(
-						r.status === 403
-							? 'Remote restarts are blocked — run this dashboard on the server machine.'
-							: `Restart failed: ${String(j.error || r.status).slice(0, 120)}`,
+						'Server has not come back within 30s — check the server log.',
 						true,
 					);
 					return;
 				}
-				const t0 = Date.now();
-				for (;;) {
-					const elapsedSec = Math.floor((Date.now() - t0) / 1000);
-					say(
-						`Waiting for the server to come back…${elapsedSec > 5 ? ` (${elapsedSec}s)` : ''}`,
-					);
-					await new Promise((resolve) => setTimeout(resolve, 1000));
-					try {
-						const h = await fetch('/api/health', {
-							cache: 'no-store',
-						});
-						if (h.ok) break;
-					} catch {}
-					if (Date.now() - t0 > 30000) {
-						setIdle();
-						say(
-							'Server has not come back within 30s — check the server log.',
-							true,
-						);
-						return;
-					}
-				}
-				setIdle();
-				say('Server is back.');
-				showToast('Server restarted');
-			} finally {
-				if (btn) btn.disabled = false;
 			}
-		});
-	const depSel = pane.querySelector('[data-f="deploy.type"]');
-	if (depSel) {
-		const f = pane.querySelector('[data-deploy-fields]');
-		const t = () => {
-			if (f) f.classList.toggle('is-faded', depSel.value === 'none');
-		};
-		depSel.addEventListener('change', t);
-		t();
+			setIdle();
+			say('Server is back.');
+			showToast('Server restarted');
+		} finally {
+			btn.disabled = false;
+		}
+	};
+	const restartBtn = document.getElementById('cfg-server-restart');
+	const restartRemote = document.getElementById('cfg-server-restart-remote');
+	const localRestart =
+		typeof location === 'undefined' || isLoopbackHost(location.hostname);
+	const restartPort = S.configData?.serve?.port ?? 4747;
+	if (restartBtn && !localRestart) {
+		restartBtn.disabled = true;
+		restartBtn.title = `Open grom at http://127.0.0.1:${restartPort} on the server machine to restart`;
+		if (restartRemote) {
+			restartRemote.textContent = `Remote restarts are blocked — open grom at http://127.0.0.1:${restartPort} on the server machine to restart.`;
+			restartRemote.classList.remove('is-hidden');
+		}
 	}
+	restartBtn?.addEventListener('click', async () => {
+		if (!localRestart || restartBtn.disabled) return;
+		const ok = await openRestartConfirm();
+		if (ok) await runRestart();
+	});
+	refreshNetworkExtras = () => {
+		const saved = S.configData?.serve || {};
+		const hostEl = document.getElementById('cfg-serve-host');
+		const portEl = document.getElementById('cfg-serve-port');
+		const input = document.getElementById('cfg-serve-token');
+		const clearEl = document.getElementById('cfg-serve-token-clear');
+		const showBtnEl = document.getElementById('cfg-serve-token-show');
+		if (hostEl) hostEl.value = saved.host || '127.0.0.1';
+		if (portEl) portEl.value = String(saved.port ?? 4747);
+		if (pendingCopyToken && saved.token !== pendingCopyToken)
+			pendingCopyToken = null;
+		if (pendingCopyToken && saved.token === pendingCopyToken) {
+			if (input) {
+				input.value = pendingCopyToken;
+				input.type = 'text';
+				input.classList.remove('is-error');
+				input.removeAttribute('aria-invalid');
+				input.removeAttribute('aria-errormessage');
+			}
+			if (clearEl) clearEl.checked = false;
+			if (showBtnEl) {
+				showBtnEl.textContent = 'Hide';
+				showBtnEl.setAttribute('aria-label', 'Hide token');
+			}
+			syncTokenState();
+			setFieldNote(
+				tokenNote(),
+				'Saved — clipboard unavailable. Copy the token now; Reset field hides it.',
+				true,
+			);
+			return;
+		}
+		if (input) {
+			input.value = '';
+			input.type = 'password';
+			input.classList.remove('is-error');
+			input.removeAttribute('aria-invalid');
+			input.removeAttribute('aria-errormessage');
+			input.placeholder = saved.token
+				? 'Saved — type new'
+				: 'No auth — add token';
+			input.title = saved.token
+				? 'Saved — enter a new token to replace it'
+				: 'Empty = no auth — prefer GROM_TOKEN env';
+		}
+		if (clearEl) clearEl.checked = false;
+		if (showBtnEl) {
+			showBtnEl.textContent = 'Show';
+			showBtnEl.setAttribute('aria-label', 'Show token');
+		}
+		syncTokenState();
+	};
+	syncTokenState();
+	syncNetworkDirty();
 	// deploy environment picker (grom-85): one field set, many targets
 	const envPick = pane.querySelector('[data-f="deployEnvPick"]');
 	if (envPick && S.configRepo) {
@@ -5841,6 +7738,23 @@ export function wireConfigSection() {
 			deployEnvWriteFields(pane, ui.vals[ui.sel] || { type: 'none' });
 			deployEnvRefresh(pane, ui);
 		});
+		const depSel = pane.querySelector('[data-f="deploy.type"]');
+		depSel?.addEventListener('change', () => {
+			const ui = uiFor();
+			ui.vals[ui.sel] = deployEnvReadFields(pane);
+			syncDeployTypeVisibility(pane, ui);
+		});
+		pane.querySelector('[data-deploy-review]')?.addEventListener(
+			'click',
+			() => {
+				const btn = pane.querySelector('[data-deploy-review]');
+				const name = btn?.dataset.deployReview;
+				if (!name) return;
+				envPick.value = name;
+				envPick.dispatchEvent(new Event('change'));
+				envPick.focus();
+			},
+		);
 		pane.querySelector('[data-deploy-fields]')?.addEventListener(
 			'input',
 			() => {
@@ -5877,16 +7791,19 @@ export function wireConfigSection() {
 			if (!DEPLOY_ENV_RE.test(name)) {
 				ui.error = `"${name || '(blank)'}" won't work — use letters, numbers, - or _ (up to 32 characters).`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-name')?.focus();
 				return;
 			}
 			if (name === 'default' || ui.envs.includes(name)) {
 				ui.error = `"${name}" already exists — pick another name.`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-name')?.focus();
 				return;
 			}
 			if (ui.envs.length >= 10) {
 				ui.error = 'Ten environments is the cap — delete one first.';
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-name')?.focus();
 				return;
 			}
 			ui.vals[ui.sel] = deployEnvReadFields(pane);
@@ -5959,6 +7876,7 @@ export function wireConfigSection() {
 			if (!DEPLOY_ENV_RE.test(name)) {
 				ui.error = `"${name || '(blank)'}" won't work — use letters, numbers, - or _ (up to 32 characters).`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-rename')?.focus();
 				return;
 			}
 			if (
@@ -5968,6 +7886,7 @@ export function wireConfigSection() {
 			) {
 				ui.error = `"${name}" already exists — pick another name.`;
 				deployEnvRefresh(pane, ui);
+				pane.querySelector('#cfg-deployenv-rename')?.focus();
 				return;
 			}
 			if (ui.sel === 'default') {
@@ -6038,9 +7957,69 @@ export function wireConfigSection() {
 				markConfigDirty();
 				deployEnvWriteFields(pane, ui.vals.default);
 				deployEnvRefresh(pane, ui);
+				envPick.focus({ preventScroll: true });
 				showToast(`Removed ${gone} — save to apply`);
 			},
 		);
+	}
+	const repoWrap = pane.querySelector('[data-bind="repoWrap"]');
+	if (repoWrap) {
+		initInheritFields(repoWrap);
+		syncRepoValidation(repoWrap);
+		ensureRepoDetailBaseline(repoWrap, repoWrap.dataset.repo);
+		pane.addEventListener('click', (e) => {
+			const toggle = e.target.closest?.('[data-scan-cat-toggle]');
+			if (toggle) {
+				const row = toggle.closest('tr[data-scan-cat-row]');
+				if (!row) return;
+				const expanded = row.classList.toggle('is-expanded');
+				toggle.setAttribute('aria-expanded', String(expanded));
+				toggle.textContent = expanded
+					? 'Hide settings'
+					: 'Show settings';
+				const title =
+					row
+						.querySelector('.config__category-title')
+						?.textContent?.trim() || 'category';
+				toggle.setAttribute(
+					'aria-label',
+					`${expanded ? 'Hide' : 'Show'} ${title} settings`,
+				);
+				return;
+			}
+			const reset = e.target.closest?.('[data-reset-inherit]');
+			if (!reset) return;
+			const el = document.getElementById(
+				reset.dataset.resetInherit || '',
+			);
+			if (!el) return;
+			el.value = '';
+			syncInheritField(el);
+			el.dispatchEvent(
+				new Event(el.tagName === 'SELECT' ? 'change' : 'input', {
+					bubbles: true,
+				}),
+			);
+			if (el.tagName !== 'SELECT')
+				el.dispatchEvent(new Event('change', { bubbles: true }));
+			syncInheritField(el);
+			el.focus({ preventScroll: true });
+		});
+		const syncRepoLive = (e) => {
+			const t = e.target;
+			if (t?.matches?.('[data-inherit-label]')) syncInheritField(t);
+			syncRepoValidation(repoWrap);
+			const row = t?.closest?.('tr[data-scan-cat-row]');
+			const catRow =
+				row ||
+				t?.closest?.('tr.config__per-repo-sub')?.previousElementSibling;
+			if (catRow?.matches?.('tr[data-scan-cat-row]'))
+				syncRepoScanRowSummary(catRow);
+			reconcileClientValidationErrors();
+			syncRepoDetailDirty();
+		};
+		pane.addEventListener('input', syncRepoLive);
+		pane.addEventListener('change', syncRepoLive);
 	}
 	const bugsSel = pane.querySelector('[data-f="bugs"]');
 	const scmSel = pane.querySelector('[data-f="scm"]');
@@ -6073,6 +8052,16 @@ export function wireConfigSection() {
 			block: 'center',
 		});
 	}
+	pane.addEventListener('input', () => reconcileClientValidationErrors());
+	pane.addEventListener('change', () => reconcileClientValidationErrors());
+	pane.addEventListener('click', (e) => {
+		const jump = e.target.closest?.('[data-validation-target]');
+		if (!jump) return;
+		const target = document.getElementById(
+			jump.dataset.validationTarget || '',
+		);
+		if (target) focusValidationTarget(target);
+	});
 	scheduleDockUpdate();
 }
 
@@ -6082,9 +8071,97 @@ function wireScanRows(pane) {
 		...pane.querySelectorAll('[data-scan-cat-schedule]:not([data-f])'),
 	];
 	if (!scheds.length) return;
-	const maxPerDay = () =>
-		Number(pane.querySelector('#cfg-scan-maxPRsPerDay')?.value || 3);
+	const maxPerDay = () => {
+		const raw = String(
+			pane.querySelector('#cfg-scan-maxPRsPerDay')?.value ?? '',
+		).trim();
+		if (!/^\d+$/.test(raw)) return null;
+		const v = Number(raw);
+		return v >= 1 ? v : null;
+	};
+	const syncAdvancedMarker = () => {
+		const advDetails = pane.querySelector('#cfg-scan-advanced');
+		const badge = pane.querySelector('#cfg-scan-advanced-err');
+		if (!badge) return;
+		const invalidAdv = SCAN_NUMERIC_FIELDS.filter((spec) => {
+			if (
+				spec.id !== 'cfg-scan-maxPRsPerDay' &&
+				spec.id !== 'cfg-scan-maxPRsPerTick'
+			)
+				return false;
+			const el = pane.querySelector(`#${spec.id}`);
+			return el && !!scanNumericError(el, spec);
+		});
+		const show = invalidAdv.length > 0 && advDetails && !advDetails.open;
+		if (show)
+			badge.textContent = `· ${invalidAdv.map((s) => s.label).join(' & ')} invalid`;
+		badge.classList.toggle('is-hidden', !show);
+	};
+	const syncScanSaveCue = (invalidSpecs) => {
+		const barStatus = document.getElementById('config-save-status');
+		if (!barStatus) return;
+		if (invalidSpecs.length) {
+			const labels = invalidSpecs.map((s) => s.label).join(', ');
+			barStatus.innerHTML = `<b>Validation failed.</b> Fix ${labels} to save.`;
+			barStatus.title = barStatus.textContent.trim();
+			barStatus.classList.add('is-error');
+			barStatus.dataset.scanInvalidCue = '1';
+		} else if (barStatus.dataset.scanInvalidCue === '1') {
+			barStatus.textContent = '';
+			barStatus.title = '';
+			barStatus.classList.remove('is-error');
+			delete barStatus.dataset.scanInvalidCue;
+		}
+	};
+	const scanOverrideCount = () => {
+		const repos = S.configData?.repos;
+		if (!repos || typeof repos !== 'object') return 0;
+		return Object.values(repos).filter((repo) => repoHasScanOverrides(repo))
+			.length;
+	};
+	const syncNumericErrors = () => {
+		for (const spec of SCAN_NUMERIC_FIELDS) {
+			const el = pane.querySelector(`#${spec.id}`);
+			if (!el) continue;
+			const errEl = pane.querySelector(`#${spec.id}-err`);
+			const bad = !!scanNumericError(el, spec);
+			el.classList.toggle('is-error', bad);
+			if (bad) {
+				el.setAttribute('aria-invalid', 'true');
+				if (errEl?.id) el.setAttribute('aria-errormessage', errEl.id);
+				if (errEl) {
+					errEl.textContent = `${spec.label} ${scanNumericReason(spec)}`;
+					errEl.classList.remove('is-hidden');
+					errEl.dataset.validationInline = '1';
+				}
+			} else {
+				el.removeAttribute('aria-invalid');
+				el.removeAttribute('aria-errormessage');
+				if (errEl) {
+					errEl.textContent = '';
+					errEl.classList.add('is-hidden');
+					delete errEl.dataset.validationInline;
+				}
+			}
+		}
+		const invalidSpecs = SCAN_NUMERIC_FIELDS.filter((spec) => {
+			const el = pane.querySelector(`#${spec.id}`);
+			return el && !!scanNumericError(el, spec);
+		});
+		syncAdvancedMarker();
+		syncScanSaveCue(invalidSpecs);
+	};
 	const update = () => {
+		const enabledEl = pane.querySelector('#cfg-scan-enabled');
+		const enabledLabel = pane.querySelector(
+			'[data-bind="scanEnabledLabel"]',
+		);
+		if (enabledEl && enabledLabel) {
+			enabledLabel.textContent = enabledEl.checked
+				? 'Enabled'
+				: 'Disabled';
+			enabledLabel.classList.toggle('is-off', !enabledEl.checked);
+		}
 		for (const sel of scheds) {
 			const row = sel.closest('tr');
 			const off = sel.value === 'off';
@@ -6093,15 +8170,26 @@ function wireScanRows(pane) {
 			const act = pane.querySelector(
 				`[data-scan-cat-action="${k}"]:not([data-f])`,
 			);
-			if (act) act.classList.toggle('is-caution', act.value === 'pr');
+			if (act) {
+				act.classList.toggle('is-caution', act.value === 'pr');
+				const help = off
+					? `${SCAN_SELECT_HELP.action} Ignored while this category is off.`
+					: SCAN_SELECT_HELP.action;
+				act.setAttribute('aria-description', help);
+				act.title = help;
+			}
 		}
 		if (summary) {
-			const masterOff =
-				pane.querySelector('#cfg-scan-enabled') &&
-				!pane.querySelector('#cfg-scan-enabled').checked;
+			const masterOff = enabledEl && !enabledEl.checked;
+			const noRepos =
+				Array.isArray(S.overview?.repos) &&
+				S.overview.repos.length === 0;
 			if (masterOff) {
 				summary.textContent =
-					'Scanning disabled globally — nothing will run';
+					'Scanning disabled globally — nothing will run. Settings below apply when enabled.';
+			} else if (noRepos) {
+				summary.innerHTML =
+					'Scanning enabled — no repos tracked yet. <a class="config__text-link" href="/config/discovery" data-config-discovery-link>Add or discover a repo</a> first; the policy below still applies.';
 			} else {
 				let push = 0,
 					nightly = 0,
@@ -6123,14 +8211,57 @@ function wireScanRows(pane) {
 						s.value === 'off',
 				);
 				const cap = maxPerDay();
-				summary.textContent = scheds.every((s) => s.value === 'off')
+				const capText = cap && pr > 0 ? ` · ≤${cap} PRs/day` : '';
+				const prText = pr
+					? ` · ${pr} categor${pr === 1 ? 'y' : 'ies'} open PRs directly`
+					: '';
+				const sweeps = `${nightly} categor${nightly === 1 ? 'y' : 'ies'} on full-sweep schedule (one chunk per interval)`;
+				const changed = `${push} categor${push === 1 ? 'y' : 'ies'} on changed files`;
+				const overrideCount = scanOverrideCount();
+				const overrideText = overrideCount
+					? `${overrideCount} repo override${overrideCount === 1 ? '' : 's'} may change this`
+					: 'per-repo overrides may change this';
+				const overrideLink = `<a class="config__text-link" href="/config/repos?scan=overrides" data-config-repos-link>${overrideText}</a>`;
+				summary.innerHTML = scheds.every((s) => s.value === 'off')
 					? 'All categories off — nothing will run'
-					: `${push} on push · ${nightly} nightly · ≤${cap} PRs/day${pr ? ` · ${pr} open PRs directly (cap ≤${cap}/day)` : ''}${defectsOff ? ' · billed defects off' : ''} · per-repo overrides may change this`;
+					: `${changed} · ${sweeps}${capText}${prText}${defectsOff ? ' · billed defects off' : ''} · ${overrideLink}`;
 			}
 		}
 	};
+	summary?.addEventListener('click', (e) => {
+		if (e.target?.closest?.('a[data-config-repos-link]')) {
+			e.preventDefault();
+			configNavigate('repos', null, null, {
+				push: true,
+				focusHeading: true,
+				scanScope: 'overrides',
+			});
+			return;
+		}
+		if (e.target?.closest?.('a[data-config-discovery-link]')) {
+			e.preventDefault();
+			configNavigate('discovery', null, null, {
+				push: true,
+				focusHeading: true,
+			});
+		}
+	});
 	scheds.forEach((s) => s.addEventListener('change', update));
 	pane.querySelector('#cfg-scan-enabled')?.addEventListener('change', update);
+	const keepEl = pane.querySelector('#cfg-scan-keepPromoted');
+	const keepNote = pane.querySelector('#cfg-scan-keepPromoted-note');
+	const syncKeepNote = () => {
+		if (!keepNote) return;
+		keepNote.textContent = keepEl?.checked
+			? 'Promoted findings stay in the queue alongside their promoted issue.'
+			: 'Promoted findings drop out once their promoted issue shows in the queue.';
+	};
+	keepEl?.addEventListener('change', syncKeepNote);
+	syncKeepNote();
+	pane.querySelector('#cfg-scan-advanced')?.addEventListener(
+		'toggle',
+		syncAdvancedMarker,
+	);
 	pane.querySelectorAll('[data-scan-cat-delete]:not([data-f])').forEach(
 		(btn) =>
 			btn.addEventListener('click', () => {
@@ -6170,148 +8301,475 @@ function wireScanRows(pane) {
 	pane.querySelectorAll('[data-scan-cat-action]:not([data-f])').forEach((a) =>
 		a.addEventListener('change', update),
 	);
-	pane.querySelector('#cfg-scan-maxPRsPerDay')?.addEventListener(
-		'input',
-		update,
+	for (const spec of SCAN_NUMERIC_FIELDS) {
+		const el = pane.querySelector(`#${spec.id}`);
+		if (!el) continue;
+		const onNumeric = () => {
+			syncNumericErrors();
+			update();
+			setTimeout(syncNumericErrors, 0);
+		};
+		el.addEventListener('input', onNumeric);
+		el.addEventListener('change', onNumeric);
+	}
+	pane.querySelector('#cfg-scan-goto-automation')?.addEventListener(
+		'click',
+		(e) => {
+			e.preventDefault();
+			configNavigate('automation', null, 'scan', {
+				push: true,
+				focusHeading: true,
+			});
+		},
 	);
+	syncNumericErrors();
 	update();
 }
 
 function wireNotifyExtras(pane) {
+	if (!pane.querySelector('#cfg-notify-repo-pick')) {
+		refreshNotifyExtras = null;
+		return;
+	}
+	ensureNotifyPointerTracking();
+	const validateAfterPointer = () => {
+		if (notifyPointerDown) {
+			notifyPointerValidate = true;
+			return;
+		}
+		showNotifyValidation();
+	};
+	const notifyTargetValidates = (target) => {
+		if (!target) return false;
+		if (NOTIFY_VALIDATED_IDS.has(target.id)) return true;
+		if (
+			target.closest?.('#cfg-notify-headers') &&
+			target.tagName === 'INPUT'
+		) {
+			if (notifyErrorShown()) return true;
+			const row = target.closest('.config__header-row');
+			const inputs = row?.querySelectorAll('input');
+			const key = inputs?.[0]?.value.trim() || '';
+			const val = inputs?.[1]?.value.trim() || '';
+			return !!(key || val);
+		}
+		return false;
+	};
 	const fields = pane.querySelector('#cfg-notify-fields');
 	if (fields && !fields.dataset.wired) {
 		fields.dataset.wired = '1';
-		fields.addEventListener('input', () => {
+		fields.addEventListener('input', (e) => {
+			if (e.target.closest?.('#cfg-notify-headers-show')) return;
 			stashNotifyBranch();
-			markConfigDirty();
-		});
-		fields.addEventListener('change', () => {
-			stashNotifyBranch();
-			markConfigDirty();
-		});
-		fields.addEventListener('click', (e) => {
-			if (e.target.closest('#cfg-notify-headers-add')) {
-				e.preventDefault();
-				const box = pane.querySelector('#cfg-notify-headers');
-				if (!box) return;
-				const row = document.createElement('div');
-				row.className = 'config__header-row';
-				row.innerHTML =
-					'<input placeholder="Header name" aria-label="Header name" class="config-input"><input placeholder="value or $ENV_NAME" aria-label="Header value or environment variable" type="' +
-					(notifyShowSecrets ? 'text' : 'password') +
-					'" class="config-input"><button class="btn btn--slim config__header-remove" aria-label="Remove header">' +
-					icon('x') +
-					'</button>';
-				box.appendChild(row);
-				stashNotifyBranch();
-				markConfigDirty();
-			}
-			if (e.target.closest('.config__header-remove')) {
-				e.preventDefault();
-				e.target.closest('.config__header-row')?.remove();
-				stashNotifyBranch();
-				markConfigDirty();
-			}
+			clearNotifyTestNote();
+			if (notifyErrorShown()) showNotifyValidation();
+			syncNotifyDirty();
 		});
 		fields.addEventListener('change', (e) => {
-			if (e.target.closest('#cfg-notify-headers-show')) {
-				notifyShowSecrets = e.target.checked;
+			if (e.target.closest?.('#cfg-notify-headers-show')) {
+				notifyShowSecrets = !!e.target.checked;
 				pane.querySelectorAll(
 					'#cfg-notify-headers .config__header-row input:nth-child(2)',
 				).forEach((el) => {
 					el.type = notifyShowSecrets ? 'text' : 'password';
 				});
+				return;
+			}
+			stashNotifyBranch();
+			clearNotifyTestNote();
+			if (notifyErrorShown() || notifyTargetValidates(e.target))
+				validateAfterPointer();
+			syncNotifyDirty();
+		});
+		fields.addEventListener('focusout', (e) => {
+			const t = e.target;
+			if (!notifyTargetValidates(t)) return;
+			stashNotifyBranch();
+			validateAfterPointer();
+		});
+		fields.addEventListener('click', (e) => {
+			if (e.target.closest?.('#cfg-notify-headers-add')) {
+				e.preventDefault();
+				const box = pane.querySelector('#cfg-notify-headers');
+				if (!box) return;
+				const count =
+					box.querySelectorAll('.config__header-row').length + 1;
+				const wrap = document.createElement('div');
+				wrap.innerHTML = notifyHeaderRowHtml('', '', count);
+				const newRow = wrap.firstElementChild;
+				if (!newRow) return;
+				box.appendChild(newRow);
+				clearNotifyTestNote();
+				stashNotifyBranch();
+				syncNotifyDirty();
+				newRow.querySelector('input')?.focus({ preventScroll: true });
+				return;
+			}
+			const remove = e.target.closest?.('.config__header-remove');
+			if (remove) {
+				e.preventDefault();
+				const row = remove.closest('.config__header-row');
+				const box = row?.parentElement;
+				const before = box
+					? [...box.querySelectorAll('.config__header-row')]
+					: [];
+				const at = row ? before.indexOf(row) : -1;
+				row?.remove();
+				box?.querySelectorAll('.config__header-row').forEach((r, i) => {
+					const idx = i + 1;
+					r.querySelector('.config__header-remove')?.setAttribute(
+						'aria-label',
+						`Remove header ${idx}`,
+					);
+					const inputs = r.querySelectorAll('input');
+					inputs[0]?.setAttribute('aria-label', `Header ${idx} name`);
+					inputs[1]?.setAttribute(
+						'aria-label',
+						`Header ${idx} value or environment variable`,
+					);
+				});
+				if (at >= 0) {
+					const left = box
+						? [...box.querySelectorAll('.config__header-row')]
+						: [];
+					const next = left[Math.min(at, left.length - 1)];
+					if (next)
+						next.querySelector('input')?.focus({
+							preventScroll: true,
+						});
+					else
+						pane.querySelector('#cfg-notify-headers-add')?.focus({
+							preventScroll: true,
+						});
+				}
+				clearNotifyTestNote();
+				stashNotifyBranch();
+				if (notifyErrorShown()) showNotifyValidation();
+				syncNotifyDirty();
 			}
 		});
 	}
-	pane.querySelector('#cfg-notify-test')?.addEventListener(
-		'click',
-		async () => {
+	const testBtn = pane.querySelector('#cfg-notify-test');
+	if (testBtn && !testBtn.dataset.wired) {
+		testBtn.dataset.wired = '1';
+		testBtn.addEventListener('click', async () => {
 			const note = pane.querySelector('#cfg-notify-test-note');
-			const btn = pane.querySelector('#cfg-notify-test');
-			if (btn) btn.disabled = true;
-			if (note) note.textContent = 'Sending test…';
+			const draft = readNotifyDraft();
+			paintNotifyError(draft.error);
+			if (draft.error) {
+				clearNotifyTestNote();
+				focusNotifyField(draft.error);
+				return;
+			}
+			const idleLabel = testBtn.textContent;
+			testBtn.dataset.busy = '1';
+			testBtn.disabled = true;
+			testBtn.textContent = 'Sending…';
+			const seq = ++notifyTestSeq;
+			if (note) {
+				note.textContent = 'Sending test…';
+				note.classList.remove('is-ok', 'is-error');
+			}
 			try {
-				const notifier = getNotifyFormValues();
 				const r = await fetch('/api/notify/test', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ notifier }),
+					body: JSON.stringify({ notifier: draft.value }),
 				});
 				const j = await r.json().catch(() => ({}));
-				if (note) {
+				if (note && seq === notifyTestSeq) {
+					const via = notifyViaLabel(j.via);
+					const detail = clipNotifyDetail(j.detail || '');
 					note.textContent = j.ok
-						? `Test ok via ${j.via || 'channel'} — ${j.detail || ''}`
-						: `Test failed (${j.via || 'channel'}): ${j.detail || r.status}`;
+						? `Test ok via ${via}${detail ? ` — ${detail}` : ''}`
+						: `Test failed (${via}): ${detail || r.status}`;
 					note.classList.toggle('is-error', !j.ok);
 					note.classList.toggle('is-ok', !!j.ok);
 				}
 			} catch (e) {
-				if (note) {
+				if (note && seq === notifyTestSeq) {
 					note.textContent = `Test failed: ${(e.message || String(e)).slice(0, 120)}`;
 					note.classList.add('is-error');
 				}
 			} finally {
-				if (btn) btn.disabled = false;
+				if (testBtn.isConnected) {
+					delete testBtn.dataset.busy;
+					testBtn.disabled =
+						document.getElementById('cfg-notify-type')?.value ===
+						'off';
+					testBtn.textContent = idleLabel;
+				}
 			}
-		},
-	);
+		});
+	}
 	const pick = pane.querySelector('#cfg-notify-repo-pick');
 	const mode = pane.querySelector('#cfg-notify-repo-mode');
 	const preview = pane.querySelector('#cfg-notify-repo-preview');
-	if (pick && !pick.dataset.wired) {
-		pick.dataset.wired = '1';
-		const repos = Object.keys(S.configData.repos || {}).sort();
-		pick.innerHTML = repos.length
-			? repos
-					.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`)
-					.join('')
-			: '<option value="">No repos configured</option>';
-		const syncPreview = () => {
-			const repo = pick.value;
-			if (!repo || !preview) return;
-			const over = S.configData.repos?.[repo]?.notify;
-			const eff = over !== undefined ? over : S.configData.notify;
-			const label =
-				over === undefined ? 'inherits global' : 'override set';
-			preview.innerHTML = `${esc(repo)} → ${esc(typeof eff === 'string' ? eff : eff == null ? 'null (auto)' : JSON.stringify(eff))} <span class="meta">(${label})</span>`;
-		};
-		// the override key buttons embed the picked repo — refresh them too
-		pick.addEventListener('change', () => {
-			syncPreview();
-			annotateFieldKeys();
-		});
-		syncPreview();
-		pane.querySelector('#cfg-notify-repo-apply')?.addEventListener(
-			'click',
-			() => {
-				const repo = pick.value;
-				if (!repo) {
-					showToast('No repo selected');
-					return;
-				}
-				const m = mode?.value || 'inherit';
-				S.configData.repos = S.configData.repos || {};
-				S.configData.repos[repo] = S.configData.repos[repo] || {};
-				if (m === 'inherit') delete S.configData.repos[repo].notify;
-				else if (m === 'off') S.configData.repos[repo].notify = 'off';
-				else {
-					const g = S.configData.notify;
-					S.configData.repos[repo].notify =
-						g == null ? 'auto' : JSON.parse(JSON.stringify(g));
-				}
-				if (Object.keys(S.configData.repos[repo]).length === 0)
-					delete S.configData.repos[repo];
-				markConfigDirty();
-				syncPreview();
-				showToast(
-					m === 'inherit'
-						? `Cleared ${repo} override — save to apply`
-						: `Set ${repo} override — save to apply`,
-				);
-			},
+	const summary = pane.querySelector('#cfg-notify-repo-summary');
+	const stagedNote = pane.querySelector('#cfg-notify-repo-staged');
+	const rawLink = pane.querySelector('#cfg-notify-custom-raw-link');
+	const applyBtn = pane.querySelector('#cfg-notify-repo-apply');
+	const repos = Object.keys(S.configData.repos || {}).sort();
+	pick.innerHTML = repos.length
+		? repos
+				.map((r) => {
+					const v = S.configData.repos?.[r]?.notify;
+					const suffix =
+						v !== undefined
+							? ` — ${notifyValueLabel(v)} override`
+							: '';
+					return `<option value="${esc(r)}">${esc(r + suffix)}</option>`;
+				})
+				.join('')
+		: '<option value="">No repos configured</option>';
+	if (lastNotifyRepo && repos.includes(lastNotifyRepo))
+		pick.value = lastNotifyRepo;
+	const repoHasOverride = (repo) =>
+		!!S.configData.repos?.[repo] &&
+		Object.prototype.hasOwnProperty.call(
+			S.configData.repos[repo],
+			'notify',
 		);
-	}
+	const workingNotify = (repo) =>
+		repo && repoHasOverride(repo)
+			? S.configData.repos[repo].notify
+			: undefined;
+	const baselineNotify = (repo) =>
+		notifyBaseline?.repos &&
+		Object.prototype.hasOwnProperty.call(notifyBaseline.repos, repo)
+			? notifyBaseline.repos[repo]
+			: undefined;
+	const repoStagedDiff = (repo) => {
+		if (!notifyBaseline) return false;
+		const base = baselineNotify(repo);
+		const cur = workingNotify(repo);
+		if (base === undefined && cur === undefined) return false;
+		if (base === undefined || cur === undefined) return true;
+		return !notifySame(cur, base);
+	};
+	const classifyMode = (working) => {
+		if (working === undefined) return 'inherit';
+		if (working === 'off' || working === null) return 'off';
+		return 'custom';
+	};
+	const syncExtras = () => {
+		if (!document.body.contains(pick)) return;
+		repos.forEach((r, i) => {
+			const opt = pick.options[i];
+			if (!opt) return;
+			const label = `${r}${
+				repoHasOverride(r)
+					? ` — ${notifyValueLabel(S.configData.repos[r].notify)} override${repoStagedDiff(r) ? ' (staged)' : ''}`
+					: ''
+			}`;
+			if (opt.textContent !== label) opt.textContent = label;
+		});
+		let overrides = 0;
+		let stagedCount = 0;
+		for (const r of repos) {
+			if (repoHasOverride(r)) overrides++;
+			if (repoStagedDiff(r)) stagedCount++;
+		}
+		if (summary) {
+			const inheritCount = repos.length - overrides;
+			summary.textContent = repos.length
+				? `${inheritCount} repo${inheritCount === 1 ? '' : 's'} inherit${inheritCount === 1 ? 's' : ''} · ${overrides} override${overrides === 1 ? '' : 's'}${stagedCount ? ` · ${stagedCount} staged` : ''}`
+				: 'No repos configured.';
+		}
+		const repo = pick.value;
+		if (!repo || repos.length === 0) {
+			if (mode) mode.disabled = true;
+			if (applyBtn) {
+				applyBtn.disabled = true;
+				applyBtn.textContent = 'Stage override';
+			}
+			if (preview) preview.textContent = 'No repos configured.';
+			if (stagedNote) {
+				stagedNote.classList.add('is-hidden');
+				stagedNote.textContent = '';
+			}
+			rawLink?.classList.add('is-hidden');
+			return;
+		}
+		if (mode) mode.disabled = false;
+		const draft = readNotifyDraft();
+		const globalLabel =
+			draft.type === 'custom' && draft.error
+				? 'custom'
+				: notifyValueLabel(draft.value);
+		const globalInvalid = !!draft.error;
+		const globalUnsaved = notifyBaseline
+			? !notifyEqual(draft.value, notifyBaseline.global)
+			: false;
+		const working = workingNotify(repo);
+		if (mode) {
+			const customOpt = mode.querySelector('option[value="custom"]');
+			if (
+				classifyMode(working) !== 'custom' &&
+				mode.value !== 'custom' &&
+				customOpt
+			)
+				customOpt.remove();
+		}
+		const selectedMode = mode?.value || notifyModeForValue(working);
+		if (rawLink)
+			rawLink.classList.toggle('is-hidden', working === undefined);
+		let sameAsWorking;
+		let display;
+		const notes = [];
+		if (selectedMode === 'custom') {
+			sameAsWorking = true;
+			const target = notifyTargetLabel(working);
+			display = `${notifyValueLabel(working)}${target ? ` → ${target}` : ''}`;
+			notes.push('override');
+		} else {
+			sameAsWorking =
+				selectedMode === 'inherit'
+					? working === undefined
+					: selectedMode === 'off'
+						? working === 'off' || working === null
+						: working !== undefined &&
+							notifySame(working, draft.value);
+			display = selectedMode === 'off' ? 'off' : globalLabel;
+			if (selectedMode === 'inherit') notes.push('inherits global');
+			else if (selectedMode === 'off') notes.push('override');
+			else notes.push('copy of global');
+			if (selectedMode !== 'off' && globalInvalid)
+				notes.push('invalid global');
+			else if (selectedMode !== 'off' && globalUnsaved)
+				notes.push(`unsaved: ${globalLabel}`);
+			if (!sameAsWorking) notes.push('not staged yet');
+		}
+		const applyLabel =
+			selectedMode === 'inherit' && working !== undefined
+				? 'Remove override'
+				: 'Stage override';
+		if (applyBtn) {
+			applyBtn.disabled = sameAsWorking;
+			if (applyBtn.textContent !== applyLabel)
+				applyBtn.textContent = applyLabel;
+		}
+		if (preview) {
+			preview.innerHTML = `${esc(repo)} → ${esc(display)}${
+				notes.length
+					? ` <span class="config__notify-note">(${esc(notes.join(' · '))})</span>`
+					: ''
+			}`;
+		}
+		const repoStaged = repoStagedDiff(repo);
+		if (stagedNote) {
+			stagedNote.classList.toggle('is-hidden', !repoStaged);
+			if (!repoStaged) stagedNote.textContent = '';
+			else {
+				const actionLabel =
+					selectedMode === 'inherit'
+						? 'inherit global'
+						: selectedMode === 'off'
+							? 'off for this repo'
+							: 'copy global settings';
+				stagedNote.textContent = sameAsWorking
+					? `Staged — Save changes to ${working === undefined ? 'remove' : 'write'} repos["${repo}"].notify.`
+					: `Staged — Save changes to ${working === undefined ? 'remove' : 'write'} repos["${repo}"].notify; press Stage override to switch to ${actionLabel}.`;
+			}
+		}
+	};
+	refreshNotifyExtras = syncExtras;
+	const setCustomOption = (show) => {
+		if (!mode) return;
+		let opt = mode.querySelector('option[value="custom"]');
+		if (show) {
+			if (!opt) {
+				opt = document.createElement('option');
+				opt.value = 'custom';
+				opt.textContent = 'custom override';
+				mode.insertBefore(
+					opt,
+					mode.querySelector('option[value="mirror"]'),
+				);
+			}
+		} else if (opt) opt.remove();
+	};
+	const syncModeForPick = () => {
+		const repo = pick.value;
+		if (!mode) return;
+		const working = repo ? workingNotify(repo) : undefined;
+		const m = repo ? classifyMode(working) : 'inherit';
+		setCustomOption(m === 'custom');
+		mode.value = m;
+	};
+	pick.addEventListener('change', () => {
+		lastNotifyRepo = pick.value || null;
+		syncModeForPick();
+		syncExtras();
+		annotateFieldKeys();
+	});
+	rawLink?.addEventListener('click', (e) => {
+		e.preventDefault();
+		const repo = pick.value;
+		if (!repo) return;
+		lastNotifyRepo = repo;
+		configNavigate('raw', null, null, {
+			push: true,
+			rawFocusRepo: repo,
+		});
+	});
+	mode?.addEventListener('change', () => syncExtras());
+	applyBtn?.addEventListener('click', () => {
+		const repo = pick.value;
+		if (!repo) {
+			showToast('No repo selected');
+			return;
+		}
+		const m = mode?.value || 'inherit';
+		if (m === 'custom') return;
+		let next;
+		if (m === 'inherit') next = undefined;
+		else if (m === 'off') next = 'off';
+		else {
+			const draft = readNotifyDraft();
+			paintNotifyError(draft.error);
+			if (draft.error) {
+				focusNotifyField(draft.error);
+				return;
+			}
+			next =
+				draft.value === null
+					? 'off'
+					: draft.value == null
+						? 'auto'
+						: JSON.parse(JSON.stringify(draft.value));
+		}
+		const cur = workingNotify(repo);
+		const unchanged =
+			m === 'inherit'
+				? cur === undefined
+				: m === 'off'
+					? cur === 'off' || cur === null
+					: cur !== undefined && notifySame(cur, next);
+		if (unchanged) {
+			syncExtras();
+			return;
+		}
+		S.configData.repos = S.configData.repos || {};
+		const repoEntry = { ...(S.configData.repos[repo] || {}) };
+		if (m === 'inherit') delete repoEntry.notify;
+		else repoEntry.notify = next;
+		if (Object.keys(repoEntry).length === 0)
+			delete S.configData.repos[repo];
+		else S.configData.repos[repo] = repoEntry;
+		clearNotifyTestNote();
+		syncNotifyDirty();
+		annotateFieldKeys();
+		const focusTarget =
+			stagedNote && !stagedNote.classList.contains('is-hidden')
+				? stagedNote
+				: preview;
+		focusTarget?.focus({ preventScroll: true });
+	});
+	if (!notifyBaseline) captureNotifyBaseline();
+	syncModeForPick();
+	syncExtras();
+	annotateFieldKeys();
 }
 
 function wireDiscoveryValidation(pane) {
@@ -6710,6 +9168,23 @@ function findFieldsForError(raw, entries) {
 	return fallback ? [fallback] : [];
 }
 
+function withFieldLabel(label, rest) {
+	const l = String(label || '').trim();
+	const r = String(rest || '').trim();
+	if (!l) return r;
+	if (!r) return l;
+	const lowerR = r.toLowerCase();
+	const lowerL = l.toLowerCase();
+	if (
+		lowerR === lowerL ||
+		lowerR.startsWith(lowerL + ' ') ||
+		lowerR.startsWith(lowerL + ':') ||
+		lowerR.startsWith(lowerL + ',')
+	)
+		return r;
+	return `${l} ${r}`;
+}
+
 function humanizeConfigError(raw, pane, entries = null) {
 	const msg = String(raw || '')
 		.replace(/\s+/g, ' ')
@@ -6732,7 +9207,7 @@ function humanizeConfigError(raw, pane, entries = null) {
 		if (hit) {
 			return {
 				text: tidyConfigErrorSentence(
-					`${repo} — ${fieldDisplayLabel(hit.el) || field}${rest}`,
+					`${repo} — ${withFieldLabel(fieldDisplayLabel(hit.el) || field, rest)}`,
 				),
 				key,
 			};
@@ -6743,7 +9218,7 @@ function humanizeConfigError(raw, pane, entries = null) {
 		const rest = msg.slice(match.key.length).trim();
 		const label = fieldDisplayLabel(match.el) || match.key.split('.').pop();
 		return {
-			text: tidyConfigErrorSentence(rest ? `${label} ${rest}` : label),
+			text: tidyConfigErrorSentence(withFieldLabel(label, rest)),
 			key: match.key,
 		};
 	}
@@ -6754,7 +9229,7 @@ function humanizeConfigError(raw, pane, entries = null) {
 		const key = offTab[1];
 		return {
 			text: tidyConfigErrorSentence(
-				`${configKeyLabelFallback(key)} ${offTab[2]}`,
+				withFieldLabel(configKeyLabelFallback(key), offTab[2]),
 			),
 			key,
 		};
@@ -6802,6 +9277,61 @@ function validationBarText(errors, pane) {
 	return `<b>Validation failed.</b> Fix ${n} field${n === 1 ? '' : 's'} to save.`;
 }
 
+const SCAN_NUMERIC_FIELDS = [
+	{
+		id: 'cfg-scan-interval',
+		key: 'scan.daemon.intervalMinutes',
+		min: 5,
+		label: 'daemon interval',
+	},
+	{
+		id: 'cfg-scan-chunk',
+		key: 'scan.daemon.chunkSize',
+		min: 1,
+		label: 'chunk size',
+	},
+	{
+		id: 'cfg-scan-max',
+		key: 'scan.maxFindingsPerScan',
+		min: 1,
+		label: 'max findings per tick',
+	},
+	{
+		id: 'cfg-scan-maxPRsPerDay',
+		key: 'scan.limits.maxPRsPerDay',
+		min: 1,
+		label: 'max PRs/day',
+	},
+	{
+		id: 'cfg-scan-maxPRsPerTick',
+		key: 'scan.limits.maxPRsPerTick',
+		min: 1,
+		label: 'max PRs/tick',
+	},
+];
+
+function scanNumericReason(spec) {
+	return `must be a whole number, ${spec.min} or more.`;
+}
+
+function scanNumericError(el, spec) {
+	const raw = String(el?.value ?? '').trim();
+	if (!/^\d+$/.test(raw) || Number(raw) < spec.min)
+		return `${spec.key} ${scanNumericReason(spec)}`;
+	return '';
+}
+
+function scanNumericErrors() {
+	const out = [];
+	for (const spec of SCAN_NUMERIC_FIELDS) {
+		const el = document.getElementById(spec.id);
+		if (!el) continue;
+		const err = scanNumericError(el, spec);
+		if (err) out.push(err);
+	}
+	return out;
+}
+
 const LIVE_FIELD_VALIDATION_IDS = new Set([
 	'cfg-defaults-autofixModel',
 	'cfg-defaults-prGenerateModel',
@@ -6810,6 +9340,11 @@ const LIVE_FIELD_VALIDATION_IDS = new Set([
 	'cfg-scan-verifierModel',
 	'cfg-scan-verifierEndpoint',
 	'cfg-scan-verifierApiKeyEnv',
+	'cfg-scan-interval',
+	'cfg-scan-chunk',
+	'cfg-scan-max',
+	'cfg-scan-maxPRsPerDay',
+	'cfg-scan-maxPRsPerTick',
 ]);
 
 function ensureFieldErrorEl(el) {
@@ -6947,14 +9482,156 @@ function collectClientConfigErrors() {
 		)
 			errors.push(`${key} ${reason}`);
 	}
+	errors.push(...scanNumericErrors());
+	const repoPane = document.getElementById('configPane');
+	if (repoPane?.querySelector('[data-bind="repoWrap"]')) {
+		syncRepoValidation(repoPane);
+		for (const id of [
+			'cfg-repo-priority',
+			'cfg-repo-autofixModel',
+			'cfg-repo-autofixTimeout',
+			'cfg-repo-maxPRsDay',
+			'cfg-repo-maxPRsTick',
+		]) {
+			const el = document.getElementById(id);
+			if (el?.dataset.invalidMessage)
+				errors.push(
+					`${configKeyForEl(el) || id} ${el.dataset.invalidMessage}`,
+				);
+		}
+	}
+	const networkHostEl = document.getElementById('cfg-serve-host');
+	if (networkHostEl && !parseNetworkHost(networkHostEl.value).ok)
+		errors.push(
+			'serve.host must be a host or IP only (no http://, path, or port).',
+		);
+	const networkPortEl = document.getElementById('cfg-serve-port');
+	if (networkPortEl) {
+		const raw = networkPortEl.value.trim();
+		const p = Number(raw);
+		if (raw === '' || !Number.isInteger(p) || p < 1 || p > 65535)
+			errors.push('serve.port must be 1–65535.');
+	}
+	const networkTokenEl = document.getElementById('cfg-serve-token');
+	if (networkTokenEl) {
+		const v = networkTokenEl.value.trim();
+		if (v && v.length < 16)
+			errors.push('serve.token must be at least 16 characters.');
+	}
 	return errors;
 }
 
-function showValidationErrors(pane, errors, opts = {}) {
-	if (!pane || !errors?.length) return;
-	const inModal = opts.inModal ?? !!document.querySelector('#modal.open');
+function parseNetworkHost(raw) {
+	const s = String(raw ?? '').trim();
+	if (!s) return { ok: true, host: '127.0.0.1', empty: true };
+	if (/[\s/?#@]/.test(s) || s.includes('://')) return { ok: false, host: s };
+	if (!s.includes(':')) {
+		try {
+			const u = new URL(`http://${s}`);
+			if (
+				u.username ||
+				u.password ||
+				u.port ||
+				u.pathname !== '/' ||
+				u.search ||
+				u.hash ||
+				!u.hostname
+			)
+				return { ok: false, host: s };
+			return { ok: true, host: s };
+		} catch {
+			return { ok: false, host: s };
+		}
+	}
+	let candidate = s;
+	if (candidate.startsWith('[') && candidate.endsWith(']'))
+		candidate = candidate.slice(1, -1);
+	try {
+		const rawUrl = new URL(`http://${s}`);
+		if (rawUrl.port) return { ok: false, host: s };
+	} catch {}
+	try {
+		const u = new URL(`http://[${candidate}]`);
+		if (
+			u.username ||
+			u.password ||
+			u.port ||
+			u.pathname !== '/' ||
+			u.search ||
+			u.hash ||
+			!u.hostname
+		)
+			return { ok: false, host: s };
+		return { ok: true, host: candidate };
+	} catch {
+		return { ok: false, host: s };
+	}
+}
+
+function formatNetworkHostForUrl(host) {
+	const h = String(host || '').trim();
+	const bare = h.startsWith('[') && h.endsWith(']') ? h.slice(1, -1) : h;
+	return bare.includes(':') ? `[${bare}]` : h;
+}
+
+function pruneNetworkValidationErrors() {
+	const list = Array.isArray(S.configErrors) ? S.configErrors : [];
+	if (
+		!list.some((err) =>
+			/^serve\.(host|port|token)\b/.test(String(err || '')),
+		)
+	)
+		return;
+	const hostEl = document.getElementById('cfg-serve-host');
+	const portEl = document.getElementById('cfg-serve-port');
+	const tokenEl = document.getElementById('cfg-serve-token');
+	const hostValid = !hostEl || parseNetworkHost(hostEl.value).ok;
+	const portRaw = portEl?.value.trim() ?? '';
+	const portNum = Number(portRaw);
+	const portValid =
+		!portEl ||
+		(portRaw !== '' &&
+			Number.isInteger(portNum) &&
+			portNum >= 1 &&
+			portNum <= 65535);
+	const tokenVal = tokenEl?.value.trim() ?? '';
+	const tokenValid = !tokenEl || !tokenVal || tokenVal.length >= 16;
+	const next = list.filter((err) => {
+		const s = String(err || '');
+		if (/^serve\.host\b/.test(s)) return !hostValid;
+		if (/^serve\.port\b/.test(s)) return !portValid;
+		if (/^serve\.token\b/.test(s)) return !tokenValid;
+		return true;
+	});
+	if (next.length === list.length) return;
+	S.configErrors = next;
+	const pane = document.getElementById('configPane');
+	const status = document.getElementById('config-save-status');
+	if (status) {
+		if (next.length) {
+			status.innerHTML = validationBarText(next, pane);
+			status.classList.add('is-error');
+		} else {
+			status.textContent = '';
+			status.classList.remove('is-error');
+			const details = document.getElementById('config-save-details');
+			if (details) {
+				details.hidden = true;
+				details.open = false;
+			}
+			const tech = document.getElementById('config-save-technical');
+			if (tech) tech.textContent = '';
+		}
+	}
+	const summary = document.getElementById('config-validation-errors');
+	if (!next.length) summary?.remove();
+	else if (pane) paintValidationSummary(pane, next);
+	scheduleDockUpdate();
+}
+
+function validationBox(pane) {
 	let box = document.getElementById('config-validation-errors');
-	if (!box) {
+	if (!box && pane) {
 		box = document.createElement('div');
 		box.id = 'config-validation-errors';
 		box.className = 'config__validation-errors';
@@ -6962,32 +9639,142 @@ function showValidationErrors(pane, errors, opts = {}) {
 		box.tabIndex = -1;
 		pane.insertBefore(box, pane.firstChild);
 	}
+	return box;
+}
+
+function validationSummaryHtml(pane, errors) {
 	const entries = configErrorEntries(pane);
-	const items = [];
+	const items = errors.map((err) => {
+		const item = humanizeConfigError(err, pane, entries);
+		const target = findFieldsForError(err, entries).find(
+			(hit) => hit.el?.id,
+		)?.el;
+		const inner = `<span>${esc(item.text)}</span>${item.key ? ` <span class="mono config__validation-key">${esc(item.key)}</span>` : ''}`;
+		return target
+			? `<li><button type="button" class="config__validation-jump" data-validation-target="${esc(target.id)}">${inner}</button></li>`
+			: `<li>${inner}</li>`;
+	});
+	return `<div class="config__validation-title">Validation</div><ul class="config__validation-list">${items.join('')}</ul>`;
+}
+
+function paintValidationSummary(pane, errors) {
+	const box = document.getElementById('config-validation-errors');
+	if (!errors?.length) {
+		box?.remove();
+		return null;
+	}
+	const target = validationBox(pane);
+	if (target) target.innerHTML = validationSummaryHtml(pane, errors);
+	return target;
+}
+
+function paintValidationBar(pane, errors) {
+	const statusEl = document.getElementById('config-save-status');
+	if (!statusEl) return;
+	if (errors?.length) {
+		statusEl.innerHTML = validationBarText(errors, pane);
+		statusEl.title = statusEl.textContent.trim();
+		statusEl.classList.add('is-error');
+		return;
+	}
+	statusEl.textContent = '';
+	statusEl.title = '';
+	statusEl.classList.remove('is-error');
+	const details = document.getElementById('config-save-details');
+	if (details) {
+		details.hidden = true;
+		details.open = false;
+	}
+	const code = document.getElementById('config-save-technical');
+	if (code) code.textContent = '';
+	scheduleDockUpdate();
+}
+
+function revealValidationTarget(el) {
+	if (!el) return false;
+	const pane = el.closest?.(
+		'[data-config-tabpane], [data-automation-tabpane]',
+	);
+	if (pane) {
+		if (pane.hasAttribute('data-config-tabpane')) {
+			const tb = pane.dataset.configTabpane;
+			if (tb && S.configTab !== tb)
+				switchRepoDetailTab(tb, { push: true });
+		} else if (pane.hasAttribute('data-automation-tabpane')) {
+			const tb = pane.dataset.automationTabpane;
+			if (tb && S.automationTab !== tb)
+				document
+					.querySelector(`[data-automation-tab="${CSS.escape(tb)}"]`)
+					?.click();
+		}
+	}
+	return el.isConnected;
+}
+
+function focusValidationTarget(el) {
+	if (!el) return;
+	revealValidationTarget(el);
+	try {
+		el.focus({ preventScroll: true });
+	} catch {
+		try {
+			el.focus();
+		} catch {}
+	}
+	el.scrollIntoView?.({ block: 'center' });
+}
+
+function fieldStillInvalid(el) {
+	if (!el) return false;
+	return (
+		el.getAttribute?.('aria-invalid') === 'true' ||
+		el.classList?.contains('is-error') ||
+		!!el.dataset?.invalidMessage ||
+		el.dataset?.validationInvalid === '1'
+	);
+}
+
+function reconcileClientValidationErrors() {
+	const pane = document.getElementById('configPane');
+	if (!pane || !Array.isArray(S.configErrors) || !S.configErrors.length)
+		return false;
+	const entries = configErrorEntries(pane);
+	const next = [];
+	let dropped = false;
+	for (const raw of S.configErrors) {
+		const hits = findFieldsForError(raw, entries);
+		const keep =
+			!hits.length || hits.some((hit) => fieldStillInvalid(hit.el));
+		if (keep) next.push(raw);
+		else dropped = true;
+	}
+	if (!dropped) return false;
+	S.configErrors = next;
+	paintValidationSummary(pane, next);
+	paintValidationBar(pane, next);
+	return true;
+}
+
+function showValidationErrors(pane, errors, opts = {}) {
+	if (!pane || !errors?.length) return;
+	const inModal = opts.inModal ?? !!document.querySelector('#modal.open');
+	const entries = configErrorEntries(pane);
 	const targets = [];
 	for (const err of errors) {
 		const item = humanizeConfigError(err, pane, entries);
-		items.push(item);
 		for (const hit of findFieldsForError(err, entries)) {
+			const details = hit.el.closest?.('details');
+			if (details) details.open = true;
 			const errEl = ensureFieldErrorEl(hit.el);
 			markFieldValidationError(hit.el, item.text, errEl);
 			if (!targets.includes(hit.el)) targets.push(hit.el);
 		}
 	}
-	box.innerHTML = `<div class="config__validation-title">Validation</div><ul class="config__validation-list">${items
-		.map(
-			(item) =>
-				`<li><span>${esc(item.text)}</span>${item.key ? ` <span class="mono config__validation-key">${esc(item.key)}</span>` : ''}</li>`,
-		)
-		.join('')}</ul>`;
+	const box = paintValidationSummary(pane, errors);
 	if (!inModal) {
-		const firstVisible = targets.find(
-			(el) => el.isConnected && el.offsetParent !== null,
-		);
-		if (firstVisible) {
-			firstVisible.focus({ preventScroll: true });
-			firstVisible.scrollIntoView?.({ block: 'center' });
-		} else {
+		const first = targets.find((el) => el.isConnected);
+		if (first) focusValidationTarget(first);
+		else if (box) {
 			box.focus({ preventScroll: true });
 			box.scrollIntoView?.({ block: 'center' });
 		}
@@ -7032,20 +9819,16 @@ export async function saveConfigGlobal(opts = {}) {
 		...collectClientConfigErrors(),
 		...collectTemplateLimitErrors(),
 	];
+	if (document.getElementById('cfg-notify-fields')) {
+		const draft = readNotifyDraft();
+		paintNotifyError(draft.error);
+		if (draft.error) clientErrors.push(`Notify — ${draft.error.message}`);
+	}
 	if (clientErrors.length) {
 		S.configErrors = clientErrors;
 		showValidationErrors(pane, clientErrors);
 		setBarStatus(validationBarText(clientErrors, pane), true);
 		if (out) out.replaceChildren();
-		if (!document.querySelector('#modal.open')) {
-			const firstInvalid = [
-				...pane.querySelectorAll('[aria-invalid="true"]'),
-			].find((el) => el.offsetParent !== null);
-			if (firstInvalid) {
-				firstInvalid.focus({ preventScroll: true });
-				firstInvalid.scrollIntoView?.({ block: 'center' });
-			}
-		}
 		return false;
 	}
 	if (templatesDirty && templatesLoadError) {
@@ -7457,9 +10240,10 @@ export async function saveConfigGlobal(opts = {}) {
 				}
 			}
 			// grom-85: one field set edits the picked env target — stash it, then compose deploy/deployByEnv/environments
+			const storedRepo = (S.configData.repos || {})[repo] || {};
 			const dui = deployEnvUiFor(
 				repo,
-				(S.configData.repos || {})[repo] || {},
+				storedRepo,
 				S.configData.defaults || {},
 			);
 			dui.vals[dui.sel] = deployEnvReadFields(card);
@@ -7473,9 +10257,24 @@ export async function saveConfigGlobal(opts = {}) {
 				return p;
 			};
 			const defPruned = pruneDeploy(dui.vals.default || {});
-			if (defPruned.type && defPruned.type !== 'none')
+			const hadOwnDefault =
+				!!storedRepo.deploy &&
+				typeof storedRepo.deploy === 'object' &&
+				storedRepo.deploy.type &&
+				storedRepo.deploy.type !== 'none';
+			if (
+				defPruned.type &&
+				defPruned.type !== 'none' &&
+				(hadOwnDefault || dui.dirty.has('default'))
+			)
 				e.deploy = defPruned;
 			if (dui.touched && dui.envs.length) e.environments = [...dui.envs];
+			else if (
+				!dui.touched &&
+				Array.isArray(storedRepo.environments) &&
+				storedRepo.environments.length
+			)
+				e.environments = [...storedRepo.environments];
 			const _byEnv = {};
 			for (const env of dui.envs) {
 				if (dui.dirty.has(env)) {
@@ -7668,7 +10467,9 @@ export async function saveConfigGlobal(opts = {}) {
 		const serveHostEl = document.getElementById('cfg-serve-host');
 		const servePortEl = document.getElementById('cfg-serve-port');
 		const serveTokenEl = document.getElementById('cfg-serve-token');
-		if (serveHostEl) serve.host = serveHostEl.value.trim() || '127.0.0.1';
+		if (serveHostEl)
+			serve.host =
+				parseNetworkHost(serveHostEl.value).host || '127.0.0.1';
 		if (servePortEl) {
 			const p = parseInt(servePortEl.value, 10);
 			if (!isNaN(p)) serve.port = p;
@@ -7715,8 +10516,8 @@ export async function saveConfigGlobal(opts = {}) {
 		if (scanKeepEl) scan.keepPromoted = scanKeepEl.checked;
 		const scanMaxEl = document.getElementById('cfg-scan-max');
 		if (scanMaxEl) {
-			const v = parseInt(scanMaxEl.value, 10);
-			if (!isNaN(v) && v >= 1) scan.maxFindingsPerScan = v;
+			const v = Number(scanMaxEl.value);
+			if (Number.isInteger(v) && v >= 1) scan.maxFindingsPerScan = v;
 		}
 		const scanModelEl = document.getElementById('cfg-scan-model');
 		if (scanModelEl) scan.model = scanModelEl.value.trim() || null;
@@ -7750,12 +10551,13 @@ export async function saveConfigGlobal(opts = {}) {
 				...(scan.daemon || { intervalMinutes: 60, chunkSize: 50 }),
 			};
 			if (scanIntervalEl) {
-				const v = parseInt(scanIntervalEl.value, 10);
-				if (!isNaN(v)) scan.daemon.intervalMinutes = v;
+				const v = Number(scanIntervalEl.value);
+				if (Number.isInteger(v) && v >= 5)
+					scan.daemon.intervalMinutes = v;
 			}
 			if (scanChunkEl) {
-				const v = parseInt(scanChunkEl.value, 10);
-				if (!isNaN(v)) scan.daemon.chunkSize = v;
+				const v = Number(scanChunkEl.value);
+				if (Number.isInteger(v) && v >= 1) scan.daemon.chunkSize = v;
 			}
 		}
 		const scanLimitDayEl = document.getElementById('cfg-scan-maxPRsPerDay');
@@ -7767,12 +10569,13 @@ export async function saveConfigGlobal(opts = {}) {
 				...(scan.limits || { maxPRsPerDay: 3, maxPRsPerTick: 2 }),
 			};
 			if (scanLimitDayEl) {
-				const v = parseInt(scanLimitDayEl.value, 10);
-				if (!isNaN(v) && v >= 1) scan.limits.maxPRsPerDay = v;
+				const v = Number(scanLimitDayEl.value);
+				if (Number.isInteger(v) && v >= 1) scan.limits.maxPRsPerDay = v;
 			}
 			if (scanLimitTickEl) {
-				const v = parseInt(scanLimitTickEl.value, 10);
-				if (!isNaN(v) && v >= 1) scan.limits.maxPRsPerTick = v;
+				const v = Number(scanLimitTickEl.value);
+				if (Number.isInteger(v) && v >= 1)
+					scan.limits.maxPRsPerTick = v;
 			}
 		}
 		const scanCmdEl = document.getElementById('cfg-scan-command');
@@ -8043,6 +10846,12 @@ export async function saveConfigGlobal(opts = {}) {
 			return false;
 		}
 		S.configDirty = false;
+		try {
+			updateChrome();
+		} catch {}
+		if (S.configSection === 'notifications' || S.configSection === 'notify')
+			resetNotifyTrackingAfterSave();
+		refreshNetworkExtras?.();
 		try {
 			applyTheme(resolveTheme());
 		} catch {}

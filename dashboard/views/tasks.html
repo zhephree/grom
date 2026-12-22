@@ -1,9 +1,28 @@
 <template id="tasks-view">
   <div class="config-wrap"><div class="config-rail" id="configRail" role="tablist" aria-label="Config sections"></div><div class="config-pane" id="configPane">
-    <div class="config-section-head"><h1>Tasks</h1><div class="meta" data-bind="counts"></div></div>
-    <div class="tasks-stats"><div class="tasks-stat"><span class="tasks-stat__num" data-bind="numRunning"></span><span class="tasks-stat__label">Running</span></div><div class="tasks-stat is-failed"><span class="tasks-stat__num" data-bind="numFailed"></span><span class="tasks-stat__label">Failed</span></div><div class="tasks-stat is-muted"><span class="tasks-stat__num" data-bind="numDone"></span><span class="tasks-stat__label">Done</span></div></div>
-    <div class="list-card"><div class="list-head"><span class="filter-label">Background bulk &amp; long-running</span><div class="list-head-right"><button class="btn btn--slim" data-task="prune">Clear finished</button></div></div>
-    <div class="tasks-filters"><div class="tasks-filter-row"><input id="tasksSearch" class="filter-input tasks-filter__search" placeholder="Search tasks, repos, PRs" value="" aria-label="Search tasks"><div class="tasks-filter__pills" role="group" aria-label="Filter by status" data-bind="statusPills"></div><div class="tasks-filter__pills" role="group" aria-label="Filter by type" data-bind="typePills"></div></div></div>
-    <div class="task-list" data-bind="rows"></div></div>
+    <div class="config-section-head"><h1>Tasks</h1></div>
+    <div class="list-card tasks-ledger-card">
+      <div class="tasks-toolbar">
+        <div class="tasks-toolbar__searchrow">
+          <input id="tasksSearch" type="search" class="filter-input tasks-toolbar__search" placeholder="Search tasks…" value="" aria-label="Search tasks, repos, IDs, and outcomes" aria-keyshortcuts="/" title="Press / to focus search" autocomplete="off" spellcheck="false">
+          <button type="button" class="btn btn--slim btn--danger-secondary tasks-toolbar__prune" data-task="prune" data-bind="prune">Clear finished</button>
+        </div>
+        <div class="tasks-toolbar__filters">
+          <div class="tasks-filter__pills" role="group" aria-label="Filter by status" data-bind="statusPills"></div>
+          <div class="tasks-filter__pills" role="group" aria-label="Filter by type" data-bind="typePills"></div>
+        </div>
+      </div>
+      <div class="tasks-ledger">
+        <div class="tasks-ledger__head" aria-hidden="true">
+          <span class="tasks-col tasks-col--type">Type</span>
+          <span class="tasks-col tasks-col--subject">Subject</span>
+          <span class="tasks-col tasks-col--outcome">Outcome</span>
+          <span class="tasks-col tasks-col--duration">Duration</span>
+          <span class="tasks-col tasks-col--when">When</span>
+          <span class="tasks-col tasks-col--actions">Actions</span>
+        </div>
+        <div class="task-list tasks-ledger__rows" data-bind="rows"></div>
+      </div>
+    </div>
   </div></div>
 </template>
