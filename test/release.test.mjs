@@ -52,6 +52,18 @@ describe('release install path', () => {
 		}
 	});
 
+	it('--version matches package.json so bumps cannot drift', () => {
+		const home = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-version-test-'));
+		try {
+			const expected = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+			const res = run(['--version'], home);
+			assert.equal(res.status, 0, res.stderr);
+			assert.equal(res.stdout.trim(), expected);
+		} finally {
+			fs.rmSync(home, { recursive: true, force: true });
+		}
+	});
+
 	it('init with no common checkout folders leaves scanRoots empty', () => {
 		const home = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-init-empty-'));
 		try {
