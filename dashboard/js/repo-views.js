@@ -214,7 +214,7 @@ export function renderReposList() {
 			if (d.gaps.length > 5)
 				h += `<div class="notice-more"><button class="btn btn--clear" data-gaps-toggle>Show all ${d.gaps.length} gaps</button></div>`;
 			h += `</div>`;
-		} else if (d.detailMode) {
+		} else if (d.detailMode && d.detailAvailable) {
 			const _okChecked = d.generatedAt
 				? ` · checked ${diagCheckedAgo(d.generatedAt)}`
 				: '';
@@ -235,8 +235,18 @@ export function renderReposList() {
 		if (d.missingRoots && d.missingRoots.length) {
 			h += `<div class="notice notice--err notice--pad"><span class="notice-strong-err">Scan root missing:</span><span class="mono code-chip code-chip--err">${esc(d.missingRoots.join(', '))}</span></div>`;
 		}
-		if (!d.detailMode && d.detailError) {
-			h += `<div class="notice notice--err notice--pad"><span class="dot dot--fail"></span><span class="notice-strong-err-sm">Detail unavailable — ${esc(d.detailError.slice(0, 160))}</span></div>`;
+		if (d.detailMode && !d.detailAvailable && d.detailError) {
+			const _summary =
+				d.detailErrorSummary || String(d.detailError).slice(0, 160);
+			const _showing =
+				d.detailFallback === 'cached'
+					? 'showing last known repos'
+					: 'showing discovered repos';
+			if (d.detailErrorKind === 'api') {
+				h += `<div class="notice notice--warn notice--pad"><span class="dot dot--warn"></span><span class="notice-strong">Detail temporarily unavailable — ${_showing}.</span><span class="repo-meta">${esc(_summary)} — retrying automatically</span></div>`;
+			} else {
+				h += `<div class="notice notice--err notice--pad"><span class="dot dot--fail"></span><span class="notice-strong-err-sm">Detail unavailable — ${esc(_summary)}</span></div>`;
+			}
 		}
 		// scan roots footer — neutral on the 100th visit, so it folds.
 		// scanRoots is optional on the payload; a missing key must not blank

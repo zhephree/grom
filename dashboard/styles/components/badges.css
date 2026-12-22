@@ -363,6 +363,10 @@
 	background: var(--green-600);
 }
 
+.dot--warn {
+	background: var(--amber-600);
+}
+
 .dot--fail {
 	background: var(--red-600);
 }

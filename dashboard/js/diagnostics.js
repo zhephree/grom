@@ -14,7 +14,14 @@ const DIAG_CONDS = ['detail', 'roots', 'gaps', 'truncated'];
 export function diagSignature(d) {
 	if (!d) return '';
 	return JSON.stringify({
-		a: d.detailMode && !d.detailAvailable ? d.detailError || 1 : 0,
+		a:
+			d.detailMode && !d.detailAvailable
+				? [
+						d.detailErrorSummary || d.detailError || 1,
+						d.detailFallback || '',
+						d.detailCachedAt || 0,
+					]
+				: 0,
 		m: d.missingRoots || [],
 		g: (d.gaps || []).map((g) => `${g.fullName}\n${g.reason || ''}`),
 		t: d.truncated ? [d.truncated.totalDiscovered, d.truncated.shown] : 0,
@@ -63,6 +70,35 @@ export function diagCheckedAgo(iso, now = Date.now()) {
 	return `${Math.floor(m / 60)}h ago`;
 }
 
+function detailDiagHtml(d) {
+	const summary = d.detailErrorSummary
+		? esc(d.detailErrorSummary)
+		: d.detailError
+			? esc(String(d.detailError).slice(0, 120).replace(/\s+/g, ' '))
+			: '';
+	if (d.detailFallback === 'cached' && d.detailErrorKind === 'api') {
+		const ago = d.detailCachedAt
+			? ` · data from ${esc(diagCheckedAgo(d.detailCachedAt))}`
+			: '';
+		return `<span class="diag-line diag-line--wrap"><span class="dot dot--warn"></span><span class="diag-warn">Detail temporarily unavailable — showing last known repos${ago}</span><span class="diag-muted">${summary ? `${summary} · ` : ''}Retrying automatically</span></span>`;
+	}
+	if (d.detailErrorKind === 'api') {
+		const showing =
+			d.detailFallback === 'discovered'
+				? ' — showing discovered repos'
+				: '';
+		return `<span class="diag-line diag-line--wrap"><span class="dot dot--warn"></span><span class="diag-warn">Detail temporarily unavailable${showing}</span><span class="diag-muted">${summary ? `${summary} · ` : ''}Retrying automatically</span></span>`;
+	}
+	const showing =
+		d.detailFallback === 'cached' ? 'last known repos' : 'discovered repos';
+	const err = summary ? ` — ${summary}` : '';
+	const install =
+		d.detailErrorKind === 'missing-cli' || !d.detailErrorKind
+			? ' <span class="diag-muted">Install `detail` or set <span class="mono code-chip code-chip--err">defaults.bugs=github</span></span>'
+			: '';
+	return `<span class="diag-line"><span class="dot dot--fail"></span><span class="diag-strong-err">Detail unavailable — showing ${showing}${err}.</span>${install}</span>`;
+}
+
 export function renderDiagnosticsBanner() {
 	const banner = document.getElementById('diagnosticsBanner');
 	if (!banner || !S.overview) {
@@ -93,12 +129,7 @@ export function renderDiagnosticsBanner() {
 	if (d.detailMode && !d.detailAvailable && !diagDismissed('detail')) {
 		hasIssue = true;
 		shown.push('detail');
-		const err = d.detailError
-			? ` — ${esc(d.detailError.slice(0, 120))}`
-			: '';
-		parts.push(
-			`<span class="diag-line"><span class="dot dot--fail"></span><span class="diag-strong-err">Detail unavailable — showing discovered repos${esc(err)}.</span> <span class="diag-muted">Install \`detail\` or set <span class="mono code-chip code-chip--err">defaults.bugs=github</span></span></span>`,
-		);
+		parts.push(detailDiagHtml(d));
 	}
 	if (d.missingRoots && d.missingRoots.length && !diagDismissed('roots')) {
 		hasIssue = true;
