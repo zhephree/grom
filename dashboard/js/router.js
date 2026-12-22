@@ -180,6 +180,33 @@ export function applyPrFilterFromQuery(search) {
 			S.prFilterState.sort = p.get('pr_sort') || 'updated_desc';
 	} catch {}
 }
+function tasksFilterToQuery() {
+	try {
+		const f = S.tasksFilter || {};
+		const p = new URLSearchParams();
+		if (f.q) p.set('task_q', String(f.q));
+		if (f.status && f.status !== 'all') p.set('task_status', f.status);
+		if (f.type && f.type !== 'all') p.set('task_type', f.type);
+		return p.toString();
+	} catch {
+		return '';
+	}
+}
+function applyTasksFilterFromQuery(search) {
+	try {
+		const p = new URLSearchParams(search || location.search);
+		const status = p.get('task_status') || 'all';
+		S.tasksFilter = {
+			q: p.get('task_q') || '',
+			status: ['all', 'running', 'attention', 'finished'].includes(status)
+				? status
+				: 'all',
+			type: p.get('task_type') || 'all',
+		};
+	} catch {
+		S.tasksFilter = { q: '', status: 'all', type: 'all' };
+	}
+}
 export function buildUrl() {
 	let path = '/';
 	let query = '';
@@ -199,8 +226,10 @@ export function buildUrl() {
 		path = '/bugs/' + encodeURIComponent(selectedBugUrlRef());
 	else if (S.view === 'file' && S.selectedRepo)
 		path = '/repos/' + S.selectedRepo + '/file';
-	else if (S.view === 'tasks') path = '/tasks';
-	else if (S.view === 'config') {
+	else if (S.view === 'tasks') {
+		path = '/tasks';
+		query = tasksFilterToQuery();
+	} else if (S.view === 'config') {
 		if (S.configSection === 'repos' && S.configRepo)
 			path = '/config/repos/' + encodeURIComponent(S.configRepo);
 		else if (S.configSection === 'repos') {
@@ -361,6 +390,7 @@ export function parseUrl() {
 		S.selectedPR = null;
 		S.selectedBugId = null;
 		S.selectedBugRepo = null;
+		applyTasksFilterFromQuery(search);
 		return;
 	}
 	if (p === '/config' || p.startsWith('/config/')) {

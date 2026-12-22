@@ -279,7 +279,7 @@ describe('server static routes', () => {
     assert.ok(fileJs.includes('.textContent = file'), 'file path assigned as text');
     assert.ok(!fileJs.includes('<span class="mono file-view__path">${esc(file)}'), 'old string-concat path is gone');
     const tasksJs = fs.readFileSync(path.join(import.meta.dirname, '..', 'dashboard/js/tasks.js'), 'utf8');
-    assert.ok(tasksJs.includes('[data-bind="numRunning"]'), 'counts slot lookup');
+    assert.ok(tasksJs.includes('[data-bind="rows"]'), 'rows slot lookup');
   });
 
   it('serves config discovery template as html', async () => {

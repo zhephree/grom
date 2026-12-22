@@ -1,9 +1,11 @@
 // tasks.js — background task queue (bar, /tasks view, kill/log/prune) (GH #115: split from dashboard/index.html).
 import { S, $app } from './state.js';
-import { ansiToHtml, esc, flashFresh } from './utils.js';
+import { ansiToHtml, canonicalBugRef, esc, flashFresh } from './utils.js';
+import { icon } from './icons.js';
+import { dismissModal, onModalClose } from './modal-drawer.js';
 import { showToast, updateChrome } from './chrome.js';
 import { render } from './app.js';
-import { pushUrl } from './router.js';
+import { pushUrl, replaceUrl } from './router.js';
 import {
 	pruneBugFromOverview,
 	markPrSettled,
@@ -87,7 +89,9 @@ export function taskCurrentText(current) {
 		const repo = current.repo || '';
 		if (current.pr) return `${repo}#${current.pr}`;
 		if (current.bugId)
-			return repo ? `${repo}·${current.bugId}` : String(current.bugId);
+			return (
+				canonicalBugRef(current.bugId, repo) || String(current.bugId)
+			);
 		if (repo) return String(repo);
 	}
 	return '';
@@ -109,29 +113,313 @@ export function taskProgressBucket(t) {
 	if (!p.total) return isTaskActive(t) ? 0 : 100;
 	return Math.min(100, Math.max(0, Math.round((p.done / p.total) * 100)));
 }
+function taskItemLabel(it, t) {
+	if (it.repo && it.pr) return `${it.repo}#${it.pr}`;
+	if (it.bugId) return canonicalBugRef(it.bugId, it.repo || t?.repo);
+	if (it.repo) return String(it.repo);
+	if (it.pr) return `#${it.pr}`;
+	return 'item';
+}
 export function taskSubject(t) {
 	const items = t.items || [];
 	if (t.label && !items.length) return t.label;
 	if (t.repo && t.pr) return `${t.repo}#${t.pr}`;
 	if (items.length) {
-		const f = items[0];
-		const base = (
-			(f.repo || t.repo || '') +
-			(f.pr ? '#' + f.pr : f.bugId ? '·' + f.bugId : '')
-		).trim();
-		if (base)
-			return items.length > 1
-				? `${base} +${items.length - 1} more`
-				: base;
+		const base = taskItemLabel(items[0], t);
+		return items.length > 1 ? `${base} +${items.length - 1} more` : base;
 	}
+	if (t.bugId) return canonicalBugRef(t.bugId, t.repo);
 	if (t.repo)
 		return t.type === 'scan' && t.category
 			? `${t.repo} · ${t.category}`
 			: t.repo;
-	if (t.bugId) return t.bugId;
 	const p = taskProgress(t);
 	if (p.total > 1) return `${p.total} bugs`;
 	return '';
+}
+export function isTaskAttention(t) {
+	if (!t || isTaskActive(t)) return false;
+	if (
+		t.status === 'failed' ||
+		t.status === 'error' ||
+		t.status === 'needs-human' ||
+		t.status === 'dead'
+	)
+		return true;
+	const p = taskProgress(t);
+	if (p.failed > 0) return true;
+	return (t.items || []).some((it) => it.status === 'failed');
+}
+export function isTaskFinished(t) {
+	return !!t && !isTaskActive(t) && !isTaskAttention(t);
+}
+function taskFailedCount(t) {
+	const p = taskProgress(t);
+	const itemFailed = (t.items || []).filter(
+		(it) => it.status === 'failed',
+	).length;
+	return Math.max(p.failed || 0, itemFailed);
+}
+export function taskOutcome(t) {
+	if (!t) return { label: 'done', tone: 'neutral' };
+	if (isTaskActive(t)) {
+		const label =
+			t.status === 'queued'
+				? 'queued'
+				: t.status === 'starting'
+					? 'starting'
+					: 'running';
+		return {
+			label,
+			tone: t.status === 'running' ? 'active' : 'neutral',
+			title: taskProgressText(t),
+		};
+	}
+	const reason = String(t.reason || '').trim();
+	const r = reason.toLowerCase();
+	if (t.status === 'failed' || t.status === 'error')
+		return { label: 'failed', tone: 'fail', title: reason || 'failed' };
+	if (t.status === 'needs-human')
+		return {
+			label: 'needs human',
+			tone: 'warn',
+			title: reason || 'needs human',
+		};
+	if (t.status === 'dead')
+		return {
+			label: 'failed',
+			tone: 'fail',
+			title: reason || 'process died',
+		};
+	if (t.status === 'cancelled' || t.status === 'killed')
+		return {
+			label: 'cancelled',
+			tone: 'neutral',
+			title: reason || 'cancelled',
+		};
+	const failed = taskFailedCount(t);
+	const p = taskProgress(t);
+	if (failed > 0) {
+		const partial = p.succeeded > 0;
+		return {
+			label: partial ? 'partial' : 'failed',
+			tone: partial ? 'warn' : 'fail',
+			title: `${p.succeeded || 0} succeeded · ${failed} failed`,
+		};
+	}
+	if ((t.items || []).some((it) => it.autoQueued))
+		return { label: 'queued', tone: 'warn', title: 'auto-merge queued' };
+	if (r === 'merged') return { label: 'merged', tone: 'ok' };
+	if (r === 'timeout')
+		return { label: 'timed out', tone: 'warn', title: reason };
+	if (r === 'handed-off') return { label: 'handed off', tone: 'ok' };
+	if (r === 'already-fixed') return { label: 'already fixed', tone: 'ok' };
+	if (r === 'no-pr') return { label: 'no PR', tone: 'warn', title: reason };
+	if (r === 'closed') return { label: 'closed', tone: 'neutral' };
+	if (r === 'flap-guard') return { label: 'flap guard', tone: 'warn' };
+	if (r === 'pid-dead')
+		return { label: 'failed', tone: 'fail', title: 'process died' };
+	if (r === 'monitor-dead')
+		return { label: 'failed', tone: 'fail', title: 'monitor died' };
+	if (r === 'start-timeout')
+		return { label: 'timed out', tone: 'warn', title: reason };
+	if (r === 'lookup-failed')
+		return { label: 'failed', tone: 'fail', title: reason };
+	if (r === 'crashed')
+		return { label: 'failed', tone: 'fail', title: reason };
+	if (r === 'not-stale')
+		return { label: 'skipped', tone: 'neutral', title: reason };
+	if (r === 'start-failed')
+		return { label: 'failed', tone: 'fail', title: reason };
+	if (r) {
+		const label = r.replace(/[-_]+/g, ' ').slice(0, 28);
+		return { label, tone: 'neutral', title: reason };
+	}
+	if (t.type === 'merge' || t.type === 'bulk-merge')
+		return { label: 'merged', tone: 'ok' };
+	if (t.type === 'deploy') return { label: 'deployed', tone: 'ok' };
+	if (t.type === 'bug-close' || t.type === 'bulk-bug-close')
+		return { label: 'closed', tone: 'ok' };
+	if (t.type === 'bug-reopen' || t.type === 'bulk-bug-reopen')
+		return { label: 'reopened', tone: 'ok' };
+	if (t.type === 'watch') return { label: 'done', tone: 'neutral' };
+	return { label: t.status ? String(t.status) : 'done', tone: 'neutral' };
+}
+function taskWarnings(t) {
+	const out = [];
+	for (const it of t.items || []) {
+		if (it.closeWarning) out.push(String(it.closeWarning));
+		if (it.warning) out.push(String(it.warning));
+	}
+	if (t.warning) out.push(String(t.warning));
+	return [...new Set(out.filter(Boolean))];
+}
+function taskErrors(t) {
+	const out = [];
+	for (const it of t.items || []) {
+		if (it.status === 'failed' && it.error) out.push(String(it.error));
+	}
+	if (t.error) out.push(String(t.error));
+	if (
+		!out.length &&
+		t.reason &&
+		(t.status === 'failed' ||
+			t.status === 'needs-human' ||
+			t.status === 'dead' ||
+			t.status === 'error')
+	)
+		out.push(String(t.reason));
+	return [...new Set(out.filter(Boolean))];
+}
+function taskAlert(t) {
+	const errors = taskErrors(t);
+	if (errors.length)
+		return { text: errors[0], title: errors.join('\n'), tone: 'error' };
+	const warnings = taskWarnings(t);
+	if (warnings.length)
+		return { text: warnings[0], title: warnings.join('\n'), tone: 'warn' };
+	return null;
+}
+function taskItemsSummary(t) {
+	const items = t.items || [];
+	const done = items.filter((it) => it.status === 'done').length;
+	const failed = items.filter((it) => it.status === 'failed').length;
+	const skipped = items.filter((it) => it.status === 'skipped').length;
+	let out = `${items.length} items — ${done} done`;
+	if (failed) out += ` · ${failed} failed`;
+	if (skipped) out += ` · ${skipped} skipped`;
+	return out;
+}
+function taskSearchText(t) {
+	const parts = [
+		t.type,
+		taskTypeLabel(t),
+		taskSubject(t),
+		t.status,
+		t.reason,
+		taskOutcome(t).label,
+		t.repo,
+		t.pr,
+		t.bugId,
+		t.category,
+		t.label,
+		...taskWarnings(t),
+		...taskErrors(t),
+	];
+	for (const it of t.items || []) {
+		parts.push(
+			it.repo,
+			it.pr,
+			it.bugId,
+			it.linkedBugId,
+			it.closeResult?.bugId,
+			it.status,
+			it.error,
+			it.warning,
+			it.closeWarning,
+		);
+	}
+	return parts.filter(Boolean).join(' ').toLowerCase();
+}
+function hashTaskText(text) {
+	let h = 2166136261;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return (h >>> 0).toString(36);
+}
+function taskRowSignature(t) {
+	const items = (t.items || []).map((it) => [
+		it.repo || '',
+		it.pr || '',
+		it.bugId || '',
+		it.status || '',
+		it.error || '',
+		it.warning || '',
+		it.closeWarning || '',
+		it.autoQueued ? '1' : '0',
+	]);
+	const outcome = taskOutcome(t);
+	const alert = taskAlert(t);
+	const active = isTaskActive(t);
+	return hashTaskText(
+		JSON.stringify([
+			t.id,
+			t.type,
+			t.status,
+			t.reason || '',
+			taskTypeLabel(t),
+			taskSubject(t),
+			outcome.label,
+			outcome.tone,
+			alert?.text || '',
+			alert?.tone || '',
+			t.repo || '',
+			t.pr || '',
+			t.bugId || '',
+			t.source || '',
+			t.category || '',
+			t.label || '',
+			active ? taskProgressText(t) : '',
+			active ? taskProgressBucket(t) : '',
+			(t.items || []).length > 1 ? taskItemsSummary(t) : '',
+			items,
+		]),
+	);
+}
+export function taskWhenText(iso) {
+	if (!iso) return '—';
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return '—';
+	const diff = Math.max(0, Date.now() - d.getTime());
+	if (diff < 60000) return 'just now';
+	const mins = Math.floor(diff / 60000);
+	if (mins < 60) return `${mins}m ago`;
+	const hours = Math.floor(mins / 60);
+	if (hours < 24) return `${hours}h ago`;
+	const days = Math.floor(hours / 24);
+	if (days < 30) return `${days}d ago`;
+	try {
+		return d.toLocaleDateString('en-US', {
+			month: 'short',
+			day: 'numeric',
+		});
+	} catch {
+		return `${days}d ago`;
+	}
+}
+function taskWhenTitle(iso) {
+	if (!iso) return '';
+	try {
+		return new Date(iso).toLocaleString();
+	} catch {
+		return String(iso);
+	}
+}
+export function taskDurationText(t) {
+	if (!t || !t.startedAt) return '—';
+	const start = new Date(t.startedAt).getTime();
+	if (Number.isNaN(start)) return '—';
+	let end = Date.now();
+	if (t.endedAt) {
+		end = new Date(t.endedAt).getTime();
+		if (Number.isNaN(end)) return '—';
+	} else if (!isTaskActive(t)) return '—';
+	const sec = Math.max(0, Math.round((end - start) / 1000));
+	if (sec < 60) return `${sec}s`;
+	const m = Math.floor(sec / 60);
+	const rm = sec % 60;
+	if (m < 60) return rm ? `${m}m ${rm}s` : `${m}m`;
+	const h = Math.floor(m / 60);
+	const rh = m % 60;
+	return rh ? `${h}h ${rh}m` : `${h}h`;
+}
+function taskRangeTitle(t) {
+	if (!t?.startedAt) return '';
+	const start = taskWhenTitle(t.startedAt);
+	if (!t.endedAt) return start;
+	return `${start} → ${taskWhenTitle(t.endedAt)}`;
 }
 export function trackBackgroundTask(taskId, type, label, opts = {}) {
 	const total = Number(opts.total) || 0;
@@ -177,6 +465,17 @@ export function dismissTaskLocal(id) {
 	} catch {}
 	S._taskSettledAt.delete(id);
 }
+export function undismissTaskLocal(id) {
+	try {
+		if (!S._dismissedTasks) return;
+		S._dismissedTasks.delete(id);
+		const arr = [...S._dismissedTasks].slice(-200);
+		S._dismissedTasks = new Set(arr);
+		if (arr.length)
+			localStorage.setItem('grom:dismissedTasks', JSON.stringify(arr));
+		else localStorage.removeItem('grom:dismissedTasks');
+	} catch {}
+}
 try {
 	const raw = localStorage.getItem('grom:dismissedTasks');
 	if (raw) {
@@ -191,8 +490,18 @@ export async function refreshTasks() {
 			fetch('/api/tasks'),
 			fetch('/api/deploy/pending').catch(() => null),
 		]);
-		if (!r.ok) return;
+		if (!r.ok) {
+			if (!_tasksLoaded) {
+				_tasksLoaded = true;
+				_tasksLoadError = true;
+				if (S.view === 'tasks') renderTasksView();
+			}
+			return;
+		}
 		const data = await r.json();
+		const wasLoaded = _tasksLoaded;
+		_tasksLoaded = true;
+		_tasksLoadError = false;
 		if (pendingRes && pendingRes.ok) {
 			try {
 				const d = await pendingRes.json();
@@ -446,9 +755,17 @@ export async function refreshTasks() {
 		renderTaskBar();
 		// GROM-98: patch rows + flash on the 5s tick — full render only
 		// when rows come, go, or reorder, so the view holds still.
-		if (S.view === 'tasks' && patchTasksView() === 'full')
+		if (S.view === 'tasks' && (!wasLoaded || patchTasksView() === 'full'))
 			renderTasksView();
-	} catch {}
+	} catch {
+		if (!_tasksLoaded) {
+			_tasksLoaded = true;
+			_tasksLoadError = true;
+			try {
+				if (S.view === 'tasks') renderTasksView();
+			} catch {}
+		}
+	}
 }
 export function taskRowHtml(t) {
 	const active = isTaskActive(t);
@@ -517,13 +834,9 @@ export function taskRowHtml(t) {
 			h += `<div class="task-bar__counts">${esc(String(p.succeeded))} succeeded · ${esc(String(p.failed))} failed</div>`;
 	}
 	if (t.startedAt) {
-		try {
-			const s = new Date(t.startedAt);
-			const e = t.endedAt ? new Date(t.endedAt) : null;
-			const dur = e ? ` · ${Math.round((e - s) / 1000)}s` : '';
-			const rel = `${Math.round((Date.now() - s) / 60000)}m ago`;
-			h += `<div class="task-bar__time" title="${esc(s.toLocaleString())}">${esc(rel)}${dur}</div>`;
-		} catch {}
+		const rel = taskWhenText(t.startedAt);
+		const dur = t.endedAt ? ` · ${taskDurationText(t)}` : '';
+		h += `<div class="task-bar__time" title="${esc(taskRangeTitle(t))}">${esc(rel)}${esc(dur)}</div>`;
 	}
 	h += '<div class="task-bar__actions">';
 	if (canKill)
@@ -538,6 +851,101 @@ export function taskRowHtml(t) {
 	if (!active)
 		h += `<button class="btn btn--tiny" data-task="dismiss" data-id="${esc(t.id)}">Dismiss</button>`;
 	h += '</div></div>';
+	return h;
+}
+function taskLedgerRowHtml(t, group) {
+	const active = isTaskActive(t);
+	const outcome = taskOutcome(t);
+	const alert = taskAlert(t);
+	const failed =
+		t.status === 'failed' ||
+		t.status === 'needs-human' ||
+		t.status === 'dead' ||
+		t.status === 'error';
+	const dotHtml = active
+		? '<span class="dot dot--live" aria-hidden="true"></span>'
+		: failed
+			? '<span class="dot dot--fail" aria-hidden="true"></span>'
+			: '';
+	const canKill =
+		active && (t.source === 'task' || (t.type === 'autofix' && t.bugId));
+	const killLabel = t.type === 'autofix' ? 'Stop' : 'Kill';
+	const rowState = active
+		? 'is-running'
+		: isTaskAttention(t)
+			? 'is-failed'
+			: 'is-done';
+	const subject = taskSubject(t);
+	const typeLabel = taskTypeLabel(t);
+	const outcomeTitle =
+		outcome.title || (t.reason ? String(t.reason) : outcome.label);
+	let meta = '';
+	if (active) {
+		const prog = taskProgressText(t);
+		if (prog)
+			meta = `<span class="tasks-row__meta-text" title="${esc(prog)}">${esc(prog)}</span>`;
+	} else if (alert) {
+		meta = `<span class="tasks-row__alert${alert.tone === 'error' ? ' is-error' : ''}" title="${esc(alert.title)}">${icon('warning', { size: 12 })}<span class="tasks-row__alert-text">${esc(alert.text)}</span></span>`;
+	}
+	let actions = '';
+	if (canKill)
+		actions += `<button type="button" class="btn btn--tiny" data-task="kill" data-id="${esc(t.id)}">${esc(killLabel)}</button>`;
+	actions += `<button type="button" class="btn btn--tiny" data-task="log" data-id="${esc(t.id)}">View log</button>`;
+	if (t.repo && t.pr) {
+		const prPath = `${String(t.repo)
+			.split('/')
+			.map(encodeURIComponent)
+			.join('/')}/${encodeURIComponent(String(t.pr))}`;
+		actions += `<a class="btn btn--tiny" href="/prs/${prPath}" data-nav-pr="${esc(t.pr)}" data-nav-repo="${esc(t.repo)}">Open PR</a>`;
+	}
+	if (t.type === 'autofix' && t.bugId) {
+		const bugRef = canonicalBugRef(t.bugId, t.repo);
+		actions += `<a class="btn btn--tiny" href="/bugs/${encodeURIComponent(bugRef)}" data-nav-bug="${esc(t.bugId)}"${t.repo ? ` data-nav-bug-repo="${esc(t.repo)}"` : ''}>Open bug</a>`;
+	}
+	if (!active)
+		actions += `<button type="button" class="btn btn--tiny btn--danger-secondary" data-task="dismiss" data-id="${esc(t.id)}">Dismiss</button>`;
+	let h = `<li class="tasks-row ${rowState}" data-task-row="${esc(t.id)}" data-task-group="${esc(group)}" data-task-sig="${esc(taskRowSignature(t))}">`;
+	h += '<div class="tasks-row__main">';
+	h += `<div class="tasks-row__type">${dotHtml}<span class="tasks-row__type-label">${esc(typeLabel)}</span></div>`;
+	h += `<div class="tasks-row__subject"><span class="tasks-row__subject-main" title="${esc(subject)}">${esc(subject)}</span>${meta ? `<span class="tasks-row__meta">${meta}</span>` : ''}</div>`;
+	h += `<div class="tasks-row__outcome"><span class="tasks-outcome tasks-outcome--${esc(outcome.tone)}" title="${esc(outcomeTitle)}">${esc(outcome.label)}</span></div>`;
+	h += `<div class="tasks-row__duration mono" data-task-duration title="${esc(taskRangeTitle(t))}">${esc(taskDurationText(t))}</div>`;
+	h += `<div class="tasks-row__when mono" data-task-when title="${esc(taskWhenTitle(t.startedAt))}">${esc(taskWhenText(t.startedAt))}</div>`;
+	h += `<div class="tasks-row__actions">${actions}</div>`;
+	h += '</div>';
+	if (active) {
+		let step = Math.round(taskProgressBucket(t) / 10) * 10;
+		step = Math.min(100, Math.max(0, step));
+		h += `<div class="tasks-row__progress" aria-hidden="true"><div class="tasks-row__progress-fill task-bar__fill--p${step}"></div></div>`;
+	}
+	const items = t.items || [];
+	if (items.length > 1) {
+		h += `<details class="tasks-row__items"><summary>${esc(taskItemsSummary(t))}</summary><div class="tasks-row__items-list">`;
+		for (const it of items) {
+			const label = taskItemLabel(it, t);
+			const idot =
+				it.status === 'failed'
+					? 'dot dot--fail'
+					: it.status === 'done'
+						? 'dot'
+						: 'dot dot--live';
+			const msg = it.error || it.closeWarning || it.warning || '';
+			h += `<div class="tasks-row__item"><span class="${idot}" aria-hidden="true"></span><span class="tasks-row__item-label mono" title="${esc(label)}">${esc(label)}</span><span class="tasks-row__item-status">${esc(it.status || '')}</span>${msg ? `<span class="tasks-row__item-msg" title="${esc(msg)}">${esc(msg)}</span>` : ''}</div>`;
+		}
+		h += '</div></details>';
+	}
+	h += '</li>';
+	return h;
+}
+function taskGroupsHtml(groups) {
+	let h = '';
+	for (const g of groups) {
+		h += `<section class="tasks-group" data-task-group="${esc(g.key)}" aria-labelledby="tasks-group-${esc(g.key)}">`;
+		h += `<div class="tasks-group__head"><h2 class="tasks-group__label" id="tasks-group-${esc(g.key)}">${esc(g.label)}</h2></div>`;
+		h += '<ul class="tasks-group__rows">';
+		for (const t of g.tasks) h += taskLedgerRowHtml(t, g.key);
+		h += '</ul></section>';
+	}
 	return h;
 }
 let _taskBarExitTimer = null;
@@ -653,37 +1061,110 @@ export function clearTaskBarExit() {
 }
 // one in-flight config fetch shared by overlapping polls/renders.
 let _tasksCfgFetch = null;
+let _tasksLoaded = false;
+let _tasksLoadError = false;
+let _pendingTasksFocus = null;
 
+function statusFilterValue(v) {
+	if (v === 'failed') return 'attention';
+	if (v === 'done') return 'finished';
+	return v;
+}
 // shared by the full render and the in-place patch (GROM-98) — one
 // filter definition, or the two drift apart and the patch bails forever.
 function visibleTasks() {
 	const active = S.tasksCache.filter(isTaskActive);
-	const done = S.tasksCache.filter((t) => !isTaskActive(t));
-	const failed = S.tasksCache.filter(
-		(t) => t.status === 'failed' || t.status === 'needs-human',
-	).length;
-	const f = S.tasksFilter || { q: '', status: 'all', type: 'all' };
-	const q = (f.q || '').toLowerCase();
-	const filtered = [...active, ...done].filter((t) => {
-		if (q) {
-			const hay =
-				`${t.type || ''} ${taskSubject(t)} ${taskTypeLabel(t)} ${t.status || ''}`.toLowerCase();
-			if (!hay.includes(q)) return false;
-		}
-		if (f.status !== 'all') {
-			if (f.status === 'running' && !isTaskActive(t)) return false;
-			if (
-				f.status === 'failed' &&
-				t.status !== 'failed' &&
-				t.status !== 'needs-human'
-			)
-				return false;
-			if (f.status === 'done' && t.status !== 'done') return false;
-		}
+	const attention = S.tasksCache.filter(isTaskAttention);
+	const finished = S.tasksCache.filter(isTaskFinished);
+	const rawFilter = S.tasksFilter || { q: '', status: 'all', type: 'all' };
+	const f = {
+		q: rawFilter.q || '',
+		status: statusFilterValue(rawFilter.status || 'all'),
+		type: rawFilter.type || 'all',
+	};
+	if (!['all', 'running', 'attention', 'finished'].includes(f.status))
+		f.status = 'all';
+	S.tasksFilter = f;
+	const q = f.q.trim().toLowerCase();
+	const matches = (t) => {
+		if (q && !taskSearchText(t).includes(q)) return false;
+		if (f.status === 'running' && !isTaskActive(t)) return false;
+		if (f.status === 'attention' && !isTaskAttention(t)) return false;
+		if (f.status === 'finished' && (isTaskActive(t) || isTaskAttention(t)))
+			return false;
 		if (f.type !== 'all' && t.type !== f.type) return false;
 		return true;
+	};
+	const filtered = S.tasksCache.filter(matches);
+	const groups = [
+		{
+			key: 'running',
+			label: 'Running',
+			tasks: filtered.filter(isTaskActive),
+		},
+		{
+			key: 'attention',
+			label: 'Needs attention',
+			tasks: filtered.filter(isTaskAttention),
+		},
+		{
+			key: 'finished',
+			label: 'Finished',
+			tasks: filtered.filter(isTaskFinished),
+		},
+	].filter((g) => g.tasks.length);
+	return {
+		active,
+		attention,
+		finished,
+		total: S.tasksCache.length,
+		groups,
+		filtered,
+		f,
+	};
+}
+
+function taskFilterPillHtml(kind, value, label, active, count) {
+	return `<button type="button" class="pill tasks-filter__pill${active ? ' tasks-filter__pill--active' : ''}" data-tasks-filter="${esc(kind)}" data-value="${esc(value)}" aria-pressed="${active ? 'true' : 'false'}" tabindex="${active ? '0' : '-1'}"><span class="tasks-filter__label">${esc(label)}</span>${count == null ? '' : `<span class="tasks-filter__count">${esc(String(count))}</span>`}</button>`;
+}
+function tasksLoadingHtml() {
+	return '<div class="tasks-loading" role="status"><span class="spinner spinner--sm" aria-hidden="true"></span><span>Loading tasks…</span></div>';
+}
+function tasksEmptyHtml() {
+	return emptyState({
+		icon: 'stack',
+		title: 'No tasks yet',
+		sub: 'Background merges, autofix, watches, scans, and chaperones show up here with their outcomes and logs.',
+		compact: true,
 	});
-	return { active, done, failed, filtered, f };
+}
+function tasksErrorHtml() {
+	return emptyState({
+		icon: 'warning',
+		title: 'Could not load tasks',
+		sub: 'The task list request failed. Check the server and retry.',
+		actionHtml:
+			'<button type="button" class="btn btn--slim" data-tasks-retry>Retry</button>',
+		compact: true,
+	});
+}
+function tasksNoResultsHtml() {
+	return emptyState({
+		icon: 'search',
+		title: 'No tasks match these filters',
+		sub: 'Try a different search, status, or type.',
+		actionHtml:
+			'<button type="button" class="btn btn--slim" data-tasks-clear-filters>Clear filters</button>',
+		compact: true,
+	});
+}
+function taskPruneLabel(count) {
+	return count ? `Clear ${count} finished` : 'Clear finished';
+}
+function taskPruneAria(count) {
+	return count
+		? `Clear ${count} finished task${count === 1 ? '' : 's'}`
+		: 'Clear finished tasks';
 }
 
 export async function renderTasksView() {
@@ -728,10 +1209,14 @@ export async function renderTasksView() {
 	// the rail marks Discovery active on section alone — claim a tasks
 	// section while here so only the Tasks item highlights.
 	S.configSection = 'tasks';
-	const { active, done, failed, filtered, f } = visibleTasks();
+	const { active, attention, finished, total, groups, filtered, f } =
+		visibleTasks();
 	const allTypes = [
 		...new Set(S.tasksCache.map((t) => t.type).filter(Boolean)),
-	].sort();
+	].sort((a, b) =>
+		taskTypeLabel({ type: a }).localeCompare(taskTypeLabel({ type: b })),
+	);
+	if (f.type !== 'all' && !allTypes.includes(f.type)) allTypes.push(f.type);
 	if (!isViewReady('tasks')) {
 		try {
 			await ensureView('tasks');
@@ -752,71 +1237,70 @@ export async function renderTasksView() {
 		if (S.view !== 'tasks') return;
 	}
 	const viewFrag = clone('tasks-view');
+	viewFrag.querySelector('#tasksSearch').value = f.q || '';
+	const statusDefs = [
+		['all', 'All', total],
+		['running', 'Running', active.length],
+		['attention', 'Needs attention', attention.length],
+		['finished', 'Finished', finished.length],
+	];
 	viewFrag
-		.querySelector('[data-bind="counts"]')
+		.querySelector('[data-bind="statusPills"]')
 		.replaceChildren(
 			fragFromHtml(
-				`${active.length} running${failed ? ` · <span style="color:var(--red-600)">${failed} failed</span>` : ''} · ${done.length} done`,
+				statusDefs
+					.map(([v, label, n]) =>
+						taskFilterPillHtml(
+							'status',
+							v,
+							label,
+							f.status === v,
+							n,
+						),
+					)
+					.join(''),
 			),
 		);
-	viewFrag.querySelector('[data-bind="numRunning"]').textContent = String(
-		active.length,
-	);
-	viewFrag.querySelector('[data-bind="numFailed"]').textContent =
-		String(failed);
-	viewFrag.querySelector('[data-bind="numDone"]').textContent = String(
-		done.length,
-	);
-	viewFrag.querySelector('#tasksSearch').value = f.q || '';
-	viewFrag.querySelector('[data-bind="statusPills"]').replaceChildren(
-		fragFromHtml(
-			[
-				['all', 'All'],
-				['running', 'Running'],
-				['failed', 'Failed'],
-				['done', 'Done'],
-			]
-				.map(
-					([v, label]) =>
-						`<button class="pill ${f.status === v ? 'pill--active' : 'pill--muted'}" data-tasks-filter="status" data-value="${v}">${label}</button>`,
-				)
-				.join(''),
-		),
-	);
+	const typeDefs = [
+		['all', 'All types'],
+		...allTypes.map((tp) => [tp, taskTypeLabel({ type: tp })]),
+	];
 	viewFrag
 		.querySelector('[data-bind="typePills"]')
 		.replaceChildren(
 			fragFromHtml(
-				`<button class="pill ${f.type === 'all' ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="all">All types</button>` +
-					allTypes
-						.map(
-							(tp) =>
-								`<button class="pill ${f.type === tp ? 'pill--active' : 'pill--muted'}" data-tasks-filter="type" data-value="${esc(tp)}">${esc(tp)}</button>`,
-						)
-						.join(''),
+				typeDefs
+					.map(([v, label]) =>
+						taskFilterPillHtml(
+							'type',
+							v,
+							label,
+							f.type === v,
+							null,
+						),
+					)
+					.join(''),
 			),
 		);
-	{
-		const rowsSlot = viewFrag.querySelector('[data-bind="rows"]');
-		if (!filtered.length) {
-			rowsSlot.replaceChildren(
-				fragFromHtml(
-					!S.tasksCache.length
-						? emptyState({
-								icon: 'stack',
-								title: 'No tasks yet',
-								sub: 'Background bulk merges, deploys and autofix/watch runs show up here.',
-								compact: true,
-							})
-						: '<div class="load-fail">No tasks match filters — try clearing search or pills.</div>',
-				),
-			);
-		} else {
-			const rowsFrag = document.createDocumentFragment();
-			for (const tt of filtered)
-				rowsFrag.appendChild(fragFromHtml(taskRowHtml(tt)));
-			rowsSlot.replaceChildren(rowsFrag);
-		}
+	const pruneBtn = viewFrag.querySelector('[data-bind="prune"]');
+	if (pruneBtn) {
+		pruneBtn.textContent = taskPruneLabel(finished.length);
+		pruneBtn.disabled = finished.length === 0;
+		pruneBtn.setAttribute('aria-label', taskPruneAria(finished.length));
+	}
+	const rowsSlot = viewFrag.querySelector('[data-bind="rows"]');
+	if (!_tasksLoaded && !S.tasksCache.length) {
+		rowsSlot.replaceChildren(fragFromHtml(tasksLoadingHtml()));
+	} else if (_tasksLoadError && !S.tasksCache.length) {
+		rowsSlot.replaceChildren(fragFromHtml(tasksErrorHtml()));
+	} else if (!filtered.length) {
+		rowsSlot.replaceChildren(
+			fragFromHtml(
+				S.tasksCache.length ? tasksNoResultsHtml() : tasksEmptyHtml(),
+			),
+		);
+	} else {
+		rowsSlot.replaceChildren(fragFromHtml(taskGroupsHtml(groups)));
 	}
 	$app.replaceChildren(viewFrag);
 	renderConfigRail();
@@ -831,6 +1315,22 @@ export async function renderTasksView() {
 						wasSearchSelection[1],
 					);
 				} catch {}
+		}
+	} else if (_pendingTasksFocus) {
+		const pending = _pendingTasksFocus;
+		_pendingTasksFocus = null;
+		const target =
+			typeof pending === 'string'
+				? document.getElementById('tasksSearch')
+				: [...document.querySelectorAll('[data-tasks-filter]')].find(
+						(el) =>
+							el.dataset.tasksFilter === pending.key &&
+							el.dataset.value === pending.value,
+					);
+		if (target) {
+			try {
+				target.focus({ preventScroll: true });
+			} catch {}
 		}
 	}
 }
@@ -851,33 +1351,65 @@ export function patchTasksView() {
 		if (rowsSlot.contains(document.activeElement)) return 'skip';
 		const search = document.getElementById('tasksSearch');
 		if (search?.contains(document.activeElement)) return 'skip';
-		const { active, done, failed, filtered } = visibleTasks();
-		const wantCounts = `${active.length} running${failed ? ` · <span style="color:var(--red-600)">${failed} failed</span>` : ''} · ${done.length} done`;
-		const counts = $app.querySelector('[data-bind="counts"]');
-		if (counts && counts.innerHTML !== wantCounts)
-			counts.innerHTML = wantCounts;
-		const numRunning = $app.querySelector('[data-bind="numRunning"]');
-		if (numRunning && numRunning.textContent !== String(active.length))
-			numRunning.textContent = String(active.length);
-		const numFailed = $app.querySelector('[data-bind="numFailed"]');
-		if (numFailed && numFailed.textContent !== String(failed))
-			numFailed.textContent = String(failed);
-		const numDone = $app.querySelector('[data-bind="numDone"]');
-		if (numDone && numDone.textContent !== String(done.length))
-			numDone.textContent = String(done.length);
+		const { active, finished, groups } = visibleTasks();
+		const pruneBtn = $app.querySelector('[data-bind="prune"]');
+		if (pruneBtn) {
+			const label = taskPruneLabel(finished.length);
+			if (pruneBtn.textContent !== label) pruneBtn.textContent = label;
+			pruneBtn.disabled = finished.length === 0;
+			const aria = taskPruneAria(finished.length);
+			if (pruneBtn.getAttribute('aria-label') !== aria)
+				pruneBtn.setAttribute('aria-label', aria);
+		}
+		const wantRows = [];
+		for (const g of groups)
+			for (const t of g.tasks) wantRows.push({ task: t, group: g.key });
 		const rows = [...rowsSlot.querySelectorAll('[data-task-row]')];
-		if (rows.length !== filtered.length) return 'full';
+		if (rows.length !== wantRows.length) return 'full';
 		for (let i = 0; i < rows.length; i++) {
-			if (rows[i].getAttribute('data-task-row') !== filtered[i].id)
+			if (
+				rows[i].getAttribute('data-task-row') !== wantRows[i].task.id ||
+				rows[i].getAttribute('data-task-group') !== wantRows[i].group
+			)
 				return 'full';
 		}
 		for (let i = 0; i < rows.length; i++) {
-			const want = taskRowHtml(filtered[i]);
-			if (rows[i].outerHTML !== want) {
-				const frag = fragFromHtml(want);
+			const t = wantRows[i].task;
+			const row = rows[i];
+			const sig = taskRowSignature(t);
+			if (row.getAttribute('data-task-sig') !== sig) {
+				const openDetails = [...row.querySelectorAll('details')].some(
+					(d) => d.open,
+				);
+				const frag = fragFromHtml(
+					taskLedgerRowHtml(t, wantRows[i].group),
+				);
 				const el = frag.firstElementChild;
-				rows[i].replaceWith(frag);
-				if (el) flashFresh(el);
+				if (!el) continue;
+				if (openDetails) {
+					const det = el.querySelector('details');
+					if (det) det.open = true;
+				}
+				row.replaceWith(el);
+				flashFresh(el);
+			} else {
+				const when = row.querySelector('[data-task-when]');
+				if (when) {
+					const whenText = taskWhenText(t.startedAt);
+					if (when.textContent !== whenText)
+						when.textContent = whenText;
+					const whenTitle = taskWhenTitle(t.startedAt);
+					if (when.getAttribute('title') !== whenTitle)
+						when.setAttribute('title', whenTitle);
+				}
+				const dur = row.querySelector('[data-task-duration]');
+				if (dur) {
+					const durText = taskDurationText(t);
+					if (dur.textContent !== durText) dur.textContent = durText;
+					const durTitle = taskRangeTitle(t);
+					if (dur.getAttribute('title') !== durTitle)
+						dur.setAttribute('title', durTitle);
+				}
 			}
 		}
 		const badge = document.querySelector('[data-config-tasks] .rail-count');
@@ -960,6 +1492,12 @@ export async function taskKill(id) {
 }
 let _taskLogTimer = null;
 let _taskLogId = null;
+let _taskLogModalOpen = false;
+let _taskLogPrevFocus = null;
+let _taskLogTrap = null;
+let _taskLogFetch = null;
+let _lastTaskLogText = null;
+let _taskLogAnnouncedActive = false;
 
 export function clearTaskLogPoll() {
 	if (_taskLogTimer) {
@@ -968,14 +1506,97 @@ export function clearTaskLogPoll() {
 	}
 	_taskLogId = null;
 }
+function teardownTaskLogModal() {
+	if (!_taskLogModalOpen) return;
+	_taskLogModalOpen = false;
+	clearTaskLogPoll();
+	_taskLogFetch = null;
+	_lastTaskLogText = null;
+	_taskLogAnnouncedActive = false;
+	if (_taskLogTrap) {
+		document.removeEventListener('keydown', _taskLogTrap, true);
+		_taskLogTrap = null;
+	}
+	const prev = _taskLogPrevFocus;
+	_taskLogPrevFocus = null;
+	if (prev && document.contains(prev)) {
+		try {
+			prev.focus({ preventScroll: true });
+		} catch {}
+	}
+}
+onModalClose(teardownTaskLogModal);
 
+function taskLogSubtitle(t, id) {
+	if (!t) return id;
+	return (
+		[taskTypeLabel(t), taskSubject(t), taskDurationText(t)]
+			.filter(Boolean)
+			.join(' · ') || id
+	);
+}
 export async function taskLog(id) {
+	const modal = document.getElementById('modal');
+	const box = document.getElementById('modalBox');
+	if (!modal || !box) return;
+	const alreadyOpen = _taskLogModalOpen;
+	if (_taskLogTrap) {
+		document.removeEventListener('keydown', _taskLogTrap, true);
+		_taskLogTrap = null;
+	}
 	clearTaskLogPoll();
 	_taskLogId = id;
-	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad"><h3 class="modal-title modal-title--tight">Task log</h3><div class="mono modal-sub">${esc(id)}</div><div class="modal-row"><button class="btn btn--slim" data-task="copy-log">Copy</button><button class="btn btn--slim" data-task="close-modal">Close</button></div><div class="stream modal-output is-visible" id="taskLogOut" role="log" aria-live="polite">Loading…</div></div>`;
-	document.getElementById('modal').classList.add('open');
+	_lastTaskLogText = null;
+	_taskLogAnnouncedActive = false;
+	if (!alreadyOpen) {
+		_taskLogModalOpen = true;
+		_taskLogPrevFocus =
+			document.activeElement instanceof HTMLElement
+				? document.activeElement
+				: null;
+	}
+	const t = S.tasksCache.find((x) => x.id === id);
+	const subtitle = taskLogSubtitle(t, id);
+	box.innerHTML = `<div class="modal-pad tasks-log-modal" role="dialog" aria-modal="true" aria-labelledby="taskLogTitle" aria-describedby="taskLogSub" tabindex="-1"><h3 class="modal-title modal-title--tight" id="taskLogTitle" tabindex="-1">Task log</h3><div class="mono modal-sub" id="taskLogSub" title="${esc(id)}">${esc(subtitle)}</div><div class="modal-row"><button type="button" class="btn btn--slim" data-task="copy-log">Copy</button><button type="button" class="btn btn--slim" data-task="close-modal">Close</button></div><div class="sr-only" id="taskLogStatus" role="status" aria-live="polite"></div><div class="stream modal-output is-visible" id="taskLogOut" role="log" aria-live="off" tabindex="0">Loading…</div></div>`;
+	modal.classList.remove('is-drawer');
+	modal.classList.add('open');
 	armCopyFeedback(box.querySelector('[data-task="copy-log"]'));
+	const titleEl = document.getElementById('taskLogTitle');
+	if (titleEl) {
+		try {
+			titleEl.focus({ preventScroll: true });
+		} catch {}
+	}
+	_taskLogTrap = (e) => {
+		if (e.key !== 'Tab' || !_taskLogModalOpen) return;
+		const boxEl = document.getElementById('modalBox');
+		if (!boxEl) return;
+		const focusables = [
+			...boxEl.querySelectorAll(
+				'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+			),
+		].filter((el) => el.getClientRects().length > 0);
+		if (!focusables.length) return;
+		const first = focusables[0];
+		const last = focusables[focusables.length - 1];
+		const idx = focusables.indexOf(document.activeElement);
+		if (idx === -1) {
+			e.preventDefault();
+			(e.shiftKey ? last : first).focus();
+		} else if (e.shiftKey && idx === 0) {
+			e.preventDefault();
+			last.focus();
+		} else if (!e.shiftKey && idx === focusables.length - 1) {
+			e.preventDefault();
+			first.focus();
+		}
+	};
+	document.addEventListener('keydown', _taskLogTrap, true);
+	const announce = (text) => {
+		const s = document.getElementById('taskLogStatus');
+		if (s) s.textContent = text;
+	};
+	let latestTask = S.tasksCache.find((x) => x.id === id) || null;
 	const fetchLog = async () => {
 		try {
 			const r = await fetch(
@@ -984,86 +1605,172 @@ export async function taskLog(id) {
 			const j = await r.json();
 			if (!r.ok) throw new Error(j.error || 'log failed');
 			const o = document.getElementById('taskLogOut');
-			if (!o || _taskLogId !== id) return;
-			const atBottom =
-				o.scrollTop + o.clientHeight >= o.scrollHeight - 40;
-			// render ANSI colors (GROM-g-80) — ansiToHtml escapes HTML first,
-			// so log output stays inert; the copy button reads textContent.
-			o.innerHTML = ansiToHtml(
+			if (!o || _taskLogId !== id) return latestTask;
+			if (j.task && typeof j.task === 'object') {
+				latestTask = j.task;
+			} else {
+				const cached = S.tasksCache.find((x) => x.id === id);
+				if (cached) latestTask = cached;
+			}
+			const text =
 				(j.truncated ? '(truncated to last 200KB)\n' : '') +
-					(j.log || '(empty)'),
-			);
-			if (atBottom) o.scrollTop = o.scrollHeight;
-			const t = S.tasksCache.find((x) => x.id === id);
-			if (t && !isTaskActive(t)) clearTaskLogPoll();
+				(j.log || '(empty)');
+			if (text !== _lastTaskLogText) {
+				const atBottom =
+					o.scrollTop + o.clientHeight >= o.scrollHeight - 40;
+				const prevScroll = o.scrollTop;
+				// render ANSI colors (GROM-g-80) — ansiToHtml escapes HTML first,
+				// so log output stays inert; the copy button reads textContent.
+				o.innerHTML = ansiToHtml(text);
+				_lastTaskLogText = text;
+				if (atBottom) o.scrollTop = o.scrollHeight;
+				else o.scrollTop = prevScroll;
+			}
+			if (latestTask && isTaskActive(latestTask))
+				_taskLogAnnouncedActive = true;
+			return latestTask;
 		} catch (e) {
 			const o = document.getElementById('taskLogOut');
-			if (o && _taskLogId === id) o.textContent = 'Failed: ' + e.message;
+			if (o && _taskLogId === id) {
+				o.innerHTML = `<span class="tasks-log__error">Failed to read log: ${esc(e.message || String(e))}</span> <button type="button" class="btn btn--tiny" data-task="log-retry">Retry</button>`;
+				_lastTaskLogText = null;
+			}
+			announce('Failed to read task log');
+			return latestTask;
 		}
 	};
+	_taskLogFetch = fetchLog;
 	await fetchLog();
+	if (latestTask && !isTaskActive(latestTask)) return;
 	_taskLogTimer = setInterval(async () => {
-		const modal = document.getElementById('modal');
+		const modalEl = document.getElementById('modal');
 		const o = document.getElementById('taskLogOut');
 		if (
-			!modal ||
-			!modal.classList.contains('open') ||
+			!modalEl ||
+			!modalEl.classList.contains('open') ||
 			!o ||
 			_taskLogId !== id
 		) {
 			clearTaskLogPoll();
 			return;
 		}
-		const t = S.tasksCache.find((x) => x.id === id);
-		if (t && !isTaskActive(t)) {
+		const after = await fetchLog();
+		if (!after || !isTaskActive(after)) {
+			if (_taskLogAnnouncedActive && after)
+				announce(`Task finished — ${taskOutcome(after).label}`);
 			clearTaskLogPoll();
 			return;
 		}
-		await fetchLog();
+		if (isTaskActive(after)) _taskLogAnnouncedActive = true;
 	}, 1000);
+}
+const TASK_DISMISS_UNDO_MS = 12000;
+const _dismissUndoTimers = new Map();
+function renderTaskViewsAfterChange() {
+	renderTaskBar();
+	if (S.view === 'tasks') renderTasksView();
+}
+function dismissTasksWithUndo(tasks) {
+	const list = (tasks || []).filter(Boolean);
+	if (!list.length) return;
+	const ids = list.map((t) => t.id);
+	for (const t of list) dismissTaskLocal(t.id);
+	S.tasksCache = S.tasksCache.filter((t) => !ids.includes(t.id));
+	renderTaskViewsAfterChange();
+	const undo = () => {
+		for (const id of ids) {
+			const timer = _dismissUndoTimers.get(id);
+			if (timer) {
+				clearTimeout(timer);
+				_dismissUndoTimers.delete(id);
+			}
+		}
+		for (const t of list) {
+			undismissTaskLocal(t.id);
+			if (!S.tasksCache.some((x) => x.id === t.id)) S.tasksCache.push(t);
+		}
+		S.tasksCache.sort(
+			(a, b) =>
+				new Date(b.startedAt || 0).getTime() -
+				new Date(a.startedAt || 0).getTime(),
+		);
+		renderTaskViewsAfterChange();
+		refreshTasks();
+		showToast(
+			list.length === 1
+				? 'Task restored'
+				: `${list.length} tasks restored`,
+		);
+	};
+	for (const t of list) {
+		const timer = setTimeout(async () => {
+			_dismissUndoTimers.delete(t.id);
+			try {
+				await fetch('/api/tasks/' + encodeURIComponent(t.id), {
+					method: 'DELETE',
+				});
+			} catch {}
+			refreshTasks();
+		}, TASK_DISMISS_UNDO_MS);
+		_dismissUndoTimers.set(t.id, timer);
+	}
+	showToast(
+		list.length === 1 ? 'Task dismissed' : `Dismissed ${list.length} tasks`,
+		6000,
+		[{ label: 'Undo', onClick: undo }],
+	);
 }
 export async function taskDismiss(id) {
 	if (!id) return;
-	dismissTaskLocal(id);
-	S.tasksCache = S.tasksCache.filter((t) => t.id !== id);
-	renderTaskBar();
-	if (S.view === 'tasks') renderTasksView();
-	try {
-		await fetch('/api/tasks/' + encodeURIComponent(id), {
-			method: 'DELETE',
-		});
-	} catch {}
-	refreshTasks();
+	const t = S.tasksCache.find((x) => x.id === id);
+	if (!t) return;
+	dismissTasksWithUndo([t]);
 }
 export async function taskDismissVisible() {
-	const ids = S.tasksCache
-		.filter((t) => !isTaskActive(t) && S._taskSettledAt.has(t.id))
-		.map((t) => t.id);
-	if (!ids.length) {
-		// nothing recent — dismiss every finished task so the bar stays shut
-		for (const t of S.tasksCache.filter((t) => !isTaskActive(t)))
-			dismissTaskLocal(t.id);
-	} else {
-		for (const id of ids) dismissTaskLocal(id);
-	}
-	S.tasksCache = S.tasksCache.filter((t) => !isTaskDismissed(t.id));
-	renderTaskBar();
-	if (S.view === 'tasks') renderTasksView();
-	for (const id of ids) {
-		try {
-			await fetch('/api/tasks/' + encodeURIComponent(id), {
-				method: 'DELETE',
-			});
-		} catch {}
-	}
-	refreshTasks();
+	const recent = S.tasksCache.filter(
+		(t) => !isTaskActive(t) && S._taskSettledAt.has(t.id),
+	);
+	const targets = recent.length
+		? recent
+		: S.tasksCache.filter((t) => !isTaskActive(t));
+	dismissTasksWithUndo(targets);
+}
+export function requestTaskPrune() {
+	const finished = S.tasksCache.filter(isTaskFinished);
+	if (!finished.length) return;
+	const modal = document.getElementById('modal');
+	const box = document.getElementById('modalBox');
+	if (!modal || !box) return;
+	const owned = finished.filter((t) => t.source === 'task');
+	const count = finished.length;
+	const logsNote = owned.length
+		? `This deletes the logs for ${owned.length} finished task${owned.length === 1 ? '' : 's'} from disk.`
+		: 'This removes the dismissed tasks from the list.';
+	window._createPrPrevFocus =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
+	box.innerHTML = `<div class="modal-pad tasks-confirm" role="dialog" aria-modal="true" aria-labelledby="tasksClearTitle" aria-describedby="tasksClearDesc"><h3 class="modal-title modal-title--tight" id="tasksClearTitle" tabindex="-1">Clear ${count} finished task${count === 1 ? '' : 's'}?</h3><div class="meta tasks-confirm__body" id="tasksClearDesc">${esc(logsNote)} Tasks that need attention stay in the list. This can't be undone.</div><div class="modal-row"><button type="button" class="btn" id="tasksClearCancel">Cancel</button><button type="button" class="btn danger" id="tasksClearConfirm">Clear ${count} finished</button></div></div>`;
+	modal.classList.remove('is-drawer');
+	modal.classList.add('open');
+	const cancel = document.getElementById('tasksClearCancel');
+	const confirm = document.getElementById('tasksClearConfirm');
+	if (cancel) cancel.onclick = () => dismissModal();
+	if (confirm)
+		confirm.onclick = () => {
+			dismissModal();
+			taskPrune();
+		};
+	try {
+		cancel?.focus({ preventScroll: true });
+	} catch {}
 }
 export async function taskPrune() {
-	const finished = S.tasksCache.filter((t) => !isTaskActive(t));
+	const finished = S.tasksCache.filter(isTaskFinished);
 	for (const t of finished) dismissTaskLocal(t.id);
-	S.tasksCache = S.tasksCache.filter((t) => isTaskActive(t));
-	renderTaskBar();
-	if (S.view === 'tasks') renderTasksView();
+	S.tasksCache = S.tasksCache.filter((t) => !isTaskFinished(t));
+	_pendingTasksFocus = 'search';
+	renderTaskViewsAfterChange();
 	try {
 		const owned = finished.filter((t) => t.source === 'task');
 		let removed = 0;
@@ -1076,18 +1783,10 @@ export async function taskPrune() {
 				if (r.ok) removed++;
 			} catch {}
 		}
-		// belt-and-braces: prune anything older than now on the server too
-		try {
-			await fetch('/api/tasks/prune', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ maxAgeDays: 0 }),
-			});
-		} catch {}
 		showToast(
 			removed
 				? `Cleared ${removed} finished task${removed === 1 ? '' : 's'}`
-				: 'Finished tasks dismissed',
+				: `Dismissed ${finished.length} finished task${finished.length === 1 ? '' : 's'}`,
 		);
 	} catch (e) {
 		showToast('Clear failed: ' + e.message);
@@ -1121,8 +1820,9 @@ document.addEventListener('click', (e) => {
 		pushUrl();
 		render();
 	} else if (a === 'close-modal') {
-		clearTaskLogPoll();
-		document.getElementById('modal').classList.remove('open');
+		dismissModal();
+	} else if (a === 'log-retry') {
+		_taskLogFetch?.();
 	} else if (a === 'copy-log') {
 		const o = document.getElementById('taskLogOut');
 		if (o)
@@ -1138,7 +1838,7 @@ document.addEventListener('click', (e) => {
 	} else if (a === 'log' && el.dataset.id) {
 		taskLog(el.dataset.id);
 	} else if (a === 'prune') {
-		taskPrune();
+		requestTaskPrune();
 	} else if (a === 'open-pr' && el.dataset.repo) {
 		S.selectedRepo = el.dataset.repo;
 		S.selectedPR = el.dataset.pr || null;
@@ -1185,9 +1885,33 @@ async function taskDeployPending(repo) {
 }
 
 // tasks filters — delegated so re-renders keep working
+function selectTasksFilter(kind, value) {
+	const f = S.tasksFilter || { q: '', status: 'all', type: 'all' };
+	if (kind === 'status') f.status = value;
+	if (kind === 'type') f.type = value;
+	S.tasksFilter = f;
+	_pendingTasksFocus = { key: kind, value };
+	try {
+		replaceUrl();
+	} catch {}
+	if (S.view === 'tasks') renderTasksView();
+}
+function clearTasksFilters() {
+	S.tasksFilter = { q: '', status: 'all', type: 'all' };
+	_pendingTasksFocus = 'search';
+	try {
+		replaceUrl();
+	} catch {}
+	if (S.view === 'tasks') renderTasksView();
+}
 document.addEventListener('input', (e) => {
 	if (e.target && e.target.id === 'tasksSearch') {
+		if (!S.tasksFilter)
+			S.tasksFilter = { q: '', status: 'all', type: 'all' };
 		S.tasksFilter.q = e.target.value;
+		try {
+			replaceUrl();
+		} catch {}
 		if (S.view === 'tasks') renderTasksView();
 	}
 });
@@ -1195,6 +1919,29 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
 	if (S.view !== 'tasks') return;
 	if (e.metaKey || e.ctrlKey || e.altKey) return;
+	const pillNav =
+		e.target && e.target.closest
+			? e.target.closest('[data-tasks-filter]')
+			: null;
+	if (pillNav) {
+		const group = pillNav.closest('.tasks-filter__pills');
+		const pills = group
+			? [...group.querySelectorAll('[data-tasks-filter]')]
+			: [];
+		const idx = pills.indexOf(pillNav);
+		let next = null;
+		if (e.key === 'ArrowRight' || e.key === 'ArrowDown')
+			next = pills[(idx + 1) % pills.length];
+		else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+			next = pills[(idx - 1 + pills.length) % pills.length];
+		else if (e.key === 'Home') next = pills[0];
+		else if (e.key === 'End') next = pills[pills.length - 1];
+		if (next) {
+			e.preventDefault();
+			selectTasksFilter(next.dataset.tasksFilter, next.dataset.value);
+			return;
+		}
+	}
 	if (e.key !== '/') return;
 	const t = e.target;
 	if (
@@ -1216,26 +1963,25 @@ document.addEventListener('click', (e) => {
 			? e.target.closest('[data-tasks-filter]')
 			: null;
 	if (pill) {
-		const k = pill.dataset.tasksFilter;
-		const v = pill.dataset.value;
-		if (k === 'status') S.tasksFilter.status = v;
-		if (k === 'type') S.tasksFilter.type = v;
-		if (S.view === 'tasks') renderTasksView();
+		selectTasksFilter(pill.dataset.tasksFilter, pill.dataset.value);
+		return;
 	}
-});
-
-// also stop streaming when modal is dismissed via backdrop/Escape (app.js handles the close)
-document.getElementById('modal')?.addEventListener('click', (e) => {
-	if (e.target && e.target.id === 'modal') clearTaskLogPoll();
-});
-window.addEventListener('keydown', (e) => {
-	if (e.key === 'Escape') {
-		const m = document.getElementById('modal');
-		if (
-			m &&
-			m.classList.contains('open') &&
-			document.getElementById('taskLogOut')
-		)
-			clearTaskLogPoll();
+	const clear =
+		e.target && e.target.closest
+			? e.target.closest('[data-tasks-clear-filters]')
+			: null;
+	if (clear) {
+		clearTasksFilters();
+		return;
+	}
+	const retry =
+		e.target && e.target.closest
+			? e.target.closest('[data-tasks-retry]')
+			: null;
+	if (retry) {
+		_tasksLoaded = false;
+		_tasksLoadError = false;
+		if (S.view === 'tasks') renderTasksView();
+		refreshTasks();
 	}
 });

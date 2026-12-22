@@ -672,7 +672,10 @@ export function renderConfigRail() {
 	h += `<div class="config-rail-group" role="presentation">System</div>`;
 	{
 		const activeTasks = (S.tasksCache || []).filter(
-			(t) => t.status === 'running' || t.status === 'queued',
+			(t) =>
+				t.status === 'running' ||
+				t.status === 'queued' ||
+				t.status === 'starting',
 		).length;
 		const badge = `<span class="rail-count${activeTasks ? '' : ' is-dim'}">${activeTasks}</span>`;
 		const isTasks = S.view === 'tasks';

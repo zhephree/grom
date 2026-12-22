@@ -2,6 +2,15 @@
 import { esc } from './utils.js';
 import { showToast } from './chrome.js';
 
+// callbacks fired whenever the shared modal closes through dismissModal
+// (backdrop, Escape, swipe, or a caller's close button). Each callback must
+// tolerate other modals closing while it is registered.
+const _modalCloseHooks = new Set();
+export function onModalClose(fn) {
+	if (typeof fn !== 'function') return () => {};
+	_modalCloseHooks.add(fn);
+	return () => _modalCloseHooks.delete(fn);
+}
 // GROM-g-92: one shared dismiss path — backdrop tap, Escape, and the
 // sheet swipe-down gesture all funnel through here. Drafts are never
 // silently eaten: a dirty create form keeps the modal and says so.
@@ -22,6 +31,11 @@ export function dismissModal() {
 	closeDrawer({ clear: true });
 	modal.classList.remove('is-drawer');
 	modal.classList.remove('open');
+	for (const fn of [..._modalCloseHooks]) {
+		try {
+			fn();
+		} catch {}
+	}
 	// a modal that stashed its opener (Create PR) gives focus back
 	const _prev = window._createPrPrevFocus || null;
 	window._createPrPrevFocus = null;
