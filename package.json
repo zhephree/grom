@@ -1,14 +1,49 @@
 {
-  "name": "grom",
+  "name": "@zhephree/grom",
   "version": "0.1.0",
   "type": "module",
-  "description": "One place that answers what needs attention across Detail-tracked repos",
+  "description": "One place for bugs → fix → PR → merge → deploy → close",
   "license": "MIT",
+  "author": "Geoffrey Gauchet",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zhephree/grom.git"
+  },
+  "homepage": "https://zhephree.github.io/grom-docs/",
+  "bugs": {
+    "url": "https://github.com/zhephree/grom/issues"
+  },
+  "keywords": [
+    "grom",
+    "bug-tracker",
+    "github",
+    "gitlab",
+    "forgejo",
+    "bitbucket",
+    "monday",
+    "pr",
+    "merge",
+    "deploy",
+    "dashboard",
+    "cli"
+  ],
   "bin": {
     "grom": "./bin/grom"
   },
   "engines": {
     "node": ">=20"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "dashboard/",
+    "assets/",
+    "config.example.json",
+    ".opencode/skills/grom/SKILL.md",
+    "SECURITY.md"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "pretest": "node scripts/check-test-budget.mjs",
@@ -20,11 +55,6 @@
     "ui:critique:free": "node scripts/ui-critique/capture.mjs && node scripts/ui-critique/critique.mjs --free && node scripts/ui-critique/report.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.49.0",
-    "prettier": "^3.9.10",
-    "sharp": "^0.34.0"
-  },
-  "dependencies": {
     "@twinkleplop/core": "^0.3.2",
     "@twinkleplop/css": "^0.1.8",
     "@twinkleplop/html": "^0.1.8",
@@ -33,6 +63,9 @@
     "@twinkleplop/markdown": "^0.2.2",
     "@twinkleplop/python": "^0.1.8",
     "@twinkleplop/theme-github": "^0.2.5",
-    "@twinkleplop/typescript": "^0.1.8"
+    "@twinkleplop/typescript": "^0.1.8",
+    "playwright": "^1.49.0",
+    "prettier": "^3.9.10",
+    "sharp": "^0.34.0"
   }
 }

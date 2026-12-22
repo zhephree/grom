@@ -11,10 +11,10 @@ dashboard (`grom serve`) or `grom --help`.
 
 ## Prerequisites
 
-- `grom` on PATH (`npm link` from the grom checkout).
-- Config exists: `grom init` writes `~/.config/grom/config.json`. Run
-  `grom doctor --json` if anything looks off — it diagnoses config, tokens and
-  local repo discovery.
+- `grom` on PATH: `npm install -g @zhephree/grom` (or `npm install -g github:zhephree/grom`). Do not use unscoped `npm install -g grom` — that's an unrelated placeholder.
+- Config exists: `grom init` writes a clean `~/.config/grom/config.json`. Run
+  `grom doctor --json` if anything looks off — it diagnoses config, tokens,
+  agent CLIs and local repo discovery.
 
 ## Tooling policy (binding): MCP first, every time
 
@@ -44,8 +44,8 @@ await tools.grom.update_bug({ repo: "owner/repo", id: "gh-42", status: "in_progr
 
 ## Core concepts
 
-**Bug sources.** Every bug lives in one source: `detail`, `github`,
-`forgejo`, `grom` (local file store), or `scan` (findings, synthetic). The
+**Bug sources.** Every bug lives in one source: `detail`, `github`, `gitlab`,
+`forgejo`, `monday`, `grom` (local file store), or `scan` (findings, synthetic). The
 repo's primary source comes from config (`repos[<owner/repo>].bugs`, else
 `defaults.bugs`, else `github`).
 
@@ -57,6 +57,7 @@ repo's primary source comes from config (`repos[<owner/repo>].bugs`, else
 | `gh-<n>`    | github  |
 | `gl-<n>`    | gitlab  |
 | `forgejo-<n>` | forgejo |
+| `monday-<id>` | monday |
 | `grom-<n>`  | grom (local) |
 | `scan-...`  | scan    |
 

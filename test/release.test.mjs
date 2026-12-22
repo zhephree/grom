@@ -1,0 +1,67 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BIN = path.join(ROOT, 'bin/grom');
+
+function run(args, home) {
+	return spawnSync(process.execPath, [BIN, ...args], {
+		cwd: home,
+		encoding: 'utf8',
+		timeout: 20000,
+		env: {
+			...process.env,
+			HOME: home,
+			XDG_CONFIG_HOME: path.join(home, '.config'),
+			XDG_CACHE_HOME: path.join(home, '.cache'),
+			XDG_DATA_HOME: path.join(home, '.local/share'),
+			GROM_TOKEN: '',
+		},
+	});
+}
+
+describe('release install path', () => {
+	it('init writes clean defaults and detects existing checkout roots', () => {
+		const home = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-init-test-'));
+		try {
+			fs.mkdirSync(path.join(home, 'code'));
+			fs.mkdirSync(path.join(home, 'projects'));
+			const res = run(['init', '--json'], home);
+			assert.equal(res.status, 0, res.stderr);
+			assert.equal(res.stderr.includes('ExperimentalWarning'), false);
+			const cfg = JSON.parse(res.stdout);
+			assert.deepEqual(cfg.scanRoots, ['~/code', '~/projects']);
+			assert.deepEqual(cfg.repos, {});
+			assert.deepEqual(cfg.hosts, {});
+			assert.equal(cfg.defaults.bugs, 'github');
+			const onDisk = JSON.parse(fs.readFileSync(path.join(home, '.config/grom/config.json'), 'utf8'));
+			assert.deepEqual(onDisk.scanRoots, ['~/code', '~/projects']);
+			const again = run(['init'], home);
+			assert.equal(again.status, 0);
+			assert.match(again.stdout, /already exists/);
+			const forced = run(['init', '--force', '--json'], home);
+			assert.equal(forced.status, 0, forced.stderr);
+			assert.ok(fs.existsSync(path.join(home, '.config/grom/config.json.bak')));
+		} finally {
+			fs.rmSync(home, { recursive: true, force: true });
+		}
+	});
+
+	it('init with no common checkout folders leaves scanRoots empty', () => {
+		const home = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-init-empty-'));
+		try {
+			const res = run(['init', '--json'], home);
+			assert.equal(res.status, 0, res.stderr);
+			const cfg = JSON.parse(res.stdout);
+			assert.deepEqual(cfg.scanRoots, []);
+			assert.deepEqual(cfg.repos, {});
+		} finally {
+			fs.rmSync(home, { recursive: true, force: true });
+		}
+	});
+});
