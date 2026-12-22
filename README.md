@@ -129,13 +129,26 @@ self-host hardening: `serve.token` or `GROM_TOKEN` env (≥16 chars, env wins, `
 
 no build. plain esm.
 
+## releasing
+
+`package.json` and the highest git tag are the same version (tags are plain `0.4.1`-style, no `v`). `npm run release` wraps the whole dance:
+
+```sh
+npm run release -- --suggest       # suggestions from commits since the last tag (breaking/feat/other)
+npm run release -- patch           # or minor / major / 0.4.2
+npm run release -- 0.5.0 --dry-run # print the plan, change nothing
+npm run release -- --publish       # also runs npm stage publish; approve with 2FA in Staged Packages
+```
+
+It refuses a wrong origin (must be `zhephree/grom`), a non-`@zhephree/grom` package name, a dirty tree, a non-`main` branch, `main` out of sync with `origin/main`, CI for HEAD not completed/green on `main` (checked with `gh`; a loud warning is printed if `gh` is unavailable), a `package.json` version that doesn't match the highest tag, a target that isn't greater than the current version, or an existing tag. It bumps `package.json` + `package-lock.json`, runs `npm test`, commits `chore: release X`, makes annotated tag `X`, pushes `main` + the tag atomically, then either runs `npm stage publish` (`--publish`) or prints that command. Publishing is always staged — the live step is a manual 2FA approval (`npm stage approve <id>` or npmjs.com → Staged Packages). `VERSION` (CLI/help/health/MCP) reads `package.json`, so there's nothing else to bump.
+
 ## tests
 
 ```sh
 npm test
 ```
 
-runs `node --test test/*.test.mjs` — 843 tests in 265 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
+runs `node --test test/*.test.mjs` — 845 tests in 265 suites at last count. the glob stays unquoted in `package.json` on purpose: npm's shell expands it to the suite files, while node 20 can't expand globs itself (that landed in node 21), so `node --test "test/*.test.mjs"` dies with `Could not find` there. bare `node --test test/` blows up on node 25.
 
 ## docs
 

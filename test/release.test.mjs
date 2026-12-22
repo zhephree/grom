@@ -64,6 +64,16 @@ describe('release install path', () => {
 		}
 	});
 
+	it('release helpers suggest semver bumps', async () => {
+		const { bumpVersion, suggestBump } = await import('../scripts/release.mjs');
+		assert.equal(bumpVersion('0.4.1', 'patch'), '0.4.2');
+		assert.equal(bumpVersion('0.4.1', 'minor'), '0.5.0');
+		assert.equal(bumpVersion('0.4.1', 'major'), '1.0.0');
+		assert.equal(suggestBump(['fix: a']), 'patch');
+		assert.equal(suggestBump(['fix: a', 'feat: b']), 'minor');
+		assert.equal(suggestBump(['feat: b', 'fix!: breaking']), 'major');
+	});
+
 	it('init with no common checkout folders leaves scanRoots empty', () => {
 		const home = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-init-empty-'));
 		try {
