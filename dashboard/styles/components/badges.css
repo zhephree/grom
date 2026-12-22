@@ -231,6 +231,14 @@
 	white-space: nowrap;
 }
 
+.badge.st-queued {
+	gap: 5px;
+	background: var(--surface-raised-background);
+	border: 1px dashed var(--border-default);
+	color: var(--text-secondary);
+	white-space: nowrap;
+}
+
 .badge.st-in_progress {
 	background: var(--blue-50);
 	border: 1px solid var(--blue-200);

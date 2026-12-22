@@ -76,7 +76,7 @@ function safeHref(href) {
 	return value;
 }
 
-function notificationCard(item) {
+function notificationCard(item, opts = {}) {
 	const card = el('article', 'notif');
 	card.dataset.notifId = item.id || '';
 	card.setAttribute('aria-label', item.title || 'Action needed');
@@ -135,15 +135,23 @@ function notificationCard(item) {
 	}
 	const resolveBtn = el('button', 'btn btn--slim', 'Resolve');
 	resolveBtn.type = 'button';
-	resolveBtn.addEventListener('click', () =>
-		notificationAction(item.id, 'resolve'),
-	);
+	resolveBtn.addEventListener('click', () => {
+		if (typeof opts.onAction === 'function')
+			try {
+				opts.onAction(item.id, 'resolve');
+			} catch {}
+		else notificationAction(item.id, 'resolve');
+	});
 	actions.appendChild(resolveBtn);
 	const dismissBtn = el('button', 'notif__dismiss', 'Dismiss');
 	dismissBtn.type = 'button';
-	dismissBtn.addEventListener('click', () =>
-		notificationAction(item.id, 'dismiss'),
-	);
+	dismissBtn.addEventListener('click', () => {
+		if (typeof opts.onAction === 'function')
+			try {
+				opts.onAction(item.id, 'dismiss');
+			} catch {}
+		else notificationAction(item.id, 'dismiss');
+	});
 	actions.appendChild(dismissBtn);
 	card.appendChild(actions);
 	return card;
@@ -160,8 +168,14 @@ function prefersReducedMotion() {
 	}
 }
 
-export function renderNotifications() {
-	const host = document.getElementById('notifStack');
+/**
+ * Paint a notification stack into any container. The dashboard passes its
+ * global #notifStack and reports the dock lift afterwards; the component lab
+ * renders into its own host. `opts.onAction(id, 'resolve'|'dismiss')` swaps
+ * the API call for a local handler, `opts.flipMs`/`opts.flipEase` tune the
+ * FLIP slide.
+ */
+export function renderNotificationStack(host, items, opts = {}) {
 	if (!host) return;
 	const prev = new Map();
 	for (const card of host.querySelectorAll('.notif')) {
@@ -169,12 +183,12 @@ export function renderNotifications() {
 		if (id) prev.set(id, card.getBoundingClientRect());
 	}
 	const prevIds = new Set(prev.keys());
-	const items = Array.isArray(S.notifications) ? S.notifications : [];
+	const list = Array.isArray(items) ? items : [];
 	host.replaceChildren();
 	const rendered = [];
-	for (const item of items) {
+	for (const item of list) {
 		try {
-			const card = notificationCard(item);
+			const card = notificationCard(item, opts);
 			if (!prevIds.has(item.id)) {
 				card.classList.add('is-enter');
 				card.addEventListener(
@@ -187,11 +201,14 @@ export function renderNotifications() {
 			rendered.push({ item, card });
 		} catch {}
 	}
-	host.classList.toggle('is-visible', items.length > 0);
-	try {
-		scheduleDockUpdate();
-	} catch {}
-	if (prefersReducedMotion() || !prev.size) return;
+	host.classList.toggle('is-visible', list.length > 0);
+	const flipRaw = Number(opts.flipMs);
+	const flipMs = Number.isFinite(flipRaw) ? Math.max(0, flipRaw) : 260;
+	const flipEase =
+		typeof opts.flipEase === 'string' && opts.flipEase.trim()
+			? opts.flipEase.trim()
+			: 'cubic-bezier(0.23, 1, 0.32, 1)';
+	if (prefersReducedMotion() || !prev.size || flipMs <= 0) return;
 	// The stack is bottom-anchored: removing a card reflows the ones above it
 	// downward. FLIP from each surviving card's old top so the slide reads as
 	// weight in the layout instead of a snap.
@@ -208,14 +225,23 @@ export function renderNotifications() {
 						{ transform: `translateY(${dy}px)` },
 						{ transform: 'translateY(0)' },
 					],
-					{
-						duration: 260,
-						easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
-					},
+					{ duration: flipMs, easing: flipEase },
 				);
 			} catch {}
 		}
 	});
+}
+
+export function renderNotifications() {
+	const host = document.getElementById('notifStack');
+	if (!host) return;
+	renderNotificationStack(
+		host,
+		Array.isArray(S.notifications) ? S.notifications : [],
+	);
+	try {
+		scheduleDockUpdate();
+	} catch {}
 }
 
 export async function refreshNotifications() {

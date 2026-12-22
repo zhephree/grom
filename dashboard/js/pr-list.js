@@ -849,9 +849,11 @@ function prRowFlags(pr) {
 	// mark self-prunes when the PR leaves OPEN, so no state guard needed.
 	// background bulk merges derive their current/queued state from the task.
 	const bulkState = prBulkMergeState(pr.repo, pr.number);
+	const isMerged = bulkState === 'merged';
 	const isMerging =
-		bulkState === 'merging' || isPrMergePending(pr.repo, pr.number);
-	const isQueued = !isMerging && bulkState === 'queued';
+		!isMerged &&
+		(bulkState === 'merging' || isPrMergePending(pr.repo, pr.number));
+	const isQueued = !isMerged && !isMerging && bulkState === 'queued';
 	return {
 		isConflict,
 		isChecking,
@@ -859,11 +861,13 @@ function prRowFlags(pr) {
 		isDraft,
 		mergeFail,
 		autoQueued,
+		isMerged,
 		isMerging,
 		isQueued,
 	};
 }
 function prWashClass(f) {
+	if (f.isMerged) return 'is-merged';
 	if (f.isMerging) return 'is-merging';
 	if (f.isQueued) return 'is-queued';
 	if (f.isAutofix) return 'is-autofix';
@@ -874,6 +878,7 @@ function prWashClass(f) {
 	return '';
 }
 function prToneClass(f) {
+	if (f.isMerged) return 'plain';
 	if (f.isAutofix || f.isDraft || f.mergeFail) return 'warn';
 	if (f.isConflict) return 'err';
 	return 'plain';
@@ -893,38 +898,41 @@ export function prStatusPill(pr, f = prRowFlags(pr)) {
 			: '';
 	// single status cluster, worst-of: state > failed CI > notable risk > passing CI > low risk
 	// (in-flight merge beats everything — it is the freshest signal)
-	const pill = f.isMerging
-		? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Merging…</span>`
-		: f.isQueued
-			? `<span class="pill pill--ci" title="Queued behind the current bulk merge"><span class="ci-dot ci-dot--pending"></span>queued</span>`
-			: f.isAutofix
-				? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Autofix</span>`
-				: f.isDraft
-					? `<span class="pill pill--warn pill--strong">◐ draft</span>`
-					: f.isConflict
-						? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
-						: f.mergeFail
-							? String(f.mergeFail.code || '').startsWith(
-									'STALE_BASE',
-								)
-								? `<span class="pill pill--warn" title="Merge blocked · the branch reverts files on the target">${icon('warning')} stale base</span>`
-								: `<span class="pill pill--warn" title="Merge failed · ${esc(f.mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
-							: f.isChecking
-								? `<span class="pill pill--ci" title="GitHub is still computing mergeability (usually right after merges land) — refreshes automatically"><span class="ci-dot ci-dot--pending"></span>checking</span>`
-								: f.autoQueued
-									? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
-									: pr.ci === 'fail'
-										? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
-										: (riskVal === 'medium' ||
-													riskVal === 'high') &&
-											  isScanPr
-											? riskPill
-											: pr.ci === 'pass' ||
-												  pr.ci === 'pending'
-												? ciPill
-												: riskVal === 'low' && isScanPr
-													? riskPill
-													: `<span class="pr-empty" title="No failing signals">—</span>`;
+	const pill = f.isMerged
+		? `<span class="pill pill--ok" title="Merged in the current bulk merge">merged</span>`
+		: f.isMerging
+			? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Merging…</span>`
+			: f.isQueued
+				? `<span class="pill pill--ci" title="Queued behind the current bulk merge"><span class="ci-dot ci-dot--pending"></span>queued</span>`
+				: f.isAutofix
+					? `<span class="pill pill--warn"><span class="spinner spinner--sm"></span>Autofix</span>`
+					: f.isDraft
+						? `<span class="pill pill--warn pill--strong">◐ draft</span>`
+						: f.isConflict
+							? `<span class="pill pill--conflict"><span class="ci-dot ci-dot--on-dark"></span>conflicts</span>`
+							: f.mergeFail
+								? String(f.mergeFail.code || '').startsWith(
+										'STALE_BASE',
+									)
+									? `<span class="pill pill--warn" title="Merge blocked · the branch reverts files on the target">${icon('warning')} stale base</span>`
+									: `<span class="pill pill--warn" title="Merge failed · ${esc(f.mergeFail.error || 'Merge failed')}">${icon('warning')} merge failed</span>`
+								: f.isChecking
+									? `<span class="pill pill--ci" title="GitHub is still computing mergeability (usually right after merges land) — refreshes automatically"><span class="ci-dot ci-dot--pending"></span>checking</span>`
+									: f.autoQueued
+										? `<span class="pill pill--auto" title="Auto-merge queued — merges when checks go green">◷ auto-merge</span>`
+										: pr.ci === 'fail'
+											? `<span class="pill pill--ci"><span class="ci-dot ci-dot--fail"></span>fail</span>`
+											: (riskVal === 'medium' ||
+														riskVal === 'high') &&
+												  isScanPr
+												? riskPill
+												: pr.ci === 'pass' ||
+													  pr.ci === 'pending'
+													? ciPill
+													: riskVal === 'low' &&
+														  isScanPr
+														? riskPill
+														: `<span class="pr-empty" title="No failing signals">—</span>`;
 	const stack = prStackInfo(
 		pr,
 		(S.overview?.repos || []).find((r) => r.repo === pr.repo)?.openPRs ||
@@ -959,6 +967,7 @@ export function prStatusDetail(pr, f = prRowFlags(pr)) {
 		count += 1;
 		if (isRich) rich = true;
 	};
+	if (f.isMerged) dRow('State', 'Merged in bulk merge');
 	if (f.isMerging) dRow('State', 'Merge in progress');
 	if (f.isQueued) dRow('State', 'Queued for bulk merge');
 	if (f.isAutofix) dRow('State', 'Autofix running');
@@ -1100,7 +1109,9 @@ export function patchPrRows(diff) {
 // cell-only patch for rows that already exist.
 function patchPrCells(all, rows) {
 	const washes = [
+		'is-merged',
 		'is-merging',
+		'is-queued',
 		'is-autofix',
 		'is-draft',
 		'is-conflict',

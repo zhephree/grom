@@ -556,7 +556,9 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 					? 'gitlab'
 					: String(bugId).startsWith('forgejo-')
 						? 'forgejo'
-						: 'detail');
+						: String(bugId).startsWith('monday-')
+							? 'monday'
+							: 'detail');
 	const labels =
 		src === 'scan'
 			? { resolved: 'Fixed', dismissed: 'Dismissed' }
@@ -565,7 +567,9 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 						resolved: 'Resolved (fixed)',
 						dismissed: `Dismissed (won't fix)`,
 					}
-				: { resolved: 'Closed', dismissed: 'Closed' };
+				: src === 'monday'
+					? { resolved: 'Resolved', dismissed: 'Dismissed' }
+					: { resolved: 'Closed', dismissed: 'Closed' };
 	const meta = src === 'detail' ? 'Also closes linked GitHub issues.' : null;
 	const canBranch = !!(ctx.linkedOpen && ctx.branch);
 	// no linked branch (e.g. an SCM-imported issue with no PR) — omit the
@@ -575,7 +579,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 		: '';
 	// github/forgejo issues only have open/closed — resolved vs dismissed is
 	// meaningless there, so show a single state instead of two identical radios
-	const multiState = src === 'scan' || src === 'detail';
+	const multiState = src === 'scan' || src === 'detail' || src === 'monday';
 	const stateRadios = multiState
 		? `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" ${defaultState !== 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.resolved)}</span></label><label class="modal-check"><input type="radio" name="bugCloseState" value="dismissed" ${defaultState === 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.dismissed)}</span></label>`
 		: `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" checked> <span class="strong">${esc(labels.resolved)}</span></label>`;
@@ -704,6 +708,7 @@ export function openBugReopenModal(bugId, repo) {
 			if (id.startsWith('gh-')) return 'github';
 			if (id.startsWith('gl-')) return 'gitlab';
 			if (id.startsWith('forgejo-')) return 'forgejo';
+			if (id.startsWith('monday-')) return 'monday';
 			return 'detail';
 		} catch {
 			return 'detail';
@@ -877,12 +882,12 @@ export async function renderBug() {
 	// the self-link as a second issue to close.
 	const selfNum =
 		bug.number ??
-		String(bug.id || '').match(/^(?:gh|gl|forgejo)-(\d+)/i)?.[1] ??
+		String(bug.id || '').match(/^(?:gh|gl|forgejo|monday)-([0-9A-Za-z_-]+)/i)?.[1] ??
 		'';
 	const linkedShown =
 		linked.length ||
 		!bug.url ||
-		!/^(gh|gl|forgejo)-/i.test(String(bug.id || ''))
+		!/^(gh|gl|forgejo|monday)-/i.test(String(bug.id || ''))
 			? linked
 			: [{ issueId: `#${selfNum}`, url: bug.url }];
 	const linkedPR =

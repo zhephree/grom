@@ -34,6 +34,7 @@ import {
 	seedCreatedIssue,
 } from './overview-store.js';
 import { trackBackgroundTask, refreshTasks, renderTaskBar } from './tasks.js';
+import { queueBatchState } from './queue-batch.js';
 import { topBug, setGlobalRepo } from './repo-focus.js';
 import { attachDragSelect } from './drag-select.js';
 import { attachTagAssist } from './tag-suggest.js';
@@ -914,7 +915,10 @@ export function bindBugBulkBar() {
 							j.taskId,
 							'batch-autofix',
 							`Autofix ${j.total || ids.length} selected`,
-							{ total: j.total || ids.length },
+							{
+								total: j.total || ids.length,
+								payload: j.task?.payload,
+							},
 						);
 				} else {
 					const started = (j.started || []).filter((s) => s.ok);
@@ -1017,6 +1021,7 @@ export function openBulkBugModal(action) {
 		if (v.startsWith('gh-')) return 'github';
 		if (v.startsWith('gl-')) return 'gitlab';
 		if (v.startsWith('forgejo-')) return 'forgejo';
+		if (v.startsWith('monday-')) return 'monday';
 		if (v.startsWith('grom-')) return 'grom';
 		if (v.startsWith('scan-')) return 'scan';
 		if (v.startsWith('bug_')) return 'detail';
@@ -1172,7 +1177,10 @@ export function openBulkBugModal(action) {
 					j.taskId,
 					isClose ? 'bulk-bug-close' : 'bulk-bug-reopen',
 					`Bulk ${isClose ? 'close' : 'reopen'} of ${selected.length} bugs`,
-					{ total: selected.length },
+					{
+						total: selected.length,
+						payload: j.task?.payload,
+					},
 				);
 				return;
 			}
@@ -1285,6 +1293,16 @@ function bugPrioClassName(prio) {
 // patch. A promoted finding's status is its filed issue: the compact green
 // → #N link replaces the "Accepted" badge so the row doesn't say it twice.
 function queueStatusHtml(b) {
+	const batch = queueBatchState(b.id, S.tasksCache);
+	if (batch?.state === 'queued') {
+		return `<span class="badge st-queued" title="Queued for the running bulk task"><span class="ci-dot ci-dot--pending"></span>Queued</span>`;
+	}
+	if (batch?.state === 'current' && batch.type !== 'batch-autofix') {
+		const closing = batch.type === 'bulk-bug-close';
+		const label = closing ? 'Closing…' : 'Reopening…';
+		const tip = closing ? 'Closing now' : 'Reopening now';
+		return `<span class="badge st-in_progress" title="${tip}"><span class="spinner spinner--sm"></span>${label}</span>`;
+	}
 	const promoted = b.status === 'promoted' || b.raw?.status === 'promoted';
 	const raw = String(b.raw?.promotedUrl || '').trim();
 	const url = raw.replace(/^[\s\u0000-\u001F]+/, '');
@@ -1432,7 +1450,11 @@ export function patchQueueRows(diff) {
 // one row definition shared by renderQueue and the auto-refresh insert
 // patch, so a patched-in row can never drift from a freshly painted one.
 function buildRowActions(rowActionEl, b, hit, hasPR, scanSlot) {
-	const isAutofix = S.autofixRunning.has(b.id);
+	const batch = queueBatchState(b.id, S.tasksCache);
+	const batchAutofix =
+		batch?.state === 'current' && batch.type === 'batch-autofix';
+	const autofixRunning = S.autofixRunning.has(b.id);
+	const isAutofix = autofixRunning || batchAutofix;
 	const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
 	const isPromoted =
 		isScan && (b.status === 'promoted' || b.raw?.status === 'promoted');
@@ -1469,7 +1491,7 @@ function buildRowActions(rowActionEl, b, hit, hasPR, scanSlot) {
 		const v = document.createElement('button');
 		v.className = 'btn-review is-busy';
 		v.dataset.task = 'log';
-		v.dataset.id = b.id;
+		v.dataset.id = autofixRunning ? b.id : batch?.taskId || b.id;
 		v.title =
 			'Autofix running — view the task log' +
 			(!hasPR && scanSlot
@@ -1646,7 +1668,10 @@ async function startRowAutofix(bugId, repo, autonomy) {
 
 function bugRowFrag(b, hit) {
 	const repoShort = b.repo.split('/')[1];
-	const isAutofix = S.autofixRunning.has(b.id);
+	const batch = queueBatchState(b.id, S.tasksCache);
+	const isAutofix =
+		S.autofixRunning.has(b.id) ||
+		(batch?.state === 'current' && batch.type === 'batch-autofix');
 	const isScan = b.source === 'scan' || String(b.id).startsWith('scan-');
 	const bugId = normBugId(b.id);
 	// grom-54: canonical keyed reference when the repo has a key

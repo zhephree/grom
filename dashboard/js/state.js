@@ -97,6 +97,7 @@ export const S = {
 			'github',
 			'gitlab',
 			'forgejo',
+			'monday',
 			'scan',
 			'grom',
 		]),

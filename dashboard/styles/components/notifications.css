@@ -44,7 +44,8 @@
 }
 
 .notif.is-enter {
-	animation: notif-enter 220ms cubic-bezier(0.23, 1, 0.32, 1);
+	animation: notif-enter var(--notif-enter-duration, 220ms)
+		var(--notif-enter-ease, cubic-bezier(0.23, 1, 0.32, 1));
 }
 
 @keyframes notif-enter {

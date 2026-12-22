@@ -227,6 +227,7 @@
 									<option value="detail">detail</option>
 									<option value="forgejo">forgejo</option>
 									<option value="grom">grom (local)</option>
+									<option value="monday">monday</option>
 								</select>
 							</div>
 							<div>
@@ -350,6 +351,83 @@
 						<div class="meta config__field-note">
 							Defaults for issue sources and sync live in Policy
 							defaults on Automation.
+						</div>
+					</div>
+					<div class="config-card">
+						<h2>Monday.com</h2>
+						<div class="config__grid--2col-spaced">
+							<div>
+								<label
+									class="config-label"
+									for="cfg-repo-mondayBoard"
+									>Board ID</label
+								>
+								<input
+									id="cfg-repo-mondayBoard"
+									data-f="monday.boardId"
+									class="config-input"
+									placeholder="1234567890"
+								/>
+							</div>
+							<div>
+								<label
+									class="config-label"
+									for="cfg-repo-mondayGroup"
+									>Group ID (optional)</label
+								>
+								<input
+									id="cfg-repo-mondayGroup"
+									data-f="monday.groupId"
+									class="config-input"
+									placeholder="topics"
+								/>
+							</div>
+							<div>
+								<label
+									class="config-label"
+									for="cfg-repo-mondayStatusCol"
+									>Status column ID</label
+								>
+								<input
+									id="cfg-repo-mondayStatusCol"
+									data-f="monday.statusColumnId"
+									class="config-input"
+									placeholder="status"
+								/>
+							</div>
+							<div>
+								<label
+									class="config-label"
+									for="cfg-repo-mondayPriorityCol"
+									>Priority column ID (optional)</label
+								>
+								<input
+									id="cfg-repo-mondayPriorityCol"
+									data-f="monday.priorityColumnId"
+									class="config-input"
+									placeholder="priority"
+								/>
+							</div>
+						</div>
+						<div class="repo__section--spaced">
+							<label
+								class="config-label"
+								for="cfg-repo-mondayStatusLabels"
+								>Status labels (JSON, optional)</label
+							>
+							<input
+								id="cfg-repo-mondayStatusLabels"
+								data-f="monday.statusLabels"
+								class="config-input"
+								placeholder='{"resolved":"Done","dismissed":"Cancelled"}'
+							/>
+							<div class="meta config__field-note">
+								Maps grom statuses (open, in_progress, blocked,
+								in_review, resolved, dismissed) to Monday status
+								labels. Leave blank for defaults. Set
+								<span class="mono">MONDAY_API_TOKEN</span> in
+								the environment — never in config.
+							</div>
 						</div>
 					</div>
 				</div>

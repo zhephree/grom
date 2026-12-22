@@ -1,6 +1,6 @@
 // modal-drawer.js — Aqua drawer helper for all status-capable modals.
 import { esc } from './utils.js';
-import { showToast } from './chrome.js';
+import { showToast } from './toast.js';
 
 // callbacks fired whenever the shared modal closes through dismissModal
 // (backdrop, Escape, swipe, or a caller's close button). Each callback must

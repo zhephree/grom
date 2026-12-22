@@ -229,7 +229,7 @@ export function animateRowOut(row) {
 export function normBugId(id) {
 	const s = String(id || '');
 	let m;
-	if ((m = s.match(/^(gh|gl|forgejo|grom)-(\d+)$/i)))
+	if ((m = s.match(/^(gh|gl|forgejo|grom|monday)-(\d+)$/i)))
 		return `${m[1].toUpperCase()}-${m[2]}`;
 	if ((m = s.match(/^scan-(?:[a-z-]+-)?([0-9a-f]{4,})$/i)))
 		return `SCAN-${m[1]}`;
@@ -546,7 +546,8 @@ export function closeResultSummaryHtml(cr) {
 		cr.detailResult?.alreadyClosed ||
 		cr.githubResult?.alreadyClosed ||
 		cr.gitlabResult?.alreadyClosed ||
-		cr.forgejoResult?.alreadyClosed;
+		cr.forgejoResult?.alreadyClosed ||
+		cr.mondayResult?.alreadyClosed;
 	if (cr.source === 'scan')
 		lines.push(
 			`Scan: ${esc(cr.bugId || '')} → ${esc(cr.scanResult?.status || cr.state || 'done')}`,
@@ -568,6 +569,12 @@ export function closeResultSummaryHtml(cr) {
 			already
 				? `Forgejo: ${esc(cr.bugId || '')} already ${esc(cr.state || 'closed')}`
 				: `Forgejo: closed ${esc(cr.bugId || '')} → ${esc(cr.state || '')}`,
+		);
+	else if (cr.source === 'monday')
+		lines.push(
+			already
+				? `Monday: ${esc(cr.bugId || '')} already ${esc(cr.state || 'closed')}`
+				: `Monday: closed ${esc(cr.bugId || '')} → ${esc(cr.state || '')}`,
 		);
 	else {
 		lines.push(
@@ -998,6 +1005,7 @@ export function keyedBugRef(bugId, repo) {
 	if (/^gh-/i.test(s)) tag = 'GH';
 	else if (/^gl-/i.test(s)) tag = 'GL';
 	else if (/^forgejo-/i.test(s)) tag = 'FJ';
+	else if (/^monday-/i.test(s)) tag = 'MO';
 	else if (/^grom-/i.test(s)) tag = 'GR';
 	if (!tag) return null;
 	return `${key}-${tag}-${s.slice(s.indexOf('-') + 1)}`;
@@ -1029,7 +1037,7 @@ export function parseBugRef(input) {
 		return { kind: 'unknown', raw, bareId: s };
 	}
 	const k = s.match(
-		/^([A-Za-z0-9]{2,5})-(gh|gr|g|fj|gl|scan)-([A-Za-z0-9_.-]+)$/i,
+		/^([A-Za-z0-9]{2,5})-(gh|gr|g|fj|gl|mo|scan)-([A-Za-z0-9_.-]+)$/i,
 	);
 	if (k) {
 		const tag = k[2].toLowerCase() === 'g' ? 'gr' : k[2].toLowerCase();
@@ -1042,7 +1050,9 @@ export function parseBugRef(input) {
 						? `forgejo-${k[3]}`
 						: tag === 'gl'
 							? `gl-${k[3]}`
-							: `scan-${k[3]}`;
+							: tag === 'mo'
+								? `monday-${k[3]}`
+								: `scan-${k[3]}`;
 		return {
 			kind: 'keyed',
 			raw,
@@ -1051,7 +1061,7 @@ export function parseBugRef(input) {
 			bareId,
 		};
 	}
-	if (/^(?:gh|forgejo|gl|grom|scan)-/i.test(s))
+	if (/^(?:gh|forgejo|gl|grom|monday|scan)-/i.test(s))
 		return { kind: 'bare', raw, bareId: s };
 	return { kind: 'unknown', raw, bareId: s };
 }

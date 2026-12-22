@@ -136,7 +136,8 @@
 	/* the modal flips display:none -> flex in the same tick as .is-open, so a
 	   transform transition never fires — a keyframe animation runs on the
 	   display change and gives the slide-in from the right edge. */
-	animation: drawer-side-in 300ms var(--drawer-easing) both;
+	animation: drawer-side-in var(--drawer-transform-duration, 300ms)
+		var(--drawer-easing) both;
 }
 @media (prefers-reduced-motion: reduce) {
 	.modal-drawer--side.is-open {
