@@ -2,7 +2,6 @@
 import { S } from './state.js';
 import { esc } from './utils.js';
 import { icon } from './icons.js';
-import { skeletonFor } from './skeleton.js';
 import { emptyState } from './empty-state.js';
 import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
 
@@ -10,26 +9,82 @@ let _pollTimer = null;
 let _debounceTimer = null;
 let _prevTopKey = null;
 let _prevSig = null;
+let _prevListSig = null;
 let _abort = null;
 let _paused = false;
+let _copyFailedLines = [];
+
+function isFailEntry(e) {
+	return (e.exit != null && e.exit !== 0) || !!e.signal;
+}
+
+function rawCmdLine(e) {
+	return `${e.cmd}${Array.isArray(e.args) && e.args.length ? ' ' + e.args.join(' ') : ''}`;
+}
 
 function topKey(e) {
 	return `${e.ts}|${e.cmd}|${e.pid}|${Array.isArray(e.args) ? e.args.join(' ') : ''}`;
 }
 
+function failSignature(e) {
+	return `${rawCmdLine(e)}|${e.exit}|${e.signal || ''}|${e.cwd || ''}|${e.repo || ''}`;
+}
+
+function readShellFilters() {
+	return {
+		repo: document.getElementById('shell-repo')?.value.trim() || '',
+		cmd: document.getElementById('shell-cmd')?.value || '',
+		q: document.getElementById('shell-q')?.value.trim() || '',
+		failedOnly: !!document.getElementById('shell-failed-only')?.checked,
+		pinFails: !!document.getElementById('shell-pin-fails')?.checked,
+	};
+}
+
 function hasActiveFilters() {
-	const repo = document.getElementById('shell-repo')?.value.trim() || '';
-	const cmd = document.getElementById('shell-cmd')?.value || '';
-	const q = document.getElementById('shell-q')?.value.trim() || '';
-	const failedOnly =
-		document.getElementById('shell-failed-only')?.checked || false;
-	return !!(repo || cmd || q || failedOnly);
+	const f = readShellFilters();
+	return !!(f.repo || f.cmd || f.q || f.failedOnly);
 }
 
 function updateShellClearVisibility() {
 	const btn = document.getElementById('shell-clear');
 	if (!btn) return;
 	btn.classList.toggle('is-hidden', !hasActiveFilters());
+}
+
+function ensureCmdOption(select, value) {
+	if (!select || !value) return;
+	if ([...select.options].some((o) => o.value === value)) return;
+	const opt = document.createElement('option');
+	opt.value = value;
+	opt.textContent = value;
+	select.append(opt);
+}
+
+function syncCmdOptions(commands) {
+	const sel = document.getElementById('shell-cmd');
+	if (!sel) return;
+	const cur = sel.value;
+	const vals = new Set();
+	if (Array.isArray(commands))
+		for (const c of commands) if (c) vals.add(String(c));
+	if (cur) vals.add(cur);
+	const sorted = [...vals].sort();
+	const sig = sorted.join('\u0000');
+	if (sel.dataset.cmdSig !== sig) {
+		sel.dataset.cmdSig = sig;
+		sel.replaceChildren();
+		const all = document.createElement('option');
+		all.value = '';
+		all.textContent = 'all commands';
+		sel.append(all);
+		for (const v of sorted) {
+			const opt = document.createElement('option');
+			opt.value = v;
+			opt.textContent = v;
+			sel.append(opt);
+		}
+	}
+	sel.value = cur;
 }
 
 async function clearShellFilters() {
@@ -62,9 +117,11 @@ function timeAgo(ts) {
 	}
 }
 
-function rowHtml(e, isNew) {
+function rowHtml(e, opts = {}) {
+	const isNew = !!opts.isNew;
+	const repeatCount = opts.repeatCount || 1;
 	const args = Array.isArray(e.args) ? e.args.map(esc).join(' ') : '';
-	const isFail = (e.exit != null && e.exit !== 0) || !!e.signal;
+	const isFail = isFailEntry(e);
 	const isDetached = !!e.detached;
 	const isTruncated = Array.isArray(e.truncated) && e.truncated.some(Boolean);
 	const exitVal =
@@ -74,7 +131,6 @@ function rowHtml(e, isNew) {
 				? '-'
 				: String(e.exit);
 	const sig = e.signal ? '/' + esc(e.signal) : '';
-	const exitClass = isFail ? 'pill--err' : 'pill--muted';
 	const repoBtn = e.repo
 		? `<button class="pill pill--muted shell-repo" type="button" data-filter-repo="${esc(e.repo)}" title="Filter to ${esc(e.repo)}">${esc(e.repo)}</button>`
 		: '';
@@ -82,14 +138,31 @@ function rowHtml(e, isNew) {
 	const task = taskVal
 		? `<span class="mono shell-task" title="${esc(String(e.taskId))}">task=${esc(taskVal)}</span>`
 		: '';
-	const rawCmdLine = `${e.cmd}${Array.isArray(e.args) && e.args.length ? ' ' + e.args.join(' ') : ''}`;
-	const shortLabel =
-		rawCmdLine.length > 80 ? rawCmdLine.slice(0, 80) + '…' : rawCmdLine;
+	const raw = rawCmdLine(e);
+	const shortLabel = raw.length > 80 ? raw.slice(0, 80) + '…' : raw;
 	const truncatedChip = isTruncated
-		? `<span class="pill pill--muted" title="This arg was hashed — >512 chars not stored">◐ truncated</span>`
+		? `<span class="pill pill--muted" title="This arg was hashed — over 512 chars not stored">truncated</span>`
 		: '';
 	const detachedChip = isDetached
 		? `<span class="pill pill--warn" title="Runs in background — exit not yet known">detached</span>`
+		: '';
+	const repeatChip =
+		repeatCount > 1
+			? `<span class="pill pill--muted shell-repeat" title="${repeatCount} identical failures in this view; newest shown">×${repeatCount}</span>`
+			: '';
+	const exitChip = isFail
+		? `<span class="pill pill--err shell-exit" title="exit code">${icon('x', { size: 12 })}exit=${esc(exitVal)}${sig}</span>`
+		: '';
+	const trigger = e.trigger
+		? `<span class="shell-trigger">${esc(e.trigger)}</span>`
+		: '';
+	const rel = timeAgo(e.ts);
+	const duration =
+		e.durationMs != null
+			? `<span class="mono shell-duration" title="pid ${esc(String(e.pid))} · ${esc(e.ts)}">${esc(String(e.durationMs))}ms</span>`
+			: '';
+	const cwd = e.cwd
+		? `<span class="mono shell-cwd" title="${esc(e.cwd)}">${esc(e.cwd)}</span>`
 		: '';
 	const classes = [
 		'shell-row',
@@ -100,28 +173,211 @@ function rowHtml(e, isNew) {
 		.filter(Boolean)
 		.join(' ');
 	const failLabel = isFail ? 'failed' : 'succeeded';
-	const rel = timeAgo(e.ts);
-	return `<div class="${classes}" role="listitem" aria-label="${esc(e.cmd)} ${failLabel} exit ${esc(exitVal)}" data-cmd="${esc(e.cmd)}" data-repo="${esc(e.repo || '')}"><div class="shell-row__top"><span class="pill ${exitClass} shell-exit" title="exit code">${isFail ? icon('x', { size: 12 }) : ''}exit=${esc(exitVal)}${sig}</span>${detachedChip}${truncatedChip}<div class="mono shell-cmd" title="${esc(rawCmdLine)}">${esc(e.cmd)} ${args}</div><button class="btn btn--slim btn--tiny shell-copy" type="button" data-copy-row="${esc(rawCmdLine)}" aria-label="Copy ${esc(shortLabel)}" title="Copy ${esc(rawCmdLine)}">${icon('copy')}</button></div><div class="shell-meta"><span class="shell-meta__primary"><span class="pill pill--muted shell-trigger">${esc(e.trigger)}</span>${repoBtn}${task}</span><span class="shell-meta__secondary"><span class="mono shell-ts" title="${esc(e.ts)}">${esc(rel)}</span><span class="mono shell-duration" title="pid ${esc(String(e.pid))} · ${esc(e.ts)}">${e.durationMs}ms</span></span></div><div class="mono shell-cwd" title="${esc(e.cwd || '')}">${esc(e.cwd || '')}</div></div>`;
+	const aria = `${raw} · ${failLabel} exit ${exitVal}${e.signal ? '/' + e.signal : ''}${e.cwd ? ` · ${e.cwd}` : ''} · pid ${e.pid ?? '?'} · ${e.ts}${repeatCount > 1 ? ` · ${repeatCount} repeats` : ''}`;
+	const metaParts = [
+		trigger,
+		repoBtn,
+		task,
+		repeatChip,
+		`<time class="mono shell-ts" datetime="${esc(e.ts)}" title="${esc(e.ts)}">${esc(rel)}</time>`,
+		duration,
+		cwd,
+	]
+		.filter(Boolean)
+		.join('');
+	return `<div class="${classes}" role="listitem" aria-label="${esc(aria)}" data-cmd="${esc(e.cmd)}" data-repo="${esc(e.repo || '')}" data-repeat="${repeatCount > 1 ? repeatCount : ''}"><div class="shell-row__top">${exitChip}${detachedChip}${truncatedChip}<div class="mono shell-cmd" title="${esc(raw)}">${esc(e.cmd)}${args ? ' ' + args : ''}</div><button class="btn btn--slim btn--tiny shell-copy" type="button" data-copy-row="${esc(raw)}" aria-label="Copy ${esc(shortLabel)}" title="Copy ${esc(raw)}">${icon('copy')}</button></div><div class="shell-meta">${metaParts}</div></div>`;
+}
+
+function boundaryHtml(failCount) {
+	return `<div class="shell-boundary" role="separator"><span>${failCount} failure${failCount === 1 ? '' : 's'} pinned above</span><span>Passing commands · newest first</span></div>`;
+}
+
+function groupFailedRuns(fails) {
+	const bySig = new Map();
+	const groups = [];
+	for (const e of fails) {
+		const sig = failSignature(e);
+		let g = bySig.get(sig);
+		if (!g) {
+			g = { e, count: 0 };
+			bySig.set(sig, g);
+			groups.push(g);
+		}
+		g.count++;
+	}
+	return groups;
+}
+
+function buildDisplay(entries, failedOnly, pinFails) {
+	const fails = entries.filter(isFailEntry);
+	const passes = entries.filter((e) => !isFailEntry(e));
+	if (!pinFails || !fails.length) {
+		return {
+			items: entries.map((e) => ({ e, count: 1 })),
+			boundaryAt: -1,
+			failsShown: fails.length,
+			mixed: false,
+		};
+	}
+	const grouped = groupFailedRuns(fails).map((g) => ({
+		e: g.e,
+		count: g.count,
+	}));
+	const rest = passes.map((e) => ({ e, count: 1 }));
+	return {
+		items: [...grouped, ...rest],
+		boundaryAt: rest.length ? grouped.length : -1,
+		failsShown: fails.length,
+		mixed: !failedOnly && passes.length > 0,
+	};
 }
 
 function armRowCopyButtons(root) {
 	root?.querySelectorAll('.shell-copy').forEach((b) => armCopyFeedback(b));
 }
 
+function restoreRowFocus(box, focusKey) {
+	if (!box || !focusKey) return;
+	try {
+		let target = null;
+		if (focusKey.type === 'copy') {
+			for (const btn of box.querySelectorAll('[data-copy-row]')) {
+				if (btn.getAttribute('data-copy-row') === focusKey.value) {
+					target = btn;
+					break;
+				}
+			}
+		} else if (focusKey.type === 'repo') {
+			for (const btn of box.querySelectorAll('[data-filter-repo]')) {
+				if (btn.getAttribute('data-filter-repo') === focusKey.value) {
+					target = btn;
+					break;
+				}
+			}
+		}
+		(target || box.querySelector('.shell-copy'))?.focus({
+			preventScroll: true,
+		});
+	} catch {}
+}
+
+function updateCount({
+	shown,
+	total,
+	failedTotal,
+	failedOnly,
+	hasServerFilters,
+	mixed,
+}) {
+	const count = document.getElementById('shell-count');
+	if (!count) return;
+	let base;
+	if (failedOnly) {
+		const failedVal = Number.isFinite(failedTotal) ? failedTotal : shown;
+		base = `${shown} shown of ${failedVal} failed`;
+	} else if (hasServerFilters) {
+		const totalVal = Number.isFinite(total) ? total : shown;
+		base = `${shown} shown · ${totalVal} matching`;
+	} else {
+		const totalVal = Number.isFinite(total) ? total : shown;
+		base = `${shown} shown · ${totalVal} in log`;
+	}
+	const noteText = mixed ? 'failures pinned' : '';
+	const sig = `${base}|${noteText}`;
+	if (count.dataset.sig === sig) return;
+	count.dataset.sig = sig;
+	if (noteText) {
+		const note = document.createElement('span');
+		note.className = 'pill pill--muted shell-count__note';
+		note.textContent = noteText;
+		note.title =
+			'Failures pinned above — newest failures first, then newest passing commands';
+		count.replaceChildren(document.createTextNode(base + ' '), note);
+		count.title = note.title;
+		count.dataset.sort = 'pinned';
+	} else {
+		count.textContent = base;
+		count.removeAttribute('title');
+		count.dataset.sort = failedOnly ? 'failed-only' : 'recent';
+	}
+}
+
+function updateCopyFailed(failedCount) {
+	const btn = document.getElementById('shell-copy-failed');
+	if (!btn) return;
+	const hasFails = failedCount > 0;
+	btn.disabled = !hasFails;
+	btn.setAttribute('aria-disabled', String(!hasFails));
+	btn.title = hasFails
+		? `Copy ${failedCount} failed command${failedCount === 1 ? '' : 's'}`
+		: 'No failed rows';
+}
+
+function setCopyFailedUnavailable(reason) {
+	_copyFailedLines = [];
+	const btn = document.getElementById('shell-copy-failed');
+	if (!btn) return;
+	btn.disabled = true;
+	btn.setAttribute('aria-disabled', 'true');
+	btn.title = reason;
+}
+
+function paintLive(mode) {
+	const live = document.getElementById('shell-live');
+	if (!live) return;
+	const glyph = live.querySelector('.shell-live__glyph');
+	const word = live.querySelector('.shell-live__word');
+	const hint = live.querySelector('.shell-live__hint');
+	live.classList.toggle('is-error', mode === 'error');
+	live.classList.toggle(
+		'is-paused',
+		mode === 'paused' || mode.startsWith('paused-'),
+	);
+	live.setAttribute('aria-pressed', String(_paused));
+	let label = 'live';
+	let hintText = ' · pause';
+	let title = 'Polling live — click to pause';
+	let glyphName = 'pause';
+	if (mode === 'error') {
+		label = 'error';
+		hintText = '';
+		title = 'Failed to load — click to pause polling';
+		glyphName = 'pause';
+	} else if (mode === 'paused') {
+		label = 'paused';
+		hintText = ' · resume';
+		title = 'Polling paused — click to resume';
+		glyphName = 'play';
+	} else if (mode === 'paused-left') {
+		label = 'paused';
+		hintText = '';
+		title = 'Polling paused — left shell view';
+		glyphName = 'play';
+	} else if (mode === 'paused-hidden') {
+		label = 'paused';
+		hintText = '';
+		title = 'Polling paused — tab hidden';
+		glyphName = 'play';
+	}
+	if (word && word.textContent !== label) word.textContent = label;
+	if (hint && hint.textContent !== hintText) hint.textContent = hintText;
+	live.title = title;
+	live.setAttribute('aria-label', title);
+	if (glyph && glyph.dataset.icon !== glyphName) {
+		glyph.dataset.icon = glyphName;
+		glyph.innerHTML = icon(glyphName, { size: 12 });
+	}
+}
+
 export async function refreshShellLog() {
 	const box = document.getElementById('shell-rows');
-	const count = document.getElementById('shell-count');
-	const live = document.getElementById('shell-live');
 	if (!box) return;
-	const repo = document.getElementById('shell-repo')?.value.trim() || '';
-	const cmd = document.getElementById('shell-cmd')?.value || '';
-	const q = document.getElementById('shell-q')?.value.trim() || '';
-	const failedOnly =
-		document.getElementById('shell-failed-only')?.checked || false;
+	const filters = readShellFilters();
+	const { repo, cmd, q, failedOnly, pinFails } = filters;
 	try {
 		localStorage.setItem(
 			'grom:shellFilters',
-			JSON.stringify({ repo, cmd, q, failedOnly }),
+			JSON.stringify({ repo, cmd, q, failedOnly, pinFails }),
 		);
 	} catch {}
 	const p = new URLSearchParams({ limit: '500' });
@@ -134,6 +390,7 @@ export async function refreshShellLog() {
 		} catch {}
 	_abort = new AbortController();
 	const prevScroll = box.scrollTop;
+	const prevHeight = box.scrollHeight;
 	const activeEl =
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
@@ -151,180 +408,162 @@ export async function refreshShellLog() {
 			signal: _abort.signal,
 		});
 		const j = await r.json();
-		let entries = j.entries || [];
-		// client-side failed filter (keeps server fast + triages red rows)
-		if (failedOnly)
-			entries = entries.filter(
-				(e) => (e.exit != null && e.exit !== 0) || !!e.signal,
-			);
-		// sort failed first within current page, stable by recency (entries already newest first)
-		let hasMixedFails = false;
-		if (entries.length && !failedOnly) {
-			const fails = entries.filter(
-				(e) => (e.exit != null && e.exit !== 0) || !!e.signal,
-			);
-			const rest = entries.filter(
-				(e) => !((e.exit != null && e.exit !== 0) || !!e.signal),
-			);
-			hasMixedFails = fails.length > 0 && rest.length > 0;
-			if (hasMixedFails) entries = [...fails, ...rest];
-		}
-		const failsCount = entries.filter(
-			(e) => (e.exit != null && e.exit !== 0) || !!e.signal,
-		).length;
-		const totalLabel = j.total != null ? ` · ${j.total} matching` : '';
-		const filteredNote =
-			failedOnly && j.total != null ? ` · failed filter` : '';
-		if (count) {
-			const base = `${entries.length} shown${totalLabel}${filteredNote}`;
-			if (hasMixedFails) {
-				count.textContent = '';
-				count.append(document.createTextNode(`${base} · `));
-				const note = document.createElement('span');
-				note.className = 'pill pill--muted shell-count__note';
-				note.textContent = 'fails first';
-				note.title =
-					'Failures sorted first — newest failed on top, then newest passed';
-				count.append(note);
-				count.dataset.sort = 'fails-first';
-			} else {
-				count.textContent = base;
-				count.title = '';
-				count.removeAttribute('title');
-				count.dataset.sort = failedOnly ? 'failed-only' : 'recent';
-			}
-		}
-		if (live) {
-			live.classList.remove('is-error');
-			if (_paused) {
-				live.classList.add('is-paused');
-				live.querySelector('.shell-live__text').textContent = 'paused';
-				live.title = 'polling paused — tab hidden or left shell view';
-			} else {
-				live.classList.remove('is-paused');
-				live.querySelector('.shell-live__text').textContent = 'live';
-				live.title = `updated ${new Date().toLocaleTimeString()}`;
-			}
-		}
+		if (!r.ok) throw new Error(j.error || 'log failed');
+		let entries = Array.isArray(j.entries) ? j.entries : [];
+		const commands =
+			Array.isArray(j.commands) && j.commands.length
+				? j.commands
+				: entries.map((e) => e.cmd);
+		syncCmdOptions(commands);
+		if (failedOnly) entries = entries.filter(isFailEntry);
+		const failedOnPage = entries.filter(isFailEntry);
+		_copyFailedLines = failedOnPage.map(rawCmdLine);
+		updateCopyFailed(failedOnPage.length);
+		const hasServerFilters = !!(repo || cmd || q);
+		const display = buildDisplay(entries, failedOnly, pinFails);
+		updateCount({
+			shown: entries.length,
+			total: j.total,
+			failedTotal: j.failedTotal,
+			failedOnly,
+			hasServerFilters,
+			mixed: display.mixed,
+		});
+		paintLive(_paused ? 'paused' : 'live');
 		updateShellClearVisibility();
-		// disable Copy failed when zero fails
-		const copyFailedBtn = document.getElementById('shell-copy-failed');
-		if (copyFailedBtn) {
-			const hasFails = failsCount > 0;
-			copyFailedBtn.disabled = !hasFails;
-			copyFailedBtn.setAttribute('aria-disabled', String(!hasFails));
-			copyFailedBtn.title = hasFails
-				? `Copy ${failsCount} failed command${failsCount === 1 ? '' : 's'}`
-				: 'No failed rows';
-		}
 		if (!entries.length) {
 			const hasFilters = !!(failedOnly || q || repo || cmd);
-			const emptyMsg = failedOnly
-				? 'No failed entries match filters — try clearing failed only.'
-				: q || repo || cmd
-					? 'No entries match filters — try clearing search.'
-					: 'No shell audit entries yet — run any grom command.';
+			let title = 'No shell audit entries yet';
+			let sub = 'Run any grom command.';
+			if (failedOnly) {
+				title = 'No failed entries match';
+				sub = 'Try clearing Failed only or other filters.';
+			} else if (repo || cmd || q) {
+				title = 'No entries match filters';
+				sub = q
+					? 'Try a different search or clear filters.'
+					: 'Try clearing a filter or two.';
+			}
 			const clearBtn = hasFilters
-				? ` <button class="shell-clear shell-clear--inline" type="button" data-clear-filters>Clear filters</button>`
+				? `<button class="shell-clear shell-clear--inline" type="button" data-clear-filters>Clear filters</button>`
 				: '';
 			box.innerHTML = emptyState({
 				icon: 'terminal',
-				title: emptyMsg.split(' — ')[0],
-				sub: emptyMsg.includes(' — ') ? emptyMsg.split(' — ')[1] : '',
+				title,
+				sub,
 				actionHtml: clearBtn,
 				compact: true,
 			});
 			_prevTopKey = null;
+			_prevSig = null;
+			_prevListSig = null;
 			return;
 		}
-		const newTopKey = entries[0] ? topKey(entries[0]) : null;
-		// GROM-98: sprinkle, don't repaint. Same filters + same list → leave
-		// the DOM (and any text selection) alone. Same filters + fresh
-		// entries → prepend them and hold the reading position. Anything
-		// structural (filter change, first paint, error/empty box, tail
-		// prune) → full rebuild.
-		const sig = JSON.stringify([failedOnly, q, repo, cmd]);
-		const sliced = entries.slice(0, 500);
+		const rawTop = topKey(entries[0]);
+		const listSig = JSON.stringify([
+			failedOnly,
+			q,
+			repo,
+			cmd,
+			pinFails,
+			rawTop,
+			entries.length,
+			failedOnPage.length,
+		]);
+		const filterSig = JSON.stringify([failedOnly, q, repo, cmd, pinFails]);
+		const filterChanged = filterSig !== _prevSig;
 		const hasRows = !!box.querySelector(':scope > .shell-row');
-		let rebuilt = false;
-		if (sig !== _prevSig || !_prevTopKey || !hasRows) {
-			_prevSig = sig;
-			_prevTopKey = newTopKey;
-			box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
+		const renderItems = (items, newIndex = -1) => {
+			let h = '';
+			let boundaryDone = display.boundaryAt < 0;
+			items.forEach((it, idx) => {
+				if (!boundaryDone && idx === display.boundaryAt) {
+					h += boundaryHtml(display.failsShown);
+					boundaryDone = true;
+				}
+				h += rowHtml(it.e, {
+					isNew: idx === newIndex,
+					repeatCount: it.count,
+				});
+			});
+			if (!boundaryDone) h += boundaryHtml(display.failsShown);
+			return h;
+		};
+		const fullRebuild = (newItems, resetTop) => {
+			box.innerHTML = renderItems(newItems, -1);
 			armRowCopyButtons(box);
-			rebuilt = true;
-		} else if (newTopKey !== _prevTopKey) {
-			const idx = sliced.findIndex((e) => topKey(e) === _prevTopKey);
+			if (filterChanged) box.scrollTop = 0;
+			else if (prevScroll > 0) {
+				try {
+					box.scrollTop =
+						prevScroll + Math.max(0, box.scrollHeight - prevHeight);
+				} catch {}
+			}
+			if (resetTop) _prevTopKey = rawTop;
+			restoreRowFocus(box, focusKey);
+		};
+		if (pinFails) {
+			if (filterChanged || listSig !== _prevListSig || !hasRows) {
+				fullRebuild(display.items, true);
+			}
+		} else if (filterChanged || !_prevTopKey || !hasRows) {
+			fullRebuild(display.items, true);
+		} else if (rawTop !== _prevTopKey) {
+			const idx = entries.findIndex((e) => topKey(e) === _prevTopKey);
 			if (idx < 0) {
-				_prevTopKey = newTopKey;
-				box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
-				armRowCopyButtons(box);
-				rebuilt = true;
+				fullRebuild(display.items, true);
 			} else {
-				const fresh = sliced.slice(0, idx);
-				_prevTopKey = newTopKey;
+				const fresh = entries.slice(0, idx);
+				_prevTopKey = rawTop;
 				if (fresh.length) {
-					const oldHeight = box.scrollHeight;
-					box.insertAdjacentHTML(
-						'afterbegin',
-						fresh.map((e, i) => rowHtml(e, i === 0)).join(''),
-					);
-					armRowCopyButtons(box);
-					while (box.children.length > 500)
-						box.lastElementChild?.remove();
-					if (prevScroll > 0) {
-						try {
+					try {
+						const anchorEl = box.firstElementChild;
+						const anchorTop = anchorEl
+							? anchorEl.getBoundingClientRect().top
+							: null;
+						box.insertAdjacentHTML(
+							'afterbegin',
+							fresh
+								.map((e, i) => rowHtml(e, { isNew: i === 0 }))
+								.join(''),
+						);
+						armRowCopyButtons(box);
+						while (box.children.length > 500)
+							box.lastElementChild?.remove();
+						if (
+							anchorEl &&
+							anchorTop != null &&
+							anchorEl.isConnected
+						) {
+							box.scrollTop +=
+								anchorEl.getBoundingClientRect().top -
+								anchorTop;
+						} else if (prevScroll > 0) {
 							box.scrollTop =
-								prevScroll + (box.scrollHeight - oldHeight);
-						} catch {}
-					}
+								prevScroll + (box.scrollHeight - prevHeight);
+						}
+					} catch {}
 				}
 			}
-		} else if (sliced.length !== box.children.length) {
-			_prevTopKey = newTopKey;
-			box.innerHTML = sliced.map((e) => rowHtml(e, false)).join('');
-			armRowCopyButtons(box);
-			rebuilt = true;
+		} else if (entries.length !== box.children.length) {
+			fullRebuild(display.items, true);
 		}
-		if (rebuilt && focusKey) {
-			try {
-				let target = null;
-				if (focusKey.type === 'copy') {
-					for (const btn of box.querySelectorAll('[data-copy-row]')) {
-						if (
-							btn.getAttribute('data-copy-row') === focusKey.value
-						) {
-							target = btn;
-							break;
-						}
-					}
-				} else if (focusKey.type === 'repo') {
-					for (const btn of box.querySelectorAll(
-						'[data-filter-repo]',
-					)) {
-						if (
-							btn.getAttribute('data-filter-repo') ===
-							focusKey.value
-						) {
-							target = btn;
-							break;
-						}
-					}
-				}
-				(target || box.querySelector('.shell-copy'))?.focus({
-					preventScroll: true,
-				});
-			} catch {}
-		}
+		_prevSig = filterSig;
+		_prevListSig = listSig;
+		restoreRowFocus(box, focusKey);
 	} catch (e) {
 		if (e && e.name === 'AbortError') return;
-		if (count) count.textContent = 'failed to load';
-		if (live) {
-			live.classList.add('is-error');
-			live.classList.remove('is-paused');
-			live.querySelector('.shell-live__text').textContent = 'error';
-			live.title = 'failed to load';
+		const count = document.getElementById('shell-count');
+		if (count) {
+			count.textContent = 'failed to load';
+			count.removeAttribute('title');
+			delete count.dataset.sig;
 		}
+		paintLive('error');
+		setCopyFailedUnavailable('Failed to load log');
+		_prevTopKey = null;
+		_prevSig = null;
+		_prevListSig = null;
 		box.innerHTML = `<div class="meta">Failed to load: ${esc(e.message)} <button class="btn btn--slim" id="shell-retry" type="button">Retry</button></div>`;
 		document
 			.getElementById('shell-retry')
@@ -343,7 +582,10 @@ function restoreFilters() {
 		}
 		if (f.cmd != null) {
 			const el = document.getElementById('shell-cmd');
-			if (el) el.value = f.cmd;
+			if (el) {
+				ensureCmdOption(el, f.cmd);
+				el.value = f.cmd;
+			}
 		}
 		if (f.q != null) {
 			const el = document.getElementById('shell-q');
@@ -352,6 +594,10 @@ function restoreFilters() {
 		if (f.failedOnly != null) {
 			const el = document.getElementById('shell-failed-only');
 			if (el) el.checked = !!f.failedOnly;
+		}
+		if (f.pinFails != null) {
+			const el = document.getElementById('shell-pin-fails');
+			if (el) el.checked = !!f.pinFails;
 		}
 	} catch {}
 	updateShellClearVisibility();
@@ -378,7 +624,6 @@ function onShellKeydown(e) {
 		return;
 	}
 	if (e.key === 'Escape' && hasActiveFilters()) {
-		// Esc outside inputs clears filters; inside inputs also clears
 		e.preventDefault();
 		clearShellFilters();
 		return;
@@ -407,15 +652,22 @@ export function wireShellLog() {
 	document
 		.getElementById('shell-refresh')
 		?.addEventListener('click', refreshShellLog);
+	document.getElementById('shell-top')?.addEventListener('click', () => {
+		const reduce = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')
+			?.matches;
+		const box = document.getElementById('shell-rows');
+		if (box) box.scrollTop = 0;
+		try {
+			window.scrollTo({
+				top: 0,
+				behavior: reduce ? 'auto' : 'smooth',
+			});
+		} catch {}
+	});
 	const copyFailedBtn = document.getElementById('shell-copy-failed');
 	armCopyFeedback(copyFailedBtn);
 	copyFailedBtn?.addEventListener('click', async () => {
-		const box = document.getElementById('shell-rows');
-		if (!box) return;
-		const rows = box.querySelectorAll('.shell-row.is-fail .shell-cmd');
-		const lines = [...rows]
-			.map((n) => n.textContent.trim())
-			.filter(Boolean);
+		const lines = _copyFailedLines.slice();
 		if (!lines.length) {
 			showToast('No failed rows');
 			return;
@@ -423,23 +675,14 @@ export function wireShellLog() {
 		const ok = await copyWithFeedback(copyFailedBtn, lines.join('\n'));
 		showToast(ok ? `Copied ${lines.length} failed` : 'Copy failed');
 	});
-	// live pause toggle
-	document.getElementById('shell-live')?.addEventListener('click', () => {
+	const liveBtn = document.getElementById('shell-live');
+	paintLive(_paused ? 'paused' : 'live');
+	liveBtn?.addEventListener('click', () => {
 		_paused = !_paused;
-		const live = document.getElementById('shell-live');
-		if (live) {
-			live.classList.toggle('is-paused', _paused);
-			live.querySelector('.shell-live__text').textContent = _paused
-				? 'paused'
-				: 'live';
-			live.title = _paused
-				? 'polling paused — click to resume'
-				: 'polling live — click to pause';
-		}
+		paintLive(_paused ? 'paused' : 'live');
 		showToast(_paused ? 'Paused polling' : 'Resumed polling');
 		if (!_paused) refreshShellLog();
 	});
-	// delegated: filter by repo pill + copy per row + empty clear
 	document
 		.getElementById('shell-rows')
 		?.addEventListener('click', async (e) => {
@@ -465,7 +708,6 @@ export function wireShellLog() {
 				return;
 			}
 		});
-	// debounce text inputs, immediate on change/select
 	for (const id of ['shell-repo', 'shell-q']) {
 		const el = document.getElementById(id);
 		if (!el) continue;
@@ -493,6 +735,10 @@ export function wireShellLog() {
 			updateShellClearVisibility();
 			refreshShellLog();
 		});
+	document
+		.getElementById('shell-pin-fails')
+		?.addEventListener('change', () => refreshShellLog());
+	document.removeEventListener('keydown', onShellKeydown);
 	document.addEventListener('keydown', onShellKeydown);
 	refreshShellLog();
 	if (_pollTimer) {
@@ -502,27 +748,12 @@ export function wireShellLog() {
 	_pollTimer = setInterval(() => {
 		if (_paused) return;
 		if (S.configSection !== 'shell') {
-			const live = document.getElementById('shell-live');
-			if (live) {
-				live.classList.add('is-paused');
-				live.querySelector('.shell-live__text').textContent = 'paused';
-				live.title = 'polling paused — left shell view';
-			}
+			paintLive('paused-left');
 			return;
 		}
 		if (document.visibilityState === 'hidden') {
-			const live = document.getElementById('shell-live');
-			if (live) {
-				live.classList.add('is-paused');
-				live.querySelector('.shell-live__text').textContent = 'paused';
-				live.title = 'polling paused — tab hidden';
-			}
+			paintLive('paused-hidden');
 			return;
-		}
-		const live = document.getElementById('shell-live');
-		if (live) {
-			live.classList.remove('is-paused', 'is-error');
-			live.querySelector('.shell-live__text').textContent = 'live';
 		}
 		refreshShellLog();
 	}, 5000);

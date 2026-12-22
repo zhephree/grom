@@ -5056,6 +5056,16 @@ export function configAdvancedLinksHtml(showKeys = true) {
 export function updateConfigSaveBar() {
 	const pane = document.getElementById('configPane');
 	if (!pane) return;
+	// Shell log is a read-only viewer and never owns unsaved config edits;
+	// its filters must not summon the global save bar or leave guard.
+	if (S.configSection === 'shell') {
+		const oldBar = document.getElementById('config-global-save');
+		if (oldBar) {
+			oldBar.remove();
+			scheduleDockUpdate();
+		}
+		return;
+	}
 	if (S.configDirty) {
 		const saveOut = pane.querySelector('[data-save-out]');
 		if (saveOut) saveOut.textContent = '';
@@ -5165,6 +5175,7 @@ export function wireConfigSection() {
 	pane.querySelectorAll('input, select, textarea').forEach((el) => {
 		// raw and template editors manage dirty state through their own helpers
 		if (
+			el.closest('[data-config-shell-pane]') ||
 			el.id === 'config-repos-search' ||
 			el.id === 'cfg-add-repo' ||
 			el.id === 'cfg-raw' ||

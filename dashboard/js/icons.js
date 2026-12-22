@@ -50,6 +50,14 @@ export const ICON_SET = {
 		inner: '<rect x="4.5" y="4.5" width="7" height="7" rx="1.5"/>',
 		strokeWidth: 1.6,
 	},
+	pause: {
+		inner: '<path d="M5.5 4v8M10.5 4v8"/>',
+		strokeWidth: 1.6,
+	},
+	play: {
+		inner: '<path d="M5.5 3.8 12 8l-6.5 4.2z"/>',
+		strokeWidth: 1.6,
+	},
 	// chevrons (replace ＋/− collapse glyphs and ▼▲ carets as icons)
 	'chevron-down': {
 		inner: '<path d="m4 6 4 4 4-4"/>',
