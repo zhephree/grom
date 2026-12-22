@@ -49,6 +49,7 @@
     "pretest": "node scripts/check-test-budget.mjs",
     "test": "node --test test/*.test.mjs",
     "test:budget": "node scripts/check-test-budget.mjs --verbose",
+    "release": "node scripts/release.mjs",
     "format": "prettier --write \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\"",
     "format:check": "prettier --check \"dashboard/styles/**/*.css\" \"dashboard/js/**/*.js\"",
     "ui:critique": "node scripts/ui-critique/capture.mjs && node scripts/ui-critique/critique.mjs && node scripts/ui-critique/report.mjs",
