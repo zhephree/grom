@@ -23,7 +23,7 @@ import {
 	clearPrFilter,
 	filterChipHtml,
 } from './filters.js';
-import { pushUrl } from './router.js';
+import { pushUrl, replaceUrl } from './router.js';
 import { render, renderBarMorph } from './app.js';
 import { updateChrome, showToast } from './chrome.js';
 import {
