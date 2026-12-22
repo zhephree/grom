@@ -2,28 +2,37 @@
   <div class="config-section-head"><h1>Shell log</h1><div class="meta shell-head-meta">Every shell grom spawns — secrets redacted, env and stdout never logged.</div></div>
   <div class="config-card shell-log" data-config-shell-pane>
     <div class="shell-controls">
-      <div class="shell-filters">
-        <div class="shell-field"><label class="config-label" for="shell-repo">repo</label><input id="shell-repo" class="config-input" placeholder="owner/repo" autocomplete="off"></div>
-        <div class="shell-field"><label class="config-label" for="shell-cmd">cmd</label><select id="shell-cmd" class="config-input"><option value="">all commands</option></select></div>
-        <div class="shell-field shell-field--search"><label class="config-label" for="shell-q">search</label><input id="shell-q" class="config-input" placeholder="cmd, args, trigger, cwd" autocomplete="off" title="Searches command, trigger, arguments, and folder"></div>
-      </div>
       <div class="shell-toolbar">
         <div class="shell-toolbar__left">
-          <span id="shell-count" class="shell-count" aria-live="polite" aria-atomic="false" aria-relevant="text">loading…</span>
-          <button id="shell-live" class="shell-live" type="button" aria-pressed="false" aria-label="Polling live — click to pause" title="Polling live — click to pause"><span class="shell-live__dot" aria-hidden="true"></span><span class="shell-live__glyph" aria-hidden="true"><svg class="icon icon--pause" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5.5 4v8M10.5 4v8"/></svg></span><span class="shell-live__text"><span class="shell-live__word">live</span><span class="shell-live__hint"> · pause</span></span></button>
-          <details class="shell-legend" id="shell-legend"><summary class="shell-legend__summary" title="Redaction legend"><span aria-hidden="true">?</span><span class="sr-only">Redaction legend</span></summary><div class="shell-legend__body"><span class="mono">[redacted]</span> = secret value hidden · <span class="mono">&lt;N chars:sha256…&gt;</span> = long value shortened and hashed, not stored · <span class="pill pill--warn">detached</span> = runs in background · <span class="pill pill--muted">truncated</span> = value over 512 characters · <strong>env and stdout are never logged</strong></div></details>
-          <button class="shell-clear is-hidden" id="shell-clear" type="button" title="Clear all filters">Clear filters</button>
+          <details class="shell-legend" id="shell-legend"><summary class="shell-legend__summary" title="Redaction legend"><span class="shell-legend__mark" aria-hidden="true">?</span>Legend</summary><div class="shell-legend__body"><span class="mono">[redacted]</span> = secret value hidden · <span class="mono">&lt;N chars:sha256…&gt;</span> = long value shortened and hashed, not stored · <span class="pill pill--warn">detached</span> = runs in background · <span class="pill pill--muted">truncated</span> = value over 512 characters · <strong>env and stdout are never logged</strong></div></details>
+          <span id="shell-count" class="shell-count">loading…</span>
+          <button id="shell-live" class="shell-live is-loading" type="button" aria-pressed="false" aria-label="Loading shell log" title="Loading shell log…" disabled><span class="shell-live__dot" aria-hidden="true"></span><span class="shell-live__glyph" aria-hidden="true"></span><span class="shell-live__text"><span class="shell-live__word">loading</span><span class="shell-live__hint"></span></span></button>
+          <button class="shell-filters-toggle" id="shell-filters-toggle" type="button" aria-expanded="false" aria-controls="shell-filters shell-actions" title="Show filters and actions"><span>Filters</span><span class="shell-filters-badge is-hidden" id="shell-filters-badge" aria-hidden="true"></span></button>
         </div>
-        <div class="shell-toolbar__right">
+        <div class="shell-toolbar__right" id="shell-actions">
           <label class="shell-filter-check" title="Keep failures at the top and fold repeated commands"><input type="checkbox" id="shell-pin-fails"> Pin failures</label>
           <label class="shell-filter-check"><input type="checkbox" id="shell-failed-only"> Failed only</label>
           <button class="btn btn--slim" id="shell-refresh" type="button">Refresh</button>
-          <button class="btn btn--slim" id="shell-copy-failed" type="button" disabled title="Loading…">Copy failed</button>
+          <button class="btn btn--slim" id="shell-copy-failed" type="button" disabled title="Loading…">Copy failures</button>
+          <button class="shell-clear is-hidden" id="shell-clear" type="button" title="Clear all filters">Clear filters</button>
         </div>
+      </div>
+      <div class="shell-filters" id="shell-filters">
+        <div class="shell-field"><label class="config-label" for="shell-repo">folder</label><input id="shell-repo" class="config-input" placeholder="/path or name" autocomplete="off" title="Matches working folder path"></div>
+        <div class="shell-field"><label class="config-label" for="shell-cmd">cmd</label><select id="shell-cmd" class="config-input"><option value="">all commands</option></select></div>
+        <div class="shell-field shell-field--search"><label class="config-label" for="shell-q">search</label><input id="shell-q" class="config-input" placeholder="cmd, args, trigger, cwd" autocomplete="off" title="Searches command, trigger, arguments, and folder"></div>
       </div>
     </div>
     <div id="shell-rows" class="shell-rows" role="list" aria-label="Shell audit log"><div class="meta">loading…</div></div>
-    <div class="meta shell-footer"><span><span class="mono">tail -500</span> newest first · up to 500 shown</span><button class="btn btn--slim btn--tiny shell-top" id="shell-top" type="button">Back to top</button></div>
+    <div class="meta shell-footer is-hidden" id="shell-footer">
+      <span id="shell-footer-note"></span>
+      <span class="shell-keys">/ search · j/k rows</span>
+      <div class="shell-footer__actions">
+        <button class="btn btn--slim btn--tiny shell-load-older is-hidden" id="shell-load-older" type="button">Load 500 older</button>
+        <button class="btn btn--slim btn--tiny shell-top" id="shell-top" type="button">Back to top</button>
+      </div>
+    </div>
+    <div id="shell-announce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     <div id="shell-toast" class="shell-toast" aria-live="polite" aria-atomic="true"></div>
   </div>
 </template>
