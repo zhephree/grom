@@ -61,18 +61,12 @@ describe('mcp bugs validation', () => {
 		}
 	});
 	it('normalizes keyed and qualified bug ids', async () => {
-		const cfg = { repos: { 'acme/widgets': { bugs: 'github', key: 'WIDG' }, 'other/widgets': { bugs: 'github' } }, defaults: { bugs: 'github', scm: 'github' } };
-		const { githubProvider: p } = await import('../lib/bugs/github.mjs');
-		const seen = [], orig = p.getBug;
-		p.getBug = async (repo, id) => (seen.push([repo, id]), id === 'gh-12' ? { id, repo, title: 't' } : null);
-		try {
-			assert.equal((await getBug({ repo: 'acme/widgets', id: 'WIDG-GH-12' }, { config: cfg })).bug.id, 'gh-12');
-			await getBug({ repo: 'acme/widgets', id: 'acme/widgets#gh-12' }, { config: cfg });
-			assert.deepEqual(seen, [['acme/widgets', 'gh-12'], ['acme/widgets', 'gh-12']]);
-			await assert.rejects(() => getBug({ repo: 'acme/widgets', id: 'NOPE-GH-1' }, { config: cfg }), (e) => e.code === 'BAD_KEY');
-			await assert.rejects(() => getBug({ repo: 'other/widgets', id: 'WIDG-GH-12' }, { config: cfg }), (e) => e.code === 'BAD_ARGS');
-		} finally { p.getBug = orig; }
-	});
+		const cfg = { repos: { 'acme/widgets': { bugs: 'github', key: 'WIDG' }, 'other/widgets': { bugs: 'github' } }, defaults: { bugs: 'github', scm: 'github' } }; const { githubProvider: p } = await import('../lib/bugs/github.mjs');
+		const seen = [], orig = p.getBug; p.getBug = async (repo, id) => (seen.push([repo, id]), id === 'gh-12' ? { id, repo, title: 't' } : null);
+		try { assert.equal((await getBug({ repo: 'acme/widgets', id: 'WIDG-GH-12' }, { config: cfg })).bug.id, 'gh-12'); await getBug({ repo: 'acme/widgets', id: 'acme/widgets#gh-12' }, { config: cfg }); assert.deepEqual(seen, [['acme/widgets', 'gh-12'], ['acme/widgets', 'gh-12']]);
+			await assert.rejects(() => getBug({ repo: 'acme/widgets', id: 'NOPE-GH-1' }, { config: cfg }), (e) => e.code === 'BAD_KEY'); await assert.rejects(() => getBug({ repo: 'other/widgets', id: 'WIDG-GH-12' }, { config: cfg }), (e) => e.code === 'BAD_ARGS');
+		} finally { p.getBug = orig; } });
+
 
 	it('close/reopen force deleteBranch:false', async () => {
 		let seen = null;

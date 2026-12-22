@@ -123,6 +123,10 @@ export function branchHasMergedPr(repo, branchName, branch) {
 	// fix/pr-push-state: PR #185 merged at 13:54, new commit at 16:06, now
 	// 2 ahead) should be nudged again. Check branch.lastCommitAt vs PR's
 	// updatedAt/mergedAt; if branch is newer than the merge, don't suppress.
+	// The branches endpoint already computes hasMergedPr with that guard from
+	// a fresh PR list (100 recent, not overview's 30) — trust it first so a
+	// just-merged PR doesn't re-nudge while overview catches up.
+	if (branch?.hasMergedPr) return true;
 	// Overview's openPRs is "all open + recent 30", so a just-merged PR is
 	// in there. Absence of evidence suppresses nothing.
 	try {
