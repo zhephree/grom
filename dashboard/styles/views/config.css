@@ -1711,6 +1711,25 @@ input.config-input {
 	min-height: 22px;
 	padding: 1px 6px;
 }
+/* the per-repo scan panel is already a card — flatten the table inside it
+   to hairline rows instead of a second bordered box at desktop widths */
+@media (min-width: 1101px) {
+	.config__scan-override .config__table--repo-scan {
+		border: 0;
+		border-radius: 0;
+		overflow: visible;
+	}
+	.config__scan-override .config__table--repo-scan thead tr {
+		background: transparent;
+	}
+	.config__scan-override
+		.config__table--repo-scan
+		tbody
+		> tr[data-scan-cat-row]
+		> td {
+		border-top: 1px solid var(--border-default);
+	}
+}
 
 .config__repo-select-grid {
 	border-top: 1px solid var(--gray-100);
@@ -1730,7 +1749,7 @@ input.config-input {
 	background: var(--surface-muted-background);
 	border-radius: 8px;
 	border: 1px solid var(--border-default);
-	margin-top: 10px;
+	margin-top: 0;
 	padding: var(--config-card-padding);
 	display: flex;
 	flex-direction: column;
@@ -2253,9 +2272,21 @@ details.config-card:not([open]) {
 	display: flex;
 	gap: 4px;
 	flex-wrap: wrap;
-	padding: 10px 0 0;
-	border-bottom: 1px solid var(--border-default);
+	padding: 10px 0 0 12px;
 	margin: 0;
+	position: relative;
+	z-index: 1;
+}
+/* tab strips attach to the panel below them instead of inheriting the full pane gap */
+.config-pane > .config-tabs + *,
+.config-pane > .config-tabs ~ [data-automation-tabpane] {
+	margin-top: calc(-1 * var(--config-pane-gap) - 1px);
+}
+.config-pane
+	> .config-tabs
+	~ [data-automation-tabpane]
+	> .config__automation-stack {
+	margin-top: 0;
 }
 .config-tab {
 	min-width: 44px;
@@ -4552,7 +4583,7 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 	display: flex;
 	flex-wrap: wrap;
 	gap: 2px 12px;
-	margin: 0 2px;
+	margin: 0;
 }
 .config__policy-scope > #cfg-policy-overrides {
 	display: inline-flex;
@@ -4696,7 +4727,7 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		min-width: 0;
 		overflow-wrap: anywhere;
 		white-space: normal;
-		font-size: 18px;
+		font-size: 20px;
 	}
 	.config__repo-save-status {
 		flex-basis: 100%;
@@ -4861,6 +4892,7 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		gap: 8px;
 	}
 	.config__policy-row .config__text-link,
+	.config__origin-row .config__text-link,
 	.config__inline-link {
 		display: inline-flex;
 		align-items: center;
