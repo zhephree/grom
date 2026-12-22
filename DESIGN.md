@@ -23,14 +23,17 @@ colors:
   ok-green: "#059669"
   ok-wash: "#ecfdf5"
   ok-deep: "#065f46"
-  progress-violet: "#7c3aed"
+  progress-violet: "#6e0ff6"
+  progress-violet-hover: "#5b0dcb"
+  progress-violet-pressed: "#4b0aa8"
+  glow-violet: "#7c3aed"
   night-surface: "#191919"
   night-surface-muted: "#282828"
   night-hairline: "#3d3d3d"
   night-add-wash: "#0f241a"
   night-del-wash: "#26141f"
   night-warn-wash: "#2b2214"
-  night-select-wash: "#1a2b4d"
+  night-select-wash: "#221a3a"
 typography:
   display:
     fontFamily: "Space Grotesk, system-ui, sans-serif"
@@ -63,6 +66,18 @@ typography:
     fontFamily: "JetBrains Mono, monospace"
     fontSize: "11px"
     fontWeight: 500
+  onboarding-title:
+    fontFamily: "Space Grotesk, system-ui, sans-serif"
+    fontSize: "30px"
+    fontWeight: 700
+    lineHeight: "36px"
+    letterSpacing: "-0.02em"
+  onboarding-title-lg:
+    fontFamily: "Space Grotesk, system-ui, sans-serif"
+    fontSize: "34px"
+    fontWeight: 700
+    lineHeight: "40px"
+    letterSpacing: "-0.03em"
 rounded:
   pill: "999px"
   card: "14px"
@@ -112,6 +127,12 @@ components:
     textColor: "{colors.paper}"
     rounded: "{rounded.tag}"
     padding: "4px 8px"
+  button-onboarding:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.paper}"
+    rounded: "{rounded.box}"
+    padding: "0 20px"
+    minHeight: "44px"
   card:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"

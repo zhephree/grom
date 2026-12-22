@@ -47,6 +47,7 @@
 <link rel="stylesheet" href="/styles/views/bug.css">
 <link rel="stylesheet" href="/styles/views/file.css">
 <link rel="stylesheet" href="/styles/views/config.css">
+<link rel="stylesheet" href="/styles/views/onboarding.css">
 <link rel="stylesheet" href="/styles/utilities.css">
 <link rel="stylesheet" href="/vendor/twinkleplop/theme-github.css">
 <script type="importmap">{"imports":{"@twinkleplop/core":"/vendor/twinkleplop/core.production.js","@twinkleplop/core/compile":"/vendor/twinkleplop/core.compiler.js","@twinkleplop/core/tokens":"/vendor/twinkleplop/core.tokens.js","@twinkleplop/javascript":"/vendor/twinkleplop/javascript.js","@twinkleplop/typescript":"/vendor/twinkleplop/typescript.js","@twinkleplop/python":"/vendor/twinkleplop/python.js","@twinkleplop/html":"/vendor/twinkleplop/html.js","@twinkleplop/css":"/vendor/twinkleplop/css.js","@twinkleplop/json":"/vendor/twinkleplop/json.js","@twinkleplop/markdown":"/vendor/twinkleplop/markdown.js"}}</script>
@@ -67,6 +68,7 @@
         <button type="button" role="menuitem" data-mobile-nav="queue"><span>Queue</span><span class="count" id="mobileQueueCount">—</span></button>
         <button type="button" role="menuitem" data-mobile-nav="repos"><span>Repos</span><span class="count" id="mobileReposCount">—</span></button>
         <button type="button" role="menuitem" data-mobile-nav="prs"><span>PRs</span><span class="count" id="mobilePrsCount">—</span><span id="mobilePrsFailBadge" class="prs-fail-badge"></span></button>
+        <button type="button" role="menuitem" data-mobile-nav="onboarding"><span>Setup</span></button>
       </div>
     </div>
     <select id="globalRepoSelect" class="repo-select" aria-label="Focus repo"><option value="">All repos</option></select>
@@ -101,6 +103,7 @@
       <span class="topbar-utility__divider" aria-hidden="true"></span>
       <button class="btn btn--countdown" id="refreshBtn" aria-label="Refresh, auto-refreshes every 60 seconds" title=""><svg class="icon icon--refresh" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/></svg><span class="refresh-btn__label">Refresh</span></button>
       <button class="btn btn--slim" id="cmdPaletteBtn" aria-label="Command palette" title="Command palette (&#8984;K)"><svg class="cmd-palette-btn__icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5L13.5 13.5"></path></svg><span class="cmd-palette-btn__label">Search</span><span class="cmd-palette-btn__kbd" aria-hidden="true">&#8984;K</span></button>
+      <button id="onboardingBtn" class="btn btn--slim" title="Setup" aria-label="Setup">Setup</button>
       <button id="configBtn" class="config-btn" title="Config" aria-label="Config"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.51 6.79L14.58 6.96L14.58 9.04L12.51 9.21L12.04 10.33L13.39 11.92L11.92 13.39L10.33 12.04L9.21 12.51L9.04 14.58L6.96 14.58L6.79 12.51L5.67 12.04L4.08 13.39L2.61 11.92L3.96 10.33L3.49 9.21L1.42 9.04L1.42 6.96L3.49 6.79L3.96 5.67L2.61 4.08L4.08 2.61L5.67 3.96L6.79 3.49L6.96 1.42L9.04 1.42L9.21 3.49L10.33 3.96L11.92 2.61L13.39 4.08L12.04 5.67Z"/><circle cx="8" cy="8" r="1.87"/></svg></button>
     </div>
   </div>

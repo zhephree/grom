@@ -74,8 +74,13 @@
          "date": "2026-12-22",
          "limit": 16430,
          "why": "public release install path: fresh-home init integration test (clean defaults, scan-root detection, no fictional repos, no Node 22 locality warning, --force backup) using real bin/grom spawns; no existing suite ran grom init; needs reviewer sign-off"
+      },
+      {
+         "date": "2026-12-22",
+         "limit": 16580,
+         "why": "onboarding flow: one 123-line suite covers shared state/team convention discovery, non-blocking checks, config-preserving preview/save, sidecar validation, real config backup, and the /api/onboarding + views/onboarding.html contract; no existing suite touched onboarding; needs reviewer sign-off"
       }
    ],
-   "limit": 16430,
-   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
+   "limit": 16580,
+   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test + onboarding flow suite. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }

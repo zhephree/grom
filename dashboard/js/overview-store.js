@@ -677,6 +677,7 @@ export async function load(opts = {}) {
 		'pr',
 		'file',
 		'config',
+		'onboarding',
 		'repo',
 		'repos',
 		'prs',
@@ -708,6 +709,7 @@ export async function load(opts = {}) {
 				// don't clobber detail views — they own their scroll; just refresh chrome counts, but do render on first load
 				if (
 					!isAuto &&
+					viewAtStart !== 'onboarding' &&
 					(!isDetailAtStart || !hadOverview) &&
 					!(viewAtStart === 'config' && S.configDirty)
 				)
@@ -752,6 +754,7 @@ export async function load(opts = {}) {
 			// live) and patches the view surgically. The banner is now the last
 			// resort — only when the change cannot be expressed as a patch.
 			updateChrome();
+			if (S.view === 'onboarding') return;
 			if (!hadOverview) {
 				hideStaleBanner();
 				render();
@@ -818,6 +821,10 @@ export async function load(opts = {}) {
 			return;
 		}
 		hideStaleBanner();
+		if (S.view === 'onboarding') {
+			updateChrome();
+			return;
+		}
 		render();
 		updateChrome();
 	} catch (e) {

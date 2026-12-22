@@ -23,14 +23,17 @@ colors:
   ok-green: "#059669"
   ok-wash: "#ecfdf5"
   ok-deep: "#065f46"
-  progress-violet: "#7c3aed"
+  progress-violet: "#6e0ff6"
+  progress-violet-hover: "#5b0dcb"
+  progress-violet-pressed: "#4b0aa8"
+  glow-violet: "#7c3aed"
   night-surface: "#191919"
   night-surface-muted: "#282828"
   night-hairline: "#3d3d3d"
   night-add-wash: "#0f241a"
   night-del-wash: "#26141f"
   night-warn-wash: "#2b2214"
-  night-select-wash: "#1a2b4d"
+  night-select-wash: "#221a3a"
 typography:
   display:
     fontFamily: "Space Grotesk, system-ui, sans-serif"
@@ -149,19 +152,19 @@ Ink & Signal: a deliberately monochrome working surface with a small set of sign
 - **Ink Hover** (`#222222`): the primary button's hover step — one notch lighter, no hue shift.
 
 ### Secondary
-- **Signal Blue** (`#2563eb`): links, the single global focus ring, selected-row washes, and the "in progress" status chip. It is the only accent allowed on text-level interaction. Dark mode shifts links and focus to **Signal Blue Light** (`#60a5fa`).
+- **Brand Violet** (`#6e0ff6`, `--violet-700`): the single interactive accent — links, the global focus ring, selected-row washes, step completion, and the "in progress" status chip. Hover `#5b0dcb`, pressed `#4b0aa8`; selected wash `#f5f0ff`. Dark mode shifts links and focus to **Violet Light** (`#b794ff`, `--violet-300`). Signal Blue (`#2563eb`) stays only as the default P2 palette and AI-glow step, never links or focus.
 
 ### Tertiary (status signals)
 - **Alert Red** (`#dc2626`) with wash `#fef2f2` and deep text `#991b1b`: P1 priority, conflicts, failed CI, error banners. The one place full saturation is allowed as a fill, because it lives on 4px-tall badges.
 - **Caution Amber** (`#f59e0b`) with wash `#fffbeb` and deep text `#92400e`: autofix-running rows, draft PRs, pending checks, warn banners.
 - **Ok Green** (`#059669`) with wash `#ecfdf5` and deep text `#065f46`: passing checks, live deploys, resolved status.
-- **Progress Violet** (`#7c3aed`): reserved exclusively for progress indication — the refresh countdown ring and AI-generation glows. Never for status or priority.
+- **Brand / Progress Violet** (`#6e0ff6`, `--violet-700`): the grom violet — refresh countdown ring and onboarding selection, link and focus accent; hover `#5b0dcb`, pressed `#4b0aa8`. `--violet-600` (`#7c3aed`) remains the violet priority palette and AI-generation glow step.
 
 ### Neutral
 - **Paper** (`#ffffff`) / **Paper Muted** (`#f9fafb`) / **Paper Raised** (`#f3f4f6`): the three light surface steps (page → hover/muted → raised chips and table heads).
 - **Hairline** (`#e5e7eb`) / **Hairline Soft** (`#e8e8e8`): every border and separator is a 1px line in this range; there are no heavy outlines.
 - **Graphite** (`#374151`) / **Slate** (`#4b5563`) / **Fog** (`#6b7280`): the three text steps (secondary → muted → faint). Faint is the floor and must clear 4.5:1 on its usual surface — demote to it only what can afford it.
-- **Night surfaces** (`#191919`, `#282828`, `#3d3d3d`): the dark-mode equivalents — surface, muted surface, hairline — plus hand-tuned dark washes for state: add `#0f241a`, del `#26141f`, warn `#2b2214`, selected `#1a2b4d`.
+- **Night surfaces** (`#191919`, `#282828`, `#3d3d3d`): the dark-mode equivalents — surface, muted surface, hairline — plus hand-tuned dark washes for state: add `#0f241a`, del `#26141f`, warn `#2b2214`, selected `#221a3a`.
 
 ### Named Rules
 **The Ink Rule.** Near-black is grom's accent. When a control needs emphasis it goes ink-on-paper before it goes colored; hue is spent only on state the user must act on.
@@ -178,6 +181,7 @@ Ink & Signal: a deliberately monochrome working surface with a small set of sign
 
 ### Hierarchy
 - **Display** (700, 22px/28px, -0.03em): bug and PR detail page titles only.
+- **Onboarding title** (700, 30px/36px, -0.02em; Start 34px/40px, -0.03em): onboarding step H1s only. Mobile steps 24px/29px; mobile Start 26px/32px.
 - **Headline** (700, 18px, -0.02em): rendered markdown h1 and config section titles.
 - **Title** (700, 14px/18px): row titles in queue/PR/bug lists, card headings (13px in compact cards).
 - **Body** (400–500, 13px, 1.6): UI prose and rendered markdown body. The dashboard lives at 10–13px; 11px is the default label size and the most-used size in the codebase.
@@ -214,7 +218,7 @@ Hybrid: flat structure, lifted controls. Surfaces themselves are flat — they s
 
 A single radius ladder doing semantic work: fully rounded **pills** (`999px`) for anything selectable or scannable — nav pills, filter buttons, priority pills, status chips, label pills; **14px** for cards and modals; **12px** for the CTA button family; **10px** for selects and config cards; **8px** for inputs, code blocks, and inline error boxes; **6px** for rectangular badges and tags; **4px** for inline code spans.
 
-Borders are always 1px hairlines — there are no 2px outlines and no double borders. Row state is expressed as a 3px left stripe plus a wash (amber = autofix/draft, red = conflict, blue = selected), with wash precedence: conflict/autofix/draft win over selected. No diagonal cuts, blobs, or decorative geometry anywhere.
+Borders are always 1px hairlines — there are no 2px outlines and no double borders. Row state is expressed as a 3px left stripe plus a wash (amber = autofix/draft, red = conflict, violet = selected), with wash precedence: conflict/autofix/draft win over selected. No diagonal cuts, blobs, or decorative geometry anywhere.
 
 ## Components
 
@@ -222,7 +226,8 @@ Borders are always 1px hairlines — there are no 2px outlines and no double bor
 - **Character:** machined and pressable — the dimensional system is the house style.
 - **Shape:** pill (`999px`) for compact/filter/review variants; 12px for the CTA family (primary, promote, autofix, merge-ready, review).
 - **Primary:** ink background, paper text, a white→transparent gradient overlay, inset top highlight, border darkened via `color-mix` (10% toward black at rest, 12.5% on hover, 20% on active); padding 7px 14px (13px/600 type).
-- **Hover / Focus / Active:** hover deepens the shadow and background (120ms ease); active presses `translateY(1px)` into an inset shadow; focus is the global 2px signal-blue outline at 2px offset — never a component-specific ring.
+- **Onboarding variant:** flat ink fill, 44px min-height, 12px radius, `0 20px` horizontal padding, no gradient/inset shadow — used only inside setup/onboarding flows; hover `#222222`, pressed `#000000`.
+- **Hover / Focus / Active:** hover deepens the shadow and background (120ms ease); active presses `translateY(1px)` into an inset shadow; focus is the global 2px violet outline at 2px offset — never a component-specific ring.
 - **Secondary:** paper gradient fill (white → paper-muted), hairline border, soft shadow; same press behavior. **Danger:** alert-red fill with the same dimensional treatment.
 - **States:** `disabled`/`is-off`/`is-busy` drop shadow and transform entirely; `prefers-reduced-motion` disables transitions and the press transform.
 
@@ -242,7 +247,7 @@ Borders are always 1px hairlines — there are no 2px outlines and no double bor
 
 ### Inputs / Fields
 - **Style:** paper background, 1px hairline border, 8px radius, padding 9px 12px. Config inputs are JetBrains Mono 13px (they hold literal paths and values); prose inputs are Space Grotesk.
-- **Focus:** the global 2px signal-blue outline at 2px offset, plus a soft ring shadow on selects.
+- **Focus:** the global 2px violet outline at 2px offset, plus a soft ring shadow on selects.
 - **Selects:** 10px radius, paper gradient fill, inline SVG chevron; hover lifts the shadow; the focused variant flips to an ink fill with paper text and a white chevron.
 - **Error / Disabled:** error = alert wash + alert border + deep-red text at 8px radius; disabled drops the shadow and sets `opacity: 0.55`.
 
@@ -252,7 +257,7 @@ Borders are always 1px hairlines — there are no 2px outlines and no double bor
 - **Mobile treatment:** at 640px the topbar folds to two rows (brand + nav, then actions); the nav scrolls inside its row and its counts hide (the queue strip repeats them), pills keep their shape.
 
 ### Signature Component: Queue Rows
-The list row is grom's real hero: fixed-width columns, 12px 14px padding, 1px hairline separators, hover → paper-muted, title 14px/700 with a mono 11px meta line beneath. State rides as a 3px left stripe + wash with fixed precedence (conflict/autofix/draft beat selected), and every wash has a hand-tuned dark twin (`#26141f`, `#2b2214`, `#1a2b4d`). Rows are clickable end-to-end; the only interactive cells are the bulk-select grab zone and the action column.
+The list row is grom's real hero: fixed-width columns, 12px 14px padding, 1px hairline separators, hover → paper-muted, title 14px/700 with a mono 11px meta line beneath. State rides as a 3px left stripe + wash with fixed precedence (conflict/autofix/draft beat selected), and every wash has a hand-tuned dark twin (`#26141f`, `#2b2214`, `#221a3a`). Rows are clickable end-to-end; the only interactive cells are the bulk-select grab zone and the action column.
 
 ## Do's and Don'ts
 
@@ -263,7 +268,7 @@ The list row is grom's real hero: fixed-width columns, 12px 14px padding, 1px ha
 - **Do** reserve shadows for controls and floating layers; separate structure with 1px borders and tonal steps.
 - **Do** use JetBrains Mono for IDs, SHAs, timestamps, code, and literal config values only.
 - **Do** honor `prefers-reduced-motion` and `forced-colors` — existing components already carry these patterns; match them.
-- **Do** use the single global focus ring: 2px signal-blue outline, 2px offset.
+- **Do** use the single global focus ring: 2px violet outline (`#6e0ff6` light, `#b794ff` dark), 2px offset.
 
 ### Don't:
 - **Don't** add hero sections, decorative gradients, or chart garnish — marketing-dashboard polish is the anti-reference.

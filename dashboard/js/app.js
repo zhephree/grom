@@ -31,6 +31,7 @@ import { renderFile } from './file-view.js';
 import { renderReposList, renderRepo } from './repo-views.js';
 import { refreshCreatePrBanner } from './branches.js';
 import { renderConfig, applyLocalRepoTabFromLocation } from './config.js';
+import { renderOnboarding } from './onboarding.js';
 import { stopCleanupPoll } from './cleanup.js';
 import { renderTasksView, refreshTasks } from './tasks.js';
 import { load } from './overview-store.js';
@@ -225,6 +226,7 @@ function renderInner() {
 				'repos',
 				'prs',
 				'config',
+				'onboarding',
 				'queue',
 				'tasks',
 			].includes(S.view)
@@ -281,6 +283,12 @@ function renderInner() {
 			.getElementById('app')
 			.setAttribute('data-config-density', 'linear');
 		renderConfig();
+		updateChrome();
+		return;
+	}
+	document.getElementById('app').removeAttribute('data-config-density');
+	if (S.view === 'onboarding') {
+		renderOnboarding();
 		updateChrome();
 		return;
 	}
@@ -409,6 +417,11 @@ document.getElementById('navRepos').addEventListener('click', () => {
 });
 document.getElementById('navPRs').addEventListener('click', () => {
 	S.view = 'prs';
+	pushUrl();
+	render();
+});
+document.getElementById('onboardingBtn')?.addEventListener('click', () => {
+	S.view = 'onboarding';
 	pushUrl();
 	render();
 });

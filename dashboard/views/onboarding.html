@@ -1,0 +1,54 @@
+<template id="onboarding-view">
+	<div class="onb" id="onbRoot" data-step="1" data-track="machine">
+		<header class="onb-header">
+			<div class="onb-header__brand">
+				<span class="onb-header__mark" aria-hidden="true">g</span>
+				<span class="onb-header__name">grom</span>
+				<span class="onb-header__kicker">SETUP</span>
+			</div>
+			<div class="onb-header__right">
+				<span class="onb-header__context" id="onbContext">START</span>
+				<button type="button" class="onb-header__exit" id="onbExit">
+					<span class="onb-header__exit-long">Exit setup</span>
+					<span class="onb-header__exit-short">Exit</span>
+				</button>
+			</div>
+		</header>
+		<div class="onb-mobile-progress">
+			<div class="onb-mobile-progress__row">
+				<span class="onb-mobile-progress__step" id="onbMobileStep"
+					>Step 1 of 4 · Start</span
+				>
+				<span class="onb-mobile-progress__context" id="onbMobileContext"
+					>SETUP</span
+				>
+			</div>
+			<div
+				class="onb-mobile-progress__bars"
+				id="onbBars"
+				aria-hidden="true"
+			></div>
+		</div>
+		<div class="onb-body">
+			<aside
+				class="onb-side"
+				id="onbSide"
+				aria-label="Setup progress"
+			></aside>
+			<div class="onb-main" id="onbStep"></div>
+		</div>
+		<div class="onb-modal" id="onbModal" hidden>
+			<div
+				class="onb-modal__box"
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="onbModalTitle"
+				tabindex="-1"
+			>
+				<h2 class="onb-modal__title" id="onbModalTitle"></h2>
+				<div class="onb-modal__body" id="onbModalBody"></div>
+				<div class="onb-modal__actions" id="onbModalActions"></div>
+			</div>
+		</div>
+	</div>
+</template>
