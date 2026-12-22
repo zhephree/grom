@@ -1,5 +1,8 @@
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { normalizeMergeConfig, getMergeConfig } from '../lib/config.mjs';
 import { reviewGateBlocked } from '../lib/scm/base.mjs';
 
@@ -30,6 +33,19 @@ describe('merge config + review gate', () => {
 });
 
 describe('delete-parent-branch merge guard', () => {
+	let tmpDir;
+	let prevConfig;
+	before(() => {
+		tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-merge-gate-test-'));
+		prevConfig = process.env.XDG_CONFIG_HOME;
+		process.env.XDG_CONFIG_HOME = path.join(tmpDir, 'config');
+	});
+	after(() => {
+		if (prevConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+		else process.env.XDG_CONFIG_HOME = prevConfig;
+		try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+	});
+
 	it('refuses deleting a branch open child PRs are based on until confirmed', async () => {
 		const { attemptSingleMerge } = await import('../lib/tasks/handlers/merge.mjs');
 		const merged = [];
