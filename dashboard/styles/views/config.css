@@ -429,6 +429,25 @@ input.config-input {
 .config__validation-list li {
 	margin: 2px 0;
 }
+.config__validation-jump {
+	appearance: none;
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
+	padding: 0;
+	text-align: left;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.config__validation-jump:hover {
+	text-decoration-thickness: 2px;
+}
+.config__validation-jump:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: 2px;
+}
 .config__validation-key {
 	color: var(--text-muted);
 	font-size: 11px;
@@ -1546,6 +1565,62 @@ input.config-input {
 	margin-left: auto;
 	user-select: none;
 }
+.config__deploy-card {
+	max-width: 720px;
+}
+.config__deploy-env-head {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: space-between;
+}
+.config__deploy-env-head .config-label {
+	margin: 0;
+}
+.config__deploy-env-tools {
+	align-items: center;
+	display: flex;
+	gap: 10px;
+}
+.config__deploy-env-tools .config__text-link {
+	font-family: var(--font-sans);
+	font-size: 12px;
+	font-weight: 600;
+}
+.config__deploy-env-tools .config__text-link:disabled {
+	color: var(--text-faint);
+	cursor: not-allowed;
+	text-decoration: none;
+}
+.config__deploy-env-tools .config__text-link--danger {
+	color: var(--banner-error-text-color);
+}
+.config__deploy-targets {
+	color: var(--text-secondary);
+}
+.config-card > .config__subhead.config__deploy-target-head {
+	border-top: 1px solid var(--border-default);
+	margin: 12px 0 0;
+	padding-top: 10px;
+}
+.config__deploy-check {
+	align-items: center;
+	background: var(--surface-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-input);
+	color: var(--text-secondary);
+	cursor: pointer;
+	display: flex;
+	font-family: var(--font-sans);
+	font-size: 13px;
+	gap: 8px;
+	min-height: 40px;
+	padding: 8px 10px;
+}
+.config__deploy-check input {
+	margin: 0;
+}
 .config__deploy-fields {
 	display: grid;
 	gap: 8px;
@@ -1684,22 +1759,25 @@ input.config-input {
 	table-layout: fixed;
 }
 .config__table--repo-scan th:nth-child(1) {
-	width: 20%;
+	width: 18%;
 }
 .config__table--repo-scan th:nth-child(2) {
 	width: 12%;
 }
 .config__table--repo-scan th:nth-child(3) {
-	width: 16%;
+	width: 19%;
 }
 .config__table--repo-scan th:nth-child(4) {
-	width: 18%;
+	width: 21%;
 }
 .config__table--repo-scan th:nth-child(5) {
 	width: 15%;
 }
 .config__table--repo-scan th:nth-child(6) {
-	width: 19%;
+	width: 15%;
+}
+.config__table--repo-scan .config__per-repo-select {
+	padding: 3px 20px 3px 6px;
 }
 .config__table--repo-scan .config__per-repo-cell {
 	overflow-wrap: anywhere;
@@ -1746,8 +1824,8 @@ input.config-input {
 	margin-top: 4px;
 }
 .config__scan-override {
-	background: var(--surface-muted-background);
-	border-radius: 8px;
+	background: var(--surface-background);
+	border-radius: var(--radius-control);
 	border: 1px solid var(--border-default);
 	margin-top: 0;
 	padding: var(--config-card-padding);
@@ -1764,8 +1842,30 @@ input.config-input {
 	margin-top: 0;
 }
 .config__scan-override-title {
-	font-size: 15px;
-	margin: 0 0 8px;
+	font-size: 14px;
+	margin: 0;
+}
+.config__category-head {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.config__category-summary {
+	display: none;
+}
+.config__per-repo-toggle {
+	display: none;
+}
+.config__table--repo-scan .config__per-repo-cell.is-overridden,
+.config__table--repo-scan .config__per-repo-cell--center.is-overridden {
+	background: var(--surface-muted-background);
+}
+.config__table--repo-scan
+	.config__per-repo-more-body
+	> div.is-overridden
+	.config__per-repo-select {
+	border-color: var(--text-muted);
 }
 .config__per-repo-head {
 	font-size: 11px;
@@ -4882,28 +4982,26 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		min-height: 44px;
 	}
 	.config__scan-override .config__per-repo-more > summary,
-	.config__deploy-fields .modal-check,
-	.config__issue-sync-preview > summary {
+	.config__deploy-fields .config__deploy-check,
+	.config__issue-sync-preview > summary,
+	.config__per-repo-toggle {
 		min-height: 44px;
-	}
-	.config__deploy-fields .modal-check {
-		display: flex;
-		align-items: center;
-		gap: 8px;
 	}
 	.config__policy-row .config__text-link,
 	.config__origin-row .config__text-link,
-	.config__inline-link {
+	.config__deploy-env-tools .config__text-link {
 		display: inline-flex;
 		align-items: center;
 		min-height: 44px;
 	}
+	.config__inline-link {
+		display: inline;
+		margin: -13px -4px;
+		padding: 13px 4px;
+	}
 	.config__inherit-reset {
 		min-height: 44px;
 		padding: 4px 10px;
-	}
-	.config__deploy-fields .modal-check {
-		min-height: 44px;
 	}
 	.theme-opt {
 		min-height: 44px;
@@ -5065,21 +5163,14 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		align-items: stretch;
 		flex-direction: column;
 	}
-	.config__scan-override {
-		background: transparent;
-		border: 0;
-		border-radius: 0;
-		margin-top: 0;
-		padding: 0;
-	}
 }
 @media (max-width: 480px) {
 	.config__repo-select-grid {
 		grid-template-columns: 1fr;
 	}
 }
-@media (min-width: 641px) and (max-width: 1100px) {
-	.config__table--repo-scan thead {
+@media (max-width: 1100px) {
+	.config__scan-override .config__table--repo-scan thead {
 		position: absolute;
 		width: 1px;
 		height: 1px;
@@ -5090,51 +5181,85 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		white-space: nowrap;
 		border: 0;
 	}
-	.config__table--repo-scan,
-	.config__table--repo-scan tbody,
-	.config__table--repo-scan tr,
-	.config__table--repo-scan td {
+	.config__scan-override .config__table--repo-scan,
+	.config__scan-override .config__table--repo-scan tbody,
+	.config__scan-override .config__table--repo-scan tr,
+	.config__scan-override .config__table--repo-scan td {
 		display: block;
 	}
-	.config__table--repo-scan {
-		border: none;
+	.config__scan-override .config__table--repo-scan {
+		border: 0;
 		background: none;
 		table-layout: auto;
 	}
-	.config__table--repo-scan tbody > tr[data-scan-cat-row] {
-		background: var(--surface-background);
-		border: 1px solid var(--border-default);
-		border-radius: var(--radius-input);
+	.config__scan-override
+		.config__table--repo-scan
+		tbody
+		> tr[data-scan-cat-row] {
+		background: transparent;
+		border: 0;
+		border-top: 1px solid var(--border-default);
+		border-radius: 0;
 		display: grid;
 		gap: 8px 10px;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		margin-bottom: 8px;
-		padding: 10px 12px;
+		margin: 0;
+		padding: 12px 0;
 	}
-	.config__table--repo-scan tbody > tr[data-scan-cat-row] > td:first-child {
+	.config__scan-override
+		.config__table--repo-scan
+		tbody
+		> tr[data-scan-cat-row]:first-child {
+		border-top: 0;
+		padding-top: 0;
+	}
+	.config__scan-override
+		.config__table--repo-scan
+		tbody
+		> tr[data-scan-cat-row]
+		> td:first-child {
 		grid-column: 1 / -1;
 	}
-	.config__table--repo-scan tr.config__per-repo-sub {
-		background: var(--surface-background);
-		border: 1px solid var(--border-default);
-		border-radius: var(--radius-input);
-		margin-bottom: 10px;
-		padding: 0 12px 10px;
+	.config__scan-override
+		.config__table--repo-scan
+		tr[data-scan-cat-row]:not(.is-expanded)
+		> td:not(:first-child),
+	.config__scan-override
+		.config__table--repo-scan
+		tr[data-scan-cat-row]:not(.is-expanded)
+		+ tr.config__per-repo-sub {
+		display: none;
 	}
-	.config__table--repo-scan tr.config__per-repo-sub td {
-		padding: 0;
-		border: none;
-	}
-	.config__table--repo-scan td.config__per-repo-cell,
-	.config__table--repo-scan td.config__per-repo-cell--center {
+	.config__scan-override .config__table--repo-scan tr.config__per-repo-sub {
 		background: transparent;
-		border: none;
-		padding: 0;
+		border: 0;
+		border-radius: 0;
+		margin: 0;
+		padding: 0 0 10px;
 	}
-	.config__table--repo-scan td[data-label] {
+	.config__scan-override
+		.config__table--repo-scan
+		tr.config__per-repo-sub
+		td {
+		padding: 0;
+		border: 0;
+	}
+	.config__scan-override .config__table--repo-scan td.config__per-repo-cell,
+	.config__scan-override
+		.config__table--repo-scan
+		td.config__per-repo-cell--center {
+		background: transparent;
+		border: 0;
+		padding: 0;
+		text-align: left;
+	}
+	.config__scan-override .config__table--repo-scan td.is-overridden {
+		background: var(--surface-muted-background);
+	}
+	.config__scan-override .config__table--repo-scan td[data-label] {
 		margin-top: 4px;
 	}
-	.config__table--repo-scan td[data-label]::before {
+	.config__scan-override .config__table--repo-scan td[data-label]::before {
 		content: attr(data-label);
 		display: block;
 		font-size: 12px;
@@ -5142,9 +5267,70 @@ tr[data-scan-cat-row].is-off .pill--scan-billed,
 		color: var(--text-secondary);
 		margin-bottom: 2px;
 	}
-	.config__table--repo-scan .config-input {
+	.config__scan-override .config__table--repo-scan .config-input {
 		width: 100%;
 		max-width: 100%;
 		min-width: 0;
+	}
+	.config__category-summary {
+		color: var(--text-secondary);
+		display: block;
+		font-family: var(--font-sans);
+		font-size: 12px;
+		line-height: 1.45;
+		margin-top: 4px;
+	}
+	.config__per-repo-toggle {
+		align-items: center;
+		appearance: none;
+		background: transparent;
+		border: 1px solid var(--border-default);
+		border-radius: var(--radius-pill);
+		color: var(--link-color);
+		cursor: pointer;
+		display: inline-flex;
+		font-family: var(--font-sans);
+		font-size: 12px;
+		font-weight: 600;
+		gap: 6px;
+		margin-top: 8px;
+		min-height: 44px;
+		padding: 4px 10px;
+	}
+	.config__per-repo-toggle::before {
+		background: var(--chevron-muted) no-repeat center/contain;
+		content: '';
+		display: inline-block;
+		flex-shrink: 0;
+		height: 12px;
+		transform: rotate(-90deg);
+		transition: transform 150ms ease;
+		width: 12px;
+	}
+	.config__per-repo-toggle[aria-expanded='true']::before {
+		transform: rotate(0);
+	}
+	.config__per-repo-toggle:hover {
+		background: var(--surface-hover-background);
+	}
+	.config__per-repo-toggle:focus-visible {
+		outline: 2px solid var(--focus-ring-color);
+		outline-offset: 2px;
+	}
+	.config__table--repo-scan .config__per-repo-more-body {
+		margin: 8px 0 0;
+	}
+}
+@media (max-width: 640px) {
+	.config__scan-override
+		.config__table--repo-scan
+		tbody
+		> tr[data-scan-cat-row] {
+		grid-template-columns: 1fr;
+	}
+	.config__scan-override
+		.config__table--repo-scan
+		.config__per-repo-more-body {
+		grid-template-columns: 1fr;
 	}
 }

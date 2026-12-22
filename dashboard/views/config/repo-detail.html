@@ -437,7 +437,7 @@
 						</div>
 						<div class="repo__section--spaced">
 							<label class="config-label" for="cfg-repo-notify"
-								>Notify override (blank = use global)</label
+								>Notify override</label
 							>
 							<textarea
 								id="cfg-repo-notify"
@@ -451,7 +451,7 @@
 								class="meta config__field-note"
 								id="cfg-repo-notify-note"
 							>
-								Leave blank to use the global notifier.
+								Leave blank to inherit the global notifier.
 								Examples: <span class="mono">auto</span>,
 								<span class="mono">off</span>, or a JSON object
 								like
@@ -562,26 +562,47 @@
 			aria-labelledby="repo-tab-deploy"
 			class="is-hidden"
 		>
-			<div class="config-card config-card--divided">
+			<div class="config-card config-card--divided config__deploy-card">
 				<h2>Deploy targets</h2>
 				<div>
-					<label class="config-label" for="cfg-repo-deployEnv"
-						>Environment</label
-					>
+					<div class="config__deploy-env-head">
+						<label class="config-label" for="cfg-repo-deployEnv"
+							>Environment</label
+						>
+						<div class="config__deploy-env-tools">
+							<button
+								type="button"
+								class="config__text-link"
+								data-deployenv-rename
+							>
+								Rename
+							</button>
+							<button
+								type="button"
+								class="config__text-link config__text-link--danger"
+								data-deployenv-delete
+							>
+								Delete
+							</button>
+						</div>
+					</div>
 					<select
 						id="cfg-repo-deployEnv"
 						data-f="deployEnvPick"
 						data-view-only="true"
 						class="config-input"
-						aria-describedby="cfg-deploy-env-desc"
+						aria-describedby="cfg-deploy-env-desc cfg-deploy-targets"
 					></select>
 					<div
 						class="meta config__field-note"
 						id="cfg-deploy-env-desc"
 					>
-						Default is the fallback every environment inherits. Pick
-						an environment to inspect or edit its target.
+						Default is the fallback every environment inherits.
 					</div>
+					<div
+						class="meta config__field-note config__deploy-targets"
+						id="cfg-deploy-targets"
+					></div>
 					<div
 						class="meta config__field-note is-hidden"
 						data-deployenv-inherited
@@ -597,18 +618,9 @@
 						environment to deploy this repo twice.
 					</div>
 				</div>
-				<div class="repo__section--spaced config__deploy-actions">
+				<div class="config__deploy-actions">
 					<button class="btn btn--slim" data-deployenv-add>
 						+ Add environment
-					</button>
-					<button class="btn btn--slim" data-deployenv-rename>
-						Rename
-					</button>
-					<button
-						class="btn btn--slim btn--danger-secondary"
-						data-deployenv-delete
-					>
-						Delete
 					</button>
 				</div>
 				<div class="is-hidden" data-deployenv-addrow>
@@ -685,6 +697,12 @@
 					role="alert"
 					aria-live="assertive"
 				></div>
+				<h3
+					class="config__subhead config__deploy-target-head"
+					data-deploy-target-head
+				>
+					Target
+				</h3>
 				<div class="config__grid--2col-spaced">
 					<div>
 						<label class="config-label" for="cfg-repo-deployType"
@@ -763,7 +781,7 @@
 						<label class="config-label" for="cfg-repo-probe"
 							>Status probe (live check)</label
 						>
-						<label class="modal-check"
+						<label class="config__deploy-check"
 							><input
 								type="checkbox"
 								data-f="deploy.statusProbeGit"
@@ -800,7 +818,7 @@
 						<label class="config-label" for="cfg-repo-deployAuto"
 							>Autopilot deploy</label
 						>
-						<label class="modal-check"
+						<label class="config__deploy-check"
 							><input
 								id="cfg-repo-deployAuto"
 								type="checkbox"
@@ -843,7 +861,7 @@
 				</div>
 				<div class="repo__section--spaced">
 					<label class="config-label" for="cfg-repo-autofixModel"
-						>Autofix model (fast — blank = use default)</label
+						>Autofix model</label
 					>
 					<input
 						id="cfg-repo-autofixModel"
@@ -858,14 +876,13 @@
 						role="alert"
 					></div>
 					<div class="meta config__field-note">
-						Overrides the global autofix model. Faster models like
-						haiku or mini trade quality for speed.
+						Faster models like haiku or mini trade quality for
+						speed.
 					</div>
 				</div>
 				<div class="repo__section--spaced">
 					<label class="config-label" for="cfg-repo-autofixTimeout"
-						>Autofix timeout (e.g. 15m, 0 to disable — blank = use
-						default)</label
+						>Autofix timeout</label
 					>
 					<input
 						id="cfg-repo-autofixTimeout"
@@ -880,8 +897,7 @@
 						role="alert"
 					></div>
 					<div class="meta config__field-note">
-						Overrides the global autofix timeout — max run time
-						before auto-kill. Use 0 to disable.
+						Max run time before auto-kill. Use 0 to disable.
 					</div>
 				</div>
 			</div>
@@ -996,8 +1012,8 @@
 				</div>
 				<div class="repo__section--spaced">
 					<label class="config-label" for="cfg-repo-ignore"
-						>Additional ignore patterns (union with global, one per
-						line)</label
+						>Additional ignore patterns (one per line, added to
+						global)</label
 					>
 					<textarea
 						id="cfg-repo-ignore"
@@ -1045,9 +1061,17 @@
 					</div>
 				</div>
 				<div class="meta config__table-note">
-					Blank = inherit the global row above. Explicit Off silences
-					a category for this repo only. Opening PRs directly spends
-					review attention — Promote to queue is the safe default.
+					Inherit uses the global value shown beside each control.
+					Explicit Off silences a category for this repo only. Opening
+					PRs directly spends review attention — Promote to queue is
+					the safe default.
+					<button
+						type="button"
+						class="config__text-link config__inline-link"
+						data-goto-scanning
+					>
+						Global scan settings →</button
+					>
 				</div>
 			</div>
 		</div>
