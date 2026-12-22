@@ -101,10 +101,6 @@ const BODY_TOKEN_CAP = 800;
 // bookkeeping, not tags a human picks — keep them out of the suggestion pool.
 const MACHINE_LABEL = /^(?:priority|scan|status|severity):|^agent$/i;
 
-export function normalizeLabel(name) {
-	return String(typeof name === 'string' ? name : name?.name || '').trim();
-}
-
 // Lowercase, split identifiers/CamelCase/paths, drop stopwords, fold a
 // trailing plural 's'. Deterministic — no locale-dependent casing.
 export function tokenize(text) {
