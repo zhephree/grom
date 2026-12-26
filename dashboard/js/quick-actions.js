@@ -15,6 +15,7 @@ import {
 	unmarkPrMergePending,
 } from './overview-store.js';
 import { attachHoldConfirm } from './hold-confirm.js';
+import { showPrCloseUndoToast } from './undo-actions.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -118,10 +119,15 @@ export async function quickClosePr(repo, pr, opts = {}) {
 	}
 	if (window._prCommentsCache)
 		delete window._prCommentsCache[`${repo}:${pr}`];
-	showToast(
-		label + ' ✓' + (j.deletedBranch ? ' · branch deleted' : ''),
-		2500,
-	);
+	const past = /ed$/.test(label) ? label : label + 'd';
+	const note = [j.closeWarning, j.deletedBranch ? 'branch deleted' : '']
+		.filter(Boolean)
+		.join(' · ');
+	showPrCloseUndoToast({
+		items: [{ repo, pr }],
+		label: past,
+		note: note || null,
+	});
 	await load().catch(() => {});
 	return j;
 }

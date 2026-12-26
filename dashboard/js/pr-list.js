@@ -52,6 +52,7 @@ import { trackRowPress, isRowOpenClick, openShortcutOverlay } from './queue.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { showPrCloseUndoToast } from './undo-actions.js';
 
 // one enhancer per rendered PR list; destroyed at the top of renderPRsList()
 let prDrag = null;
@@ -739,6 +740,9 @@ export function openBulkCloseModal() {
 			if (!r.ok && !j.results)
 				throw new Error(j.error || 'bulk close failed');
 			const results = j.results || [];
+			const closedItems = results
+				.filter((x) => x.ok)
+				.map((x) => ({ repo: x.repo, pr: String(x.pr) }));
 			let html = `<div class="pr__bulk-results">`;
 			for (const rr of results) {
 				const ok = rr.ok;
@@ -779,7 +783,13 @@ export function openBulkCloseModal() {
 					_mOkC.classList.remove('open');
 					render();
 					updateChrome();
-					showToast(`${label}d ${j.summary.succeeded} PRs ✓`);
+					if (
+						!showPrCloseUndoToast({
+							items: closedItems,
+							label: `${label}d`,
+						})
+					)
+						showToast(`${label}d ${j.summary.succeeded} PRs ✓`);
 					load().then(() => {
 						render();
 						updateChrome();
@@ -801,10 +811,17 @@ export function openBulkCloseModal() {
 					hdr.textContent = `${label} ${selected.length} PRs? (retry)`;
 				btn.disabled = false;
 				btn.textContent = `Retry ${j.summary.failed} PRs`;
-				if (j.summary)
-					showToast(
-						`${j.summary.succeeded} closed, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`,
-					);
+				if (j.summary) {
+					const undoShown = showPrCloseUndoToast({
+						items: closedItems,
+						label: `${label}d`,
+						failed: j.summary.failed,
+					});
+					if (!undoShown)
+						showToast(
+							`${j.summary.succeeded} closed, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`,
+						);
+				}
 				load().then(() => {
 					render();
 					updateChrome();
