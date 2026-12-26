@@ -243,6 +243,8 @@
 	gap: 10px;
 	padding: 11px 24px;
 	background: var(--surface-muted-background);
+	border-left: 1px solid var(--border-default);
+	border-right: 1px solid var(--border-default);
 }
 .pr-gen-head {
 	border-bottom: 1px solid var(--border-default);
@@ -250,7 +252,10 @@
 .pr-gen-fold {
 	width: 100%;
 	appearance: none;
-	border: 0;
+	border-top: 0;
+	border-bottom: 1px solid var(--border-default);
+	border-bottom-left-radius: var(--card-border-radius);
+	border-bottom-right-radius: var(--card-border-radius);
 	font: inherit;
 	color: var(--text-secondary);
 	text-align: left;
