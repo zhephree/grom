@@ -228,6 +228,114 @@
 	background: var(--surface-muted-background);
 	border-bottom: 1px solid var(--border-default);
 }
+/* GROM-GR-138: folded auto-generated PR group at the bottom of the list. */
+.pr-gen-group {
+	display: grid;
+	grid-template-rows: 1fr;
+}
+.pr-gen-inner {
+	min-height: 0;
+}
+.pr-gen-head,
+.pr-gen-fold {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 11px 24px;
+	background: var(--surface-muted-background);
+}
+.pr-gen-head {
+	border-bottom: 1px solid var(--border-default);
+}
+.pr-gen-fold {
+	width: 100%;
+	appearance: none;
+	border: 0;
+	font: inherit;
+	color: var(--text-secondary);
+	text-align: left;
+	cursor: pointer;
+}
+.pr-row + .pr-gen-group .pr-gen-head,
+.pr-row + .pr-gen-group .pr-gen-fold {
+	border-top: 1px solid var(--border-default);
+}
+.pr-gen-fold:hover {
+	color: var(--text-primary);
+	background: var(--surface-raised-background);
+}
+.pr-gen-fold:focus-visible {
+	outline: 2px solid var(--focus-ring-color);
+	outline-offset: -2px;
+}
+.pr-gen-head__label {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+.pr-gen-count {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--text-primary);
+	background: var(--surface-raised-background);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-pill);
+	padding: 1px 7px;
+}
+.pr-gen-fold__sel {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--text-muted);
+}
+.pr-gen-fold__hint {
+	margin-left: auto;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--text-faint);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.pr-gen-group.is-opening {
+		animation: pr-gen-open 130ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	}
+	.pr-gen-group.is-closing {
+		animation: pr-gen-close 170ms cubic-bezier(0.4, 0, 1, 1) both;
+	}
+	.pr-gen-group.is-opening > .pr-gen-inner,
+	.pr-gen-group.is-closing > .pr-gen-inner {
+		overflow: hidden;
+		pointer-events: none;
+	}
+}
+@keyframes pr-gen-open {
+	from {
+		grid-template-rows: 0fr;
+		opacity: 0.4;
+	}
+	to {
+		grid-template-rows: 1fr;
+		opacity: 1;
+	}
+}
+@keyframes pr-gen-close {
+	from {
+		grid-template-rows: 1fr;
+		opacity: 1;
+	}
+	to {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+}
+@media (pointer: coarse) {
+	.pr-gen-fold {
+		min-height: 44px;
+	}
+}
+
 /* checkbox-alignment spacer, not a column — no label, no semantics. */
 .col-check {
 	width: 20px;
@@ -403,6 +511,10 @@
 		padding: 0;
 	}
 	.pr-row > .row-slide {
+		padding: 12px 16px;
+	}
+	.pr-gen-head,
+	.pr-gen-fold {
 		padding: 12px 16px;
 	}
 	/* collapse the reserved button-row height when idle — desktop keeps

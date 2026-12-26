@@ -79,8 +79,13 @@
          "date": "2026-12-22",
          "limit": 16580,
          "why": "onboarding flow: one 123-line suite covers shared state/team convention discovery, non-blocking checks, config-preserving preview/save, sidecar validation, real config backup, and the /api/onboarding + views/onboarding.html contract; no existing suite touched onboarding; needs reviewer sign-off"
+      },
+      {
+         "date": "2026-12-26",
+         "limit": 16660,
+         "why": "GROM-GR-138 generated-PR fold: pure classifier/partition test, four-forge author/labels + addPrLabels contract test, and one monitor label application test; 73 lines across existing plus new suite; needs reviewer sign-off"
       }
    ],
-   "limit": 16580,
-   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test + onboarding flow suite. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
+   "limit": 16660,
+   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test + onboarding flow suite + generated-PR fold classifier/SCM/monitor coverage. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }

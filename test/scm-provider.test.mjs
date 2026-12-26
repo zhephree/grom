@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getScmProvider, getScmForRepo, listScmProviders, ScmProvider } from '../lib/scm/base.mjs';
-import { GithubScm, ghPrDiff } from '../lib/scm/github.mjs';
-import { GitlabScm } from '../lib/scm/gitlab.mjs';
-import { BitbucketScm } from '../lib/scm/bitbucket.mjs';
-import { ForgejoScm } from '../lib/scm/forgejo.mjs';
+import { GithubScm, ghPrDiff, ghPrList } from '../lib/scm/github.mjs';
+import { GitlabScm, normalizeGlabMr } from '../lib/scm/gitlab.mjs';
+import { BitbucketScm, normalizeBktPr } from '../lib/scm/bitbucket.mjs';
+import { ForgejoScm, normalizeForgejoPr } from '../lib/scm/forgejo.mjs';
 
 const CONTRACT = ['listPRs', 'getPR', 'mergePR', 'closePR', 'reopenPR', 'reviewPR', 'diffPR', 'listComments', 'listReviews', 'listChangedFiles', 'deleteBranch', 'createPR', 'listBranches', 'getDefaultBranch'];
 
@@ -59,6 +59,24 @@ describe('scm plugin architecture', () => {
 		assert.match(ok, /diff --git/);
 		const tooLarge = { message: 'Command failed', stderr: 'could not find pull request diff: HTTP 406: Sorry, the diff exceeded the maximum number of lines (20000)\nPullRequest.diff too_large\n' };
 		await assert.rejects(() => ghPrDiff('o/r', 336, { execFn: async () => { throw tooLarge; } }), (e) => e.code === 'DIFF_TOO_LARGE' && /20,000 lines/.test(e.message));
+	});
+
+	it('normalizes PR author + labels and exposes best-effort addPrLabels', async () => {
+		const gh = await ghPrList('o/r', { openOnly: true, execFn: async () => ({ stdout: JSON.stringify([{ number: 1, title: 't', author: { login: 'dependabot[bot]', is_bot: true }, labels: [{ name: 'grom-generated' }], body: '', statusCheckRollup: [], state: 'OPEN' }]) }) });
+		assert.deepEqual([gh[0].author.login, gh[0].author.isBot, gh[0].labels[0]], ['dependabot[bot]', true, 'grom-generated']);
+		const gl = normalizeGlabMr({ iid: 2, state: 'opened', author: { username: 'amy' }, labels: ['bot'], description: '' });
+		assert.deepEqual([gl.author.login, gl.author.isBot, gl.labels[0]], ['amy', false, 'bot']);
+		const fj = normalizeForgejoPr({ number: 3, user: { login: 'ops[bot]' }, labels: [{ name: 'automated' }], body: '', state: 'open' });
+		assert.deepEqual([fj.author.login, fj.author.isBot, fj.labels[0]], ['ops[bot]', true, 'automated']);
+		const bb = normalizeBktPr({ id: 4, author: { display_name: 'Cara' }, state: 'OPEN', description: '' });
+		assert.deepEqual([bb.author.login, bb.author.isBot, bb.labels], ['Cara', false, []]);
+		for (const name of ['github', 'gitlab', 'forgejo']) {
+			const p = getScmProvider(name, { repo: 'o/r', host: 'codeberg.org' });
+			const r = await p.addPrLabels('o/r', 5, ['grom-generated'], { dryRun: true });
+			assert.ok(r.dryRun && /--add-label|labels=/.test(r.cmd), `${name}: ${r.cmd}`);
+		}
+		const neutral = await getScmProvider('bitbucket', { repo: 'o/r' }).addPrLabels('o/r', 5, ['grom-generated']);
+		assert.equal(neutral.applied, false);
 	});
 });
 
