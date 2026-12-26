@@ -10,6 +10,12 @@ function prFields(p) {
 		)
 		.sort()
 		.join(',');
+	const labels = (p.labels || [])
+		.map((l) => (typeof l === 'string' ? l : l?.name || ''))
+		.filter(Boolean)
+		.sort()
+		.join(',');
+	const author = `${p.author?.login || p.author?.username || ''}${p.author?.isBot || p.author?.is_bot || p.author?.bot ? ' bot' : ''}`;
 	return [
 		p.number,
 		p.title || '',
@@ -22,6 +28,8 @@ function prFields(p) {
 		p.headRefName || p.branch || '',
 		p.baseRefName || '',
 		rollup,
+		labels,
+		author,
 	].join('|');
 }
 

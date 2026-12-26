@@ -91,6 +91,22 @@ describe('monitor state transitions', () => {
     });
   });
 
+  it('applies the grom-generated label best-effort after finding a PR', async () => {
+    await withTempBug(async (bugId, dir) => {
+      let labels = null;
+      const res = await runMonitor(bugId, 'owner/repo', 999999, {
+        pollIntervalMs: 10,
+        retryDelayMs: 10,
+        testMode: true,
+        execFn: async () => ({ stdout: JSON.stringify([{ number: 12 }]) }),
+        spawnWatchFn: async () => {},
+        resolveScmForRepo: async () => ({ provider: { async addPrLabels(repo, pr, list) { labels = [repo, pr, list]; return { applied: true }; } }, scmName: 'github' }),
+      });
+      assert.equal(res.status, 'handed-off');
+      assert.deepEqual(labels, ['owner/repo', '12', ['grom-generated']]);
+    });
+  });
+
   it('retries on lookup failure, succeeds on retry, fails after max', async () => {
     await withTempBug(async (bugId, dir) => {
       let calls = 0;

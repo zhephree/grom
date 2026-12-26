@@ -53,13 +53,57 @@ import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { showPrCloseUndoToast } from './undo-actions.js';
+import { isGeneratedPr, partitionGeneratedPRs } from './generated-prs.js';
 
 // one enhancer per rendered PR list; destroyed at the top of renderPRsList()
 let prDrag = null;
 let prAnchorKey = null;
 let showAllPrChips = false;
+let generatedExpanded = false;
+let genOpening = false;
+let genAnimTimer = null;
+const GEN_CLOSE_MS = 170;
 // vim-style row surfing — document listener bound once; rows re-render often
 let prKeysBound = false;
+
+function prefersReducedMotion() {
+	try {
+		return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	} catch {
+		return false;
+	}
+}
+
+function toggleGeneratedExpanded() {
+	if (genAnimTimer) return;
+	if (generatedExpanded) {
+		const group = document.getElementById('prGenRows');
+		if (
+			group &&
+			group.querySelector('[data-pr-row]') &&
+			!prefersReducedMotion()
+		) {
+			group.classList.add('is-closing');
+			genAnimTimer = setTimeout(() => {
+				genAnimTimer = null;
+				generatedExpanded = false;
+				render();
+				document
+					.getElementById('prGenToggle')
+					?.focus({ preventScroll: true });
+			}, GEN_CLOSE_MS);
+			return;
+		}
+		generatedExpanded = false;
+		render();
+		document.getElementById('prGenToggle')?.focus({ preventScroll: true });
+		return;
+	}
+	generatedExpanded = true;
+	genOpening = true;
+	render();
+	document.getElementById('prGenToggle')?.focus({ preventScroll: true });
+}
 
 function isPrEditableTarget(t) {
 	return (
@@ -1059,14 +1103,28 @@ export function patchPrRows(diff) {
 			return false;
 		if (document.querySelector('.status-pop.is-open')) return false;
 		if (document.querySelector('.ds-band[data-shown]')) return false;
+		if (document.querySelector('#prGenRows.is-closing')) return false;
 		const all = getFilteredPRs();
+		if (!all.length) return false;
+		const { plain, generated } = partitionGeneratedPRs(all);
+		const searchActive = !!String(S.prFilterState.search || '').trim();
+		const expanded =
+			generatedExpanded || (searchActive && generated.length > 0);
+		const visible = expanded ? [...plain, ...generated] : plain;
+		const group = $app.querySelector('#prGenRows');
+		const toggle = document.getElementById('prGenToggle');
+		if (!!toggle !== (generated.length > 0 && !searchActive)) return false;
+		if (generated.length > 0) {
+			if (!group || group.dataset.genCount !== String(generated.length))
+				return false;
+		} else if (group) return false;
+		if (!visible.length) return true;
 		// rows already folding away are gone as far as the live list is concerned
 		const rows = [...$app.querySelectorAll('[data-pr-row]')].filter(
 			(r) => !r.hasAttribute('data-exiting'),
 		);
-		if (!all.length || !rows.length) return false;
 		if (diff?.moved) return false;
-		const liveKeys = all.map(bulkKey);
+		const liveKeys = visible.map(bulkKey);
 		const domKeys = rows.map((r) => r.getAttribute('data-pr-row'));
 		const domSet = new Set(domKeys);
 		const liveSet = new Set(liveKeys);
@@ -1075,17 +1133,24 @@ export function patchPrRows(diff) {
 			(r) => !liveSet.has(r.getAttribute('data-pr-row')),
 		);
 		if (missing.length > 1 || stale.length > 1) return false;
+		const genKeys = new Set(generated.map(bulkKey));
+		if (missing.some((k) => genKeys.has(k))) return false;
+		const staleKeys = stale.map((r) => r.getAttribute('data-pr-row'));
+		if (staleKeys.some((k) => genKeys.has(k))) return false;
+		const liveByKey = new Map(all.map((p) => [bulkKey(p), p]));
+		if (staleKeys.some((k) => isGeneratedPr(liveByKey.get(k))))
+			return false;
 		if (!missing.length && !stale.length) {
 			for (let i = 0; i < rows.length; i++)
 				if (domKeys[i] !== liveKeys[i]) return false;
-			return patchPrCells(all, rows);
+			return patchPrCells(visible, rows);
 		}
 		const table = $app.querySelector('[data-bind="table"]');
 		if (!table) return false;
 		// build arrivals first — a bailout then leaves the DOM untouched
 		const arrivals = new Map();
 		for (const key of missing) {
-			const pr = all.find((p) => bulkKey(p) === key);
+			const pr = visible.find((p) => bulkKey(p) === key);
 			if (!pr) return false;
 			const frag = prRowFrag(pr);
 			const node = frag.querySelector('[data-pr-row]');
@@ -1102,6 +1167,10 @@ export function patchPrRows(diff) {
 				);
 				if (anchor) break;
 			}
+			// generated rows live inside #prGenRows, not the table slot —
+			// insert plain arrivals before the group, never inside it.
+			if (anchor && anchor.parentNode !== table) anchor = null;
+			if (!anchor) anchor = group || null;
 			table.insertBefore(node, anchor);
 			bindPrRow(node);
 			animateRowIn(node);
@@ -1117,7 +1186,7 @@ export function patchPrRows(diff) {
 		for (let i = 0; i < after.length; i++)
 			if (after[i].getAttribute('data-pr-row') !== liveKeys[i])
 				return false;
-		return patchPrCells(all, after);
+		return patchPrCells(visible, after);
 	} catch {
 		return false;
 	}
@@ -1402,6 +1471,11 @@ function prRowFrag(pr) {
 }
 
 export function renderPRsList() {
+	if (genAnimTimer) {
+		clearTimeout(genAnimTimer);
+		genAnimTimer = null;
+		generatedExpanded = false;
+	}
 	prDrag?.destroy();
 	prDrag = null;
 	hideStatusPop();
@@ -1425,6 +1499,13 @@ export function renderPRsList() {
 		(r.openPRs || []).map((pr) => ({ ...pr, repo: r.repo, path: r.path })),
 	);
 	const all = getFilteredPRs();
+	const { plain: plainPrs, generated: genPrs } = partitionGeneratedPRs(all);
+	const searchActive = !!String(S.prFilterState.search || '').trim();
+	const showGen = generatedExpanded || (searchActive && genPrs.length > 0);
+	const visiblePrs = showGen ? [...plainPrs, ...genPrs] : plainPrs;
+	const hiddenGenSelected = !showGen
+		? genPrs.filter((pr) => S.bulkSelected.has(bulkKey(pr))).length
+		: 0;
 	// prune selections that no longer exist (e.g. after merge they drop from S.overview)
 	const allKeys = new Set(
 		S.overview.repos.flatMap((r) =>
@@ -1437,9 +1518,9 @@ export function renderPRsList() {
 	const filteredSelectedCount = all.filter((pr) =>
 		S.bulkSelected.has(bulkKey(pr)),
 	).length;
-	const allFilteredKeys = all.map((pr) => bulkKey(pr));
 	const allFilteredSelected =
-		all.length > 0 && all.every((pr) => S.bulkSelected.has(bulkKey(pr)));
+		visiblePrs.length > 0 &&
+		visiblePrs.every((pr) => S.bulkSelected.has(bulkKey(pr)));
 	// GROM-GR-68 slice 2: the shell stamps views/pr-list.html, rows stamp
 	// views/shared/pr-row.html. Text slots use textContent (no esc needed);
 	// list head, bulk bar, filter panel and status pills stay as
@@ -1503,6 +1584,10 @@ export function renderPRsList() {
 			? `<button type="button" class="filter-chip filter-chip--more" id="prChipsExpand" aria-expanded="${showAllPrChips}">${showAllPrChips ? 'Show less' : `+${activePrChips.length - 8} more`}</button>`
 			: '';
 	const prKbdBtn = `<button type="button" class="btn btn--mini kbd-head-btn" id="prKbdOverlayBtn" aria-label="Show all keyboard shortcuts" title="Keyboard shortcuts: j/k move · Enter open · Space select · / search">?</button>`;
+	const genToggleBtn =
+		genPrs.length > 0 && !searchActive
+			? `<button type="button" class="btn btn--mini pr-gen-toggle" id="prGenToggle" aria-expanded="${showGen}" aria-controls="prGenRows" title="Auto-generated and bot PRs">${showGen ? 'Fold' : 'Show'} generated (${genPrs.length})</button>`
+			: '';
 	h += listHeadHtml({
 		title: 'Open PRs',
 		sortLabel: 'Sort:',
@@ -1510,7 +1595,7 @@ export function renderPRsList() {
 		filterId: 'prFilterBtn',
 		filterLabel: 'Filter',
 		filterActive: activePrChips.length,
-		actions: prKbdBtn,
+		actions: genToggleBtn + prKbdBtn,
 	});
 	const chipsStart = h.length;
 	if (activePrChips.length)
@@ -1684,7 +1769,66 @@ export function renderPRsList() {
 		window._prStatusDetails = [];
 		h +=
 			'<div class="pr-table-head"><span class="col-check" aria-hidden="true"></span><button type="button" class="col-head col-num" data-sort-col="number" aria-sort="none" aria-label="Sort by PR number" title="Sort by PR number">#<span class="sort-arrow"></span></button><button type="button" class="col-head col-repo" data-sort-col="repo" aria-sort="none">Repo<span class="sort-arrow"></span></button><button type="button" class="col-head col-main" data-sort-col="title" aria-sort="none" title="Sort by title">PR · branch<span class="sort-arrow"></span></button><button type="button" class="col-head col-status" data-sort-col="status" aria-sort="none">Status<span class="sort-arrow"></span></button><button type="button" class="col-head col-age" data-sort-col="updated" aria-sort="none">Age<span class="sort-arrow"></span></button><span class="col-action" aria-hidden="true"></span></div>';
-		for (const pr of all) rowsFrag.appendChild(prRowFrag(pr));
+		for (const pr of plainPrs) rowsFrag.appendChild(prRowFrag(pr));
+		if (genPrs.length) {
+			const groupEl = document.createElement('div');
+			groupEl.className =
+				'pr-gen-group' + (genOpening ? ' is-opening' : '');
+			groupEl.id = 'prGenRows';
+			groupEl.dataset.genCount = String(genPrs.length);
+			if (showGen) {
+				const inner = document.createElement('div');
+				inner.className = 'pr-gen-inner';
+				const head = document.createElement('div');
+				head.className = 'pr-gen-head';
+				const label = document.createElement('span');
+				label.className = 'pr-gen-head__label';
+				label.textContent = 'Generated PRs';
+				const count = document.createElement('span');
+				count.className = 'pr-gen-count';
+				count.textContent = String(genPrs.length);
+				head.append(label, count);
+				inner.appendChild(head);
+				for (const pr of genPrs) inner.appendChild(prRowFrag(pr));
+				groupEl.appendChild(inner);
+			} else {
+				const fold = document.createElement('button');
+				fold.type = 'button';
+				fold.className = 'pr-gen-fold';
+				fold.id = 'prGenFoldRow';
+				fold.setAttribute('aria-expanded', 'false');
+				const label = document.createElement('span');
+				label.className = 'pr-gen-head__label';
+				label.textContent = 'Generated PRs';
+				const count = document.createElement('span');
+				count.className = 'pr-gen-count';
+				count.textContent = String(genPrs.length);
+				fold.append(label, count);
+				if (hiddenGenSelected) {
+					const sel = document.createElement('span');
+					sel.className = 'pr-gen-fold__sel';
+					sel.textContent = `${hiddenGenSelected} selected`;
+					fold.appendChild(sel);
+				}
+				const hint = document.createElement('span');
+				hint.className = 'pr-gen-fold__hint';
+				hint.textContent = 'Show';
+				fold.appendChild(hint);
+				fold.setAttribute(
+					'aria-label',
+					`Generated PRs: ${genPrs.length}${hiddenGenSelected ? `, ${hiddenGenSelected} selected` : ''} — show`,
+				);
+				groupEl.appendChild(fold);
+			}
+			rowsFrag.appendChild(groupEl);
+			const clearOpening = (e) => {
+				if (e.target !== groupEl) return;
+				groupEl.removeEventListener('animationend', clearOpening);
+				groupEl.classList.remove('is-opening');
+			};
+			groupEl.addEventListener('animationend', clearOpening);
+		}
+		genOpening = false;
 	}
 	// Islands (list head, chips, bulk bar, filter panel, table head or
 	// empty note) were built as strings above — slice them into the view
@@ -1900,6 +2044,12 @@ export function renderPRsList() {
 		render();
 	});
 	document
+		.getElementById('prGenToggle')
+		?.addEventListener('click', toggleGeneratedExpanded);
+	document
+		.getElementById('prGenFoldRow')
+		?.addEventListener('click', toggleGeneratedExpanded);
+	document
 		.getElementById('prKbdOverlayBtn')
 		?.addEventListener('click', openShortcutOverlay);
 	// bulk selection handlers — the header box and the per-row boxes are driven
@@ -1970,10 +2120,10 @@ export function renderPRsList() {
 				} catch {}
 			}
 		},
-		onSync: (selected, total) => {
+		onSync: (selected) => {
 			const meta = document.querySelector('.bulk-bar .bulk-meta');
 			if (meta)
-				meta.textContent = `· ${total} filtered · ${selected} / ${S.bulkSelected.size} selected`;
+				meta.textContent = `· ${getFilteredPRs().length} filtered · ${selected} / ${S.bulkSelected.size} selected`;
 		},
 		noun: 'PR',
 	});
