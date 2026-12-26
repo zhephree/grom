@@ -3,6 +3,8 @@ import { S } from './state.js';
 import { esc, flashFresh } from './utils.js';
 import { attachDragSelect } from './drag-select.js';
 import { emptyState } from './empty-state.js';
+import { showUndoToast } from './undo.js';
+import { showToast } from './toast.js';
 
 let _pollTimer = null;
 let _abort = null;
@@ -21,6 +23,11 @@ let _bulk = null;
 // persistent failure sets per card: [{ key, label, reason, retry }]. shown
 // in a bar that survives re-renders and polls until retried or dismissed.
 const _failures = { worktrees: [], sessions: [] };
+// GROM-GR-137: worktree deletes hide optimistically and run only after the
+// undo window closes. These paths stay filtered out of every refresh until
+// then, and `_lastWorktrees` is the cached plan undo restores rows from.
+const _pendingWorktrees = new Set();
+let _lastWorktrees = [];
 
 function toast(msg) {
 	const t = document.getElementById('cleanup-toast');
@@ -713,10 +720,15 @@ export async function refreshCleanup(force) {
 		try {
 			const j = await fetchClean(force);
 			if (my !== _gen) return;
+			_lastWorktrees = j.worktrees || [];
 			// GROM-98: patch rows in place when the membership matches
 			// (queue parity) — full render only when rows come or go.
-			if (wtBox && patchWorktrees(wtBox, j.worktrees || []) === 'full')
-				renderWorktrees(wtBox, j.worktrees || []);
+			if (
+				wtBox &&
+				patchWorktrees(wtBox, visibleWorktrees(_lastWorktrees)) ===
+					'full'
+			)
+				renderWorktrees(wtBox, visibleWorktrees(_lastWorktrees));
 		} catch (e) {
 			if (my !== _gen) return;
 			if (wtBox && e && e.name !== 'AbortError')
@@ -758,13 +770,59 @@ function setBusy(ids, busy, label) {
 	}
 }
 
-async function cleanAll() {
-	const ok = await confirmCleanup({
-		title: 'Delete all safe worktrees?',
-		body: 'Deletes every worktree whose PR is merged or closed, plus finished job folders. Worktrees with uncommitted changes are always skipped. This can\u2019t be undone, but anything skipped stays put.',
-		confirmLabel: 'Delete all safe worktrees',
+function visibleWorktrees(worktrees) {
+	return (worktrees || []).filter((w) => !_pendingWorktrees.has(w.wpath));
+}
+
+function repaintWorktreesFromCache() {
+	const wtBox = document.getElementById('cleanup-worktrees');
+	if (!wtBox) return;
+	renderWorktrees(wtBox, visibleWorktrees(_lastWorktrees));
+}
+
+// GROM-GR-137: worktree deletes are filesystem-level, so the row hides at
+// once and the server call waits for the undo window. Undo is then a true
+// no-op restore; letting the window close runs `run` and refreshes.
+function deferWorktreeDelete(paths, { message, run } = {}) {
+	const list = [
+		...new Set((paths || []).filter((p) => p && !_pendingWorktrees.has(p))),
+	];
+	if (!list.length) return;
+	const wasSelected = list.filter((p) => _selectedWorktrees.has(p));
+	for (const p of list) _pendingWorktrees.add(p);
+	repaintWorktreesFromCache();
+	showUndoToast({
+		message,
+		onUndo: () => {
+			for (const p of list) _pendingWorktrees.delete(p);
+			repaintWorktreesFromCache();
+			showToast(
+				list.length === 1
+					? 'Worktree restored'
+					: `${list.length} worktrees restored`,
+				2500,
+			);
+		},
+		onExpire: async () => {
+			let result = null;
+			let failure = null;
+			try {
+				result = await run();
+			} catch (e) {
+				failure = e;
+			}
+			for (const p of list) _pendingWorktrees.delete(p);
+			if (result?.cancelled)
+				for (const p of wasSelected) _selectedWorktrees.add(p);
+			await refreshCleanup(true);
+			if (failure) throw failure;
+			return result;
+		},
+		errorPrefix: 'Delete failed',
 	});
-	if (!ok) return;
+}
+
+async function runCleanAll() {
 	setBusy(
 		[
 			'cleanup-all',
@@ -804,6 +862,26 @@ async function cleanAll() {
 		],
 		false,
 	);
+}
+
+async function cleanAll() {
+	const safePaths = visibleWorktrees(_lastWorktrees)
+		.filter((w) => w.decision === 'remove')
+		.map((w) => w.wpath);
+	const ok = await confirmCleanup({
+		title: 'Delete all safe worktrees?',
+		body: 'Deletes every worktree whose PR is merged or closed, plus finished job folders. Worktrees with uncommitted changes are always skipped. Undo is available for a few seconds after deleting.',
+		confirmLabel: 'Delete all safe worktrees',
+	});
+	if (!ok) return;
+	if (safePaths.length) {
+		deferWorktreeDelete(safePaths, {
+			message: `Deleted ${safePaths.length} worktree${safePaths.length === 1 ? '' : 's'}`,
+			run: runCleanAll,
+		});
+		return;
+	}
+	await runCleanAll();
 	await refreshCleanup(true);
 }
 
@@ -982,36 +1060,40 @@ function setFailures(kind, items) {
 async function cleanWorktreesSelected() {
 	const paths = [..._selectedWorktrees];
 	if (!paths.length || _bulk) return;
+	const noun = `worktree${paths.length === 1 ? '' : 's'}`;
 	const ok = await confirmCleanup({
-		title: `Delete ${paths.length} worktree${paths.length === 1 ? '' : 's'}?`,
+		title: `Delete ${paths.length} ${noun}?`,
 		body: 'Only safe worktrees can be selected. Each one is re-checked before deletion — anything that gained uncommitted changes since the list loaded is skipped.',
-		confirmLabel: `Delete ${paths.length} worktree${paths.length === 1 ? '' : 's'}`,
+		confirmLabel: `Delete ${paths.length} ${noun}`,
 	});
 	if (!ok) return;
-	armBulk(
-		['cleanup-worktrees-selected', 'cleanup-all'],
-		'cleanup-refresh',
-		'Deleting…',
-	);
-	setRowsBusy(true);
-	const onProgress = (done, total) => {
-		const b = document.getElementById('cleanup-worktrees-selected');
-		if (b) b.textContent = `Deleting… ${done}/${total}`;
-	};
-	const { n, failed, cancelled } = await deleteWorktreePaths(
-		paths,
-		onProgress,
-	);
-	setFailures('worktrees', failed);
-	disarmBulk(['cleanup-worktrees-selected', 'cleanup-all']);
-	toast(
-		cancelled
-			? `Cancelled — removed ${n} worktree${n === 1 ? '' : 's'}, the rest are still selected.`
-			: failed.length
-				? `Removed ${n} worktree${n === 1 ? '' : 's'}, ${failed.length} failed — details below.`
-				: `Removed ${n} worktree${n === 1 ? '' : 's'}`,
-	);
-	await refreshCleanup(true);
+	deferWorktreeDelete(paths, {
+		message: `Deleted ${paths.length} ${noun}`,
+		run: async () => {
+			armBulk(
+				['cleanup-worktrees-selected', 'cleanup-all'],
+				'cleanup-refresh',
+				'Deleting…',
+			);
+			setRowsBusy(true);
+			const onProgress = (done, total) => {
+				const b = document.getElementById('cleanup-worktrees-selected');
+				if (b) b.textContent = `Deleting… ${done}/${total}`;
+			};
+			const result = await deleteWorktreePaths(paths, onProgress);
+			const { n, failed, cancelled } = result;
+			setFailures('worktrees', failed);
+			disarmBulk(['cleanup-worktrees-selected', 'cleanup-all']);
+			toast(
+				cancelled
+					? `Cancelled — removed ${n} worktree${n === 1 ? '' : 's'}, the rest are still selected.`
+					: failed.length
+						? `Removed ${n} worktree${n === 1 ? '' : 's'}, ${failed.length} failed — details below.`
+						: `Removed ${n} worktree${n === 1 ? '' : 's'}`,
+			);
+			return result;
+		},
+	});
 }
 
 // retry runs only the failed items — no second confirm (same already-
@@ -1186,26 +1268,24 @@ export function wireCleanup() {
 			}
 			const btn = e.target.closest('[data-cleanup-wpath]');
 			if (!btn || btn.disabled) return;
-			btn.disabled = true;
-			try {
-				const r = await fetch('/api/clean', {
-					method: 'POST',
-					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({
-						wpath: btn.dataset.cleanupWpath,
-						bugId: btn.dataset.cleanupBug || null,
-					}),
-				});
-				const j = await r.json();
-				toast(
-					j.removed
-						? `Worktree removed${j.reason ? ` — ${j.reason}` : ''}`
-						: `Kept: ${j.reason || j.error || 'unknown'}`,
-				);
-			} catch (err) {
-				toast(`Delete failed: ${err.message}`);
-			}
-			await refreshCleanup(true);
+			const wpath = btn.dataset.cleanupWpath;
+			const bugId = btn.dataset.cleanupBug || null;
+			deferWorktreeDelete([wpath], {
+				message: 'Deleted worktree',
+				run: async () => {
+					const r = await fetch('/api/clean', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ wpath, bugId }),
+					});
+					const j = await r.json();
+					if (!r.ok || !j.removed)
+						showToast(
+							`Kept: ${j.reason || j.error || 'unknown'}`,
+							4000,
+						);
+				},
+			});
 		});
 	const wtBox = document.getElementById('cleanup-worktrees');
 	// select-all updates in place — a full re-render here would drop focus

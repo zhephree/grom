@@ -60,6 +60,7 @@ import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
 import { armCopyFeedback, flashCopied } from './copy-feedback.js';
 import { attachTagAssist } from './tag-suggest.js';
+import { showBugCloseUndoToast } from './undo-actions.js';
 
 // survives the full re-render renderBug() does on every update (grom-114) —
 // keyed per bug so navigating to another one doesn't inherit the open state
@@ -662,12 +663,14 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 			} catch {}
 			if (window._bugCommentsCache)
 				delete window._bugCommentsCache[`${repo || ''}:${bugId}`];
-			if (j.warning) showToast(j.warning, 3500);
-			else
-				showToast(
-					already ? 'Already closed — refreshed' : 'Closed ✓',
-					2500,
-				);
+			if (already) {
+				showToast(j.warning || 'Already closed — refreshed', 3500);
+			} else {
+				showBugCloseUndoToast({
+					items: [{ bugId, repo }],
+					note: j.warning || null,
+				});
+			}
 			openDrawer(
 				ansiToHtml(
 					already ? 'Already closed — refreshed.' : `Closed ✓`,

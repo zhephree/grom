@@ -27,6 +27,8 @@ import { emptyState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { armCopyFeedback, copyWithFeedback } from './copy-feedback.js';
 import { queueBatchSignature, queueBatchProgressed } from './queue-batch.js';
+import { showCloseUndoFromTask } from './undo-actions.js';
+import { UNDO_MS } from './undo.js';
 
 export function taskTypeLabel(t) {
 	const m = {
@@ -543,13 +545,23 @@ export async function refreshTasks() {
 					t.type === 'autofix' &&
 					t.status === 'done' &&
 					isAutofixFailureOutcome(t);
-				showToast(
-					t.status === 'needs-human'
-						? `${taskTypeLabel(t)} needs human — ${t.reason || 'check the task log'}`
-						: autofixNoPr
-							? `${taskTypeLabel(t)} failed — no PR was opened${frac}`
-							: `${taskTypeLabel(t)} ${t.status}${frac}`,
-				);
+				// a finished close task keeps the toast to one aggregated
+				// Undo for the whole batch (GROM-GR-137); only fall back to the
+				// generic task toast when nothing closed.
+				const closeUndo =
+					t.status === 'done' &&
+					(t.type === 'bug-close' ||
+						t.type === 'bulk-bug-close' ||
+						t.type === 'bulk-close') &&
+					showCloseUndoFromTask(t);
+				if (!closeUndo)
+					showToast(
+						t.status === 'needs-human'
+							? `${taskTypeLabel(t)} needs human — ${t.reason || 'check the task log'}`
+							: autofixNoPr
+								? `${taskTypeLabel(t)} failed — no PR was opened${frac}`
+								: `${taskTypeLabel(t)} ${t.status}${frac}`,
+					);
 				try {
 					if (
 						t.status === 'failed' ||
@@ -1688,7 +1700,7 @@ export async function taskLog(id) {
 		if (isTaskActive(after)) _taskLogAnnouncedActive = true;
 	}, 1000);
 }
-const TASK_DISMISS_UNDO_MS = 12000;
+const TASK_DISMISS_UNDO_MS = UNDO_MS;
 const _dismissUndoTimers = new Map();
 function renderTaskViewsAfterChange() {
 	renderTaskBar();

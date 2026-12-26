@@ -128,6 +128,12 @@ export function markPrSettled(repo, prNum) {
 		} catch {}
 	}
 }
+export function unmarkPrSettled(repo, prNum) {
+	if (!repo || prNum == null) return false;
+	const had = S._settledPrs.delete(`${repo}:${prNum}`);
+	if (had) persistSettledPrs();
+	return had;
+}
 export function isPrSettled(repo, prNum) {
 	const k = `${repo}:${prNum}`;
 	const ts = S._settledPrs.get(k);

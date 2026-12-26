@@ -55,7 +55,7 @@ function toastTone(text) {
 	)
 		return 'warn';
 	if (
-		/\b(?:copied|refreshed|merged|pushed|created|finished|done|saved|added|renamed|removed|reverted|restarted|paused|resumed|accepted|filed|posted|updated|opened|generated|tagged|deployed|stopped|killed|queued)\b|✓/i.test(
+		/\b(?:copied|refreshed|merged|closed|deleted|reopened|restored|pushed|created|finished|done|saved|added|renamed|removed|reverted|restarted|paused|resumed|accepted|filed|posted|updated|opened|generated|tagged|deployed|stopped|killed|queued)\b|✓/i.test(
 			s,
 		)
 	)
@@ -122,7 +122,13 @@ export function showToast(msg, ms = 4500, actions = null, opts = null) {
 	// 6s timer on a two-door failure toast punishes slow readers and
 	// keyboard users mid-tab.
 	if (hasActions && ms < 10000) ms = 10000;
-	const hide = () => el.classList.remove('is-visible');
+	const token = (el._toastToken = (el._toastToken || 0) + 1);
+	// only hide when this call is still the visible toast, so a stale
+	// dismiss can't blank a newer one (undo grace expiry overlaps toasts)
+	const hide = () => {
+		if (el._toastToken !== token) return;
+		el.classList.remove('is-visible');
+	};
 	const arm = (delay) => {
 		clearTimeout(el._t);
 		el._t = setTimeout(hide, delay);
@@ -156,4 +162,5 @@ export function showToast(msg, ms = 4500, actions = null, opts = null) {
 	}
 	el.classList.add('is-visible');
 	arm(ms);
+	return { dismiss: hide };
 }

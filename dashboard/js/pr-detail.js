@@ -102,6 +102,7 @@ import {
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
 import { highlightCodeBlocks } from './highlight.js';
 import { prStackInfo, stackFullText } from './stacked.js';
+import { showBugCloseUndoToast, showPrCloseUndoToast } from './undo-actions.js';
 
 // survives the full re-render renderPR() does on every update (grom-114) —
 // keyed per PR so navigating to another one doesn't inherit the open state
@@ -4559,6 +4560,17 @@ export function openCloseModal(bugId, repo) {
 				markBugClosed(bugId);
 				updateChrome();
 			} catch {}
+			const alreadyClosed =
+				j.detailResult?.alreadyClosed ||
+				j.githubResult?.alreadyClosed ||
+				j.gitlabResult?.alreadyClosed ||
+				j.forgejoResult?.alreadyClosed ||
+				j.mondayResult?.alreadyClosed;
+			if (!alreadyClosed)
+				showBugCloseUndoToast({
+					items: [{ bugId, repo }],
+					note: j.warning || null,
+				});
 			openDrawer(
 				`<div class="pr__bulk-result--ok"><span class="repo__check-badge">${icon('check')}</span> Closed</div>` +
 					ansiToHtml(JSON.stringify(j, null, 2)),
@@ -4784,7 +4796,28 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 						: `Changes requested ✓${j.reviewDecision ? ' · ' + j.reviewDecision : ''}`;
 			if (window._prCommentsCache)
 				delete window._prCommentsCache[`${repo}:${prNum}`];
-			if (j.closeWarning) showToast(j.closeWarning, 3500);
+			if (action === 'close') {
+				const note = [
+					j.closeWarning,
+					j.deletedBranch ? 'branch deleted' : '',
+				]
+					.filter(Boolean)
+					.join(' · ');
+				const shown = showPrCloseUndoToast({
+					items: [{ repo, pr: prNum }],
+					label: `${closeLabel}d`,
+					note: note || null,
+				});
+				if (!shown) {
+					if (j.closeWarning) showToast(j.closeWarning, 3500);
+					else
+						showToast(
+							doneMsg +
+								(j.deletedBranch ? ' · branch deleted' : ''),
+							2500,
+						);
+				}
+			} else if (j.closeWarning) showToast(j.closeWarning, 3500);
 			else
 				showToast(
 					doneMsg + (j.deletedBranch ? ' · branch deleted' : ''),

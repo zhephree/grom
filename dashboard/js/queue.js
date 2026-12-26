@@ -54,6 +54,7 @@ import { openDrawer, closeDrawer, modalHeaderHtml } from './modal-drawer.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
 import { ensureView, clone, fragFromHtml, isViewReady } from './template.js';
+import { showBugCloseUndoToast } from './undo-actions.js';
 
 // one enhancer per rendered queue list; destroyed at the top of renderQueue()
 let queueDrag = null;
@@ -1192,6 +1193,9 @@ export function openBulkBugModal(action) {
 							' failed',
 				);
 			const results = j.results || [];
+			const closedItems = results
+				.filter((x) => x.ok && !x.alreadyClosed)
+				.map((x) => ({ bugId: x.bugId, repo: x.repo }));
 			let html = `<div class="pr__bulk-results">`;
 			for (const rr of results) {
 				const lbl = `${esc(rr.bugId || '')}`;
@@ -1228,9 +1232,10 @@ export function openBulkBugModal(action) {
 					_mDoneB.classList.remove('open');
 					render();
 					updateChrome();
-					showToast(
-						`${isClose ? 'Closed' : 'Reopened'} ${j.summary.succeeded} bugs ✓`,
-					);
+					if (isClose) {
+						if (!showBugCloseUndoToast({ items: closedItems }))
+							showToast(`Closed ${j.summary.succeeded} bugs ✓`);
+					} else showToast(`Reopened ${j.summary.succeeded} bugs ✓`);
 					load().then(() => {
 						render();
 						updateChrome();
@@ -1250,7 +1255,17 @@ export function openBulkBugModal(action) {
 					hdr.textContent = `${isClose ? 'Close' : 'Reopen'} ${selected.length} bugs? (retry)`;
 				btn.disabled = false;
 				btn.textContent = `Retry ${j.summary.failed} bugs`;
-				if (j.summary)
+				if (j.summary && isClose) {
+					if (
+						!showBugCloseUndoToast({
+							items: closedItems,
+							failed: j.summary.failed,
+						})
+					)
+						showToast(
+							`${j.summary.succeeded} closed, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`,
+						);
+				} else if (j.summary)
 					showToast(
 						`${j.summary.succeeded} ${isClose ? 'closed' : 'reopened'}, ${j.summary.failed} failed — retry will only retry the ${j.summary.failed} failed`,
 					);
