@@ -78,7 +78,7 @@
 }
 
 .ds-host .bug-row:not(:has(~ .bug-row)),
-.ds-host .pr-row:not(:has(~ .pr-row)) {
+.ds-host .pr-row:not(:has(~ .pr-row)):not(:has(~ .pr-gen-group)) {
 	border-bottom: 1px solid var(--border-default);
 	border-bottom-left-radius: var(--card-border-radius);
 	border-bottom-right-radius: var(--card-border-radius);
