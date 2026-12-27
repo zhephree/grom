@@ -3,17 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { buildPrLookupArgs, getMonitorPath, spawnMonitor, runMonitor } from '../lib/autofix.mjs';
+import { getMonitorPath, spawnMonitor, runMonitor, prCreateInstructions } from '../lib/autofix.mjs';
+import { GithubScm } from '../lib/scm/github.mjs';
+import { GitlabScm } from '../lib/scm/gitlab.mjs';
+import { ForgejoScm } from '../lib/scm/forgejo.mjs';
+import { BitbucketScm } from '../lib/scm/bitbucket.mjs';
 
-describe('monitor PR-lookup args', () => {
-  it('builds repo/head/state/json args distinct per bug', () => {
-    const args = buildPrLookupArgs('myorg/myrepo', 'bug_abc123');
-    for (const want of ['--repo', 'myorg/myrepo', '--head', 'fix/bug_abc123', '--state', 'open', '--json']) {
-      assert.ok(args.includes(want), want);
-    }
-    assert.notEqual(buildPrLookupArgs('o/r', 'bug_1').join(' '), buildPrLookupArgs('o/r', 'bug_2').join(' '));
-  });
-});
+const scmWithPrs = (listPRs, extra = {}) => async () => ({ scmName: 'github', provider: { listPRs, ...extra } });
 
 describe('spawnMonitor duplicate guard', () => {
   let bugId, dir;
@@ -71,7 +67,7 @@ describe('monitor state transitions', () => {
         pollIntervalMs: 10,
         retryDelayMs: 10,
         testMode: true,
-        execFn: async () => ({ stdout: JSON.stringify([{ number: 12, url: 'https://github.com/owner/repo/pull/12' }]) }),
+        resolveScmForRepo: scmWithPrs(async () => [{ number: 12, headRefName: `fix/${bugId}` }]),
         spawnWatchFn: async (repo, pr) => { spawned = { repo, pr }; return { ok: true }; }
       });
       assert.equal(res.status, 'handed-off');
@@ -83,7 +79,7 @@ describe('monitor state transitions', () => {
         pollIntervalMs: 10,
         retryDelayMs: 10,
         testMode: true,
-        execFn: async () => ({ stdout: JSON.stringify([]) }),
+        resolveScmForRepo: scmWithPrs(async () => []),
         spawnWatchFn: async () => { throw new Error('should not spawn'); }
       });
       assert.equal(res.status, 'no-pr');
@@ -98,9 +94,10 @@ describe('monitor state transitions', () => {
         pollIntervalMs: 10,
         retryDelayMs: 10,
         testMode: true,
-        execFn: async () => ({ stdout: JSON.stringify([{ number: 12 }]) }),
+        resolveScmForRepo: scmWithPrs(async () => [{ number: 12, headRefName: `fix/${bugId}` }], {
+          async addPrLabels(repo, pr, list) { labels = [repo, pr, list]; return { applied: true }; }
+        }),
         spawnWatchFn: async () => {},
-        resolveScmForRepo: async () => ({ provider: { async addPrLabels(repo, pr, list) { labels = [repo, pr, list]; return { applied: true }; } }, scmName: 'github' }),
       });
       assert.equal(res.status, 'handed-off');
       assert.deepEqual(labels, ['owner/repo', '12', ['grom-generated']]);
@@ -115,11 +112,11 @@ describe('monitor state transitions', () => {
         pollIntervalMs: 10,
         retryDelayMs: 10,
         testMode: true,
-        execFn: async () => {
+        resolveScmForRepo: scmWithPrs(async () => {
           calls++;
           if (calls === 1) throw new Error('transient');
-          return { stdout: JSON.stringify([{ number: 99 }]) };
-        },
+          return [{ number: 99, headRefName: `fix/${bugId}` }];
+        }),
         spawnWatchFn: async (repo, pr) => { spawned = pr; }
       });
       assert.equal(calls, 2);
@@ -133,12 +130,44 @@ describe('monitor state transitions', () => {
         retryDelayMs: 10,
         maxAttempts: 3,
         testMode: true,
-        execFn: async () => { calls++; throw new Error('gh down'); },
+        resolveScmForRepo: scmWithPrs(async () => { calls++; throw new Error('provider down'); }),
         spawnWatchFn: async () => {}
       });
       assert.equal(res.status, 'lookup-failed');
       assert.equal(calls, 3);
     });
+  });
+
+  it('finds the fix PR through github, gitlab, forgejo, and bitbucket providers', async () => {
+    const ok = (stdout) => async () => ({ stdout });
+    const cases = [
+      ['github', new GithubScm({}), { execFn: ok(JSON.stringify([{ number: 31, headRefName: 'fix/bug_parity_github', state: 'OPEN', title: 't', body: '', statusCheckRollup: [] }])) }],
+      ['gitlab', new GitlabScm({}), { execFn: ok(JSON.stringify([{ iid: 32, source_branch: 'fix/bug_parity_gitlab', title: 't', state: 'opened', description: '' }])) }],
+      ['forgejo', new ForgejoScm({}), { fetchFn: async () => ({ ok: true, status: 200, statusText: 'OK', json: async () => [{ number: 33, title: 't', head: { ref: 'fix/bug_parity_forgejo' }, base: { ref: 'main' }, state: 'open' }] }), host: 'forgejo.test', config: { hosts: { 'forgejo.test': 'forgejo' }, repos: {} } }],
+      ['bitbucket', new BitbucketScm({}), { execFn: ok(JSON.stringify({ values: [{ id: 34, title: 't', source: { branch: { name: 'fix/bug_parity_bitbucket' } }, destination: { branch: { name: 'main' } }, state: 'OPEN' }] })) }],
+    ];
+    for (const [name, real, inject] of cases) {
+      const bugId = `bug_parity_${name}`;
+      const dir = path.join(os.homedir(), '.cache/grom/autofix', bugId);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'log.txt'), 'start\n');
+      try {
+        const res = await runMonitor(bugId, 'o/r', 999999, {
+          pollIntervalMs: 10, retryDelayMs: 10, testMode: true,
+          spawnWatchFn: async () => {},
+          resolveScmForRepo: async () => ({ scmName: name, provider: { listPRs: (repo, o) => real.listPRs(repo, { ...o, ...inject }) } }),
+        });
+        assert.equal(res.status, 'handed-off', name);
+        assert.equal(res.pr, String(cases.findIndex(c => c[0] === name) + 31), name);
+      } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+    }
+  });
+
+  it('builds SCM-native PR creation instructions', () => {
+    assert.match(prCreateInstructions('gitlab', 'o/r', 'b1'), /glab mr create/);
+    assert.match(prCreateInstructions('bitbucket', 'o/r', 'b1'), /bkt pr create/);
+    assert.match(prCreateInstructions('forgejo', 'o/r', 'b1'), /Forgejo/);
+    assert.match(prCreateInstructions('github', 'o/r', 'b1'), /gh pr create/);
   });
 });
 
