@@ -380,7 +380,9 @@ document.getElementById('refreshBtn').addEventListener('click', async () => {
 					? S.overview.diagnostics.gaps.length +
 						' gap' +
 						(S.overview.diagnostics.gaps.length === 1 ? '' : 's')
-					: (S.overview?.repos?.length || 0) + ' repos'),
+					: (S.overview?.repos || []).filter(
+							(r) => r.enabled !== false,
+						).length + ' repos'),
 		);
 	} catch {
 		markRefreshFailed();

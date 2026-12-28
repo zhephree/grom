@@ -16,12 +16,15 @@ export function updateChrome() {
 	const scopedRepos = focused
 		? S.overview.repos.filter((r) => r.repo === S.globalRepo)
 		: S.overview.repos;
+	const enabledRepoCount = S.overview.repos.filter(
+		(r) => r.enabled !== false,
+	).length;
 	// repo-scoped only — deliberately not search/prio filtered, stats shouldn't jump around while typing in search
 	const qScoped = focused
 		? S.overview.queue.filter((b) => b.repo === S.globalRepo)
 		: S.overview.queue;
 	document.getElementById('queueCount').textContent = qScoped.length;
-	document.getElementById('reposCount').textContent = S.overview.repos.length;
+	document.getElementById('reposCount').textContent = enabledRepoCount;
 	const totalPRs = scopedRepos.reduce(
 		(a, r) =>
 			a +
@@ -221,7 +224,7 @@ export function updateChrome() {
 	const mq = document.getElementById('mobileQueueCount');
 	if (mq) mq.textContent = String(qScoped.length);
 	const mr = document.getElementById('mobileReposCount');
-	if (mr) mr.textContent = String(S.overview.repos.length);
+	if (mr) mr.textContent = String(enabledRepoCount);
 	const mp = document.getElementById('mobilePrsCount');
 	if (mp) mp.textContent = totalPRs + ' open';
 	const mFail = document.getElementById('mobilePrsFailBadge');

@@ -676,7 +676,24 @@ async function applyOverviewPatch(diff) {
 	return false;
 }
 
+// One overview load may answer for a while — config toggles must not be
+// overwritten by a response fetched before the mutation. The mutation bumps
+// the token so in-flight loads drop their result; load() captures the token
+// and only applies if it is still current.
+let _overviewLoadToken = 0;
+let _overviewMutationPending = 0;
+export function beginOverviewMutation() {
+	_overviewMutationPending++;
+	_overviewLoadToken++;
+}
+export function endOverviewMutation() {
+	if (_overviewMutationPending > 0) _overviewMutationPending--;
+	_overviewLoadToken++;
+}
+
 export async function load(opts = {}) {
+	if (_overviewMutationPending > 0) return;
+	const loadToken = _overviewLoadToken;
 	const viewAtStart = S.view;
 	const isDetailAtStart = [
 		'bug',
@@ -704,6 +721,11 @@ export async function load(opts = {}) {
 	if (!hadOverview) {
 		try {
 			const cached = await fetchOverview(true);
+			if (
+				loadToken !== _overviewLoadToken ||
+				_overviewMutationPending > 0
+			)
+				return;
 			if (cached && cached.queue) {
 				S.overview = cached;
 				S.lastGeneratedAt = cached.generatedAt;
@@ -726,6 +748,8 @@ export async function load(opts = {}) {
 	}
 	try {
 		const live = await fetchOverview(false, { fresh: !!opts.fresh });
+		if (loadToken !== _overviewLoadToken || _overviewMutationPending > 0)
+			return;
 		// 400ms skeleton hold on first paint — hides cached→live flash.
 		if (!hadOverview) {
 			try {
@@ -834,6 +858,8 @@ export async function load(opts = {}) {
 		render();
 		updateChrome();
 	} catch (e) {
+		if (loadToken !== _overviewLoadToken || _overviewMutationPending > 0)
+			return;
 		markRefreshFailed();
 		// only overwrite if we're on the queue
 		if (['queue'].includes(S.view))
