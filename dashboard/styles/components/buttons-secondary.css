@@ -11,7 +11,9 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger):not(.btn--danger-secondary),
+	):not(.danger):not(.warn):not(.btn--danger):not(.btn--destructive):not(
+		.btn--danger-secondary
+	),
 .btn--filter,
 .btn--clear,
 .btn--tiny,
@@ -55,7 +57,7 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger):not(
+	):not(.danger):not(.warn):not(.btn--danger):not(.btn--destructive):not(
 		.btn--danger-secondary
 	):hover:not(:disabled):not(.is-off):not(.is-busy),
 .btn--filter:hover:not(:disabled):not(.is-off):not(.is-busy),
@@ -98,7 +100,7 @@
 		.btn--rail
 	):not(.btn--rail-light):not(.btn--rail-light-dim):not(.btn--review-pr):not(
 		.btn--open-strong
-	):not(.danger):not(.warn):not(.btn--danger):not(
+	):not(.danger):not(.warn):not(.btn--danger):not(.btn--destructive):not(
 		.btn--danger-secondary
 	):active:not(:disabled):not(.is-off):not(.is-busy),
 .btn--filter:active:not(:disabled):not(.is-off):not(.is-busy),
