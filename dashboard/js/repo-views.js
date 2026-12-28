@@ -6,7 +6,11 @@ import { render } from './app.js';
 import { showToast } from './chrome.js';
 import { setGlobalRepo } from './repo-focus.js';
 import { icon } from './icons.js';
-import { load } from './overview-store.js';
+import {
+	load,
+	beginOverviewMutation,
+	endOverviewMutation,
+} from './overview-store.js';
 import { mountCreatePrSlot } from './branches.js';
 import { mountMissingCard } from './missing.js';
 import { bindRepoBugEvents } from './queue.js';
@@ -90,6 +94,28 @@ function repoSortRows(rows) {
 	});
 }
 
+// The enabled-first / attention order is calculated once when the list is
+// first shown (disabled repos settle at the bottom). Toggling a repo later
+// must leave its row where it is — re-sorting on every render made the row
+// jump across the viewport while the user was flipping switches.
+let _repoOrder = null;
+
+function orderedRepos(all) {
+	if (!_repoOrder) {
+		_repoOrder = repoSortRows([...all]).map((r) => r.repo);
+	} else {
+		const live = new Set(all.map((r) => r.repo));
+		_repoOrder = _repoOrder.filter((name) => live.has(name));
+		const seen = new Set(_repoOrder);
+		for (const r of repoSortRows(all.filter((r) => !seen.has(r.repo)))) {
+			_repoOrder.push(r.repo);
+			seen.add(r.repo);
+		}
+	}
+	const byName = new Map(all.map((r) => [r.repo, r]));
+	return _repoOrder.map((name) => byName.get(name)).filter(Boolean);
+}
+
 export function renderReposList() {
 	if (!S.overview) {
 		$app.innerHTML = skeletonFor('queue');
@@ -99,6 +125,7 @@ export function renderReposList() {
 	// and filter controls fill via DOM; rows + diagnostics stay as
 	// already-escaped string islands via fragFromHtml.
 	const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+	const prevScrollY = window.scrollY;
 	if (!isViewReady('repos')) {
 		$app.innerHTML = skeletonFor('queue');
 		ensureView('repos')
@@ -124,15 +151,13 @@ export function renderReposList() {
 	// ranking: worst-first so the dispatcher sees burning repos, not volume.
 	const _q = _repoFilter.trim().toLowerCase();
 	const _total = S.overview.repos.length;
-	const _rows = repoSortRows(
-		S.overview.repos.filter(
-			(r) =>
-				!_q ||
-				r.repo.toLowerCase().includes(_q) ||
-				String(r.path || '')
-					.toLowerCase()
-					.includes(_q),
-		),
+	const _rows = orderedRepos(S.overview.repos).filter(
+		(r) =>
+			!_q ||
+			r.repo.toLowerCase().includes(_q) ||
+			String(r.path || '')
+				.toLowerCase()
+				.includes(_q),
 	);
 	viewFrag.querySelector('[data-bind="count"]').textContent =
 		`Repos · ${_rows.length}${_q ? ` of ${_total}` : ''}`;
@@ -260,6 +285,7 @@ export function renderReposList() {
 	const diagsSlot = viewFrag.querySelector('[data-bind="diags"]');
 	if (h) diagsSlot.replaceChildren(fragFromHtml(h));
 	else diagsSlot.remove();
+	const previousOnRepos = !!$app.querySelector('[data-repo-row]');
 	$app.replaceChildren(viewFrag);
 	try {
 		const ms = performance.now() - t0;
@@ -315,6 +341,7 @@ export function renderReposList() {
 	document.getElementById('repoSort')?.addEventListener('change', (e) => {
 		_repoSort = e.target.value;
 		persistRepoRank();
+		_repoOrder = null;
 		renderReposList();
 	});
 	document
@@ -395,7 +422,14 @@ export function renderReposList() {
 	});
 	bindEnabledToggles($app);
 	bindReposListKeys();
-	if (S.globalRepo) {
+	if (previousOnRepos) {
+		// in-place re-render (enable toggle, filter, sort): keep the viewport
+		// where the user was instead of jumping back to the top / focused row.
+		if (typeof prevScrollY === 'number' && window.scrollY !== prevScrollY)
+			window.scrollTo(0, prevScrollY);
+	} else if (S.globalRepo) {
+		// entered the list with a repo focused (header selector / shared link):
+		// reveal its row once, then later re-renders leave the scroll alone.
 		const _row = $app.querySelector(
 			`[data-repo-row="${CSS.escape(S.globalRepo)}"]`,
 		);
@@ -493,6 +527,13 @@ function bindEnabledToggles(root) {
 			const cur = liveInput();
 			if (cur) cur.disabled = true;
 			if (label) label.classList.add('is-disabled');
+			const row = cb.closest('.repo-row');
+			const wasDisabled = !!row?.classList.contains('is-disabled');
+			if (row) row.classList.toggle('is-disabled', !on);
+			// ignore in-flight overview loads fetched before this mutation —
+			// otherwise a stale response can flip the switch back on mid-flight.
+			beginOverviewMutation();
+			let saved = false;
 			try {
 				const rc = await fetch('/api/config');
 				const j = await rc.json();
@@ -509,18 +550,28 @@ function bindEnabledToggles(root) {
 				const jr = await r.json();
 				if (!r.ok)
 					throw new Error((jr.errors || [jr.error]).join(', '));
-				await load();
-				render();
+				saved = true;
 			} catch (e) {
 				showToast('Toggle failed: ' + e.message);
 				const cur2 = liveInput();
 				if (cur2) cur2.checked = !on;
+				if (row) row.classList.toggle('is-disabled', wasDisabled);
 			} finally {
-				const cur3 = liveInput();
-				if (cur3) cur3.disabled = false;
-				if (label) label.classList.remove('is-disabled');
-				// also clear the stale closure's disabled in case this handler's cb is still in DOM (no render happened)
-				cb.disabled = false;
+				endOverviewMutation();
+				try {
+					if (saved) {
+						await load();
+						// load() repaints the view; keep keyboard focus on the same
+						// switch without letting the browser scroll it into view.
+						liveInput()?.focus({ preventScroll: true });
+					}
+				} finally {
+					const cur3 = liveInput();
+					if (cur3) cur3.disabled = false;
+					if (label) label.classList.remove('is-disabled');
+					// also clear the stale closure's disabled in case this handler's cb is still in DOM (no render happened)
+					cb.disabled = false;
+				}
 			}
 		});
 	});
