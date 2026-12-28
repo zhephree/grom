@@ -1056,7 +1056,7 @@ export function openBulkBugModal(action) {
 	if (isClose)
 		h += `<label class="modal-check"><input type="checkbox" id="bulkBugDeleteBranch"> Delete linked branch after close (only where a linked PR branch exists)</label>`;
 	h += `<label class="modal-check"><input type="checkbox" id="bulkBugBg" ${selected.length > 5 ? 'checked' : ''}> Run in background</label>`;
-	h += `</div><div class="modal-row modal-row--spaced"><button class="btn" id="bulkBugCancel">Cancel</button><button class="btn ${isClose ? 'btn--destructive' : 'primary'}" id="bulkBugDo"${isMixed ? ' disabled title="Mixed sources — filter the queue to one source to continue"' : ''}>${isClose ? `Close ${selected.length} bugs` : `Reopen ${selected.length} bugs`}</button></div></div>`;
+	h += `</div><div class="modal-row modal-row--spaced"><button class="btn" id="bulkBugCancel">Cancel</button><button class="btn ${isClose ? 'danger' : 'primary'}" id="bulkBugDo"${isMixed ? ' disabled title="Mixed sources — filter the queue to one source to continue"' : ''}>${isClose ? `Close ${selected.length} bugs` : `Reopen ${selected.length} bugs`}</button></div></div>`;
 	box.innerHTML = h;
 	const _modalBulkBug = document.getElementById('modal');
 	_modalBulkBug.classList.add('is-drawer');
@@ -2125,7 +2125,7 @@ export function bindBugRow(row) {
 					el.focus({ preventScroll: true });
 				} catch {}
 			};
-			box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Dismiss ${esc(id)}?</h3><div class="mono modal-sub">The finding stays in scan history — it just leaves the queue.</div><div class="modal-row modal-row--spaced"><button class="btn" id="scanDismissCancel">Cancel</button><button class="btn btn--destructive" id="scanDismissDo">Dismiss</button></div></div>`;
+			box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Dismiss ${esc(id)}?</h3><div class="mono modal-sub">The finding stays in scan history — it just leaves the queue.</div><div class="modal-row modal-row--spaced"><button class="btn" id="scanDismissCancel">Cancel</button><button class="btn danger" id="scanDismissDo">Dismiss</button></div></div>`;
 			_m.classList.add('is-drawer');
 			_m.classList.add('open');
 			document.getElementById('scanDismissCancel').onclick = () => {

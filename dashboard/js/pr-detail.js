@@ -4637,7 +4637,7 @@ export function openPrActionModal(repo, prNum, action, bugId) {
 		action === 'close'
 			? `<label class="modal-check"><input type="checkbox" id="prActionDeleteBranch"> Delete branch after ${closeLabel.toLowerCase()}</label>`
 			: '';
-	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(titles[action] || action, `provider: ${scm}`)}<div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'btn--destructive' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(titles[action] || action, `provider: ${scm}`)}<div class="pr-action-stack"><textarea id="prActionBody" class="config-input pr-action-text" placeholder="${action === 'review' ? 'What needs to change? (required)' : 'Reason (optional — posted as a comment before the action)'}"></textarea>${branchRow}${linkedRow}</div><div class="modal-row modal-row--spaced"><button class="btn" id="prActionCancel">Cancel</button><button class="btn ${action === 'close' ? 'danger' : 'primary'}" id="prActionDo">${esc(confirmLabels[action] || action)}</button></div></div>`;
 	const _modalPA = document.getElementById('modal');
 	_modalPA.classList.add('is-drawer');
 	_modalPA.classList.add('open');

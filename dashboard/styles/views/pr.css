@@ -2385,14 +2385,6 @@ button.pr-stack-chip:focus-visible {
 	background: var(--amber-300);
 }
 
-.btn--destructive {
-	background: var(--button-danger-background);
-	color: var(--button-danger-text);
-	border-color: var(--button-danger-background);
-}
-.btn--destructive:hover:not(:disabled) {
-	background: var(--button-danger-background-hover);
-}
 .pr-action-modal .meta {
 	margin-bottom: 4px;
 }

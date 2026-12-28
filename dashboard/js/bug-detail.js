@@ -585,7 +585,7 @@ export function openBugCloseModal(bugId, repo, defaultState) {
 		? `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" ${defaultState !== 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.resolved)}</span></label><label class="modal-check"><input type="radio" name="bugCloseState" value="dismissed" ${defaultState === 'dismissed' ? 'checked' : ''}> <span class="strong">${esc(labels.dismissed)}</span></label>`
 		: `<label class="modal-check"><input type="radio" name="bugCloseState" value="resolved" checked> <span class="strong">${esc(labels.resolved)}</span></label>`;
 	const box = document.getElementById('modalBox');
-	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Close ${esc(bugId)}?`, `provider: ${src}`)}${meta ? `<div class="meta">${esc(meta)}</div>` : ''}<div class="pr-action-stack">${stateRadios}<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before close)</span><textarea id="bugCloseReason" class="config-input pr-action-text"></textarea></label>${branchRow}<label class="modal-check"><input type="checkbox" id="bugCloseBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCloseCancel">Cancel</button><button class="btn btn--destructive" id="bugCloseDo">Close</button></div></div>`;
+	box.innerHTML = `<div class="modal-pad pr-action-modal">${modalHeaderHtml(`Close ${esc(bugId)}?`, `provider: ${src}`)}${meta ? `<div class="meta">${esc(meta)}</div>` : ''}<div class="pr-action-stack">${stateRadios}<label class="field-col"><span class="field-label">Reason (optional — posted as a comment before close)</span><textarea id="bugCloseReason" class="config-input pr-action-text"></textarea></label>${branchRow}<label class="modal-check"><input type="checkbox" id="bugCloseBg"> Run in background</label></div><div class="modal-row modal-row--spaced"><button class="btn" id="bugCloseCancel">Cancel</button><button class="btn danger" id="bugCloseDo">Close</button></div></div>`;
 	const _modalBugClose = document.getElementById('modal');
 	_modalBugClose.classList.add('is-drawer');
 	_modalBugClose.classList.add('open');
@@ -2453,7 +2453,7 @@ export async function renderBug() {
 					?.focus({ preventScroll: true });
 			} catch {}
 		};
-		box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Stop autofix?</h3><div class="mono modal-sub">Stop the run for ${esc(bug.id)} — partial work stays in the worktree.</div><div class="modal-row modal-row--spaced"><button class="btn" id="autoFixKillCancel">Cancel</button><button class="btn btn--destructive" id="autoFixKillDo">Stop</button></div></div>`;
+		box.innerHTML = `<div class="modal-pad"><h3 class="modal-title">Stop autofix?</h3><div class="mono modal-sub">Stop the run for ${esc(bug.id)} — partial work stays in the worktree.</div><div class="modal-row modal-row--spaced"><button class="btn" id="autoFixKillCancel">Cancel</button><button class="btn danger" id="autoFixKillDo">Stop</button></div></div>`;
 		_m.classList.add('is-drawer');
 		_m.classList.add('open');
 		document.getElementById('autoFixKillCancel').onclick = () => {
