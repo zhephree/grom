@@ -10,6 +10,8 @@ grom (n.)
 
 one place for bugs → fix → pr → merge → deploy → close. i was tired of checking five places to answer "what needs attention?" so i put it in one tool. it joins a bug source and a code host, matches those repos to your local checkouts, and figures out what's next.
 
+docs live at [zhephree.github.io/grom-docs](https://zhephree.github.io/grom-docs/) — setup, config, command reference, recipes.
+
 ## why
 
 pick your bug source (`detail`, `github`, `gitlab`, `forgejo`, `grom`, `monday` boards, or `scan` findings) and your host (`github`, `gitlab`, `bitbucket`, `forgejo`) per repo. grom joins them with your local checkouts and deploy and tells you the queue. most days i just run `grom next` and it tells me what to do. defaults are `bugs=github` + `scm=github` so a new install works with just `gh`.
@@ -152,4 +154,4 @@ runs `node --test test/*.test.mjs` — 845 tests in 265 suites at last count. th
 
 ## docs
 
-design notes live in `docs/brainstorms/` — the code health split and state race fix are the ones that matter if you're touching `lib/state.mjs` or `bin/grom`.
+user docs live at [zhephree.github.io/grom-docs](https://zhephree.github.io/grom-docs/). design notes live in `docs/brainstorms/` — the code health split and state race fix are the ones that matter if you're touching `lib/state.mjs` or `bin/grom`.
