@@ -84,8 +84,13 @@
          "date": "2026-12-26",
          "limit": 16660,
          "why": "GROM-GR-138 generated-PR fold: pure classifier/partition test, four-forge author/labels + addPrLabels contract test, and one monitor label application test; 73 lines across existing plus new suite; needs reviewer sign-off"
+      },
+      {
+         "date": "2026-12-26",
+         "limit": 16700,
+         "why": "grom-139 autofix monitor PR lookup via the SCM provider seam: monitor matching through real github/gitlab/forgejo/bitbucket providers plus SCM-native prompt instructions (~38 lines) replaces the removed GitHub-only lookup args test; no existing suite covered non-GitHub monitor lookup; needs reviewer sign-off"
       }
    ],
-   "limit": 16660,
-   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test + onboarding flow suite + generated-PR fold classifier/SCM/monitor coverage. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
+   "limit": 16700,
+   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test + onboarding flow suite + generated-PR fold classifier/SCM/monitor coverage + grom-139 autofix monitor PR lookup via SCM providers. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }
