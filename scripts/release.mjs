@@ -138,14 +138,29 @@ function checkCi(head) {
   return run;
 }
 
+export function createGithubRelease(tag, spawn = spawnSync) {
+  const gh = spawn(
+    'gh',
+    ['release', 'create', tag, '--repo', 'zhephree/grom', '--title', tag, '--generate-notes'],
+    { cwd: ROOT, encoding: 'utf8' },
+  );
+  if (gh.error || gh.status !== 0) {
+    const why = gh.error ? gh.error.message : (gh.stderr || '').trim().split(/\r?\n/).slice(-1)[0] || `exit ${gh.status}`;
+    console.warn(`WARNING: could not create GitHub release for ${tag} (${why}) — create it with "gh release create ${tag} --title ${tag} --generate-notes"`);
+    return null;
+  }
+  return (gh.stdout || '').trim();
+}
+
 function usage() {
   console.log(`usage:
   npm run release -- --suggest
       look at the highest semver git tag + commits since it and suggest a bump
   npm run release -- patch|minor|major|X.Y.Z [--dry-run] [--publish]
       bump package.json + package-lock.json, run npm test, commit "chore: release X",
-      tag X, atomically push main + tag. --publish runs "npm stage publish" (then you
-      approve it with 2FA in Staged Packages); otherwise it prints the staging command.
+      tag X, atomically push main + tag, then create the GitHub release with generated
+      notes. --publish runs "npm stage publish" (then you approve it with 2FA in
+      Staged Packages); otherwise it prints the staging command.
       --dry-run prints the plan without changes.
 
 guards before touching anything:
@@ -246,6 +261,7 @@ function main() {
     console.log(`[dry-run] git commit -m "chore: release ${target}"`);
     console.log(`[dry-run] git tag -a ${target} -m ${target}`);
     console.log(`[dry-run] git push --atomic origin main ${target}`);
+    console.log(`[dry-run] gh release create ${target} --title ${target} --generate-notes`);
     console.log(`[dry-run] ${publish ? 'npm stage publish (then approve with 2FA in Staged Packages)' : `next: ${NPM} stage publish + approve in Staged Packages`}`);
     return;
   }
@@ -273,6 +289,9 @@ function main() {
   run('git', ['tag', '-a', target, '-m', target]);
   run('git', ['push', '--atomic', 'origin', 'main', target]);
   console.log(`released ${target} locally and pushed main + tag ${target}`);
+
+  const releaseUrl = createGithubRelease(target);
+  if (releaseUrl) console.log(`GitHub release: ${releaseUrl}`);
 
   if (publish) {
     const p = spawnSync(NPM, ['stage', 'publish'], { cwd: ROOT, stdio: 'inherit' });
