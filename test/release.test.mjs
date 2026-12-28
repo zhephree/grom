@@ -74,6 +74,16 @@ describe('release install path', () => {
 		assert.equal(suggestBump(['feat: b', 'fix!: breaking']), 'major');
 	});
 
+	it('createGithubRelease creates generated-notes release and tolerates gh failure', async () => {
+		const { createGithubRelease } = await import('../scripts/release.mjs');
+		let args = null;
+		const ok = createGithubRelease('1.2.3', (cmd, argv) => { args = [cmd, ...argv]; return { status: 0, stdout: 'https://example/rel\n' }; });
+		assert.equal(ok, 'https://example/rel');
+		assert.deepEqual(args, ['gh', 'release', 'create', '1.2.3', '--repo', 'zhephree/grom', '--title', '1.2.3', '--generate-notes']);
+		const failed = createGithubRelease('1.2.3', () => ({ status: 1, stderr: 'gh: not found\n' }));
+		assert.equal(failed, null);
+	});
+
 	it('init with no common checkout folders leaves scanRoots empty', () => {
 		const home = fs.mkdtempSync(path.join(os.tmpdir(), 'grom-init-empty-'));
 		try {
