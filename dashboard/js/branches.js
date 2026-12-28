@@ -375,7 +375,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 		`<label class="filter-label" for="createPrBase">Compare into (base)</label><select id="createPrBase" class="filter-select" aria-label="Compare into (base)">${baseOpts}</select>` +
 		`<details class="create-pr-preview is-hidden" id="createPrPreview"><summary class="meta" aria-expanded="false"><span class="create-pr-preview__chev" aria-hidden="true">${icon('chevron-down', { size: 12 })}</span><span>What will this contain?</span><span class="mono" id="createPrPreviewCount" aria-live="polite"></span></summary><div class="meta create-pr-preview__body" id="createPrPreviewBody" aria-live="polite"></div></details>` +
 		`<div id="createPrWarn" role="alert" class="create-pr-warn is-hidden"></div>` +
-		`<div class="pr-gen-row"><label class="filter-label" for="createPrTitle">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn" aria-describedby="prGenHint">${icon('sparkles')} Generate</button></div><div class="field-hint" id="prGenHint">Drafts from the head-to-base diff; up to ~2 min on cold start; editable after.</div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240" aria-describedby="createPrTitleHint"><div class="field-hint" id="createPrTitleHint">Imperative, under 72 chars — becomes the squash-merge subject. <span class="mono" id="createPrTitleCount" aria-live="polite"></span></div>` +
+		`<div class="pr-gen-row"><label class="filter-label" for="createPrTitle">Title (required)</label><button class="btn btn--slim pr-gen" id="prGenBtn" aria-describedby="prGenHint">Generate</button></div><div class="field-hint" id="prGenHint">Drafts from the head-to-base diff; up to ~2 min on cold start; editable after.</div><input id="createPrTitle" class="filter-input" placeholder="Short, imperative — e.g. fix queue sort" maxlength="240" aria-describedby="createPrTitleHint"><div class="field-hint" id="createPrTitleHint">Imperative, under 72 chars — becomes the squash-merge subject. <span class="mono" id="createPrTitleCount" aria-live="polite"></span></div>` +
 		`<label class="filter-label" for="createPrBody">Description (markdown, optional)</label><textarea id="createPrBody" class="config-input pr-action-text"></textarea>` +
 		`<div class="pr-gen-note meta is-hidden" id="prGenNote"></div>` +
 		(isBitbucket
@@ -493,7 +493,7 @@ export function openCreatePrModal(repo, data, preselectHead) {
 	titleEl.addEventListener('input', () => {
 		refreshWarningAndGen();
 	});
-	// ✨ Generate — one-shot agent draft, fields stay editable before Create
+	// Generate — one-shot agent draft, fields stay editable before Create
 	const genBtn = document.getElementById('prGenBtn');
 	const genNote = document.getElementById('prGenNote');
 	// inline base/head warning — same-branch, open PR, merged PR, or no diff.

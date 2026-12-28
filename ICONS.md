@@ -96,8 +96,8 @@ relatively heavier as size drops, which is intended.
   (12-grid, fixed gray + white dark variant). Left alone: form-control
   affordance with explicit theming, not part of the icon language.
 - Config rail (grom-95) drew 10 fresh icons instead of reusing `search` /
-  `clock` / `half` / `sparkles`: those already mean palette, merging-wait,
-  draft, and Generate — one icon with two meanings reads as a bug. Rail set:
+  `clock` / `half`: those already mean merging-wait and draft; Generate is
+  text-only now — one icon with two meanings reads as a bug. Rail set:
   `compass` Discovery, `bolt` Automation, `scan` Scanning, `bell`
   Notifications, `globe` Network, `moon` Appearance, `stack` Tasks,
   `terminal` Shell log, `trash` Cleanup, `folder` Repos. Rail icons render at

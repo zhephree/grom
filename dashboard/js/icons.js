@@ -8,7 +8,7 @@
 //   aria-hidden + focusable=false (decorative; meaning lives in the label).
 //
 // To swap icon sets: replace the inner markup / viewBox in ICON_SET entries.
-// Keep names stable (`check`, `x`, `circle-x`, `warning`, `lock`, `sparkles`)
+// Keep names stable (`check`, `x`, `circle-x`, `warning`, `lock`)
 // so callers keep working. A future external `.svg`-file set only needs to
 // re-export `icon()` with the same names; nothing else changes.
 
@@ -34,11 +34,6 @@ export const ICON_SET = {
 	lock: {
 		inner: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
 		strokeWidth: 1.6,
-	},
-	// sparkle (replaces ✨ when used as an icon)
-	sparkles: {
-		inner: '<path d="M8 2.5 9.2 6.8 13.5 8 9.2 9.2 8 13.5 6.8 9.2 2.5 8 6.8 6.8z"/>',
-		strokeWidth: 1.4,
 	},
 	// copy sheets (replaces ⧉ when used as an icon)
 	copy: {
