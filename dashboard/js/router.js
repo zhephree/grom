@@ -198,7 +198,13 @@ function applyTasksFilterFromQuery(search) {
 		const status = p.get('task_status') || 'all';
 		S.tasksFilter = {
 			q: p.get('task_q') || '',
-			status: ['all', 'running', 'attention', 'finished'].includes(status)
+			status: [
+				'all',
+				'running',
+				'waiting',
+				'attention',
+				'finished',
+			].includes(status)
 				? status
 				: 'all',
 			type: p.get('task_type') || 'all',

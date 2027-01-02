@@ -110,6 +110,27 @@ describe('tasks store', () => {
     assert.ok(getTask(running.id));
   });
 
+  it('handoff lifecycle acknowledges, resolves, and guards delete/prune', async () => {
+    const { createTask, writeTask, acknowledgeTaskHandoff, resolveTaskHandoff, deleteTask, pruneTasks } = await import('../lib/tasks/store.mjs');
+    const { createHandoff } = await import('../lib/tasks/handoff.mjs');
+    assert.equal(createHandoff({ decision: '  ' }), null);
+    const { id } = createTask('chaperone', { repo: 'o/r', pr: '7' });
+    const handoff = createHandoff({ decision: 'Decide how to proceed', responder: 'amy', requestedBy: 'chaperone' });
+    writeTask(id, { status: 'waiting-human', handoff, reason: 'blocked', endedAt: new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString(), progress: { total: 1, done: 0, succeeded: 0, failed: 0 } });
+    assert.equal(deleteTask(id).code, 'HANDOFF_OPEN');
+    assert.equal(pruneTasks(7).removed, 0);
+    const notWaiting = createTask('deploy', { repo: 'o/r' });
+    assert.equal(acknowledgeTaskHandoff(notWaiting.id).code, 'NOT_WAITING');
+    const ack = acknowledgeTaskHandoff(id, { by: 'geoff' });
+    assert.equal(ack.ok, true); assert.equal(ack.task.handoff.state, 'acknowledged'); assert.equal(ack.task.handoff.acknowledgedBy, 'geoff');
+    assert.equal(acknowledgeTaskHandoff(id, { by: 'other' }).changed, false);
+    const res = resolveTaskHandoff(id, { by: 'geoff', resolution: 'handled manually' });
+    assert.equal(res.task.status, 'done'); assert.equal(res.task.reason, 'handoff-resolved'); assert.equal(res.task.handoff.state, 'resolved'); assert.equal(res.task.handoff.resolution, 'handled manually');
+    assert.equal(resolveTaskHandoff(id).changed, false);
+    assert.equal(deleteTask(id).ok, true);
+    assert.equal(acknowledgeTaskHandoff('nope').status, 404);
+  });
+
   it('getTaskLog truncates at maxBytes with marker', async () => {
     const { createTask, appendTaskLog, getTaskLog } = await import('../lib/tasks/store.mjs');
     const { id } = createTask('deploy', { repo: 'o/r' });

@@ -170,6 +170,11 @@ export const ICON_SET = {
 		inner: '<path d="M2.5 9.5 3.5 4h9l1 5.5v2a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 11.5z"/><path d="M2.5 9.5H6a2 2 0 0 0 4 0h3.5"/>',
 		strokeWidth: 1.6,
 	},
+	// handoff (task waiting on a person)
+	handoff: {
+		inner: '<circle cx="5.5" cy="4.6" r="1.7"/><path d="M2.6 12.6a3 3 0 0 1 5.8 0"/><path d="M9.6 8h3.6M11.5 6.1 13.4 8l-1.9 1.9"/>',
+		strokeWidth: 1.5,
+	},
 	// git-branch (empty states: no open PRs)
 	'git-branch': {
 		inner: '<circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="8" r="1.6"/><path d="M5 5.6v4.8M6.6 7H9.4"/>',
