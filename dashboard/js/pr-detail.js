@@ -3779,6 +3779,10 @@ export function openMergeModal(repo, pr, bugId) {
 					try {
 						markAutoMergeQueued(repo, pr);
 					} catch {}
+				} else {
+					try {
+						markPrMergePending(repo, pr);
+					} catch {}
 				}
 				closeDrawer({ clear: true });
 				const _m2 = document.getElementById('modal');

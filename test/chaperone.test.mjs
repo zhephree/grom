@@ -22,6 +22,9 @@ describe('chaperone', () => {
     assert.equal(decideChaperoneStep({ view: c0, rounds: 3, maxRounds: 3 }).action, 'needs-human');
     assert.equal(decideChaperoneStep({ view: { state: 'OPEN', ci: 'pending', mergeable: 'MERGEABLE' }, rounds: 0, maxRounds: 3 }).action, 'wait'); assert.equal(decideChaperoneStep({ view: { state: 'OPEN', ci: 'pass', mergeable: 'MERGEABLE' }, rounds: 0, maxRounds: 3 }).action, 'done'); assert.equal(decideChaperoneStep({ view: { state: 'MERGED' }, rounds: 0, maxRounds: 3 }).reason, 'merged');
     const base = { state: 'OPEN', ci: 'pass', mergeable: 'MERGEABLE' };
+    const staleGate = { ok: false, code: 'STALE_BASE', files: ['a.php'], flagged: [{ file: 'a.php' }] };
+    assert.equal(decideChaperoneStep({ view: base, rounds: 0, maxRounds: 3, staleBase: staleGate }).action, 'stale-base');
+    assert.equal(decideChaperoneStep({ view: base, rounds: 3, maxRounds: 3, staleBase: staleGate }).action, 'needs-human');
     assert.equal(classifyBlockers({ ...base, reviewDecision: 'CHANGES_REQUESTED' }, { reviews: [{ id: 1, state: 'CHANGES_REQUESTED', body: 'fix', author: 'amy' }] }).blockers[0].type, 'review');
     assert.equal(classifyBlockers(base, { comments: [{ id: 7, body: 'please fix', author: 'amy' }, { id: 8, body: 'Posted automatically by grom opencode' }] }).blockers[0].type, 'comments'); assert.deepEqual(classifyBlockers(base, { comments: [{ id: 7, body: 'please fix' }], handledCommentIds: ['7'] }).blockers, []);
   });
@@ -43,6 +46,19 @@ describe('chaperone', () => {
     await withCache('grom-chaperone-flaky-', async () => { const { createTask } = await import('../lib/tasks/store.mjs'); const { runChaperoneTask } = await import('../lib/chaperone.mjs'); const { id, job } = createTask('chaperone', { repo: 'o/r', pr: '5', maxRounds: 1, intervalMs: 1 });
       const checkView = { state: 'OPEN', ci: 'fail', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [{ name: 'ci / flaky tests', conclusion: 'FAILURE' }] }; let reruns = 0; let starts = 0; let polls = 0;
       const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => { polls++; const pass = polls > 1; return { state: 'OPEN', ci: pass ? 'pass' : 'fail', raw: { ...checkView, ci: pass ? 'pass' : 'fail', statusCheckRollup: pass ? [] : checkView.statusCheckRollup } }; }, notify: async () => {}, config: { repos: { 'o/r': { chaperone: { flakyChecks: ['*flaky*'] } } } }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, recheck: async () => { reruns++; return { ok: true }; }, startChecks: async () => { starts++; return { ok: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) }); assert.equal(reruns, 1); assert.equal(starts, 0); assert.equal(res.status, 'done'); assert.equal(res.reason, 'ready');
+    });
+  });
+  it('repairs a stale-base PR and sweep starts one with no view blockers', async () => {
+    await withCache('grom-chaperone-stale-', async () => {
+      const { createTask, getTask } = await import('../lib/tasks/store.mjs'); const { runChaperoneTask, sweepChaperones } = await import('../lib/chaperone.mjs');
+      const { id, job } = createTask('chaperone', { repo: 'o/r', pr: '6', maxRounds: 1, intervalMs: 1 });
+      const view = { state: 'OPEN', ci: 'pass', mergeable: 'MERGEABLE', baseRefName: 'main', headRefName: 'feat' }; let stale = { ok: false, code: 'STALE_BASE', files: ['a.php'], flagged: [{ file: 'a.php' }] }; const starts = [];
+      const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => ({ state: 'OPEN', ci: 'pass', raw: view }), notify: async () => {}, config: { repos: {} }, repoPath: '/tmp', staleBaseGate: async () => stale, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, startConflict: async (p) => { starts.push(p); stale = { ok: true }; return { ok: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) });
+      assert.equal(starts.length, 1); assert.equal(starts[0].staleBase, true); assert.equal(res.status, 'done'); assert.equal(res.reason, 'ready'); assert.equal(getTask(id).status, 'done');
+      const config = { repos: { 'o/r': { chaperone: { enabled: true }, path: '/tmp' } } }; let spawned = 0;
+      const overview = { repos: [{ repo: 'o/r', openPRs: [{ ...view, number: 7, updatedAt: 't1' }] }] };
+      const sweep = await sweepChaperones({ config, loadOverview: async () => overview, spawnRunner: async () => { spawned++; }, staleBaseGate: async () => ({ ok: false, code: 'STALE_BASE', files: ['a.php'], flagged: [{ file: 'a.php' }] }) });
+      assert.equal(sweep.started.length, 1); assert.equal(spawned, 1);
     });
   });
   it('sweepChaperones starts only enabled repos with blockers and dedupes by PR signature', async () => {
