@@ -3,7 +3,6 @@ import { S } from './state.js';
 
 export const SOUND_KEY = 'grom:sounds';
 export const SOUND_KINDS = ['success', 'error', 'arrival', 'task'];
-export const SOUND_PACKS = ['subtle', 'playful'];
 
 export const DEFAULT_SOUNDS = Object.freeze({
 	enabled: false,
