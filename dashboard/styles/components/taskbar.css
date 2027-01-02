@@ -166,6 +166,14 @@ body[data-view='tasks'] .task-bar {
 	white-space: nowrap;
 }
 
+.task-bar__agent {
+	font-family: 'JetBrains Mono';
+	font-size: 11px;
+	color: var(--text-muted);
+	white-space: nowrap;
+	flex: 0 0 auto;
+}
+
 .task-bar__subject {
 	font-family: var(--font-sans);
 	font-size: 11px;
@@ -506,6 +514,14 @@ body[data-view='tasks'] .task-bar {
 }
 .tasks-row__meta-text {
 	font-family: var(--font-mono);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.tasks-row__agent {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--text-muted);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -857,6 +873,7 @@ body[data-view='tasks'] .task-bar {
 	}
 	.tasks-row__meta,
 	.tasks-row__alert-text,
+	.tasks-row__agent,
 	.tasks-row__handoff-text {
 		white-space: normal;
 		overflow-wrap: anywhere;
