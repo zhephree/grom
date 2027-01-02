@@ -99,8 +99,13 @@
          "date": "2027-01-02",
          "limit": 16740,
          "why": "GROM-GR-144 human-waiting task handoffs: handoff store lifecycle (ack/resolve/delete+prune guards), server routes integration, and chaperone waiting-human status with handoff fields (~30 lines across existing tasks/chaperone/server-tasks suites); no existing suite covered a task waiting on a person; needs reviewer sign-off"
+      },
+      {
+         "date": "2027-01-02",
+         "limit": 16870,
+         "why": "GROM-GR-145 discussion threads linked to work records: store lifecycle (one open thread per record, pointer-only record/no status copy, messages, resolve, history), real-IO API create/comment/resolve + guards, and dashboard asset serving (~99 lines new discussions.test.mjs); no existing suite covered discussion threads; needs reviewer sign-off"
       }
    ],
-   "limit": 16760,
-   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test + onboarding flow suite + generated-PR fold classifier/SCM/monitor coverage + grom-139 autofix monitor PR lookup via SCM providers + background merge failure/chaperone stale-base coverage + GROM-GR-144 human-waiting task handoffs. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
+   "limit": 16870,
+   "rationale": "2026-11 audit baseline (~15k) + pr-recheck feature seam + priority:auto inference seam + stale-base incident suite + autonomy profiles suite + persistent notifications seam + worktree branch-collision regression + apple-fm local model option + prompt instructions layer + delete-parent-branch merge guard + Monday.com bug provider suite + public release init integration test + onboarding flow suite + generated-PR fold classifier/SCM/monitor coverage + grom-139 autofix monitor PR lookup via SCM providers + background merge failure/chaperone stale-base coverage + GROM-GR-144 human-waiting task handoffs + GROM-GR-145 discussion threads linked to work records. bump only with reviewer sign-off: collapse into tables first, bump only with rationale + history entry."
 }

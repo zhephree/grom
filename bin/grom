@@ -23,6 +23,7 @@ import { cmdInit } from '../lib/cmd/init.mjs';
 import { cmdDoctor } from '../lib/cmd/doctor.mjs';
 import { cmdScan } from '../lib/cmd/scan.mjs';
 import { cmdShellLog } from '../lib/cmd/shell-log.mjs';
+import { cmdDiscuss } from '../lib/cmd/discuss.mjs';
 import { runWithShellContext } from '../lib/exec.mjs';
 
 const dispatch = {
@@ -50,6 +51,7 @@ const dispatch = {
   doctor: cmdDoctor,
   scan: cmdScan,
   'shell-log': cmdShellLog,
+  discuss: cmdDiscuss,
 };
 
 async function main() {
@@ -122,6 +124,7 @@ async function main() {
       case 'init': await cmdInit(flags); break;
       case 'scan': await cmdScan(flags, positionals, repoFilter); break;
       case 'shell-log': await cmdShellLog(flags, positionals, repoFilter); break;
+      case 'discuss': await cmdDiscuss(positionals[1] || 'list', positionals.slice(2), flags); break;
     }
   } catch (e) {
     console.error(e.message || e);

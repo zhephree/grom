@@ -2,6 +2,7 @@
 import { S, $app } from './state.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
+import { hydrateDiscussionSlot } from './discussions.js';
 import { icon } from './icons.js';
 import {
 	esc,
@@ -885,7 +886,9 @@ export async function renderBug() {
 	// the self-link as a second issue to close.
 	const selfNum =
 		bug.number ??
-		String(bug.id || '').match(/^(?:gh|gl|forgejo|monday)-([0-9A-Za-z_-]+)/i)?.[1] ??
+		String(bug.id || '').match(
+			/^(?:gh|gl|forgejo|monday)-([0-9A-Za-z_-]+)/i,
+		)?.[1] ??
 		'';
 	const linkedShown =
 		linked.length ||
@@ -1107,9 +1110,7 @@ export async function renderBug() {
 				.join('')}</div></div>`
 		: '';
 	if (attachmentsHtml) gromHtml += attachmentsHtml;
-	const gromBeforeTimeline = gromHtml
-		? `<div class="grom-stack">${gromHtml}</div>`
-		: '';
+	const gromBeforeTimeline = `<div class="grom-stack"><div id="bugDiscussionSlot" class="bug-detail__discussion"></div>${gromHtml}</div>`;
 	const lifecycleHtml = _isClosedBug
 		? `<div class="rail-step lifecycle-card is-closed"><div class="rail-step-main"><div class="rail-step-title">Lifecycle · Closed</div></div><div class="rail-btn-row"><button class="btn primary" id="bugReopenBtn">Reopen</button></div></div>`
 		: '';
@@ -1222,6 +1223,11 @@ export async function renderBug() {
 	// continuation mutates the same nodes once mounted; never blocks render.
 	highlightCodeBlocks(viewFrag);
 	$app.replaceChildren(viewFrag);
+	hydrateDiscussionSlot('bugDiscussionSlot', {
+		kind: 'bug',
+		repo: repoName,
+		id: bug.id,
+	});
 	try {
 		const ms = performance.now() - t0;
 		if (ms > 30)
