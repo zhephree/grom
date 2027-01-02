@@ -170,6 +170,11 @@ export const ICON_SET = {
 		inner: '<path d="M2.5 9.5 3.5 4h9l1 5.5v2a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 11.5z"/><path d="M2.5 9.5H6a2 2 0 0 0 4 0h3.5"/>',
 		strokeWidth: 1.6,
 	},
+	// discussion (linked decision thread)
+	discussion: {
+		inner: '<path d="M2.5 3.5h11v7.5H7.2L4.2 13.2V11H2.5z"/><path d="M5 6h6M5 8.2h4"/>',
+		strokeWidth: 1.5,
+	},
 	// handoff (task waiting on a person)
 	handoff: {
 		inner: '<circle cx="5.5" cy="4.6" r="1.7"/><path d="M2.6 12.6a3 3 0 0 1 5.8 0"/><path d="M9.6 8h3.6M11.5 6.1 13.4 8l-1.9 1.9"/>',

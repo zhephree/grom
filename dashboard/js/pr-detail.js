@@ -40,6 +40,7 @@ import {
 import { fetchPrComments, peekPrComments, postPrComment } from './api.js';
 import { skeletonFor } from './skeleton.js';
 import { emptyState, errorState } from './empty-state.js';
+import { hydrateDiscussionSlot } from './discussions.js';
 import {
 	renderDiff,
 	renderDiffLines,
@@ -1510,6 +1511,7 @@ export async function renderPR() {
 		}
 		if (!isMerged) h += approvalsRailHtml(pr.approvalDecision);
 		if (!isMerged) h += chaperoneRailHtml(repo, prNum);
+		h += '<div id="prDiscussionSlot" class="pr-detail__discussion"></div>';
 		viewFrag
 			.querySelector('[data-bind="rail"]')
 			.replaceChildren(fragFromHtml(h));
@@ -1517,6 +1519,11 @@ export async function renderPR() {
 		// (same frag-mount pattern as the bug detail).
 		highlightCodeBlocks(viewFrag);
 		$app.replaceChildren(viewFrag);
+		hydrateDiscussionSlot('prDiscussionSlot', {
+			kind: 'pr',
+			repo,
+			id: String(prNum),
+		});
 		(() => {
 			const railDel = document.getElementById('deleteBranchRail');
 			const railWarn = document.getElementById('deleteBranchRailWarn');
