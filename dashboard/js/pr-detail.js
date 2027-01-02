@@ -770,8 +770,15 @@ function chaperoneRailHtml(repo, prNum) {
 		const rounds = active.payload?.rounds || 0;
 		const max = active.payload?.maxRounds || 3;
 		body = `<div class="rail-step-ci">running — round ${esc(String(rounds))}/${esc(String(max))}</div>`;
-	} else if (last && last.status === 'needs-human') {
-		body = `<div class="meta">needs human — ${esc(String(last.reason || 'check the task log'))}</div>`;
+	} else if (
+		last &&
+		(last.status === 'waiting-human' || last.status === 'needs-human')
+	) {
+		const h = last.handoff;
+		const text = h
+			? `waiting on ${esc(String(h.responder || 'a human'))}${h.state === 'acknowledged' ? ' (acknowledged)' : ''} — ${esc(String(h.decision || 'needs a decision'))}${h.resolution ? ` → ${esc(String(h.resolution))}` : ''}`
+			: `waiting on a person — ${esc(String(last.reason || 'check the task log'))}`;
+		body = `<div class="meta">${text}</div>`;
 	} else {
 		body = `<div class="meta">Watches this PR, fixes blockers up to the round cap, then stops.</div>`;
 	}

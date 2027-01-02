@@ -57,6 +57,13 @@ export function isTaskActive(t) {
 		t.status === 'starting'
 	);
 }
+// A task stopped on a person: distinct from failed and from active work.
+export function isTaskWaiting(t) {
+	if (!t) return false;
+	if (t.status !== 'waiting-human' && t.status !== 'needs-human')
+		return false;
+	return !(t.handoff && t.handoff.state === 'resolved');
+}
 // Chaperone runs come as a pair per PR (the chaperone loop + the autofix job it
 // drives). Keep both out of the floating task bar so that pair can't pop it
 // open on its own; they stay in Config → Tasks, the rail count and toasts.
@@ -107,7 +114,10 @@ export function taskProgressText(t) {
 	if (p.total > 1)
 		return `${p.done}/${p.total}${p.failed ? ` · ${p.failed} failed` : ''}${now ? ` · now: ${now}` : ''}`;
 	if (t.status === 'queued') return 'queued';
-	if (t.status === 'needs-human') return 'needs human';
+	if (isTaskWaiting(t))
+		return t.handoff?.state === 'acknowledged'
+			? 'acknowledged'
+			: 'waiting on a person';
 	if (isTaskActive(t)) return now ? `now: ${now}` : 'running…';
 	if (t.status === 'failed' && p.failed)
 		return `failed${p.total > 1 ? ` ${p.failed}/${p.total}` : ''}`;
@@ -143,20 +153,15 @@ export function taskSubject(t) {
 	return '';
 }
 export function isTaskAttention(t) {
-	if (!t || isTaskActive(t)) return false;
-	if (
-		t.status === 'failed' ||
-		t.status === 'error' ||
-		t.status === 'needs-human' ||
-		t.status === 'dead'
-	)
+	if (!t || isTaskActive(t) || isTaskWaiting(t)) return false;
+	if (t.status === 'failed' || t.status === 'error' || t.status === 'dead')
 		return true;
 	const p = taskProgress(t);
 	if (p.failed > 0) return true;
 	return (t.items || []).some((it) => it.status === 'failed');
 }
 export function isTaskFinished(t) {
-	return !!t && !isTaskActive(t) && !isTaskAttention(t);
+	return !!t && !isTaskActive(t) && !isTaskWaiting(t) && !isTaskAttention(t);
 }
 function taskFailedCount(t) {
 	const p = taskProgress(t);
@@ -184,12 +189,14 @@ export function taskOutcome(t) {
 	const r = reason.toLowerCase();
 	if (t.status === 'failed' || t.status === 'error')
 		return { label: 'failed', tone: 'fail', title: reason || 'failed' };
-	if (t.status === 'needs-human')
+	if (isTaskWaiting(t)) {
+		const h = t.handoff || {};
 		return {
-			label: 'needs human',
-			tone: 'warn',
-			title: reason || 'needs human',
+			label: h.state === 'acknowledged' ? 'acknowledged' : 'waiting',
+			tone: 'wait',
+			title: h.decision || reason || 'waiting on a person',
 		};
+	}
 	if (t.status === 'dead')
 		return {
 			label: 'failed',
@@ -214,6 +221,12 @@ export function taskOutcome(t) {
 	}
 	if ((t.items || []).some((it) => it.autoQueued))
 		return { label: 'queued', tone: 'warn', title: 'auto-merge queued' };
+	if (r === 'handoff-resolved')
+		return {
+			label: 'resolved',
+			tone: 'ok',
+			title: t.handoff?.resolution || t.handoff?.decision || reason,
+		};
 	if (r === 'merged') return { label: 'merged', tone: 'ok' };
 	if (r === 'timeout')
 		return { label: 'timed out', tone: 'warn', title: reason };
@@ -268,15 +281,13 @@ function taskErrors(t) {
 	if (
 		!out.length &&
 		t.reason &&
-		(t.status === 'failed' ||
-			t.status === 'needs-human' ||
-			t.status === 'dead' ||
-			t.status === 'error')
+		(t.status === 'failed' || t.status === 'dead' || t.status === 'error')
 	)
 		out.push(String(t.reason));
 	return [...new Set(out.filter(Boolean))];
 }
 function taskAlert(t) {
+	if (isTaskWaiting(t)) return null;
 	const errors = taskErrors(t);
 	if (errors.length)
 		return { text: errors[0], title: errors.join('\n'), tone: 'error' };
@@ -308,6 +319,12 @@ function taskSearchText(t) {
 		t.bugId,
 		t.category,
 		t.label,
+		t.handoff?.decision,
+		t.handoff?.responder,
+		t.handoff?.state,
+		t.handoff?.resolution,
+		t.handoff?.acknowledgedBy,
+		t.handoff?.resolvedBy,
 		...taskWarnings(t),
 		...taskErrors(t),
 	];
@@ -369,6 +386,16 @@ function taskRowSignature(t) {
 			active ? taskProgressText(t) : '',
 			active ? taskProgressBucket(t) : '',
 			(t.items || []).length > 1 ? taskItemsSummary(t) : '',
+			t.handoff
+				? [
+						t.handoff.state,
+						t.handoff.decision,
+						t.handoff.responder,
+						t.handoff.acknowledgedBy,
+						t.handoff.resolvedBy,
+						t.handoff.resolution,
+					]
+				: null,
 			items,
 		]),
 	);
@@ -604,6 +631,7 @@ export async function refreshTasks() {
 				(t.status === 'done' ||
 					t.status === 'failed' ||
 					t.status === 'cancelled' ||
+					t.status === 'waiting-human' ||
 					t.status === 'needs-human')
 			) {
 				const p = taskProgress(t);
@@ -625,18 +653,14 @@ export async function refreshTasks() {
 					showCloseUndoFromTask(t);
 				if (!closeUndo)
 					showToast(
-						t.status === 'needs-human'
-							? `${taskTypeLabel(t)} needs human — ${t.reason || 'check the task log'}`
+						isTaskWaiting(t)
+							? `${taskTypeLabel(t)} is waiting on ${t.handoff?.responder || 'a human'} — ${t.handoff?.decision || t.reason || 'check the task log'}`
 							: autofixNoPr
 								? `${taskTypeLabel(t)} failed — no PR was opened${frac}`
 								: `${taskTypeLabel(t)} ${t.status}${frac}`,
 					);
 				try {
-					if (
-						t.status === 'failed' ||
-						t.status === 'needs-human' ||
-						autofixNoPr
-					)
+					if (t.status === 'failed' || autofixNoPr)
 						dispatchSound('error', t.repo);
 					else if (
 						t.status === 'done' &&
@@ -763,6 +787,7 @@ export async function refreshTasks() {
 				t.status === 'failed' ||
 				t.status === 'cancelled' ||
 				t.status === 'dead' ||
+				t.status === 'waiting-human' ||
 				t.status === 'needs-human'
 			) {
 				// Only surface recently-settled tasks in the floating bar.
@@ -850,7 +875,10 @@ export async function refreshTasks() {
 		}
 		const chapSig = server
 			.filter((t) => t.type === 'chaperone')
-			.map((t) => `${t.id}:${t.status}:${t.payload?.rounds || 0}`)
+			.map(
+				(t) =>
+					`${t.id}:${t.status}:${t.handoff?.state || ''}:${t.payload?.rounds || 0}`,
+			)
 			.join('|');
 		if (chapSig !== _lastChaperoneSig) {
 			_lastChaperoneSig = chapSig;
@@ -872,11 +900,30 @@ export async function refreshTasks() {
 		}
 	}
 }
+// One sentence for the handoff ask: who we are waiting on, what state the
+// handoff is in, and the decision needed.
+export function taskHandoffText(t) {
+	const h = t?.handoff;
+	if (!h) return t?.reason ? String(t.reason) : 'waiting on a person';
+	const who = h.responder
+		? `waiting on ${h.responder}`
+		: 'waiting on a person';
+	let state = '';
+	if (h.state === 'acknowledged')
+		state = h.acknowledgedBy
+			? ` (acknowledged by ${h.acknowledgedBy})`
+			: ' (acknowledged)';
+	else if (h.state === 'resolved')
+		state = h.resolvedBy ? ` (resolved by ${h.resolvedBy})` : ' (resolved)';
+	return `${who}${state} — ${h.decision || 'needs a decision'}${h.resolution ? ` → ${h.resolution}` : ''}`;
+}
 export function taskRowHtml(t) {
 	const active = isTaskActive(t);
+	const waiting = isTaskWaiting(t);
 	const pct = taskProgressBucket(t);
-	const dot =
-		t.status === 'failed' || t.status === 'needs-human'
+	const dot = waiting
+		? 'dot dot--warn'
+		: t.status === 'failed'
 			? 'dot dot--fail'
 			: active
 				? 'dot dot--live'
@@ -887,14 +934,16 @@ export function taskRowHtml(t) {
 	// same run (the generic task endpoint keeps Kill for owned tasks).
 	const killLabel = t.type === 'autofix' ? 'Stop' : 'Kill';
 	const p = taskProgress(t);
-	const rowState =
-		t.status === 'failed' || t.status === 'needs-human'
+	const rowState = waiting
+		? 'is-waiting'
+		: t.status === 'failed'
 			? 'is-failed'
 			: active
 				? 'is-running'
 				: 'is-done';
-	const fillClass =
-		t.status === 'failed' || t.status === 'needs-human'
+	const fillClass = waiting
+		? 'is-waiting'
+		: t.status === 'failed'
 			? 'is-failed'
 			: active
 				? 'is-running'
@@ -925,6 +974,9 @@ export function taskRowHtml(t) {
 			h += `<div class="task-bar__item"><span class="${idot}"></span><span class="mono">${esc(label)}</span><span class="task-bar__item-status">${esc(it.status || '')}</span>${it.error ? `<span class="task-bar__item-err" title="${esc(it.error)}">${esc(it.error)}</span>` : ''}</div>`;
 		}
 		h += '</div></details>';
+	} else if (waiting) {
+		const ht = taskHandoffText(t);
+		h += `<div class="task-bar__handoff" title="${esc(ht)}">${esc(ht)}</div>`;
 	} else {
 		const err = (t.items || []).find(
 			(i) => i.status === 'failed' && i.error,
@@ -953,33 +1005,39 @@ export function taskRowHtml(t) {
 	// rail holds Retry, so the bar row must link it, not just the log.
 	if (t.type === 'autofix' && t.bugId)
 		h += `<button class="btn btn--tiny" data-nav-bug="${esc(t.bugId)}"${t.repo ? ` data-nav-bug-repo="${esc(t.repo)}"` : ''}>Open bug</button>`;
-	if (!active)
+	if (waiting && t.handoff) {
+		if (t.handoff.state === 'open')
+			h += `<button class="btn btn--tiny" data-task="ack" data-id="${esc(t.id)}">Acknowledge</button>`;
+		h += `<button class="btn btn--tiny" data-task="resolve" data-id="${esc(t.id)}">Resolve</button>`;
+	} else if (!active)
 		h += `<button class="btn btn--tiny" data-task="dismiss" data-id="${esc(t.id)}">Dismiss</button>`;
 	h += '</div></div>';
 	return h;
 }
 function taskLedgerRowHtml(t, group) {
 	const active = isTaskActive(t);
+	const waiting = isTaskWaiting(t);
 	const outcome = taskOutcome(t);
 	const alert = taskAlert(t);
 	const failed =
-		t.status === 'failed' ||
-		t.status === 'needs-human' ||
-		t.status === 'dead' ||
-		t.status === 'error';
+		t.status === 'failed' || t.status === 'dead' || t.status === 'error';
 	const dotHtml = active
 		? '<span class="dot dot--live" aria-hidden="true"></span>'
-		: failed
-			? '<span class="dot dot--fail" aria-hidden="true"></span>'
-			: '';
+		: waiting
+			? '<span class="dot dot--warn" aria-hidden="true"></span>'
+			: failed
+				? '<span class="dot dot--fail" aria-hidden="true"></span>'
+				: '';
 	const canKill =
 		active && (t.source === 'task' || (t.type === 'autofix' && t.bugId));
 	const killLabel = t.type === 'autofix' ? 'Stop' : 'Kill';
 	const rowState = active
 		? 'is-running'
-		: isTaskAttention(t)
-			? 'is-failed'
-			: 'is-done';
+		: waiting
+			? 'is-waiting'
+			: isTaskAttention(t)
+				? 'is-failed'
+				: 'is-done';
 	const subject = taskSubject(t);
 	const typeLabel = taskTypeLabel(t);
 	const outcomeTitle =
@@ -989,6 +1047,9 @@ function taskLedgerRowHtml(t, group) {
 		const prog = taskProgressText(t);
 		if (prog)
 			meta = `<span class="tasks-row__meta-text" title="${esc(prog)}">${esc(prog)}</span>`;
+	} else if (waiting) {
+		const ht = taskHandoffText(t);
+		meta = `<span class="tasks-row__handoff" title="${esc(ht)}">${icon('handoff', { size: 12 })}<span class="tasks-row__handoff-text">${esc(ht)}</span></span>`;
 	} else if (alert) {
 		meta = `<span class="tasks-row__alert${alert.tone === 'error' ? ' is-error' : ''}" title="${esc(alert.title)}">${icon('warning', { size: 12 })}<span class="tasks-row__alert-text">${esc(alert.text)}</span></span>`;
 	}
@@ -1007,7 +1068,11 @@ function taskLedgerRowHtml(t, group) {
 		const bugRef = canonicalBugRef(t.bugId, t.repo);
 		actions += `<a class="btn btn--tiny" href="/bugs/${encodeURIComponent(bugRef)}" data-nav-bug="${esc(t.bugId)}"${t.repo ? ` data-nav-bug-repo="${esc(t.repo)}"` : ''}>Open bug</a>`;
 	}
-	if (!active)
+	if (waiting && t.handoff) {
+		if (t.handoff.state === 'open')
+			actions += `<button type="button" class="btn btn--tiny" data-task="ack" data-id="${esc(t.id)}">Acknowledge</button>`;
+		actions += `<button type="button" class="btn btn--tiny" data-task="resolve" data-id="${esc(t.id)}">Resolve</button>`;
+	} else if (!active)
 		actions += `<button type="button" class="btn btn--tiny btn--danger-secondary" data-task="dismiss" data-id="${esc(t.id)}">Dismiss</button>`;
 	let h = `<li class="tasks-row ${rowState}" data-task-row="${esc(t.id)}" data-task-group="${esc(group)}" data-task-sig="${esc(taskRowSignature(t))}">`;
 	h += '<div class="tasks-row__main">';
@@ -1078,9 +1143,7 @@ export function renderTaskBar() {
 	);
 	const visible = [...active, ...recent];
 	const pending = Array.isArray(S.deployPending) ? S.deployPending : [];
-	const hasFailure = visible.some(
-		(t) => t.status === 'failed' || t.status === 'needs-human',
-	);
+	const hasFailure = visible.some((t) => t.status === 'failed');
 	if (!visible.length && !pending.length) {
 		if (_taskBarSettleTimer) {
 			clearTimeout(_taskBarSettleTimer);
@@ -1173,12 +1236,14 @@ let _pendingTasksFocus = null;
 function statusFilterValue(v) {
 	if (v === 'failed') return 'attention';
 	if (v === 'done') return 'finished';
+	if (v === 'waiting-human' || v === 'needs-human') return 'waiting';
 	return v;
 }
 // shared by the full render and the in-place patch (GROM-98) — one
 // filter definition, or the two drift apart and the patch bails forever.
 function visibleTasks() {
 	const active = S.tasksCache.filter(isTaskActive);
+	const waiting = S.tasksCache.filter(isTaskWaiting);
 	const attention = S.tasksCache.filter(isTaskAttention);
 	const finished = S.tasksCache.filter(isTaskFinished);
 	const rawFilter = S.tasksFilter || { q: '', status: 'all', type: 'all' };
@@ -1187,15 +1252,23 @@ function visibleTasks() {
 		status: statusFilterValue(rawFilter.status || 'all'),
 		type: rawFilter.type || 'all',
 	};
-	if (!['all', 'running', 'attention', 'finished'].includes(f.status))
+	if (
+		!['all', 'running', 'waiting', 'attention', 'finished'].includes(
+			f.status,
+		)
+	)
 		f.status = 'all';
 	S.tasksFilter = f;
 	const q = f.q.trim().toLowerCase();
 	const matches = (t) => {
 		if (q && !taskSearchText(t).includes(q)) return false;
 		if (f.status === 'running' && !isTaskActive(t)) return false;
+		if (f.status === 'waiting' && !isTaskWaiting(t)) return false;
 		if (f.status === 'attention' && !isTaskAttention(t)) return false;
-		if (f.status === 'finished' && (isTaskActive(t) || isTaskAttention(t)))
+		if (
+			f.status === 'finished' &&
+			(isTaskActive(t) || isTaskWaiting(t) || isTaskAttention(t))
+		)
 			return false;
 		if (f.type !== 'all' && t.type !== f.type) return false;
 		return true;
@@ -1206,6 +1279,11 @@ function visibleTasks() {
 			key: 'running',
 			label: 'Running',
 			tasks: filtered.filter(isTaskActive),
+		},
+		{
+			key: 'waiting',
+			label: 'Waiting on a person',
+			tasks: filtered.filter(isTaskWaiting),
 		},
 		{
 			key: 'attention',
@@ -1220,6 +1298,7 @@ function visibleTasks() {
 	].filter((g) => g.tasks.length);
 	return {
 		active,
+		waiting,
 		attention,
 		finished,
 		total: S.tasksCache.length,
@@ -1314,7 +1393,7 @@ export async function renderTasksView() {
 	// the rail marks Discovery active on section alone — claim a tasks
 	// section while here so only the Tasks item highlights.
 	S.configSection = 'tasks';
-	const { active, attention, finished, total, groups, filtered, f } =
+	const { active, waiting, attention, finished, total, groups, filtered, f } =
 		visibleTasks();
 	const allTypes = [
 		...new Set(S.tasksCache.map((t) => t.type).filter(Boolean)),
@@ -1346,6 +1425,7 @@ export async function renderTasksView() {
 	const statusDefs = [
 		['all', 'All', total],
 		['running', 'Running', active.length],
+		['waiting', 'Waiting on a person', waiting.length],
 		['attention', 'Needs attention', attention.length],
 		['finished', 'Finished', finished.length],
 	];
@@ -1825,10 +1905,83 @@ function dismissTasksWithUndo(tasks) {
 		[{ label: 'Undo', onClick: undo }],
 	);
 }
+export async function taskAcknowledge(id) {
+	if (!id) return;
+	try {
+		const r = await fetch(
+			'/api/tasks/' + encodeURIComponent(id) + '/handoff/acknowledge',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: '{}',
+			},
+		);
+		const j = await r.json();
+		if (!r.ok) throw new Error(j.error || 'acknowledge failed');
+		showToast(
+			j.changed ? 'Handoff acknowledged' : 'Handoff already acknowledged',
+		);
+	} catch (e) {
+		showToast('Acknowledge failed: ' + e.message);
+	}
+	refreshTasks();
+}
+export function requestTaskResolve(id) {
+	const t = S.tasksCache.find((x) => x.id === id);
+	const modal = document.getElementById('modal');
+	const box = document.getElementById('modalBox');
+	if (!modal || !box) return;
+	window._createPrPrevFocus =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
+	const decision = t?.handoff?.decision
+		? esc(t.handoff.decision)
+		: 'Resolve this handoff and close the ask.';
+	box.innerHTML = `<div class="modal-pad tasks-confirm" role="dialog" aria-modal="true" aria-labelledby="tasksResolveTitle" aria-describedby="tasksResolveDesc"><h3 class="modal-title modal-title--tight" id="tasksResolveTitle" tabindex="-1">Resolve handoff</h3><div class="meta tasks-confirm__body" id="tasksResolveDesc">${decision}</div><label class="tasks-resolve__label" for="tasksResolveNote">Resolution note (optional)</label><textarea class="filter-input tasks-resolve__note" id="tasksResolveNote" rows="3" placeholder="What was decided or done?"></textarea><div class="modal-row"><button type="button" class="btn" id="tasksResolveCancel">Cancel</button><button type="button" class="btn primary" id="tasksResolveConfirm">Resolve</button></div></div>`;
+	modal.classList.remove('is-drawer');
+	modal.classList.add('open');
+	const cancel = document.getElementById('tasksResolveCancel');
+	const confirm = document.getElementById('tasksResolveConfirm');
+	const note = document.getElementById('tasksResolveNote');
+	if (cancel) cancel.onclick = () => dismissModal();
+	if (confirm)
+		confirm.onclick = () => {
+			const resolution = (note?.value || '').trim();
+			dismissModal();
+			taskResolve(id, resolution);
+		};
+	try {
+		(note || cancel)?.focus({ preventScroll: true });
+	} catch {}
+}
+export async function taskResolve(id, resolution = '') {
+	if (!id) return;
+	try {
+		const r = await fetch(
+			'/api/tasks/' + encodeURIComponent(id) + '/handoff/resolve',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: resolution ? JSON.stringify({ resolution }) : '{}',
+			},
+		);
+		const j = await r.json();
+		if (!r.ok) throw new Error(j.error || 'resolve failed');
+		showToast(j.changed ? 'Handoff resolved' : 'Handoff already resolved');
+	} catch (e) {
+		showToast('Resolve failed: ' + e.message);
+	}
+	refreshTasks();
+}
 export async function taskDismiss(id) {
 	if (!id) return;
 	const t = S.tasksCache.find((x) => x.id === id);
 	if (!t) return;
+	if (isTaskWaiting(t) && t.handoff) {
+		showToast('Resolve the handoff before dismissing the task');
+		return;
+	}
 	dismissTasksWithUndo([t]);
 }
 export async function taskDismissVisible() {
@@ -1838,7 +1991,9 @@ export async function taskDismissVisible() {
 	const targets = recent.length
 		? recent
 		: S.tasksCache.filter((t) => !isTaskActive(t));
-	dismissTasksWithUndo(targets);
+	dismissTasksWithUndo(
+		targets.filter((t) => !(isTaskWaiting(t) && t.handoff)),
+	);
 }
 export function requestTaskPrune() {
 	const finished = S.tasksCache.filter(isTaskFinished);
@@ -1936,6 +2091,10 @@ document.addEventListener('click', (e) => {
 			);
 	} else if (a === 'kill' && el.dataset.id) {
 		taskKill(el.dataset.id);
+	} else if (a === 'ack' && el.dataset.id) {
+		taskAcknowledge(el.dataset.id);
+	} else if (a === 'resolve' && el.dataset.id) {
+		requestTaskResolve(el.dataset.id);
 	} else if (a === 'dismiss' && el.dataset.id) {
 		taskDismiss(el.dataset.id);
 	} else if (a === 'dismiss-all') {

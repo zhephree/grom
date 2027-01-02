@@ -115,6 +115,20 @@ describe('server task queue routes', () => {
     assert.equal((await get(`/api/tasks/${oldTask.id}`)).status, 404);
   });
 
+  it('handoff routes acknowledge and resolve; delete refuses while open', async () => {
+    const { createTask, writeTask } = await import('../lib/tasks/store.mjs');
+    const { createHandoff } = await import('../lib/tasks/handoff.mjs');
+    const { id } = createTask('chaperone', { repo: 'o/r', pr: '9' });
+    writeTask(id, { status: 'waiting-human', handoff: createHandoff({ decision: 'Choose a path', responder: 'amy', requestedBy: 'chaperone' }) });
+    assert.equal((await post(`/api/tasks/${id}/handoff/acknowledge`, { by: 'geoff' })).json.task.handoff.acknowledgedBy, 'geoff');
+    const blocked = await req('DELETE', `/api/tasks/${id}`);
+    assert.equal(blocked.status, 409); assert.equal(blocked.json.code, 'HANDOFF_OPEN');
+    const resolved = await post(`/api/tasks/${id}/handoff/resolve`, { by: 'geoff', resolution: 'done manually' });
+    assert.equal(resolved.json.task.status, 'done'); assert.equal(resolved.json.task.handoff.state, 'resolved');
+    assert.equal((await req('DELETE', `/api/tasks/${id}`)).status, 200);
+    assert.equal((await post('/api/tasks/nope/handoff/resolve', {})).status, 404);
+  });
+
   it('/tasks serves the dashboard html', async () => {
     const r = await get('/tasks');
     assert.equal(r.status, 200);

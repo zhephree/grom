@@ -26,6 +26,8 @@ describe('chaperone', () => {
     assert.equal(decideChaperoneStep({ view: base, rounds: 0, maxRounds: 3, staleBase: staleGate }).action, 'stale-base');
     assert.equal(decideChaperoneStep({ view: base, rounds: 3, maxRounds: 3, staleBase: staleGate }).action, 'needs-human');
     assert.equal(classifyBlockers({ ...base, reviewDecision: 'CHANGES_REQUESTED' }, { reviews: [{ id: 1, state: 'CHANGES_REQUESTED', body: 'fix', author: 'amy' }] }).blockers[0].type, 'review');
+    const reReview = decideChaperoneStep({ view: { ...base, reviewDecision: 'CHANGES_REQUESTED' }, reviews: [{ id: 1, state: 'CHANGES_REQUESTED', author: 'amy' }], handledReviewIds: ['1', 'decision:CHANGES_REQUESTED'], rounds: 1, maxRounds: 3 });
+    assert.equal(reReview.action, 'needs-human'); assert.equal(reReview.handoff.responder, 'amy');
     assert.equal(classifyBlockers(base, { comments: [{ id: 7, body: 'please fix', author: 'amy' }, { id: 8, body: 'Posted automatically by grom opencode' }] }).blockers[0].type, 'comments'); assert.deepEqual(classifyBlockers(base, { comments: [{ id: 7, body: 'please fix' }], handledCommentIds: ['7'] }).blockers, []);
   });
   it('prompt includes review feedback, comments and repo conventions', async () => {
@@ -39,7 +41,8 @@ describe('chaperone', () => {
       const { id, job } = createTask('chaperone', { repo: 'o/r', pr: '4', maxRounds: 2, intervalMs: 50 }); let started = 0;
       const conflict = { state: 'OPEN', ci: 'fail', mergeable: 'CONFLICTING', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [] };
       const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => ({ state: 'OPEN', ci: 'fail', raw: conflict }), notify: async () => {}, config: { repos: {} }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, startConflict: async () => { started++; return { ok: true, started: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) });
-      assert.equal(started, 2); assert.equal(res.status, 'needs-human'); assert.match(res.reason, /max rounds \(2\)/); assert.equal(getTask(id).status, 'needs-human');
+      assert.equal(started, 2); assert.equal(res.status, 'waiting-human'); assert.match(res.reason, /max rounds \(2\)/); assert.equal(getTask(id).status, 'waiting-human');
+      assert.equal(getTask(id).handoff.state, 'open'); assert.match(getTask(id).handoff.decision, /still blocked by conflict/); assert.equal(getTask(id).handoff.responder, 'human'); assert.equal(getTask(id).handoff.requestedBy, 'chaperone');
     });
   });
   it('reruns matched flaky checks once before spawning checks autofix', async () => {

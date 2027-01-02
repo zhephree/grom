@@ -12,7 +12,7 @@ import { cmdApprovals } from '../lib/cmd/approvals.mjs';
 import { cmdDeploy } from '../lib/cmd/deploy.mjs';
 import { cmdClose } from '../lib/cmd/close.mjs';
 import { cmdWatch } from '../lib/cmd/watch.mjs';
-import { cmdJobs } from '../lib/cmd/jobs.mjs';
+import { cmdJobs, cmdJobsAck, cmdJobsResolve } from '../lib/cmd/jobs.mjs';
 import { cmdLogs } from '../lib/cmd/logs.mjs';
 import { cmdAutofix } from '../lib/cmd/autofix.mjs';
 import { cmdShip } from '../lib/cmd/ship.mjs';
@@ -80,6 +80,8 @@ async function main() {
       case 'close': await cmdClose(positionals[1], flags, closeState); break;
       case 'watch': await cmdWatch(positionals[1], positionals[2], flags, timeout, interval); break;
       case 'jobs': {
+        if (positionals[1] === 'ack' && positionals[2]) { await cmdJobsAck(positionals[2], flags); break; }
+        if (positionals[1] === 'resolve' && positionals[2]) { await cmdJobsResolve(positionals[2], flags); break; }
         if (positionals[1] === 'kill' && positionals[2]) {
           const { killJob } = await import('../lib/autofix.mjs');
           try {
