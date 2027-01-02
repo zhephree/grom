@@ -770,14 +770,18 @@ function chaperoneRailHtml(repo, prNum) {
 	if (active) {
 		const rounds = active.payload?.rounds || 0;
 		const max = active.payload?.maxRounds || 3;
-		body = `<div class="rail-step-ci">running — round ${esc(String(rounds))}/${esc(String(max))}</div>`;
+		const agentName = active.agent?.name
+			? ` · ${esc(String(active.agent.name))}`
+			: '';
+		body = `<div class="rail-step-ci">running${active.agent?.name ? agentName : ''} — round ${esc(String(rounds))}/${esc(String(max))}</div>`;
 	} else if (
 		last &&
 		(last.status === 'waiting-human' || last.status === 'needs-human')
 	) {
 		const h = last.handoff;
+		const actor = h?.requestedBy || last.agent?.name || 'agent';
 		const text = h
-			? `waiting on ${esc(String(h.responder || 'a human'))}${h.state === 'acknowledged' ? ' (acknowledged)' : ''} — ${esc(String(h.decision || 'needs a decision'))}${h.resolution ? ` → ${esc(String(h.resolution))}` : ''}`
+			? `${esc(String(actor))} waiting on ${esc(String(h.responder || 'a human'))}${h.state === 'acknowledged' ? ' (acknowledged)' : ''} — ${esc(String(h.decision || 'needs a decision'))}${h.resolution ? ` → ${esc(String(h.resolution))}` : ''}`
 			: `waiting on a person — ${esc(String(last.reason || 'check the task log'))}`;
 		body = `<div class="meta">${text}</div>`;
 	} else {

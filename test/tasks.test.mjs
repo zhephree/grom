@@ -73,7 +73,7 @@ describe('tasks store', () => {
     // autofix + watch fixtures (dead pids → dead status)
     const afDir = path.join(cache, 'grom/autofix', 'bug_test_1');
     fs.mkdirSync(afDir, { recursive: true });
-    fs.writeFileSync(path.join(afDir, 'job.json'), JSON.stringify({ bugId: 'bug_test_1', repo: 'o/r', pid: 999999, status: 'running', startedAt: '2020-01-01T00:00:00Z', logPath: path.join(afDir, 'log.txt') }));
+    fs.writeFileSync(path.join(afDir, 'job.json'), JSON.stringify({ bugId: 'bug_test_1', repo: 'o/r', pid: 999999, status: 'running', startedAt: '2020-01-01T00:00:00Z', logPath: path.join(afDir, 'log.txt'), agent: { command: '/usr/local/bin/opencode', args: ['run'] } }));
     const wDir = path.join(cache, 'grom/watch', 'o__r__5');
     fs.mkdirSync(wDir, { recursive: true });
     fs.writeFileSync(path.join(wDir, 'job.json'), JSON.stringify({ type: 'watch', repo: 'o/r', pr: '5', pid: 999999, status: 'running', startedAt: '2021-01-01T00:00:00Z', logPath: path.join(wDir, 'log.txt') }));
@@ -87,6 +87,7 @@ describe('tasks store', () => {
     assert.ok(af);
     assert.equal(af.type, 'autofix');
     assert.equal(af.status, 'dead');
+    assert.equal(af.agent.name, 'opencode'); assert.equal(af.agent.role, 'autofix'); assert.equal(af.owner, undefined);
     const w = all.find(t => t.id === 'o/r#5');
     assert.ok(w);
     assert.equal(w.type, 'watch');
@@ -111,12 +112,16 @@ describe('tasks store', () => {
   });
 
   it('handoff lifecycle acknowledges, resolves, and guards delete/prune', async () => {
-    const { createTask, writeTask, acknowledgeTaskHandoff, resolveTaskHandoff, deleteTask, pruneTasks } = await import('../lib/tasks/store.mjs');
+    const { createTask, writeTask, getTask, acknowledgeTaskHandoff, resolveTaskHandoff, deleteTask, pruneTasks } = await import('../lib/tasks/store.mjs');
     const { createHandoff } = await import('../lib/tasks/handoff.mjs');
     assert.equal(createHandoff({ decision: '  ' }), null);
     const { id } = createTask('chaperone', { repo: 'o/r', pr: '7' });
-    const handoff = createHandoff({ decision: 'Decide how to proceed', responder: 'amy', requestedBy: 'chaperone' });
-    writeTask(id, { status: 'waiting-human', handoff, reason: 'blocked', endedAt: new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString(), progress: { total: 1, done: 0, succeeded: 0, failed: 0 } });
+    const handoff = createHandoff({ decision: 'Decide how to proceed', responder: 'amy', requestedBy: 'chaperone (opencode)' });
+    writeTask(id, { status: 'waiting-human', handoff, agent: { command: 'opencode', role: 'chaperone' }, reason: 'blocked', endedAt: new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString(), progress: { total: 1, done: 0, succeeded: 0, failed: 0 } });
+    assert.equal(getTask(id).agent.name, 'opencode'); assert.equal(getTask(id).owner, 'amy'); assert.equal(getTask(id).handoff.requestedBy, 'chaperone (opencode)');
+    const active = createTask('deploy', { repo: 'o/r' });
+    writeTask(active.id, { status: 'queued', agent: { name: 'claude', role: 'autofix', model: 'm1' } });
+    assert.equal(getTask(active.id).owner, 'claude'); assert.equal(getTask(active.id).agent.model, 'm1');
     assert.equal(deleteTask(id).code, 'HANDOFF_OPEN');
     assert.equal(pruneTasks(7).removed, 0);
     const notWaiting = createTask('deploy', { repo: 'o/r' });

@@ -42,7 +42,8 @@ describe('chaperone', () => {
       const conflict = { state: 'OPEN', ci: 'fail', mergeable: 'CONFLICTING', baseRefName: 'main', headRefName: 'feat', statusCheckRollup: [] };
       const res = await runChaperoneTask(id, job, { sleep: async () => {}, pollOnce: async () => ({ state: 'OPEN', ci: 'fail', raw: conflict }), notify: async () => {}, config: { repos: {} }, provider: { listReviews: async () => [], listComments: async () => [], prLinkedBugId: () => null }, startConflict: async () => { started++; return { ok: true, started: true, bugId: 'k1' }; }, getAutofixJob: () => ({ status: 'done' }) });
       assert.equal(started, 2); assert.equal(res.status, 'waiting-human'); assert.match(res.reason, /max rounds \(2\)/); assert.equal(getTask(id).status, 'waiting-human');
-      assert.equal(getTask(id).handoff.state, 'open'); assert.match(getTask(id).handoff.decision, /still blocked by conflict/); assert.equal(getTask(id).handoff.responder, 'human'); assert.equal(getTask(id).handoff.requestedBy, 'chaperone');
+      assert.equal(getTask(id).handoff.state, 'open'); assert.match(getTask(id).handoff.decision, /still blocked by conflict/); assert.equal(getTask(id).handoff.responder, 'human'); assert.equal(getTask(id).handoff.requestedBy, 'chaperone (opencode)');
+      assert.equal(getTask(id).agent.name, 'opencode'); assert.equal(getTask(id).agent.role, 'chaperone'); assert.equal(getTask(id).owner, 'human');
     });
   });
   it('reruns matched flaky checks once before spawning checks autofix', async () => {

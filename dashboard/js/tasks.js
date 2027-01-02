@@ -57,6 +57,25 @@ export function isTaskActive(t) {
 		t.status === 'starting'
 	);
 }
+export function taskAgentInfo(t) {
+	const a = t?.agent;
+	if (!a) return null;
+	if (typeof a === 'string')
+		return { name: a, role: null, model: null, label: a };
+	const name = a.name || '';
+	if (!name) return null;
+	const role = a.role || null;
+	return {
+		name,
+		role,
+		model: a.model || null,
+		label: role && role !== name ? `${role} (${name})` : name,
+	};
+}
+export function taskAgentLabel(t) {
+	const a = taskAgentInfo(t);
+	return a ? a.label : '';
+}
 // A task stopped on a person: distinct from failed and from active work.
 export function isTaskWaiting(t) {
 	if (!t) return false;
@@ -319,7 +338,12 @@ function taskSearchText(t) {
 		t.bugId,
 		t.category,
 		t.label,
+		t.agent?.name,
+		t.agent?.role,
+		t.agent?.model,
+		t.owner,
 		t.handoff?.decision,
+		t.handoff?.requestedBy,
 		t.handoff?.responder,
 		t.handoff?.state,
 		t.handoff?.resolution,
@@ -386,10 +410,13 @@ function taskRowSignature(t) {
 			active ? taskProgressText(t) : '',
 			active ? taskProgressBucket(t) : '',
 			(t.items || []).length > 1 ? taskItemsSummary(t) : '',
+			t.agent ? [t.agent.name, t.agent.role, t.agent.model] : null,
+			t.owner || '',
 			t.handoff
 				? [
 						t.handoff.state,
 						t.handoff.decision,
+						t.handoff.requestedBy,
 						t.handoff.responder,
 						t.handoff.acknowledgedBy,
 						t.handoff.resolvedBy,
@@ -654,7 +681,7 @@ export async function refreshTasks() {
 				if (!closeUndo)
 					showToast(
 						isTaskWaiting(t)
-							? `${taskTypeLabel(t)} is waiting on ${t.handoff?.responder || 'a human'} — ${t.handoff?.decision || t.reason || 'check the task log'}`
+							? taskHandoffText(t)
 							: autofixNoPr
 								? `${taskTypeLabel(t)} failed — no PR was opened${frac}`
 								: `${taskTypeLabel(t)} ${t.status}${frac}`,
@@ -905,6 +932,7 @@ export async function refreshTasks() {
 export function taskHandoffText(t) {
 	const h = t?.handoff;
 	if (!h) return t?.reason ? String(t.reason) : 'waiting on a person';
+	const actor = h.requestedBy || taskAgentLabel(t) || 'agent';
 	const who = h.responder
 		? `waiting on ${h.responder}`
 		: 'waiting on a person';
@@ -915,7 +943,7 @@ export function taskHandoffText(t) {
 			: ' (acknowledged)';
 	else if (h.state === 'resolved')
 		state = h.resolvedBy ? ` (resolved by ${h.resolvedBy})` : ' (resolved)';
-	return `${who}${state} — ${h.decision || 'needs a decision'}${h.resolution ? ` → ${h.resolution}` : ''}`;
+	return `${actor} ${who}${state} — ${h.decision || 'needs a decision'}${h.resolution ? ` → ${h.resolution}` : ''}`;
 }
 export function taskRowHtml(t) {
 	const active = isTaskActive(t);
@@ -948,8 +976,12 @@ export function taskRowHtml(t) {
 			: active
 				? 'is-running'
 				: 'is-done';
+	const agentInfo = taskAgentInfo(t);
+	const agentChip = agentInfo
+		? `<span class="task-bar__agent" title="${esc(`agent: ${agentInfo.label}${agentInfo.model ? ` · ${agentInfo.model}` : ''}`)}">${esc(agentInfo.name)}</span>`
+		: '';
 	let h = `<div class="task-bar__row ${rowState}" data-task-row="${esc(t.id)}">`;
-	h += `<div class="task-bar__row-top"><span class="${dot}"></span><span class="task-bar__type">${esc(taskTypeLabel(t))}</span><span class="task-bar__subject" title="${esc(taskSubject(t))}">${esc(taskSubject(t))}</span><span class="task-bar__prog">${esc(taskProgressText(t))}</span></div>`;
+	h += `<div class="task-bar__row-top"><span class="${dot}"></span><span class="task-bar__type">${esc(taskTypeLabel(t))}</span>${agentChip}<span class="task-bar__subject" title="${esc(taskSubject(t))}">${esc(taskSubject(t))}</span><span class="task-bar__prog">${esc(taskProgressText(t))}</span></div>`;
 	h += `<div class="task-bar__track"><div class="task-bar__fill ${fillClass}" style="width:${pct}%"></div></div>`;
 	if (p.current && active) {
 		const now = taskCurrentText(p.current);
@@ -1042,16 +1074,30 @@ function taskLedgerRowHtml(t, group) {
 	const typeLabel = taskTypeLabel(t);
 	const outcomeTitle =
 		outcome.title || (t.reason ? String(t.reason) : outcome.label);
+	const agentInfo = taskAgentInfo(t);
+	const ownerExtra =
+		t.owner && t.owner !== agentInfo?.name ? ` · owner: ${t.owner}` : '';
+	const ownerTitle = t.owner ? ` · owner: ${t.owner}` : '';
+	const agentMeta = agentInfo
+		? `<span class="tasks-row__agent" title="${esc(`agent: ${agentInfo.label}${agentInfo.model ? ` · ${agentInfo.model}` : ''}${ownerTitle}`)}">agent: ${esc(agentInfo.label)}${esc(ownerExtra)}</span>`
+		: '';
 	let meta = '';
 	if (active) {
 		const prog = taskProgressText(t);
+		const bits = [];
 		if (prog)
-			meta = `<span class="tasks-row__meta-text" title="${esc(prog)}">${esc(prog)}</span>`;
+			bits.push(
+				`<span class="tasks-row__meta-text" title="${esc(prog)}">${esc(prog)}</span>`,
+			);
+		if (agentMeta) bits.push(agentMeta);
+		meta = bits.join(' ');
 	} else if (waiting) {
 		const ht = taskHandoffText(t);
 		meta = `<span class="tasks-row__handoff" title="${esc(ht)}">${icon('handoff', { size: 12 })}<span class="tasks-row__handoff-text">${esc(ht)}</span></span>`;
 	} else if (alert) {
-		meta = `<span class="tasks-row__alert${alert.tone === 'error' ? ' is-error' : ''}" title="${esc(alert.title)}">${icon('warning', { size: 12 })}<span class="tasks-row__alert-text">${esc(alert.text)}</span></span>`;
+		meta = `<span class="tasks-row__alert${alert.tone === 'error' ? ' is-error' : ''}" title="${esc(alert.title)}">${icon('warning', { size: 12 })}<span class="tasks-row__alert-text">${esc(alert.text)}</span></span>${agentMeta ? ` ${agentMeta}` : ''}`;
+	} else if (agentMeta) {
+		meta = agentMeta;
 	}
 	let actions = '';
 	if (canKill)
