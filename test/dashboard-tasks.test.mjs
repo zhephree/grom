@@ -68,6 +68,9 @@ describe('dashboard task queue surface', () => {
 		assert.match(JS, /function markPrSettled\(repo, prNum\)/);
 		assert.match(JS, /all = all\.filter\(\(pr\) => !isPrSettled\(pr\.repo, pr\.number\)\);/);
 		assert.match(JS, /grom:settledPrs/);
+		const tasksJs = fs.readFileSync(path.join(JS_DIR, 'tasks.js'), 'utf8');
+		assert.match(tasksJs, /recordPrMergeFailure\(item\.repo, item\.pr/);
+		assert.match(tasksJs, /staleBase: item\.staleBase\?\.detail/);
 		// autofix adapters offer Kill (routed to /api/autofix/:id/kill, one
 		// sentence with the rail Stop); scan adapters never do — a daemon
 		// tick's pid IS the server pid, signalling it would suicide the server.

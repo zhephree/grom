@@ -108,6 +108,9 @@ describe('stale-base guard', () => {
     assert.deepEqual(blocked.staleBase.detail[0].discarded.commits.map(c => c.subject), ['fix: keep the db fix in a.php']);
     assert.match(blocked.error, /fix: keep the db fix in a\.php/);
     assert.equal(merged, 0);
+    const { mergeFailureItem } = await import('../lib/tasks/handlers/merge.mjs');
+    const fi = mergeFailureItem(blocked, 'o/r', 756);
+    assert.equal(fi.status, 'failed'); assert.equal(fi.code, 'STALE_BASE'); assert.equal(fi.retryable, false); assert.deepEqual(fi.staleBase.files, ['a.php']);
 
     // force alone is not the override — dropping landed commits needs a reason
     const noReason = await attemptSingleMerge({ repo: 'o/r', pr: 756, force: true }, { provider });

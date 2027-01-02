@@ -12,6 +12,8 @@ import {
 	prunePrFromOverview,
 	markDeployed,
 	unmarkPrMergePending,
+	recordPrMergeFailure,
+	clearPrMergeFailure,
 	load,
 } from './overview-store.js';
 import { scheduleDockUpdate } from './bottom-dock.js';
@@ -489,6 +491,26 @@ try {
 	}
 } catch {}
 if (!S._dismissedTasks) S._dismissedTasks = new Set();
+// Background merge tasks settle without a modal: record their per-item gate
+// verdict as the PR's merge failure (or clear it on success) once per task.
+// Remembered across reloads so a failure that landed before the page loaded
+// still flags the PR, without re-flagging after the user dismisses the card.
+const _mergeTaskSeen = new Set();
+try {
+	const raw = localStorage.getItem('grom:mergeTaskSeen');
+	const arr = raw ? JSON.parse(raw) : [];
+	if (Array.isArray(arr))
+		for (const id of arr.slice(-200)) _mergeTaskSeen.add(String(id));
+} catch {}
+function markMergeTaskSeen(id) {
+	_mergeTaskSeen.add(String(id));
+	try {
+		localStorage.setItem(
+			'grom:mergeTaskSeen',
+			JSON.stringify([..._mergeTaskSeen].slice(-200)),
+		);
+	} catch {}
+}
 export async function refreshTasks() {
 	try {
 		const [r, pendingRes] = await Promise.all([
@@ -529,6 +551,53 @@ export async function refreshTasks() {
 		let settledMerge = false;
 		for (const t of server) {
 			const prev = S._taskPrevStatus.get(t.id);
+			if (
+				(t.type === 'merge' || t.type === 'bulk-merge') &&
+				(t.status === 'done' ||
+					t.status === 'failed' ||
+					t.status === 'cancelled' ||
+					t.status === 'dead') &&
+				!_mergeTaskSeen.has(String(t.id))
+			) {
+				markMergeTaskSeen(t.id);
+				let recordedFailure = false;
+				let failedPrItem = false;
+				for (const item of t.items || []) {
+					if (!item.repo || item.pr == null) continue;
+					try {
+						if (item.status === 'failed') {
+							failedPrItem = true;
+							recordPrMergeFailure(item.repo, item.pr, {
+								error: item.error,
+								raw: item.raw,
+								retryable: !!item.retryable,
+								code: item.code,
+								staleBase: item.staleBase?.detail,
+							});
+							recordedFailure = true;
+						} else if (item.status === 'done') {
+							clearPrMergeFailure(item.repo, item.pr);
+						}
+					} catch {}
+				}
+				// a single merge that failed before recording an item (runner
+				// error) still carries repo/pr + reason on the task itself
+				if (
+					!failedPrItem &&
+					t.type === 'merge' &&
+					t.status === 'failed' &&
+					t.repo &&
+					t.pr != null
+				) {
+					try {
+						recordPrMergeFailure(t.repo, t.pr, {
+							error: t.reason || 'Merge failed',
+						});
+						recordedFailure = true;
+					} catch {}
+				}
+				if (recordedFailure) tasksSettled = true;
+			}
 			if (
 				prev &&
 				prev !== t.status &&
